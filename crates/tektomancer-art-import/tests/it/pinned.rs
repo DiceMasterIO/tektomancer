@@ -19,6 +19,26 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// `text` with the scratch directory `root` written `$T` and the paths in it
+/// with `/`, whatever the system writes.
+fn portable(text: &str, root: &Path) -> String {
+    let plain = root.to_string_lossy().into_owned();
+    let mut text = text.to_owned();
+    // JSON doubles every backslash of a Windows path.
+    for (dir, sep) in [(plain.replace('\\', r"\\"), r"\\"), (plain, r"\")] {
+        let mut parts = text.split(&dir);
+        let mut out = parts.next().unwrap_or_default().to_owned();
+        for rest in parts {
+            let (path, after) = rest.split_at(rest.find([' ', ':', '"']).unwrap_or(rest.len()));
+            out += "$T";
+            out += &path.replace(sep, "/");
+            out += after;
+        }
+        text = out;
+    }
+    text
+}
+
 /// `(path, bytes)` of every file under `root/out`, the scratch directory's
 /// name replaced.
 fn outputs(root: &Path, run: &str) -> Vec<(String, Vec<u8>)> {
@@ -29,10 +49,10 @@ fn outputs(root: &Path, run: &str) -> Vec<(String, Vec<u8>)> {
         let name = path.strip_prefix(root.join("out")).unwrap();
         let mut bytes = std::fs::read(&path).unwrap();
         if path.file_stem().is_some_and(|s| s == "report") {
-            let text = String::from_utf8(bytes).unwrap();
-            bytes = text.replace(&*root.to_string_lossy(), "$T").into_bytes();
+            bytes = portable(std::str::from_utf8(&bytes).unwrap(), root).into_bytes();
         }
-        (format!("{run}/{}", name.display()), bytes)
+        let name = name.to_string_lossy().replace('\\', "/");
+        (format!("{run}/{name}"), bytes)
     };
     all.into_iter().map(case).collect()
 }
@@ -77,6 +97,21 @@ fn bare(root: &Path) -> Report {
         ..ImportOptions::default()
     })
     .unwrap()
+}
+
+#[test]
+fn paths_read_alike_on_every_system() {
+    let root = Path::new(r"C:\Temp\x1");
+    let json = r#""reason": "image C:\\Temp\\x1\\raw\\a.png: no \"alpha\"""#;
+    let page = r"image C:\Temp\x1\raw\a.png: no alpha, C:\Temp\x1\ref.jpg at 0.8";
+    assert_eq!(
+        portable(json, root),
+        r#""reason": "image $T/raw/a.png: no \"alpha\"""#
+    );
+    assert_eq!(
+        portable(page, root),
+        "image $T/raw/a.png: no alpha, $T/ref.jpg at 0.8"
+    );
 }
 
 #[test]
