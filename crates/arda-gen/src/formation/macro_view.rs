@@ -84,33 +84,6 @@ pub(super) fn refresh_relief(
     Ok(updated)
 }
 
-#[cfg(test)]
-mod relief_tests {
-    use super::*;
-
-    /// Review 3.1-10: the level masks kept the relief of a filled bowl.
-    #[test]
-    fn filled_basins_lose_their_relief() {
-        let mut m = Lattice::new(80, 80, 1_000_000_000).unwrap();
-        for (i, z) in m.z.iter_mut().enumerate() {
-            let (dx, dy) = ((i % 80) as i64 - 40, (i / 80) as i64 - 40);
-            *z = if dx * dx + dy * dy < 225 {
-                100_000
-            } else {
-                400_000
-            };
-        }
-        let mut relief = local_relief(&m).unwrap();
-        let rim = 40 * 80 + 55;
-        assert!(relief.z[rim] >= 100);
-        let before = m.z.clone();
-        m.z.fill(400_000);
-        assert!(refresh_relief(&before, &m, &mut relief).unwrap() > 0);
-        assert_eq!(relief.z[rim], 0);
-        assert_eq!(refresh_relief(&m.z.clone(), &m, &mut relief), Ok(0));
-    }
-}
-
 /// The macro surface and its relief as formation sees them: domain-warped
 /// by two octaves of value noise (±20 km at 120 km, ±6 km at 45 km), tapered
 /// to zero within 40 km of the domain edge so the forced ocean rim holds.
@@ -303,4 +276,31 @@ pub(super) fn macro_basins(
         }
     }
     Ok(sinks)
+}
+
+#[cfg(test)]
+mod relief_tests {
+    use super::*;
+
+    /// Review 3.1-10: the level masks kept the relief of a filled bowl.
+    #[test]
+    fn filled_basins_lose_their_relief() {
+        let mut m = Lattice::new(80, 80, 1_000_000_000).unwrap();
+        for (i, z) in m.z.iter_mut().enumerate() {
+            let (dx, dy) = ((i % 80) as i64 - 40, (i / 80) as i64 - 40);
+            *z = if dx * dx + dy * dy < 225 {
+                100_000
+            } else {
+                400_000
+            };
+        }
+        let mut relief = local_relief(&m).unwrap();
+        let rim = 40 * 80 + 55;
+        assert!(relief.z[rim] >= 100);
+        let before = m.z.clone();
+        m.z.fill(400_000);
+        assert!(refresh_relief(&before, &m, &mut relief).unwrap() > 0);
+        assert_eq!(relief.z[rim], 0);
+        assert_eq!(refresh_relief(&m.z.clone(), &m, &mut relief), Ok(0));
+    }
 }
