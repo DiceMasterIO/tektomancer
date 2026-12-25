@@ -13,7 +13,7 @@ Code cites rules as `// logic/11 §<rule>`.
 
 ## Trigger & preconditions
 
-- Trigger: `render(layout, library, seed, RenderOptions)`; `tektomancer tactical validate <dir>`; `tektomancer tactical placeholders --out <dir>`; the service's tactical image routes.
+- Trigger: `render(layout, library, seed, RenderOptions)`; `tekto tactical validate <dir>`; `tekto tactical placeholders --out <dir>`; the service's tactical image routes.
 - Preconditions: a library directory with `catalog.json` that passes validation (§validator); a layout that passes `TacticalLayout::check` against that library.
 
 ## Rules
@@ -46,7 +46,7 @@ The canonical tactical keys (copied from `docs/goal-prompts/vocabulary.md`, whic
 
 ### §validator
 
-`tektomancer tactical validate` reports every issue as `<asset>: [<rule>] <detail>` and fails when any exists (goal 60). Rules and thresholds (all from feat/tactical-catalogue):
+`tekto tactical validate` reports every issue as `<asset>: [<rule>] <detail>` and fails when any exists (goal 60). Rules and thresholds (all from feat/tactical-catalogue):
 
 | Rule | Fails when |
 |---|---|
@@ -172,7 +172,7 @@ A render is identified by `(layout JSON bytes, origin, library, library_version,
 
 ## State transitions
 
-None for rendering. `tektomancer tactical placeholders` writes the placeholder directory (replacing it only with `--out` pointing at it).
+None for rendering. `tekto tactical placeholders` writes the placeholder directory (replacing it only with `--out` pointing at it).
 
 ## Invariants
 
@@ -187,7 +187,7 @@ None for rendering. `tektomancer tactical placeholders` writes the placeholder d
 
 ## Outcomes & side effects
 
-An RGBA image of `width·ppsq × height·ppsq` pixels. `tektomancer tactical render` writes PNGs; the service writes nothing to disk.
+An RGBA image of `width·ppsq × height·ppsq` pixels. `tekto tactical render` writes PNGs; the service writes nothing to disk.
 
 ## Dimensions not in play
 

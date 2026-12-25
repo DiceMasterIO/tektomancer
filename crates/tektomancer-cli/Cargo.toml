@@ -5,10 +5,10 @@ edition.workspace = true
 license.workspace = true
 publish = false
 repository.workspace = true
-description = "The tektomancer command-line binary"
+description = "The tekto command-line program"
 
 [[bin]]
-name = "tektomancer"
+name = "tekto"
 path = "src/main.rs"
 
 [dependencies]

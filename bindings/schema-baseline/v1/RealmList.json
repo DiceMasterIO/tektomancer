@@ -26,7 +26,7 @@
           "type": "string"
         },
         "government_label": {
-          "description": "Readable government; absent before `tektomancer society build`.",
+          "description": "Readable government; absent before `tekto society build`.",
           "type": [
             "string",
             "null"
@@ -64,7 +64,7 @@
           "type": "integer"
         },
         "rank": {
-          "description": "`kingdom`, `duchy` or `county`; absent before `tektomancer society build`.",
+          "description": "`kingdom`, `duchy` or `county`; absent before `tekto society build`.",
           "type": [
             "string",
             "null"
@@ -79,7 +79,7 @@
               "type": "null"
             }
           ],
-          "description": "Present ruler; absent before `tektomancer society build`."
+          "description": "Present ruler; absent before `tekto society build`."
         },
         "seat": {
           "description": "Seat settlement id, a decimal string.",
@@ -93,7 +93,7 @@
           "type": "array"
         },
         "style": {
-          "description": "Formal style (\"the Duchy of Veld\"); absent before `tektomancer society build`.",
+          "description": "Formal style (\"the Duchy of Veld\"); absent before `tekto society build`.",
           "type": [
             "string",
             "null"

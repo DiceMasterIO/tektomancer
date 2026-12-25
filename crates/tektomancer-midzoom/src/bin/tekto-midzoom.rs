@@ -1,4 +1,4 @@
-//! `tektomancer-midzoom`: render relief crops and tiles from a stored world, for
+//! `tekto-midzoom`: render relief crops and tiles from a stored world, for
 //! visual review and timing.
 
 use clap::Parser;
@@ -8,7 +8,10 @@ use std::time::Instant;
 use tektomancer_midzoom::{render_window, Pyramid, ReliefWorld};
 
 #[derive(Parser)]
-#[command(about = "Render a mid-zoom relief crop of a stored tektomancer world")]
+#[command(
+    name = "tekto-midzoom",
+    about = "Render a mid-zoom relief crop of a stored tektomancer world"
+)]
 struct Args {
     /// World directory.
     #[arg(long)]

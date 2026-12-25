@@ -82,7 +82,7 @@ echo "== user, port, cli"
 [ "$(docker exec "$name" id -u)" = 10001 ] || fail "not running as 10001"
 [ "$(docker inspect -f '{{.Config.User}}' "$tag")" = tektomancer ] || fail "image user is not tektomancer"
 docker inspect -f '{{json .Config.ExposedPorts}}' "$tag" | grep -q 8787 || fail "8787 not exposed"
-docker run --rm --entrypoint tektomancer "$tag" --version | grep -q '^tektomancer' || fail "tektomancer --version"
+docker run --rm --entrypoint tekto "$tag" --version | grep -q '^tekto ' || fail "tekto --version"
 
 echo "== docker stop under 3 s (SIGTERM)"
 start="$(date +%s%N)"

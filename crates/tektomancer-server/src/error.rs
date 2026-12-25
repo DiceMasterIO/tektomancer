@@ -230,7 +230,7 @@ impl IntoResponse for ServerError {
         let (status, _) = self.classify();
         if status.is_server_error() {
             // The body is redacted; the log keeps the full detail.
-            eprintln!("tektomancer-server: {status} {self}");
+            eprintln!("tekto-server: {status} {self}");
         }
         if let Self::Block(BlockError::NotYet { planned_source }) = &self {
             let body = NotYetError {

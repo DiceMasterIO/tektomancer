@@ -27,7 +27,7 @@ paths_covered:
 
 # Data flow
 
-The pipeline has two halves. Three offline CLI batches write files under one world directory: `tektomancer generate`, `tektomancer settle` and `tektomancer society build` (`crates/tektomancer-cli/src/main.rs:365`, `crates/tektomancer-cli/src/society.rs:1`). `tektomancer-server` reads those files and computes everything else per request, behind bounded in-memory caches (`crates/tektomancer-server/src/lib.rs:209`). Physical generation internals (tectonics, formation recipes, the hydrology solve) are covered in `logic/01`–`02` and `01-architecture.md`. This chapter traces them only as far as their published files.
+The pipeline has two halves. Three offline CLI batches write files under one world directory: `tekto generate`, `tekto settle` and `tekto society build` (`crates/tektomancer-cli/src/main.rs:365`, `crates/tektomancer-cli/src/society.rs:1`). `tektomancer-server` reads those files and computes everything else per request, behind bounded in-memory caches (`crates/tektomancer-server/src/lib.rs:209`). Physical generation internals (tectonics, formation recipes, the hydrology solve) are covered in `logic/01`–`02` and `01-architecture.md`. This chapter traces them only as far as their published files.
 
 ## Lifecycles
 
@@ -48,12 +48,12 @@ The pipeline has two halves. Three offline CLI batches write files under one wor
 | Town plans | Not stored (computed during `society build`, then discarded) | `World::plan`, LRU of 64 (`crates/tektomancer-people/src/plans.rs:11`, `crates/tektomancer-people/src/plans.rs:161`) |
 | Refined tactical blocks | Not stored | `Pipeline.cache`, 256 cells (`crates/tektomancer-blocks/src/pipeline.rs:110`, `crates/tektomancer-server/src/tactical/refine_blocks.rs:24`) |
 | Composed blocks, renders, PNG/WebP/JSON bodies | Not stored | `ByteLru` caches (`crates/tektomancer-server/src/tactical/mod.rs:168`) |
-| Dungeons | Only by `tektomancer dungeon --out` (`crates/tektomancer-cli/src/dungeon.rs:94`) | Regenerated per request. Only the PNG is cached (`crates/tektomancer-server/src/tactical/dungeon.rs:76`). |
-| Overview PNG and tiles (with or without society overlay and labels) | Not stored. A render goes through a temp scratch directory that is removed on drop (`crates/tektomancer-server/src/overview.rs:208`, `crates/tektomancer-server/src/overview.rs:228`). | `Overview.pngs`, `tiles` and `base` (`crates/tektomancer-server/src/overview/options.rs:77`) |
+| Dungeons | Only by `tekto dungeon --out` (`crates/tektomancer-cli/src/dungeon.rs:94`) | Regenerated per request. Only the PNG is cached (`crates/tektomancer-server/src/tactical/dungeon.rs:76`). |
+| Overview PNG and tiles (with or without society overlay and labels) | Not stored. A render goes through a temp scratch directory that is removed on drop (`crates/tektomancer-server/src/overview.rs:207`, `crates/tektomancer-server/src/overview.rs:227`). | `Overview.pngs`, `tiles` and `base` (`crates/tektomancer-server/src/overview/options.rs:77`) |
 | Mid-zoom relief tiles | Not stored | `Relief.tiles` (`crates/tektomancer-server/src/relief.rs:123`) |
-| Tactical asset library | `catalog.json` plus images, from `tektomancer tactical import` (`crates/tektomancer-art-import/src/lib.rs:96`) or the placeholder generator | Loaded and pre-scaled at start (`crates/tektomancer-server/src/tactical/mod.rs:199`) |
+| Tactical asset library | `catalog.json` plus images, from `tekto tactical import` (`crates/tektomancer-art-import/src/lib.rs:96`) or the placeholder generator | Loaded and pre-scaled at start (`crates/tektomancer-server/src/tactical/mod.rs:199`) |
 
-### 1. `tektomancer generate` (continent → areas → terrain)
+### 1. `tekto generate` (continent → areas → terrain)
 
 1. CLI `run_generate` picks the source. `--terrain` defaults to `Fine` since recipe 9 (`crates/tektomancer-cli/src/main.rs:53`). Fine calls `generate_from_fine_recipe`, default recipe 9, and legacy calls `tektomancer::generate` (`crates/tektomancer-cli/src/generate.rs:85`, `crates/tektomancer-cli/src/generate.rs:95`, `crates/tektomancer-core/src/formats/manifest.rs:58`). Recipe 9 also selects its climate (`continent::climate9`) and the shared solve's rules (`hydrology::physics::SolvePhysics::for_recipe`, Budyko runoff, HAND to standing water, hashed flat ties).
 2. The fine path admits resources and refuses an occupied output (`crates/tektomancer-gen/src/orchestrator/fine_delivery.rs:254`). It then loops over up to `CONTINENT_ATTEMPTS` candidates (`crates/tektomancer-gen/src/orchestrator/fine_delivery.rs:260`). Each candidate is either formed (`fine_formation::generate`, `:294`) or spectral then valley-carved (`fine_source::generate`, `:307`; `fine_valleys::carve`, `:330`). A candidate must pass the land gate and the river gate (`:369`). The accepted file goes to `generate_world_from_formed_terrain`. The private source stage is removed either way .
@@ -67,7 +67,7 @@ The pipeline has two halves. Three offline CLI batches write files under one wor
 5. Next come water forms (`crates/tektomancer-gen/src/orchestrator/final_writes.rs:168`), global hydrology tables (`:373`), and the continent overview and objects (`:417`, `:423`).
 6. `output.commit` renames the manifest last (`crates/tektomancer-gen/src/orchestrator/final_writes.rs:188`, `crates/tektomancer-gen/src/orchestrator/publication.rs:122`). The manifest's `settlement_count` is written as 0 (`crates/tektomancer-gen/src/orchestrator.rs:310`), and no later stage rewrites `world.json`.
 
-### 2. `tektomancer settle` (settlements, roads, realms, land use)
+### 2. `tekto settle` (settlements, roads, realms, land use)
 
 1. `society::settle` calls `tektomancer_settle::generate` with a 16 GiB budget (`crates/tektomancer-cli/src/society.rs:28`, `crates/tektomancer-settle/src/grid.rs:15`).
 2. `generate` loads the world. `load_grid` reads every area uncached (`World::read_area`) into one global `Grid` (`crates/tektomancer-settle/src/lib.rs:171`, `crates/tektomancer-settle/src/load.rs:20`).
@@ -83,7 +83,7 @@ The pipeline has two halves. Three offline CLI batches write files under one wor
    - stats (`:106`)
 4. `write` encodes every file before writing the first, then writes them one by one with `std::fs::write` into `<world>/society/` (`crates/tektomancer-settle/src/lib.rs:180`).
 
-### 3. `tektomancer society build` (town plans, society, notables)
+### 3. `tekto society build` (town plans, society, notables)
 
 1. `society::run` calls `tektomancer_people::build` (`crates/tektomancer-cli/src/society.rs:42`, `crates/tektomancer-people/src/build.rs:46`).
 2. `compute` opens a `SharedSource` and reads `settlements.json` and `roads.json` (`crates/tektomancer-people/src/build.rs:59`, `crates/tektomancer-people/src/files.rs:91`).
@@ -159,12 +159,12 @@ The pipeline has two halves. Three offline CLI batches write files under one wor
 
 ### 7. Overview and relief tiles
 
-1. `/v1/overview.png` (`crates/tektomancer-server/src/routes.rs:339`): `?overlay=society|none` resolves through `Overview::society`: absent, the layer follows the world (on when `society/` exists, never on the oblique look); `society` on a world without it is a 400 (`crates/tektomancer-server/src/overview/routes.rs:49`, `crates/tektomancer-server/src/overview.rs:112`). `Overview::png` checks the `pngs` cache (key quality, style, society), then serialises renders behind `render` (`crates/tektomancer-server/src/overview.rs:330`). `render` calls `tektomancer_midzoom::export::export_overview` with `SocietyMode::On` or `Off` into a temp scratch directory, reads the file back and drops the directory (`crates/tektomancer-server/src/overview.rs:228`).
+1. `/v1/overview.png` (`crates/tektomancer-server/src/routes.rs:339`): `?overlay=society|none` resolves through `Overview::society`: absent, the layer follows the world (on when `society/` exists, never on the oblique look); `society` on a world without it is a 400 (`crates/tektomancer-server/src/overview/routes.rs:49`, `crates/tektomancer-server/src/overview.rs:112`). `Overview::png` checks the `pngs` cache (key quality, style, society), then serialises renders behind `render` (`crates/tektomancer-server/src/overview.rs:329`). `render` calls `tektomancer_midzoom::export::export_overview` with `SocietyMode::On` or `Off` into a temp scratch directory, reads the file back and drops the directory (`crates/tektomancer-server/src/overview.rs:227`).
 2. `/v1/tiles/overview/{z}/{x}/{y}` (`crates/tektomancer-server/src/overview/routes.rs:69`):
    - Checks the `tiles` cache.
    - The tile key is `(z, x, y, format, oblique, labelled, society)`; `?labels=0` leaves names off, and the oblique pyramid never carries labels (`crates/tektomancer-server/src/overview/options.rs:71`, `crates/tektomancer-server/src/overview/routes.rs:62`).
    - On a miss, `base` decodes the `tile_base_px` (default 4096) Atlas or AtlasOblique PNG once per `(oblique, society)` and keeps it (at most three live, since oblique never carries society) (`crates/tektomancer-server/src/overview.rs:154`).
-   - `tiles::cut` cuts the tile, `Labeler::draw_rgba` draws the gazetteer's names when the world has them, and the tile is PNG- or WebP-encoded (`crates/tektomancer-server/src/overview.rs:188`, `crates/tektomancer-server/src/overview.rs:246`).
+   - `tiles::cut` cuts the tile, `Labeler::draw_rgba` draws the gazetteer's names when the world has them, and the tile is PNG- or WebP-encoded (`crates/tektomancer-server/src/overview.rs:187`, `crates/tektomancer-server/src/overview.rs:245`).
 3. `/v1/tiles/relief/{z}/{x}/{y}.webp` (`crates/tektomancer-server/src/overview/routes.rs:107`): `Relief::tile` checks the cache, then calls `tektomancer_midzoom::render_tile` for levels past the overview's native zoom and encodes WebP (`crates/tektomancer-server/src/relief.rs:144`, `crates/tektomancer-midzoom/src/tile.rs:54`); with `labels` on (the default, `?labels=0` off) it draws the gazetteer's names via `tektomancer_midzoom::labels::draw_tile` (`crates/tektomancer-server/src/relief.rs:147`). Relief exists only for manifests with fine recipe ≥ 5 (`crates/tektomancer-server/src/relief.rs:67`).
 
 ### 8. Contract, settlement and NPC requests
@@ -188,7 +188,7 @@ The pipeline has two halves. Three offline CLI batches write files under one wor
 
 1. `/v1/tactical/dungeon[.png|/scene]` chooses a seed from `?seed` or from `site_seed(world seed, gx, gy, kind)` and calls `tektomancer_dungeon::generate` per request (`crates/tektomancer-server/src/tactical/dungeon.rs:76`, `crates/tektomancer-dungeon/src/lib.rs:227`, `crates/tektomancer-dungeon/src/lib.rs:239`).
 2. The PNG uses a `RenderKey` with `Anchor::Name`, so the image goes through the `pngs` and `renders` caches. The level itself is regenerated on every request (`crates/tektomancer-server/src/tactical/dungeon.rs:158`).
-3. The CLI `tektomancer dungeon` writes layout, rules, meta and scene JSON files (`crates/tektomancer-cli/src/dungeon.rs:94`).
+3. The CLI `tekto dungeon` writes layout, rules, meta and scene JSON files (`crates/tektomancer-cli/src/dungeon.rs:94`).
 
 ### 10. Tactical bake (`POST /v1/tactical/bake`)
 
@@ -206,14 +206,14 @@ The pipeline has two halves. Three offline CLI batches write files under one wor
 ### 12. Art library (offline)
 
 1. `tools/art-gen` (Node scripts) produces raw images; `safety.mjs` plans the worst-case spend against `--max-spend` / `--max-images` before any POST and reconciles a POST whose reply was lost so a dropped connection does not bill twice (`tools/art-gen/safety.mjs:1`, `tools/art-gen/generate.mjs:19`).
-2. `tektomancer tactical import` runs `tektomancer_art_import::import`, which cuts out, mattes, fits and grades the images and writes `catalog.json` plus images (`crates/tektomancer-cli/src/tactical_import.rs:1`, `crates/tektomancer-art-import/src/lib.rs:96`).
+2. `tekto tactical import` runs `tektomancer_art_import::import`, which cuts out, mattes, fits and grades the images and writes `catalog.json` plus images (`crates/tektomancer-cli/src/tactical_import.rs:1`, `crates/tektomancer-art-import/src/lib.rs:96`).
 3. The server loads a `top:…:bottom` library stack at start (`crates/tektomancer-server/src/main.rs:44`, `crates/tektomancer-tactical/src/library_stack.rs:95`).
 
 ## State
 
 | Store | Owner (site) | Key | Bound | Mutated by |
 |---|---|---|---|---|
-| World directory files | offline CLI | path | disk | `tektomancer generate`, `tektomancer settle`, `tektomancer society build` only. The server never writes it. |
+| World directory files | offline CLI | path | disk | `tekto generate`, `tekto settle`, `tekto society build` only. The server never writes it. |
 | `World.areas` | `crates/tektomancer/src/world.rs:23` | area | unbounded `OnceLock` per area, never evicted | First `World::area` call. `WorldSource::cell` uses it (`crates/tektomancer-refine/src/world_source.rs:236`). |
 | `WorldSource.index` / `fine` | `crates/tektomancer-refine/src/world_source.rs:52` | area / fine node | index unbounded; fine cleared at 2²¹ entries (`:15`) | refine and people reads |
 | `WorldQuery.areas` / `derived` / `windows` | `crates/tektomancer-server/src/query.rs:58` | `AreaCoord` | 1 GiB / 256 MiB / 512 MiB `ByteLru` (`:36`) | contract routes |
@@ -248,10 +248,10 @@ The pipeline has two halves. Three offline CLI batches write files under one wor
 | Settle writes | `std::fs::write` per file (`crates/tektomancer-settle/src/lib.rs:180`) | none beyond encode-before-write |
 | Society build writes | `write_json`, `files::write` (`crates/tektomancer-society/src/output.rs:20`, `crates/tektomancer-people/src/files.rs:80`) | none |
 | Server world reads | `World::load`, `read_area`, the fine reader behind a `Mutex` (`crates/tektomancer-server/src/query.rs:57`) | read-only |
-| Server temp files | overview render scratch under `std::env::temp_dir()` (`crates/tektomancer-server/src/overview.rs:339`) | unique create-dir names; removed on drop |
+| Server temp files | overview render scratch under `std::env::temp_dir()` (`crates/tektomancer-server/src/overview.rs:338`) | unique create-dir names; removed on drop |
 | Server network | axum on hyper http1 with header timeout and connection cap (`crates/tektomancer-server/src/serve.rs:41`); CORS limited to localhost origins (`crates/tektomancer-server/src/routes.rs:108`) | — |
 | Server logging | `eprintln!` per tactical request, bake request and prefetch job (`crates/tektomancer-server/src/tactical/routes.rs:147`, `crates/tektomancer-server/src/tactical/prefetch.rs:227`, `crates/tektomancer-server/src/tactical/bake_routes.rs:68`) | stderr only |
-| Container healthcheck | `tektomancer-server --probe` opens a loopback TCP connection, sends `GET /v1/health` and exits 0 on `200` (`crates/tektomancer-server/src/probe.rs:1`, `crates/tektomancer-server/src/main.rs:131`) | std-only, no async runtime; serves nothing |
+| Container healthcheck | `tekto-server --probe` opens a loopback TCP connection, sends `GET /v1/health` and exits 0 on `200` (`crates/tektomancer-server/src/probe.rs:1`, `crates/tektomancer-server/src/main.rs:131`) | std-only, no async runtime; serves nothing |
 | CPU work off the async runtime | every handler body runs in `spawn_blocking` (`crates/tektomancer-server/src/routes.rs:148`); prefetch on its own OS threads (`crates/tektomancer-server/src/tactical/prefetch.rs:179`) | — |
 
 There are no outbound network calls (the `--probe` check and the offline art-gen client talk to loopback only), databases or message queues anywhere in the pipeline. The viewer's only I/O is `fetch` to the configured API base plus `localStorage`.

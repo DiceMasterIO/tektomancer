@@ -12,7 +12,7 @@ paths_covered:
 
 # 20 — Tactical art generation (art-gen prompt pack and Slopify driver)
 
-> Descriptive extraction of current behavior at commit 022ce7cb5707, not a normative design. It owns two entry points: `node tools/art-gen/build-prompts.mjs [--check]`, which builds `tools/art-gen/prompts.json` from `checklist.csv` and `expansion.mjs`, and `node tools/art-gen/generate.mjs [options]`, which selects assets from `prompts.json`, submits them to a local Slopify server, waits, downloads the images and writes an `import.toml` manifest. Shared helpers live in `tools/art-gen/lib.mjs`. The output folder is consumed by `tektomancer tactical import` ([19](19-art-import.md)). `README.md` and `plan.md` state intent; every fact below is cited from the `.mjs` source or the tests.
+> Descriptive extraction of current behavior at commit 022ce7cb5707, not a normative design. It owns two entry points: `node tools/art-gen/build-prompts.mjs [--check]`, which builds `tools/art-gen/prompts.json` from `checklist.csv` and `expansion.mjs`, and `node tools/art-gen/generate.mjs [options]`, which selects assets from `prompts.json`, submits them to a local Slopify server, waits, downloads the images and writes an `import.toml` manifest. Shared helpers live in `tools/art-gen/lib.mjs`. The output folder is consumed by `tekto tactical import` ([19](19-art-import.md)). `README.md` and `plan.md` state intent; every fact below is cited from the `.mjs` source or the tests.
 
 Rule names below are descriptive labels for observed behavior; code may cite them as `// logic/20 §<rule>`.
 
@@ -165,14 +165,14 @@ On by default (`generate.mjs:199-207`): `draft.reviews = {provider, model, think
 ### §gen-files
 
 - File stem: `rawStem(id)` turns a trailing `.altN` into `__altN` (`lib.mjs:96-98`), so the importer's sorted file order numbers alts like the prompt ids (`lib.mjs:92-95`; asserted, `art-gen.test.mjs:221-228`, `mock-slopify.test.mjs:23`).
-- Extension by magic bytes (`generate.mjs:532-538`): `.png`, `.jpg`, `.webp`, else `.bin`. `.webp` and `.bin` are saved with a `WARNING … tektomancer tactical import cannot read; convert it to PNG.` (`generate.mjs:595-596`).
+- Extension by magic bytes (`generate.mjs:532-538`): `.png`, `.jpg`, `.webp`, else `.bin`. `.webp` and `.bin` are saved with a `WARNING … tekto tactical import cannot read; convert it to PNG.` (`generate.mjs:595-596`).
 - `downloadedFile` recognises only `.png` and `.jpg` (`generate.mjs:269-275`).
 
 ### §gen-manifest
 
 - `<out>/import.toml` is rewritten in full from state after every download and at the end (`generate.mjs:559-565, 605, 856, 937`), listing only records whose `file` exists, sorted by file name (`:560-563`).
-- Content (`generate.mjs:379-420`): header comments naming `tektomancer tactical import <this folder> --out assets/tactical/ai --manifest <this file>` (`:382-383`); `[library]` with `name = "tektomancer-ai"`, `version = "0.1.0"`, `licence` (`--licence`, default `LicenseRef-AI-generated`, `generate.mjs:29-31`), `tool = "Slopify"`, `model` only when all records share one model, `author = "tools/art-gen"`; per asset a comment with project id, Library prompt and timestamp, then `[[asset]]` with `file, prompt, tool = "Slopify (<provider>)", model, footprint`, `structured = true` when set, and from the current `prompts.json` entry: `layer`, integer `height_ft`, `cover`, boolean `blocks_sight/blocks_movement/difficult_terrain`, and `tags = {biome, culture, wealth, function, free}` (`:404-416`). Strings are TOML-escaped (`:369-377`). Asserted (`art-gen.test.mjs:264-295`, `mock-slopify.test.mjs:29-36`).
-- Hand-off: this folder and manifest are the input of `tektomancer tactical import` ([19](19-art-import.md)).
+- Content (`generate.mjs:379-420`): header comments naming `tekto tactical import <this folder> --out assets/tactical/ai --manifest <this file>` (`:382-383`); `[library]` with `name = "tektomancer-ai"`, `version = "0.1.0"`, `licence` (`--licence`, default `LicenseRef-AI-generated`, `generate.mjs:29-31`), `tool = "Slopify"`, `model` only when all records share one model, `author = "tools/art-gen"`; per asset a comment with project id, Library prompt and timestamp, then `[[asset]]` with `file, prompt, tool = "Slopify (<provider>)", model, footprint`, `structured = true` when set, and from the current `prompts.json` entry: `layer`, integer `height_ft`, `cover`, boolean `blocks_sight/blocks_movement/difficult_terrain`, and `tags = {biome, culture, wealth, function, free}` (`:404-416`). Strings are TOML-escaped (`:369-377`). Asserted (`art-gen.test.mjs:264-295`, `mock-slopify.test.mjs:29-36`).
+- Hand-off: this folder and manifest are the input of `tekto tactical import` ([19](19-art-import.md)).
 
 ### §gen-retry
 

@@ -11,7 +11,7 @@ description = "Town layouts for tektomancer: street and plot plans, and 5-ft tac
 path = "src/lib.rs"
 
 [[bin]]
-name = "tektomancer-town"
+name = "tekto-town"
 path = "src/main.rs"
 
 [dependencies]

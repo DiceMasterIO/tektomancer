@@ -83,7 +83,7 @@ export function App() {
           <div className="notice error">
             <p>Could not load the world from {client.base}.</p>
             <p className="muted">{describeError(world.error)}</p>
-            <p className="muted">Start a server with <code>tektomancer-server --world out/micro42 --port 8787</code>, or change the API URL above.</p>
+            <p className="muted">Start a server with <code>tekto-server --world out/micro42 --port 8787</code>, or change the API URL above.</p>
           </div>
         )}
         {world.state === "ok" && view === "world" && <WorldView client={client} world={world.value} />}

@@ -121,7 +121,7 @@ jobs:
           # The smoke world comes from the checked linux binary; the script then
           # builds the placeholder image from the same Dockerfile and exercises it.
           tar -xzf "dist/tektomancer-$VERSION-x86_64-unknown-linux-gnu.tar.gz" -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/tektomancer-$VERSION-x86_64-unknown-linux-gnu/tektomancer" generate --seed 42 --micro --out "$RUNNER_TEMP/world"
+          "$RUNNER_TEMP/tektomancer-$VERSION-x86_64-unknown-linux-gnu/tekto" generate --seed 42 --micro --out "$RUNNER_TEMP/world"
           tools/docker-smoke.sh "$RUNNER_TEMP/world"
       - name: Tags and labels
         id: meta

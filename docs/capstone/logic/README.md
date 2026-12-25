@@ -26,11 +26,11 @@ The generation, export, loading and preview chapters (01–07) describe current 
 | Naming: deterministic, culture-consistent, original names | [15-naming.md](15-naming.md) |
 | Service API: HTTP routes, versioning, caching and TS bindings | [16-service-api.md](16-service-api.md) |
 | Mid-zoom relief: on-demand ~10 m refinement, relief tiles and worked land | [17-midzoom-relief.md](17-midzoom-relief.md) |
-| Dungeons and caves: `tektomancer dungeon` and `/v1/tactical/dungeon*` | [18-dungeons-and-caves.md](18-dungeons-and-caves.md) |
-| Art import: `tektomancer tactical import`, raw AI images to a validated library | [19-art-import.md](19-art-import.md) |
+| Dungeons and caves: `tekto dungeon` and `/v1/tactical/dungeon*` | [18-dungeons-and-caves.md](18-dungeons-and-caves.md) |
+| Art import: `tekto tactical import`, raw AI images to a validated library | [19-art-import.md](19-art-import.md) |
 | Art generation: `tools/art-gen` prompt pack and Slopify driver | [20-art-generation.md](20-art-generation.md) |
-| Society build: `tektomancer society build` (town plans, society simulation, stored notables) | [21-society-build.md](21-society-build.md) |
-| Developer inspection: `tektomancer-settle render`, `tektomancer-town`, `tektomancer-refine stats/survey`, `/v1/tactical/library` | [22-developer-inspection.md](22-developer-inspection.md) |
+| Society build: `tekto society build` (town plans, society simulation, stored notables) | [21-society-build.md](21-society-build.md) |
+| Developer inspection: `tekto-settle render`, `tektomancer-town`, `tekto-refine stats/survey`, `/v1/tactical/library` | [22-developer-inspection.md](22-developer-inspection.md) |
 
 ## Rule index (08–22)
 

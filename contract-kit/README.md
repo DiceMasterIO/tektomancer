@@ -2,7 +2,7 @@
 
 The Tektomancer side of the Tektomancer ↔ DiceMaster contract test (1.0 task 10). It pins **which bytes** a
 client of `/v1` may rely on, for one canonical world, one Tektomancer release and the committed
-placeholder library, and lets anyone prove that a running `tektomancer-server` (a local build or the
+placeholder library, and lets anyone prove that a running `tekto-server` (a local build or the
 published image) serves exactly them.
 
 | Path | Holds |
@@ -28,18 +28,18 @@ One world, the same for every campaign: MICRO, seed 42, fine terrain at the rele
 recipe (9 from the recipe-9 change; 7 in 0.8.1), settled and society-built. With the release CLI:
 
 ```sh
-tektomancer generate --seed 42 --micro --terrain fine --out out/kit42
-tektomancer settle --world out/kit42
-tektomancer society build --world out/kit42
+tekto generate --seed 42 --micro --terrain fine --out out/kit42
+tekto settle --world out/kit42
+tekto society build --world out/kit42
 ```
 
 or with the image, writing into a host directory:
 
 ```sh
 img=ghcr.io/dicemasterio/tektomancer:<arda_version>
-docker run --rm -v /abs/worlds:/worlds --entrypoint tektomancer $img generate --seed 42 --micro --terrain fine --out /worlds/kit42
-docker run --rm -v /abs/worlds:/worlds --entrypoint tektomancer $img settle --world /worlds/kit42
-docker run --rm -v /abs/worlds:/worlds --entrypoint tektomancer $img society build --world /worlds/kit42
+docker run --rm -v /abs/worlds:/worlds --entrypoint tekto $img generate --seed 42 --micro --terrain fine --out /worlds/kit42
+docker run --rm -v /abs/worlds:/worlds --entrypoint tekto $img settle --world /worlds/kit42
+docker run --rm -v /abs/worlds:/worlds --entrypoint tekto $img society build --world /worlds/kit42
 ```
 
 The result must equal `world.txt` file for file. With [`b3sum`](https://github.com/BLAKE3-team/BLAKE3):
@@ -53,13 +53,13 @@ About a minute and a half on a desktop. The kit's own test (below) builds the sa
 through the library API (`tektomancer::generate_from_fine_source`, `tektomancer_settle::generate`,
 `tektomancer_people::build`); with recipe 9 the CLI output and that fixture were byte-identical in all
 47 files (as on 0.8.1 with recipe 7). Fine terrain is the CLI default since recipe 9, so
-`--terrain fine` may be omitted; `tektomancer generate --terrain legacy` is the legacy terrain and is
+`--terrain fine` may be omitted; `tekto generate --terrain legacy` is the legacy terrain and is
 **not** the canonical world.
 
 ## Serving it
 
 ```sh
-tektomancer-server --world out/kit42 --port 8787 --library assets/tactical/placeholder
+tekto-server --world out/kit42 --port 8787 --library assets/tactical/placeholder
 ```
 
 Default limits, no `--sheet-mapping`, the placeholder library (`library_version` in the
@@ -179,7 +179,7 @@ Written for DiceMaster's Tektomancer tests (`capstone/06-testing.md`), which do 
 - **Pinning.** DiceMaster pins `ghcr.io/dicemasterio/tektomancer:<arda_version>` and the kit of the
   same Tektomancer tag. A version bump means a new kit; DiceMaster copies (or vendors by tag) the
   whole `contract-kit/` directory and never edits it.
-- **World.** The canonical world above replaces `tektomancer generate --seed 42 --micro --out
+- **World.** The canonical world above replaces `tekto generate --seed 42 --micro --out
   infra/local/worlds/micro-42` (legacy terrain, no society). Generate it with the pinned image
   and check it against `world.txt`.
 - **`tektomancer.replay.test.ts`** replays `golden/` through the `world` adapter (keyed by case `uri`

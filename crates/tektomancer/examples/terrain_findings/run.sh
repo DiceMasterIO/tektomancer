@@ -27,7 +27,7 @@ PANEL=(
 
 cargo build --release -q -p tektomancer-cli
 cargo build --release -q -p tektomancer --example terrain_findings
-TEKTOMANCER=target/release/tektomancer
+TEKTOMANCER=target/release/tekto
 TOOL=target/release/examples/terrain_findings
 REV=$(git rev-parse HEAD)
 

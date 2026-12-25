@@ -1,4 +1,4 @@
-//! `tektomancer-refine`: render, export and survey tactical blocks.
+//! `tekto-refine`: render, export and survey tactical blocks.
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -7,7 +7,7 @@ use tektomancer_refine::{refine_window, CellKey, RefineError, Source, WorldSourc
 
 #[derive(Parser)]
 #[command(
-    name = "tektomancer-refine",
+    name = "tekto-refine",
     about = "Tactical terrain refinement for tektomancer worlds"
 )]
 struct Cli {
@@ -85,7 +85,7 @@ fn main() -> std::process::ExitCode {
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("tektomancer-refine: {e}");
+            eprintln!("tekto-refine: {e}");
             std::process::ExitCode::FAILURE
         }
     }
@@ -202,13 +202,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Cmd::Survey { world } => {
             let world = tektomancer::World::load(&world)?;
             let src = WorldSource::new(&world)?;
-            tektomancer_refine_survey(&src)?;
+            survey(&src)?;
         }
     }
     Ok(())
 }
 
-fn tektomancer_refine_survey(src: &WorldSource) -> Result<(), RefineError> {
+fn survey(src: &WorldSource) -> Result<(), RefineError> {
     use tektomancer::{Cover, TerrainKind};
     let (w, h) = src.cells_wide_high();
     let names = [

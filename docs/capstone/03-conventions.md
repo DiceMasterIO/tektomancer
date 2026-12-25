@@ -55,7 +55,7 @@ Arithmetic: world generation, export and the core codec are integer/fixed-point 
 
 | Convention | Observed form | Example |
 |---|---|---|
-| Crate names | `tektomancer-<domain>`; the facade is `tektomancer`, the CLI binary is `tektomancer` | `crates/tektomancer-cli/Cargo.toml:11` |
+| Crate and program names | crates `tektomancer-<domain>`, with the facade `tektomancer`; programs `tekto` (the CLI) and `tekto-<domain>`, so that what people type stays short | `crates/tektomancer-cli/Cargo.toml:11` |
 | Crate error type | `<Domain>Error` in `src/error.rs` (or `lib.rs`), one per crate | `crates/tektomancer-town/src/error.rs:8`, `crates/tektomancer-wfc/src/lib.rs:28` |
 | Result alias | `<Domain>Result<T>` where present (2 crates) | `crates/tektomancer-server/src/error.rs:247`, `crates/tektomancer-art-import/src/error.rs:46` |
 | Per-crate RNG module | `src/rng.rs` (`tektomancer-core`, `tektomancer-names`, `tektomancer-npc`, `tektomancer-settle`, `tektomancer-society`, `tektomancer-town`, `tektomancer-dungeon`), `src/hash.rs` in `tektomancer-wfc`: the crate's keying and its draws, over the generator and hashes of `tektomancer-ids` (`src/hash.rs`); `tektomancer-core` (ChaCha8) and `tektomancer-npc` (xoshiro256\*\*) keep their own generators | `crates/tektomancer-town/src/rng.rs:1` |
@@ -125,7 +125,7 @@ Viewer (shallow): `apps/viewer/tsconfig.app.json:10` sets `strict`, `noUnchecked
 
 ## Determinism and keyed hashing
 
-No ambient randomness or wall clock reaches generated data. `Instant::now` appears only for timing logs and deadlines (`crates/tektomancer-server/src/tactical/routes.rs:67`, `crates/tektomancer-server/src/tactical/prefetch.rs:199`, `crates/tektomancer-refine/src/bin/tektomancer-refine.rs:115`, `crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:52`); no `thread_rng`, `rand::random`, `OsRng` or `SystemTime::now` in `src/`. Every random value is a pure function of the world seed and a key naming the decision, so draw order does not change output.
+No ambient randomness or wall clock reaches generated data. `Instant::now` appears only for timing logs and deadlines (`crates/tektomancer-server/src/tactical/routes.rs:67`, `crates/tektomancer-server/src/tactical/prefetch.rs:199`, `crates/tektomancer-refine/src/bin/tekto-refine.rs:115`, `crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs:55`); no `thread_rng`, `rand::random`, `OsRng` or `SystemTime::now` in `src/`. Every random value is a pure function of the world seed and a key naming the decision, so draw order does not change output.
 
 | Scheme | Construction | Users | Site |
 |---|---|---|---|
@@ -144,9 +144,9 @@ Libraries return typed `Result`s built with `thiserror` (74 `derive(.. Error)` s
 | Boundary | Mechanism | Site |
 |---|---|---|
 | HTTP | `ServerError` → `(StatusCode, code)` via `classify`; JSON `ApiError` body with stable `code`; absolute paths redacted from messages | `crates/tektomancer-server/src/error.rs:19`, `crates/tektomancer-server/src/error.rs:121`, `crates/tektomancer-server/src/error.rs:197` |
-| `tektomancer` CLI | `anyhow::Result` with `.context(..)` | `crates/tektomancer-cli/src/main.rs:365`, `crates/tektomancer-cli/src/main.rs:267` |
-| `tektomancer-town`, `tektomancer-settle`, `tektomancer-server` binaries | `fn main() -> ExitCode` | `crates/tektomancer-town/src/main.rs:260`, `crates/tektomancer-settle/src/main.rs:42`, `crates/tektomancer-server/src/main.rs:143` |
-| `tektomancer-refine`, `tektomancer-midzoom` dev binaries | `Box<dyn std::error::Error>` | `crates/tektomancer-refine/src/bin/tektomancer-refine.rs:94`, `crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:41` |
+| `tekto` CLI | `anyhow::Result` with `.context(..)` | `crates/tektomancer-cli/src/main.rs:365`, `crates/tektomancer-cli/src/main.rs:267` |
+| `tekto-town`, `tekto-settle`, `tekto-server` binaries | `fn main() -> ExitCode` | `crates/tektomancer-town/src/main.rs:257`, `crates/tektomancer-settle/src/main.rs:43`, `crates/tektomancer-server/src/main.rs:143` |
+| `tektomancer-refine`, `tektomancer-midzoom` dev binaries | `Box<dyn std::error::Error>` | `crates/tektomancer-refine/src/bin/tekto-refine.rs:94`, `crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs:44` |
 
 Logging: no `log` or `tracing` crate. The server writes `eprintln!` lines for 5xx errors and per-request tactical timings (`crates/tektomancer-server/src/error.rs:233`, `crates/tektomancer-server/src/tactical/routes.rs:147`); CLIs print progress with `println!`. Panics remain possible on invariant-backed indexing; no panic-recovery boundary.
 
@@ -197,4 +197,4 @@ No `proptest`, `quickcheck` or `insta` dependency. `tools/test.sh` tests the cra
 
 ## Changelog fragments
 
-Each change adds `docs/capstone/changelog.d/YYYY-MM-DD-<slug>.md`; writing runs on `main` fold them into `docs/capstone/changelog.md` newest-first as `## YYYY-MM-DD - <title>` (some slugs carry a stage prefix: `groom-`, `plan-`, `implement-`, `map-`). A fragment opens `# YYYY-MM-DD — <title>` and lists bullets prefixed by the touched crate or tool, then `Why`, `After (MICRO 42)` and `Tests` bullets (folded entry: `docs/capstone/changelog.md:44`). `docs/capstone/changelog/` holds older dated entries. User-facing release notes are in the root `CHANGELOG.md`, one `## <version> — <date>` section per release, pointing at the ledger (`CHANGELOG.md:4`, `CHANGELOG.md:7`).
+Each change adds `docs/capstone/changelog.d/YYYY-MM-DD-<slug>.md`; writing runs on `main` fold them into `docs/capstone/changelog.md` newest-first as `## YYYY-MM-DD - <title>` (some slugs carry a stage prefix: `groom-`, `plan-`, `implement-`, `map-`). A fragment opens `# YYYY-MM-DD — <title>` and lists bullets prefixed by the touched crate or tool, then `Why`, `After (MICRO 42)` and `Tests` bullets (folded entry: `docs/capstone/changelog.md:45`). `docs/capstone/changelog/` holds older dated entries. User-facing release notes are in the root `CHANGELOG.md`, one `## <version> — <date>` section per release, pointing at the ledger (`CHANGELOG.md:4`, `CHANGELOG.md:7`).

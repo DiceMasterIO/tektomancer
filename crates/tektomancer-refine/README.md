@@ -8,10 +8,10 @@ are out of scope.
 
 ```text
 cargo build --release -p tektomancer-refine
-target/release/tektomancer-refine render --world out/micro42 --cell 530,810 --out river.png --json
-target/release/tektomancer-refine render --world out/micro42 --cell 529,809 --window 3x3 --out window.png --json
-target/release/tektomancer-refine stats  --world out/micro42 --cell 530,810   # WFC and timing
-target/release/tektomancer-refine survey --world out/micro42                  # exemplar cells by type
+target/release/tekto-refine render --world out/micro42 --cell 530,810 --out river.png --json
+target/release/tekto-refine render --world out/micro42 --cell 529,809 --window 3x3 --out window.png --json
+target/release/tekto-refine stats  --world out/micro42 --cell 530,810   # WFC and timing
+target/release/tekto-refine survey --world out/micro42                  # exemplar cells by type
 ```
 
 The library API:

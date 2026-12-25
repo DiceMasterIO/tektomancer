@@ -16,7 +16,7 @@ fn page(full: bool, style: PageStyle) -> PageOptions {
     PageOptions { full, style }
 }
 
-/// What `tektomancer settle` writes and draws for the generated world.
+/// What `tekto settle` writes and draws for the generated world.
 #[test]
 fn generated_world() {
     let plain = world::plain();

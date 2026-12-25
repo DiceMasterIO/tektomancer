@@ -20,13 +20,13 @@ paths_covered:
 
 # 07 — Preview a seed
 
-> Descriptive extraction of current behavior at commit 022ce7cb5707, not a normative design. Owns the `tektomancer preview` subcommand: argument definition `crates/tektomancer-cli/src/main.rs:70-99`, dispatch `:431-440`, implementation `run_preview` `:254-304`. Generation itself is owned by [01](01-continent-generation.md) and [02](02-area-generation.md); overview rendering and styles by [04](04-export.md); world loading by [05](05-load-query.md).
+> Descriptive extraction of current behavior at commit 022ce7cb5707, not a normative design. Owns the `tekto preview` subcommand: argument definition `crates/tektomancer-cli/src/main.rs:70-99`, dispatch `:431-440`, implementation `run_preview` `:254-304`. Generation itself is owned by [01](01-continent-generation.md) and [02](02-area-generation.md); overview rendering and styles by [04](04-export.md); world loading by [05](05-load-query.md).
 
 Rule names below are descriptive labels for observed behavior; code may cite them as `// logic/07 §<rule>`.
 
 ## Trigger & preconditions
 
-- Trigger: a local user runs `tektomancer preview --seed <u64> --out <dir> [--size WxH] [--micro] [--px N | --quality Q] [--style classic|atlas|atlas-oblique] [--society auto|off]` (`crates/tektomancer-cli/src/main.rs:73-99`).
+- Trigger: a local user runs `tekto preview --seed <u64> --out <dir> [--size WxH] [--micro] [--px N | --quality Q] [--style classic|atlas|atlas-oblique] [--society auto|off]` (`crates/tektomancer-cli/src/main.rs:73-99`).
 - Authority: none; filesystem permissions govern access. There is no application identity layer in `crates/tektomancer-cli/src/`.
 - Preconditions: `<out>/world` is absent or an empty directory; generation refuses an occupied root (`crates/tektomancer-gen/src/orchestrator/publication.rs:58-64`). Generation's resource admission happens before any output is created (`crates/tektomancer-gen/src/orchestrator.rs:159-167`).
 
@@ -45,7 +45,7 @@ Rule names below are descriptive labels for observed behavior; code may cite the
 | `--society` | `auto` | `auto`, `off` (`SocietyArg`; no `on`) | `crates/tektomancer-cli/src/main.rs:92-95`, `:166-173` |
 | `--out` | required | directory; holds `world/` and `overview.png` | `crates/tektomancer-cli/src/main.rs:96-98` |
 
-Preview has no `--terrain`, `--recipe`, `--latitude` or resource-ceiling flags; those exist only on `tektomancer generate` (`crates/tektomancer-cli/src/main.rs:36-69`).
+Preview has no `--terrain`, `--recipe`, `--latitude` or resource-ceiling flags; those exist only on `tekto generate` (`crates/tektomancer-cli/src/main.rs:36-69`).
 
 ### §prev-config
 
@@ -67,7 +67,7 @@ After `World::load` (`crates/tektomancer-cli/src/main.rs:282`):
 - Style mapping: `classic` → Classic; `atlas` and `atlas-oblique` → Atlas, the latter with `OverviewLook { oblique: true }` (`crates/tektomancer-cli/src/main.rs:196-203`, `:247-251`).
 - Atlas renderer choice by the manifest's fine terrain: oblique look, recipe ≥ 5 (formed), recipe ≥ 4, else the plain Atlas renderer (`crates/tektomancer/src/export_quality.rs:181-194`, `:264-295`). Preview worlds have no fine terrain, so `atlas` takes the plain renderer: `AtlasChannelLook::Original` through `write_atlas_overview_png_with_channels_overlay` (`crates/tektomancer/src/export_quality.rs:236-250`, `crates/tektomancer/src/world.rs:137-139`).
 - Atlas reads each area's eight saved neighbours for a halo and the optional `shore` layer (`crates/tektomancer/src/atlas.rs:83-101`, `crates/tektomancer/src/export_quality.rs:265-270`, `:225-263`).
-- `atlas-oblique` requires a recipe-5 Atlas overview; on a preview world it fails with `RenderError::AtlasContext` "the oblique look needs a recipe-5 Atlas overview" after generation has completed (`crates/tektomancer/src/export_quality.rs:184-190`). Unlike `tektomancer export`, preview does not pre-validate this combination (`crates/tektomancer-cli/src/main.rs:227-229` applies to `export` only).
+- `atlas-oblique` requires a recipe-5 Atlas overview; on a preview world it fails with `RenderError::AtlasContext` "the oblique look needs a recipe-5 Atlas overview" after generation has completed (`crates/tektomancer/src/export_quality.rs:184-190`). Unlike `tekto export`, preview does not pre-validate this combination (`crates/tektomancer-cli/src/main.rs:227-229` applies to `export` only).
 
 ### §prev-society
 

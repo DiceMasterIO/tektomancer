@@ -126,7 +126,7 @@ pub fn tiles_dto_sized(w_sq: u32, h_sq: u32, ppsq: u32) -> TacticalTilesDto {
 pub(super) fn stage(what: &str, img: &Rgba, start: Instant) {
     let ms = start.elapsed().as_secs_f64() * 1e3;
     eprintln!(
-        "tektomancer-server tactical   {what} {}x{} px {ms:.3} ms",
+        "tekto-server tactical   {what} {}x{} px {ms:.3} ms",
         img.width, img.height
     );
 }

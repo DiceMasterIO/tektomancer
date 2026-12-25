@@ -48,9 +48,9 @@ fn impossible_society_layers_are_refused() {
     };
     let area = |world, mode| export_area(world, (0, 0), &out, size, MapStyle::Atlas, mode);
     for (refused, why) in [
-        (overview(&bare, false, On), "tektomancer settle"),
-        (overview(&bare, false, Political), "tektomancer settle"),
-        (area(&bare, On), "tektomancer settle"),
+        (overview(&bare, false, On), "tekto settle"),
+        (overview(&bare, false, Political), "tekto settle"),
+        (area(&bare, On), "tekto settle"),
         (overview(&settled, true, On), "oblique"),
         (area(&settled, Political), "overview exports only"),
     ] {

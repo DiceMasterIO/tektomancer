@@ -1,13 +1,13 @@
-# tektomancer-server HTTP API (v1)
+# tekto-server HTTP API (v1)
 
-`tektomancer-server` serves one stored tektomancer world read-only over HTTP. The TypeScript game and the
+`tekto-server` serves one stored tektomancer world read-only over HTTP. The TypeScript game and the
 tactical stages read the world through the **cell contract** described here. It also serves
 tactical battle maps (layout JSON, PNG renders and a WebP tile pyramid) under
 [`/v1/tactical`](#tactical-maps).
 
 ```sh
 cargo build --release -p tektomancer-server
-target/release/tektomancer-server --world out/micro42 --port 8787 --library assets/tactical/placeholder
+target/release/tekto-server --world out/micro42 --port 8787 --library assets/tactical/placeholder
 ```
 
 The server stops cleanly on Ctrl-C (SIGINT) and, on Unix, SIGTERM, so `docker stop` returns at once.
@@ -49,7 +49,7 @@ docker run --rm -p 8787:8787 -v /abs/world:/worlds/world:ro tektomancer:local
     the `tektomancer-scene` scene or sidecar format and the catalogue file format.
   - `arda_version` is the generator that wrote the world (the field keeps the project's
     former name, since `/v1` is frozen); `server_version` is the
-    `tektomancer-server` build serving it, which generates every tactical, NPC and image body.
+    `tekto-server` build serving it, which generates every tactical, NPC and image body.
     Pin both.
 - **Stability.** Every route below is **stable** (frozen for 1.x) unless its section says
   **Stability: unstable** (may change shape in a minor release) or **Stability: debug**
@@ -211,7 +211,7 @@ curl http://127.0.0.1:8787/v1/health
 {"status":"ok","contract_version":3,"seed":"42","server_version":"1.2.0"}
 ```
 
-`server_version` is the `tektomancer-server` build answering (its Cargo package version). TS type: `Health`.
+`server_version` is the `tekto-server` build answering (its Cargo package version). TS type: `Health`.
 
 ### `GET /v1/world`
 
@@ -261,8 +261,8 @@ curl http://127.0.0.1:8787/v1/cell/512/1036
  "fine":{"centre_m":146.699,"min_m":120.627,"max_m":169.427}}
 ```
 
-This is the real response from the settled seed-42 MICRO world (recipe 6, after `tektomancer settle`
-and `tektomancer society build`). The village cell `/v1/cell/432/904` answers `"road":"road",
+This is the real response from the settled seed-42 MICRO world (recipe 6, after `tekto settle`
+and `tekto society build`). The village cell `/v1/cell/432/904` answers `"road":"road",
 "built_by":"10","land_use":"built","realm_id":"1"`.
 
 ### `GET /v1/point?x_m=&y_m=`
@@ -403,7 +403,7 @@ curl http://127.0.0.1:8787/v1/area/0/0/lakes
 ### `GET /v1/overview.png[?quality=&style=&overlay=]`
 
 Returns the whole-world overview as PNG. It's the same bytes as
-`tektomancer export --overview --quality <q> --style <style>`.
+`tekto export --overview --quality <q> --style <style>`.
 
 - `quality` is the long edge in pixels, or `NK` where 1K is 1024 pixels. Served values are
   512 doubling up to `--max-overview-px` (512, 1024, 2048, 4096, 8192 by default), plus
@@ -412,7 +412,7 @@ Returns the whole-world overview as PNG. It's the same bytes as
 - `style` is `atlas` (the default), `classic` or `atlas-oblique`. `atlas-oblique` (goal 24,
   opt-in, recipe-5+ worlds only) is the Atlas render seen slightly obliquely: ground moves
   north by half its height (coasts and sea stay exactly put), with gentle aerial
-  perspective, valley occlusion and sky light. It is `tektomancer export --style atlas-oblique`.
+  perspective, valley occlusion and sky light. It is `tekto export --style atlas-oblique`.
 
 - `overlay` is `society`, `political` or `none`. `society` paints land-use tone, roads by
   class and settlement symbols from `<world>/society/` over the terrain (logic/04 §overlay);
@@ -496,8 +496,8 @@ curl -o relief.webp http://127.0.0.1:8787/v1/tiles/relief/7/55/95.webp
 
 ## Settlements and world NPCs
 
-Served when the world has a `society/` directory (`tektomancer settle --world`, then
-`tektomancer society build --world`); otherwise every route here is 404 `not_found`. Ids are
+Served when the world has a `society/` directory (`tekto settle --world`, then
+`tekto society build --world`); otherwise every route here is 404 `not_found`. Ids are
 decimal strings (I5). Bodies are the domain types' JSON. Their JSON Schemas are
 `SettlementList`, `SettlementDetail` (with `Settlement` and `SettlementSociety`), `TownPlan`,
 `SettlementNpcs`, `RealmList` and `RealmDetail` (see [JSON Schemas](#json-schemas)); TypeScript types exist for `Npc` only,
@@ -543,14 +543,14 @@ curl -s 'http://localhost:8787/v1/gazetteer?min_rank=2' | jq '.features[] | {kin
 
 - `GET /v1/realms`: `{format_version: 1, realms: [RealmSummary…]}` in id order. A summary is the
   `society/realms.json` record without `borders` (`id`, `name`, `name_gloss`, `seat`, `culture`,
-  `settlements`, `population`, `land_cells`, `neighbours`) plus, once `tektomancer society build` has run,
+  `settlements`, `population`, `land_cells`, `neighbours`) plus, once `tekto society build` has run,
   `style`, `rank`, `government_label` and `ruler` (`{name, title}`). Without `society.json` those four
   keys are absent. `colour` (`"#rrggbb"`) is the realm's colour on the political map
   (`?overlay=political`); no two realms of a world share one, so a client can key its own
   realm display to the same colours.
 - `GET /v1/realms/{id}`: `{record, politics, relations, events, reigns}`. `record` is the
   `realms.json` record with `borders` (polylines of `[x_m, y_m]`); `politics` is the realm today
-  (style, government, ruler, vassals, levy, hooks) or null before `tektomancer society build`;
+  (style, government, ruler, vassals, levy, hooks) or null before `tekto society build`;
   `relations` are the relations that involve the realm, `events` the history events that list it
   and `reigns` its rulers, oldest first. An unknown id is **404** `not_found`, a non-numeric one
   **400** `bad_request`.
@@ -803,7 +803,7 @@ server derives the scene from the same layout (goal 48). The cell must lie insid
   way), `overlays` (the layers that claimed squares), `demo_at`, `fine_frame`
   (`i1`: the fine lattice read in the I1 cell frame, as `/v1/point` reads it).
 - `tiles` describes the WebP pyramid at `?ppsq=` (default 128).
-- **Overlays.** When the world has a `society/` directory (`tektomancer settle`, `tektomancer society
+- **Overlays.** When the world has a `society/` directory (`tekto settle`, `tekto society
   build`), blocks carry its roads and crossings (tektomancer-ways), fields from `landuse.bin`
   (tektomancer-fields) and each settlement's town plan (tektomancer-town), composed ways, fields, town by
   the reservation precedence of logic/09; `meta.society` is `1`, and town squares carry
@@ -1558,7 +1558,7 @@ A mapping is one JSON file:
   written in sorted order.
 
 ```sh
-target/release/tektomancer-server --world out/micro42 --sheet-mapping crates/tektomancer-server/mappings/5e-srd-monster.json
+target/release/tekto-server --world out/micro42 --sheet-mapping crates/tektomancer-server/mappings/5e-srd-monster.json
 curl -si http://localhost:8787/v1/npc/118.5.2 | grep -i x-tektomancer-sheet-mapping
 curl -s http://localhost:8787/v1/npc/118.5.2 | jq '{name, size, armor_class, speed, actions: [.actions[].name]}'
 ```
@@ -1568,7 +1568,7 @@ curl -s http://localhost:8787/v1/npc/118.5.2 | jq '{name, size, armor_class, spe
 Rust: `tektomancer_server::contract::CellSample`, version `CONTRACT_VERSION = 3`.
 
 Contract 3 (adapter A11, logic/16 §api-cell-society) reads the world's `society/` rasters
-when the world has them (`tektomancer settle`): `road` comes from `roads.bin` and gains `footpath`,
+when the world has them (`tekto settle`): `road` comes from `roads.bin` and gains `footpath`,
 `built_by` from the `landuse.bin` owners and is now a settlement id **string**, and the new
 `land_use` and `realm_id` come from `landuse.bin` and `realms.bin`. Without `society/`, `road`
 and `built_by` keep the stored cell values and `land_use` and `realm_id` are `null`; a society

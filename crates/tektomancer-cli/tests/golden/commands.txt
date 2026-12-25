@@ -8,7 +8,7 @@ export --world w --out o --overview  e628b7df0f5bde3c5a6865173b86d756455b36062f9
 export --world w --out o --overview --quality 512 --style atlas  fe34999dc836ba89556f27617404a435cbc644f7ffa54dbc48c8289311607419
 tactical render --layout wall_junctions --library ART --ppsq 16 --grid --out t.png  663437c67d1cc339eaf779b7dcf65559e567632f92a3f6ddaa7a53a43e055594
 tactical render --layout marsh --library ART --ppsq 32 --no-grade --out t  58fbac17b09236bb21af8305f0ed5a858eae3bf911f0a6805c5ec68981589633
-tactical import ART/effects --base ART --out lib  22a24b210ef4cd58a91777c0d7b77d32bbf030ee2ce6b9ceafbca1d227414b65
+tactical import ART/effects --base ART --out lib  637a346d403d94119de473da65c2521212489b443815a59ec43337736505046a
 dungeon --size 24x20 --library ART --ppsq 32 --out d.json --render d.png  3645c1d5c763397c21f44af9ad7f667f3345e39f713f48cd5b88b65c1ec8668a
 dungeon --size 24x20 --library ART --out d.json --scene s.json  778b2cf9ebbbd93d6e8431f6bdd9e2cc0d3e56f0154687221db44c3b7b0b9741
 dungeon --size 24x20 --out d.json --meta m.json  714c35ff0b3a7094adce995020424d92264a606d923bfc4fb10626c69906fa64

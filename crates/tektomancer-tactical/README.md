@@ -11,13 +11,13 @@ This crate draws tactical battle maps on a 5-ft grid (goals 58–64). It has fiv
 The real art library will be painted outside this repository. It will work without code changes if it follows the format below.
 
 ```sh
-tektomancer tactical validate assets/tactical/placeholder        # check a library
-tektomancer tactical placeholders --out assets/tactical/placeholder [--seed 58]
-tektomancer tactical render --layout riverside --library assets/tactical/placeholder \
+tekto tactical validate assets/tactical/placeholder        # check a library
+tekto tactical placeholders --out assets/tactical/placeholder [--seed 58]
+tekto tactical render --layout riverside --library assets/tactical/placeholder \
     --ppsq 128 --out out/tactical/riverside.png [--seed 1] [--grid] [--no-lighting] [--no-grade]
-tektomancer tactical render --layout all --out out/tactical       # every built-in layout
-tektomancer tactical import raw/ --out art/ [--manifest import.toml] [--contact-sheet sheet.png]
-tektomancer tactical render --layout riverside --library art:assets/tactical/placeholder   # a stack
+tekto tactical render --layout all --out out/tactical       # every built-in layout
+tekto tactical import raw/ --out art/ [--manifest import.toml] [--contact-sheet sheet.png]
+tekto tactical render --layout riverside --library art:assets/tactical/placeholder   # a stack
 ```
 
 `--layout` takes one of these:
@@ -36,7 +36,7 @@ tektomancer tactical render --layout riverside --library art:assets/tactical/pla
 
 The library is read at run time, so you can swap in a new directory without recompiling. Image paths must be relative and must stay inside the directory.
 
-**Library stacks.** Wherever a library is named (`render --library`, `validate`, the server's `--library`, `tektomancer-town block --library`, and the `--library` argument of the tektomancer-scene `debug` and tektomancer-ways `crossings` examples), a `top:…:bottom` stack also works, like `PATH`: the leftmost library wins and the rest fill in what it lacks. Fallback is per thing the compositor picks among, so styles never mix inside one pick: props and vegetation per variant family (an id and its `.alt<N>` takes: a layer with any take of `prop.barrel` hides every lower `prop.barrel` and take), ground and water per `ground` key (all of a key's variants come from one library), and wall pieces per kit and role. Each layer is validated on its own except for `wall_kit` (an upper layer may hold part of a kit); the merged stack is validated in full.
+**Library stacks.** Wherever a library is named (`render --library`, `validate`, the server's `--library`, `tekto-town block --library`, and the `--library` argument of the tektomancer-scene `debug` and tektomancer-ways `crossings` examples), a `top:…:bottom` stack also works, like `PATH`: the leftmost library wins and the rest fill in what it lacks. Fallback is per thing the compositor picks among, so styles never mix inside one pick: props and vegetation per variant family (an id and its `.alt<N>` takes: a layer with any take of `prop.barrel` hides every lower `prop.barrel` and take), ground and water per `ground` key (all of a key's variants come from one library), and wall pieces per kit and role. Each layer is validated on its own except for `wall_kit` (an upper layer may hold part of a kit); the merged stack is validated in full.
 
 Images are 8-bit PNGs, usually RGBA; RGB and grey are also accepted. Alpha is straight, not premultiplied.
 
@@ -126,7 +126,7 @@ Every kit must provide `run`, `corner`, `tee`, `cross` and `end`. If a kit has s
 
 ## Validator rules
 
-`tektomancer tactical validate` reports **every** issue as `<asset>: [<rule>] <detail>`. Kit-level issues are reported as `kit:<name>` and catalogue-level issues as `<catalog>`.
+`tekto tactical validate` reports **every** issue as `<asset>: [<rule>] <detail>`. Kit-level issues are reported as `kit:<name>` and catalogue-level issues as `<catalog>`.
 
 | rule | fails when |
 |---|---|
@@ -201,15 +201,15 @@ cargo test --release -p tektomancer-tactical --test it -- --ignored --nocapture 
 
 ## Placeholder library
 
-`tektomancer tactical placeholders` regenerates `assets/tactical/placeholder` byte for byte from the seed; a test checks the committed copy. It holds 63 ground and water textures (28 keys, 2–3 variants each), 63 wall pieces (7 kits × 9 roles), 56 props and 25 vegetation assets, all Apache-2.0, plus (appended, 1.0 task 05) 27 procedural effect images (8 textures and one decal, 3 variants each, `effects/`) and 3 damage props (`prop.rubble_heap`, `prop.broken_deck`, `prop.charred_floor`); the library is 285 assets and `library_version` is `0.2.0+seed58`.
+`tekto tactical placeholders` regenerates `assets/tactical/placeholder` byte for byte from the seed; a test checks the committed copy. It holds 63 ground and water textures (28 keys, 2–3 variants each), 63 wall pieces (7 kits × 9 roles), 56 props and 25 vegetation assets, all Apache-2.0, plus (appended, 1.0 task 05) 27 procedural effect images (8 textures and one decal, 3 variants each, `effects/`) and 3 damage props (`prop.rubble_heap`, `prop.broken_deck`, `prop.charred_floor`); the library is 285 assets and `library_version` is `0.2.0+seed58`.
 
 - *Ground* is painted on a wrapping brush tile: periodic rotated noise, hundreds of translucent dabs, grass tufts, pebbles, angular stones and wandering cracks, all toroidal so every texture passes the seam rule.
 - *Cut-outs* are painted on a relief: colour, coverage, a height field and ink per pixel, then shaded from the top-left and outlined. Canopies are layered leaf clusters; rocks are irregular outlines with soft facets; nothing is painted outside a shape, so no shadow is baked.
 - Props carry `function` tags for dressing queries (`function:inn` finds the bar counter, cask rack, tables and hearth; `function:smithy` the anvil, forge and grindstone) and workshop tools a `craft:*` free tag.
 
-## Importing AI art (`tektomancer tactical import`)
+## Importing AI art (`tekto tactical import`)
 
-`tektomancer tactical import` (crate `tektomancer-art-import`) turns a folder of raw generator output (ComfyUI with SDXL or FLUX.1-schnell, say) into a library that passes the validator, and writes a report of what it fixed and what needs your eye. The workflow:
+`tekto tactical import` (crate `tektomancer-art-import`) turns a folder of raw generator output (ComfyUI with SDXL or FLUX.1-schnell, say) into a library that passes the validator, and writes a report of what it fixed and what needs your eye. The workflow:
 
 1. **Generate** into one folder, subfolders allowed. Name each file after the asset it should become; anything after `__`, or after the id's own parts, is ignored:
 
@@ -263,8 +263,8 @@ cargo test --release -p tektomancer-tactical --test it -- --ignored --nocapture 
 4. **Run it:**
 
    ```sh
-   tektomancer tactical import raw/ --out art/ --manifest import.toml --contact-sheet art-sheet.png
-   tektomancer tactical render --layout all --library art:assets/tactical/placeholder --out out/art
+   tekto tactical import raw/ --out art/ --manifest import.toml --contact-sheet art-sheet.png
+   tekto tactical render --layout all --library art:assets/tactical/placeholder --out out/art
    ```
 
    `--base` (default `assets/tactical/placeholder`, or `--no-base`) supplies default metadata, the coverage list and the stacked validation; `--reference` and `--grade-strength` override the manifest's grade.

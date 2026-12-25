@@ -58,7 +58,7 @@ pub(crate) async fn get(
         let w = people(s)?;
         let file = w.files.gazetteer.as_ref().ok_or_else(|| {
             ServerError::NotFound(
-                "this world has no society/gazetteer.json; run `tektomancer settle` again".into(),
+                "this world has no society/gazetteer.json; run `tekto settle` again".into(),
             )
         })?;
         Ok(list(file, &w.files.settlements.settlements, &f))

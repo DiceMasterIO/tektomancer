@@ -8,8 +8,8 @@ repository.workspace = true
 description = "On-demand ~10 m mid-zoom relief refinement and tiles for tektomancer worlds"
 
 [[bin]]
-name = "tektomancer-midzoom"
-path = "src/bin/tektomancer-midzoom.rs"
+name = "tekto-midzoom"
+path = "src/bin/tekto-midzoom.rs"
 
 [dependencies]
 tektomancer.workspace = true

@@ -147,7 +147,7 @@ const fn hit_text(hit: Hit) -> &'static str {
 pub(crate) fn log(route: &str, detail: &str, hit: Hit, bytes: usize, start: Instant) -> f64 {
     let ms = start.elapsed().as_secs_f64() * 1e3;
     let hit = hit_text(hit);
-    eprintln!("tektomancer-server tactical {route} {detail} cache={hit} bytes={bytes} {ms:.3} ms");
+    eprintln!("tekto-server tactical {route} {detail} cache={hit} bytes={bytes} {ms:.3} ms");
     ms
 }
 

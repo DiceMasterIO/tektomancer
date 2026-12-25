@@ -164,7 +164,7 @@ Contract facts shared by every row:
 | Image caching | strong `ETag` (BLAKE3 of bytes), `304` on `If-None-Match`, `Cache-Control: no-cache` | `crates/tektomancer-server/src/routes.rs:166-202`, `crates/tektomancer-server/src/tactical/routes.rs:179-207` |
 | Sheet mapping | with `--sheet-mapping`, every NPC-bearing body is reshaped and carries `X-Tektomancer-Sheet-Mapping`; the `Npc` schemas then no longer apply | `crates/tektomancer-server/src/sheet_map/mod.rs:265-279`, `crates/tektomancer-server/src/schema/mod.rs:185` |
 | Bind address | `--host` default `127.0.0.1`, `--port` default `8787` | `crates/tektomancer-server/src/main.rs:24-29` |
-| Deploy config | `Dockerfile` builds `tektomancer` and `tektomancer-server` (`cargo build --release --locked -p tektomancer-cli -p tektomancer-server`), runs `ENTRYPOINT ["tektomancer-entrypoint"]` (`tools/docker-entrypoint.sh`: with no arguments it serves `/worlds/world` on `0.0.0.0:8787`), `EXPOSE 8787` and a `HEALTHCHECK` running `tektomancer-server --probe`; no compose, Kubernetes or ingress files name the server | `Dockerfile:21`, `Dockerfile:34-43`, `tools/docker-entrypoint.sh:9-22` |
+| Deploy config | `Dockerfile` builds `tektomancer` and `tektomancer-server` (`cargo build --release --locked -p tektomancer-cli -p tektomancer-server`), runs `ENTRYPOINT ["tektomancer-entrypoint"]` (`tools/docker-entrypoint.sh`: with no arguments it serves `/worlds/world` on `0.0.0.0:8787`), `EXPOSE 8787` and a `HEALTHCHECK` running `tekto-server --probe`; no compose, Kubernetes or ingress files name the server | `Dockerfile:21`, `Dockerfile:34-43`, `tools/docker-entrypoint.sh:9-22` |
 | Authentication | none; no auth layer in the router | `crates/tektomancer-server/src/routes.rs:26-81` |
 
 ### GET /v1/health
@@ -416,7 +416,7 @@ Model: RealmDetail
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | record | tektomancer_settle::realms::Realm | yes | with `borders` |
-| politics | Option<tektomancer_society::RealmSociety> | no | `null` before `tektomancer society build` |
+| politics | Option<tektomancer_society::RealmSociety> | no | `null` before `tekto society build` |
 | relations | Vec<tektomancer_society::politics::relations::Relation> | yes | those involving the id |
 | events | Vec<tektomancer_society::history::Event> | yes | those listing the id in `realms` |
 | reigns | Vec<tektomancer_society::history::Reign> | yes | of this realm |

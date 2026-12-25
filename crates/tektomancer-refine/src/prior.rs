@@ -25,7 +25,7 @@ pub const SHARPNESS: f64 = 5.5;
 const PATCH: f64 = 1.0;
 
 /// Ground weights the shoreline ([`crate::biome::shoreline`]) adds at full
-/// strength, calibrated with `tektomancer-refine coastwet` (logic/09 §biome signals).
+/// strength, calibrated with `tekto-refine coastwet` (logic/09 §biome signals).
 struct ShoreWeights {
     sand: f64,
     gravel: f64,

@@ -1,4 +1,4 @@
-//! `tektomancer society build`: plans every settlement, simulates `tektomancer-society`
+//! `tekto society build`: plans every settlement, simulates `tektomancer-society`
 //! with the plan buildings as its explicit buildings (A14), and stores the
 //! notables of every settlement (goal 56: only notables are stored).
 

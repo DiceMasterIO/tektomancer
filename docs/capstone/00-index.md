@@ -21,13 +21,13 @@ Deterministic offline tabletop world generator in a Rust 2021 Cargo workspace (2
 | tektomancer-dungeon | Dungeon and cave battle maps; site levels, links and traps | `crates/tektomancer-dungeon/src/lib.rs:225` |
 | tektomancer-fields | 5-ft land use around settlements | `crates/tektomancer-fields/src/lib.rs:42` |
 | tektomancer-ways | 5-ft roads, verges, bridges, fords, ferries, toll houses | `crates/tektomancer-ways/src/lib.rs:103` |
-| tektomancer-town | Town street/plot plans and 5-ft building blocks; `tektomancer-town` binary | `crates/tektomancer-town/src/plan/mod.rs:60`, `crates/tektomancer-town/src/main.rs:260` |
-| tektomancer-refine | 100 m world cell → 64 × 64 five-foot squares; `tektomancer-refine` binary | `crates/tektomancer-refine/src/block.rs:200`, `crates/tektomancer-refine/src/bin/tektomancer-refine.rs:75` |
-| tektomancer-settle | Settlements, roads, realms, names into `<world>/society/`; `tektomancer-settle` binary | `crates/tektomancer-settle/src/lib.rs:160`, `crates/tektomancer-settle/src/main.rs:42` |
+| tektomancer-town | Town street/plot plans and 5-ft building blocks; `tekto-town` binary | `crates/tektomancer-town/src/plan/mod.rs:60`, `crates/tektomancer-town/src/main.rs:257` |
+| tektomancer-refine | 100 m world cell → 64 × 64 five-foot squares; `tekto-refine` binary | `crates/tektomancer-refine/src/block.rs:200`, `crates/tektomancer-refine/src/bin/tekto-refine.rs:75` |
+| tektomancer-settle | Settlements, roads, realms, names into `<world>/society/`; `tekto-settle` binary | `crates/tektomancer-settle/src/lib.rs:160`, `crates/tektomancer-settle/src/main.rs:43` |
 | tektomancer-people | Town plans on world terrain, `society.json`, `notables.json` | `crates/tektomancer-people/src/build.rs:46` |
 | tektomancer-blocks | World-derived tactical blocks: refine plus ways/fields/town overlays | `crates/tektomancer-blocks/src/pipeline.rs:163` |
-| tektomancer-midzoom | On-demand ~10 m relief refinement and tiles; `tektomancer-midzoom` binary | `crates/tektomancer-midzoom/src/lib.rs:59`, `crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:41` |
-| tektomancer-cli | The `tektomancer` binary: generate, preview, export, settle, society, tactical, dungeon | `crates/tektomancer-cli/src/main.rs:386` |
+| tektomancer-midzoom | On-demand ~10 m relief refinement and tiles; `tekto-midzoom` binary | `crates/tektomancer-midzoom/src/lib.rs:59`, `crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs:44` |
+| tektomancer-cli | The `tekto` binary: generate, preview, export, settle, society, tactical, dungeon | `crates/tektomancer-cli/src/main.rs:386` |
 | tektomancer-server | Versioned world-query contract and HTTP service under `/v1` | `crates/tektomancer-server/src/main.rs:94`, `crates/tektomancer-server/src/routes.rs:26` |
 | apps/viewer | React/Vite/Leaflet developer viewer for the tektomancer-server API | `apps/viewer/src/main.tsx:9`, `apps/viewer/src/App.tsx:22` |
 | tools/art-gen | Node driver generating tactical art through Slopify, writing `import.toml` | `tools/art-gen/submit.mjs:61`, `tools/art-gen/build-prompts.mjs:1` |

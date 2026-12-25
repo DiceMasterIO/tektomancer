@@ -1,5 +1,5 @@
 //! The files of `<world>/society/`: what `tektomancer-settle` writes, and what
-//! `tektomancer society build` adds (`society.json`, `notables.json`).
+//! `tekto society build` adds (`society.json`, `notables.json`).
 
 use crate::PeopleError;
 use serde::{Deserialize, Serialize};
@@ -12,9 +12,9 @@ use tektomancer_settle::realms::Realm;
 
 pub use crate::notables::{NotablesFile, NOTABLES_FORMAT};
 
-/// The society simulation's output, written by `tektomancer society build`.
+/// The society simulation's output, written by `tekto society build`.
 pub const SOCIETY_FILE: &str = "society.json";
-/// The stored notables, written by `tektomancer society build`.
+/// The stored notables, written by `tekto society build`.
 pub const NOTABLES_FILE: &str = "notables.json";
 
 /// One settlement's stored notables (goal 56: only notables are stored;

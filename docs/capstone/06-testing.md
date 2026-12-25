@@ -73,8 +73,8 @@ Not worth a test: calling a pure function twice, recomputing its formula, restat
 | File | Use |
 |---|---|
 | `golden.rs` | `golden::check`, the pinned digests above |
-| `world.rs` | `world::plain()`: MICRO, seed 42, default fine recipe, as `tektomancer generate` writes it; also `files`, `workspace` |
-| `society.rs` | `society::settled()`: the same world after `tektomancer settle` and `tektomancer society build` |
+| `world.rs` | `world::plain()`: MICRO, seed 42, default fine recipe, as `tekto generate` writes it; also `files`, `workspace` |
+| `society.rs` | `society::settled()`: the same world after `tekto settle` and `tekto society build` |
 | `temp.rs` | `Temp::new()`, a scratch directory that removes itself |
 | `gate.rs` | `gate(name, budget_ms, work)`, the best of three runs against a wall-clock budget |
 
@@ -110,7 +110,7 @@ The MICRO pins are the determinism gate: CI checks them on Linux, macOS and Wind
 | `tektomancer-midzoom` | 4 | 21 | 882 | Relief tiles, exports and road nodes; tiles join, water and ground are the battle map's |
 | `tektomancer-names` | 4 | 9 | 498 | Names per culture and kind; valid, pronounceable, unblocked, distinct within their scope |
 | `tektomancer-npc` | 7 | 25 | 839 | Everyone in five settlements, class sheets, single people; ties, ranks, the mix of work, SRD numbers and SRD-only content |
-| `tektomancer-people` | 1 | 9 | 427 | Both files of `tektomancer society build`, town plans on real terrain; stale and damaged files |
+| `tektomancer-people` | 1 | 9 | 427 | Both files of `tekto society build`, town plans on real terrain; stale and damaged files |
 | `tektomancer-refine` | 2 | 30 | 1,268 | Blocks of synthetic and generated worlds, tiles and statistics; seams, rivers, ground that follows its cells |
 | `tektomancer-render` | 37 | — | 1,706 | Unit tests: overviews, area rows, channels, close relief and JSON of a synthetic 2 × 2 world; seams, overlays, limits |
 | `tektomancer-scene` | — | 21 | 796 | Scenes and sidecars of the built-in maps; sight, cover and path cost on drawn maps; hostile documents |

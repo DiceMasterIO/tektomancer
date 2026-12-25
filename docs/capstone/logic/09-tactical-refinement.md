@@ -14,7 +14,7 @@ Code cites rules as `// logic/09 §<rule>`.
 
 ## Trigger & preconditions
 
-- Trigger: `refine_block(world, society, GlobalCell)` or `refine_window(world, society, gsx0, gsy0, w, h)` (window in global squares), called by the service on a cache miss (16-service-api §api-cache) or by `tektomancer-refine render` for debugging.
+- Trigger: `refine_block(world, society, GlobalCell)` or `refine_window(world, society, gsx0, gsy0, w, h)` (window in global squares), called by the service on a cache miss (16-service-api §api-cache) or by `tekto-refine render` for debugging.
 - Preconditions: the cell and its 8 neighbours are inside the world; the world's cells, rivers and lakes are readable; `terrain/fine.bin` exists (recipe ≥ 2; worlds without it fall back to bilinear cell heights, see Branches). `society/` is optional: without it, no roads, fields or buildings are reserved and the block is purely natural.
 - A block reads only coarse data: world cells, river and lake records, fine terrain, `society/` files and the settlement's town plan (10-town-layout), all of which are global functions. It never reads a neighbour block's finished squares (artifact; logic/03). The artifact's input is the cell and its 8 neighbours; an implementation may read further out (feat/tactical-terrain reads a 7 × 7 cell neighbourhood for smoothing) provided every derived quantity remains a function of global position.
 
@@ -135,9 +135,9 @@ Gallery cells before → after: 716,1423 cliff 660 → 0, rock 1,609 → 871, tr
 
 **Snow** (`prior.rs` `lie`, review 3.4-9). A square's snow is the world's snow line at its latitude (`tektomancer_core::biome::Lines`) at the cells' temperature corrected as the Atlas corrects it: 1.5 °C warmer facing the sun (scaled by steepness, the sun's side by hemisphere), 2.5 °C colder in a hollow, 1.5 °C warmer on a ridge, with steep faces shedding. Its weight is set so that, under the WFC's sharpened choice, snow wins at odds `p : 1 − p` against the other land ground, so the share of squares under snow follows the snow fraction. The refiner snowed from +1.5 °C before; on MICRO 42 cells at -0.5..+0.5 °C, where the world paints none, carried 26 % tactical snow (up to 95 %), now 0 %.
 
-Calibrated against `tektomancer-refine coastwet` at revision `91610f4` (§biome-calibration); weights not listed there stay assumed, tunable. Ground keys are the canonical ones in `docs/goal-prompts/vocabulary.md` (untracked; copied into 11-tactical-art-compositor §vocabulary).
+Calibrated against `tekto-refine coastwet` at revision `91610f4` (§biome-calibration); weights not listed there stay assumed, tunable. Ground keys are the canonical ones in `docs/goal-prompts/vocabulary.md` (untracked; copied into 11-tactical-art-compositor §vocabulary).
 
-**Biome calibration** (§biome-calibration; goal 18, OI-41). `tektomancer-refine coastwet --world <dir> [--stride N]` prints deterministic JSON from a fixed stride over cells (stride 4 is about 40 000 land cells and a few seconds per world in release; coast cells are sampled by a keyed hash, one in N): per climate group (`all`, `cold` under 5 °C, `cool` 5–11 °C, `warm`, `temperate_lowland` = 5–18 °C and under 300 m) the share of land cells with `marshy`, `coastal` (strip), `arid` and `alpine` above 0.5, a wetness ladder, the strongest and the mean prior ground, and pools (sites per km² of wet cells, share of probed squares in a pool inside wet cells and outside marsh cells); and, per saved shore class, the coast strip width (cells walked inland while the strip stays above 0.5 and the class does not change) with the share whose strongest ground is sand. Worlds: `generate --seed 42 --micro --terrain fine` (recipe 7; `world.json` SHA-256 `d750f494…`, `shore.bin` `0391d45c…`) and the same with `--latitude 15,35` (`shore.bin` `3eacc164…`), both 1024 × 2048 cells.
+**Biome calibration** (§biome-calibration; goal 18, OI-41). `tekto-refine coastwet --world <dir> [--stride N]` prints deterministic JSON from a fixed stride over cells (stride 4 is about 40 000 land cells and a few seconds per world in release; coast cells are sampled by a keyed hash, one in N): per climate group (`all`, `cold` under 5 °C, `cool` 5–11 °C, `warm`, `temperate_lowland` = 5–18 °C and under 300 m) the share of land cells with `marshy`, `coastal` (strip), `arid` and `alpine` above 0.5, a wetness ladder, the strongest and the mean prior ground, and pools (sites per km² of wet cells, share of probed squares in a pool inside wet cells and outside marsh cells); and, per saved shore class, the coast strip width (cells walked inland while the strip stays above 0.5 and the class does not change) with the share whose strongest ground is sand. Worlds: `generate --seed 42 --micro --terrain fine` (recipe 7; `world.json` SHA-256 `d750f494…`, `shore.bin` `0391d45c…`) and the same with `--latitude 15,35` (`shore.bin` `3eacc164…`), both 1024 × 2048 cells.
 
 | Measure | Target (source) | Before, micro42 | After, micro42 | Before, lat 15–35 | After, lat 15–35 |
 |---|---|---|---|---|---|
@@ -255,7 +255,7 @@ None. Refinement is a pure function; results are cached by the service (16-servi
 
 `meta.origin_gs` is what the compositor needs for globally seeded, seamless art (11 §seam-art). Until the layout schema carries an `origin` field, the service passes it beside the layout.
 
-Debug: `tektomancer-refine render --world <dir> --cell gx,gy [--window 3x3] --out <png>` draws flat colours per ground key, 5-ft contour lines, water and tree dots. It is for checking only.
+Debug: `tekto-refine render --world <dir> --cell gx,gy [--window 3x3] --out <png>` draws flat colours per ground key, 5-ft contour lines, water and tree dots. It is for checking only.
 
 ## Dimensions not in play
 

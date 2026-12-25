@@ -1,7 +1,7 @@
 //! Coast and wetland statistics of a world: how often each biome signal
 //! fires, what ground the prior favours, how many pools there are and how
 //! wide the coast strip is for each saved shore class (logic/09 §biome
-//! signals). `tektomancer-refine coastwet` prints it as JSON; the retuning of
+//! signals). `tekto-refine coastwet` prints it as JSON; the retuning of
 //! [`crate::biome`] and [`crate::prior`] is checked against it.
 //!
 //! Sampling is a fixed stride over cell coordinates, so one world and one

@@ -1,4 +1,4 @@
-//! `tektomancer-settle`: generate or render a world's settlements, roads and realms.
+//! `tekto-settle`: generate or render a world's settlements, roads and realms.
 
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(
+    name = "tekto-settle",
     version,
     about = "Settlements, roads, realms and names for a tektomancer world"
 )]
@@ -95,7 +96,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("tektomancer-settle: {e}");
+            eprintln!("tekto-settle: {e}");
             ExitCode::FAILURE
         }
     }

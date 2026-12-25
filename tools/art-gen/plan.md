@@ -195,7 +195,7 @@ gen --tier 6 --parallel 5 --price-per-image 0.10 --max-images 37 --yes
 Import into a scratch folder, never over `out/art-gen/lib`, and look at the contact sheet before curating:
 
 ```sh
-tektomancer tactical import out/art-gen/raw --out out/art-gen/lib-effects --manifest out/art-gen/raw/import.toml \
+tekto tactical import out/art-gen/raw --out out/art-gen/lib-effects --manifest out/art-gen/raw/import.toml \
     --base assets/tactical/placeholder --contact-sheet out/art-gen/effects-sheet.png
 ```
 
@@ -215,13 +215,13 @@ gen --tier 7 --provider codex --model gpt-6-astra --thinking high --parallel 5 -
 Import into a scratch folder, never over `out/art-gen/lib`:
 
 ```sh
-tektomancer tactical import out/art-gen/raw --out out/art-gen/lib-garden --manifest out/art-gen/raw/import.toml \
+tekto tactical import out/art-gen/raw --out out/art-gen/lib-garden --manifest out/art-gen/raw/import.toml \
     --base assets/tactical/placeholder --contact-sheet out/art-gen/garden-sheet.png
 ```
 
 ## How variants reach the library
 
-- **Cut-outs and wall pieces:** `<id>.altN` in `prompts.json`. `generate.mjs` saves it as `<id>__altN.png`. `tektomancer tactical import` ignores what follows `__` and numbers the takes of one id in sorted file order. Because `.` sorts before `_`, `<id>.png` stays `<id>`, and `__alt1`, `__alt2`, … become `<id>.alt1`, `<id>.alt2`, …, the same ids as the prompts. The exception is a missing take: the importer numbers the files it has, so after a gap the later takes shift down.
+- **Cut-outs and wall pieces:** `<id>.altN` in `prompts.json`. `generate.mjs` saves it as `<id>__altN.png`. `tekto tactical import` ignores what follows `__` and numbers the takes of one id in sorted file order. Because `.` sorts before `_`, `<id>.png` stays `<id>`, and `__alt1`, `__alt2`, … become `<id>.alt1`, `<id>.alt2`, …, the same ids as the prompts. The exception is a missing take: the importer numbers the files it has, so after a gap the later takes shift down.
 - **Ground and effects:** `ground.<key>.<n>` continues the series (`.0` to `.3`), and `effect.<name>.<n>` runs `.0` to `.2`; the importer numbers the variants in file order.
 - **Alts are interchangeable.** They share their base's footprint, layer, height, cover, blocking and tags exactly (a test checks this). So the compositor can pick any take wherever the base fits. A piece that suits only one wealth level, culture or biome has its own id instead (`prop.table_wealthy`, `prop.bed_dwarf`, `prop.well_desert`).
 - **Metadata:** `import.toml` now carries each asset's `layer`, `height_ft`, `cover`, blocking flags and `tags` from `prompts.json`, besides the footprint. New ids therefore import with their real metadata, not the importer's class defaults. For the first 225, the values equal the placeholder library's records.

@@ -1,4 +1,4 @@
-// A small typed client for the tektomancer-server v1 HTTP API.
+// A small typed client for the tekto-server v1 HTTP API.
 //
 // This is the reference for how a game should consume Tektomancer: every response
 // type comes from the generated ts-rs bindings (`@tektomancer`), cell-bearing bodies

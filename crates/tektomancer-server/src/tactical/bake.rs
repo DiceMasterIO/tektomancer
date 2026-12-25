@@ -323,7 +323,7 @@ fn work(pool: &Pool<Queue>, state: &Weak<AppState>) {
         let outcome = state.upgrade().map(|s| {
             crate::flight::isolate("bake job", || Ok(run(pool, &s, &id, &req))).unwrap_or_else(
                 |e| {
-                    eprintln!("tektomancer-server tactical bake job {id} {e}");
+                    eprintln!("tekto-server tactical bake job {id} {e}");
                     Slot::Failed(e.body().error)
                 },
             )
@@ -378,7 +378,7 @@ fn run(pool: &Pool<Queue>, s: &AppState, id: &str, req: &BakeRequestParsed) -> S
         }
     };
     eprintln!(
-        "tektomancer-server tactical bake job {id} cell {},{} ppsq={} {outcome} {:.3} ms",
+        "tekto-server tactical bake job {id} cell {},{} ppsq={} {outcome} {:.3} ms",
         req.gx,
         req.gy,
         req.ppsq,

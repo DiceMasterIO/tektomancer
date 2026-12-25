@@ -1,4 +1,4 @@
-//! `tektomancer tactical import`: raw AI-generated images to a tactical library
+//! `tekto tactical import`: raw AI-generated images to a tactical library
 //! (goals 58–61, `crates/tektomancer-art-import`).
 
 use anyhow::{bail, Context, Result};

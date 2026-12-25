@@ -1,11 +1,11 @@
-//! `tektomancer settle` and `tektomancer society build`: the settlement and society
+//! `tekto settle` and `tekto society build`: the settlement and society
 //! stages over a generated world (goals 34–41 and 51–57), so the whole
-//! pipeline runs from the CLI after `tektomancer generate`:
+//! pipeline runs from the CLI after `tekto generate`:
 //!
 //! ```sh
-//! tektomancer generate --seed 42 --micro --terrain fine --out out/micro42
-//! tektomancer settle --world out/micro42
-//! tektomancer society build --world out/micro42
+//! tekto generate --seed 42 --micro --terrain fine --out out/micro42
+//! tekto settle --world out/micro42
+//! tekto society build --world out/micro42
 //! ```
 
 use anyhow::{Context, Result};
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 pub(crate) enum SocietyCommand {
     /// Plan every settlement's town, simulate realm politics, economy and
     /// history, and store the notables: writes `<world>/society/society.json`
-    /// and `notables.json` (run `tektomancer settle` first).
+    /// and `notables.json` (run `tekto settle` first).
     Build {
         /// World directory.
         #[arg(long)]
@@ -24,7 +24,7 @@ pub(crate) enum SocietyCommand {
     },
 }
 
-/// `tektomancer settle --world <dir>`.
+/// `tekto settle --world <dir>`.
 pub(crate) fn settle(world: &std::path::Path) -> Result<()> {
     let (society, dir) =
         tektomancer_settle::generate(world, tektomancer_settle::grid::MEMORY_BUDGET)

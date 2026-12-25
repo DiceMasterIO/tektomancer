@@ -59,7 +59,7 @@
           <a class="btn btn-primary" href="#tutorial">Forge your first world</a>
           <a class="btn btn-ghost" href="#showcase">Walk through one</a>
         </div>
-        <div class="prompt"><span aria-hidden="true">$</span><span><span>tektomancer generate --seed 42</span> <span>--micro --out worlds/w42</span></span></div>
+        <div class="prompt"><span aria-hidden="true">$</span><span><span>tekto generate --seed 42</span> <span>--micro --out worlds/w42</span></span></div>
       </div>
       <figure class="hero-figure">
         <img src="img/continent-default.jpg" width="960" height="2027" alt="Atlas overview of a full-size generated continent: snow-capped ranges, green lowlands, roads and settlements in a deep blue sea">
@@ -180,25 +180,25 @@ cargo install --path crates/tektomancer-server --locked</code></pre></div>
         <li><div class="body">
           <strong>Generate the land</strong>
           <span>Relief, climate, erosion, rivers and lakes, saved as binary layers under <code>worlds/w42/</code>.</span>
-          <div class="code"><pre><code>tektomancer generate --seed 42 --micro --out worlds/w42</code></pre></div>
+          <div class="code"><pre><code>tekto generate --seed 42 --micro --out worlds/w42</code></pre></div>
         </div></li>
         <li><div class="body">
           <strong>Settle it</strong>
           <span>Towns, roads, realms and names; then town plans, politics, history and notables.</span>
-          <div class="code"><pre><code>tektomancer settle --world worlds/w42
-tektomancer society build --world worlds/w42</code></pre></div>
+          <div class="code"><pre><code>tekto settle --world worlds/w42
+tekto society build --world worlds/w42</code></pre></div>
         </div></li>
         <li><div class="body">
           <strong>Draw the maps</strong>
           <span>An Atlas overview, a political map, or any area at up to 32K.</span>
-          <div class="code"><pre><code>tektomancer export --world worlds/w42 --overview --style atlas --out maps
-tektomancer export --world worlds/w42 --overview --style atlas --society political --out maps/political
-tektomancer export --world worlds/w42 --area 1,1 --style atlas --quality 16k --out maps</code></pre></div>
+          <div class="code"><pre><code>tekto export --world worlds/w42 --overview --style atlas --out maps
+tekto export --world worlds/w42 --overview --style atlas --society political --out maps/political
+tekto export --world worlds/w42 --area 1,1 --style atlas --quality 16k --out maps</code></pre></div>
         </div></li>
         <li><div class="body">
           <strong>Serve it and step inside</strong>
           <span>Start the read-only server, then ask for the battle map of any 100 m cell.</span>
-          <div class="code"><pre><code>tektomancer-server --world worlds/w42
+          <div class="code"><pre><code>tekto-server --world worlds/w42
 curl -o market.png http://127.0.0.1:8787/v1/tactical/cell/546/658.png</code></pre></div>
         </div></li>
       </ol>
@@ -211,7 +211,7 @@ curl -o market.png http://127.0.0.1:8787/v1/tactical/cell/546/658.png</code></pr
         <p class="eyebrow">And below it all</p>
         <h2 id="under-h" class="h2">Dungeons and caves, on the same grid.</h2>
         <p class="lede">Rooms with loops, locked and secret doors, stairs and torchlight; natural caverns with pools and streams. One command, one seed.</p>
-        <div class="code"><pre><code>tektomancer dungeon --seed 7 --kind cave --out cave.json --render cave.png</code></pre></div>
+        <div class="code"><pre><code>tekto dungeon --seed 7 --kind cave --out cave.json --render cave.png</code></pre></div>
       </div>
       <div class="under-pics reveal">
         <img src="img/dungeon.jpg" loading="lazy" width="1400" height="1050" alt="Dungeon level: stone rooms joined by corridors">

@@ -1,4 +1,4 @@
-//! `tektomancer-town`: plan overviews, tactical block renders and plan exports for
+//! `tekto-town`: plan overviews, tactical block renders and plan exports for
 //! the synthetic sites.
 
 use clap::{Parser, Subcommand};
@@ -11,10 +11,7 @@ use tektomancer_town::plan::{check, spec, TownPlan};
 use tektomancer_town::{samples, TownError};
 
 #[derive(Parser)]
-#[command(
-    name = "tektomancer-town",
-    about = "Town plans and tactical town blocks"
-)]
+#[command(name = "tekto-town", about = "Town plans and tactical town blocks")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -261,7 +258,7 @@ fn main() -> ExitCode {
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("tektomancer-town: {e}");
+            eprintln!("tekto-town: {e}");
             ExitCode::FAILURE
         }
     }

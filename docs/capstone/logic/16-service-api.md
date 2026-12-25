@@ -13,7 +13,7 @@ Code cites rules as `// logic/16 §<rule>`.
 
 ## Trigger & preconditions
 
-- Trigger: `tektomancer-server --world <dir> [--library <dir>] [--port 8787] [--host 127.0.0.1]` and HTTP requests.
+- Trigger: `tekto-server --world <dir> [--library <dir>] [--port 8787] [--host 127.0.0.1]` and HTTP requests.
 - Preconditions at start: the world loads (`World::load`); the tactical library validates (11 §validator); `society/` is optional (routes that need it answer `404 not_found` naming the missing file); cache budgets pass admission against the 16 GiB ceiling, or the `--memory-mib` one (§api-cache, §api-memory). Any failure refuses to start with the reason on stderr. Before serving, the most populous towns and cities have their plans drawn (goal 50): most populous first, in batches whose plans read at most 8 areas between them (`refine_source::WARM_AREAS`, the refine source's area bound) and whose plan estimates fit the plan budget beside the cache, until the cache holds half its count or bytes. Before this, 32 plans across the world thrashed the refine source, which reopened and re-verified the whole world every few reads, and startup never finished at default size.
 
 ## Rules
@@ -109,7 +109,7 @@ A tactical request resolves in this order: validate coordinates → cache lookup
 
 ### §political-map
 
-The political map is the default look of `tektomancer-settle render` and the `political` overlay of overview exports, `/v1/overview.png` and overview tiles (logic/04 §overlay); the society overlay alone keeps its classic look, so default overview bytes change only by the hamlets (below).
+The political map is the default look of `tekto-settle render` and the `political` overlay of overview exports, `/v1/overview.png` and overview tiles (logic/04 §overlay); the society overlay alone keeps its classic look, so default overview bytes change only by the hamlets (below).
 
 - **One colour per realm.** `render::palette::Palette::of(realms.json)` takes its colours from a hand-curated categorical palette of sixteen (`palette::BASE`, OKLab, farthest-first): navy, lemon yellow, hot pink, periwinkle, umber, orange, turquoise, crimson, charcoal, orchid, steel blue, rose, plum, cerulean, berry, mauve. None is olive or green (each is at least 0.15 OKLab from the Atlas lowland), and every pair is at least 0.12 OKLab apart (about six just-noticeable differences; the first twelve, a default-size world, are the best twelve families, so a world of `n <= 16` realms takes the first `n` and no two share a hue family). Beyond sixteen the set extends deterministically with a deep variant of each (lightness ×0.72), then a pale variant (lightness lifted 45 % to white), then repeats past forty-eight. Realms with the most neighbours choose first, each taking the free colour farthest from its coloured neighbours (plain OKLab distance); pairwise swaps then raise the smallest neighbour difference while any helps (up to 96 realms). Colours are stored as OKLab triples and turned to sRGB with `+ − × ÷`, `sqrt` and a Newton gamma, so they are the same on every platform; `/v1/realms` serves them as `colour`. Realm names on the offline page are drawn in the realm's colour darkened to 0.62 (`text::REALM_INK`) over the usual halo; overview tiles carry no realm names.
 - **Edge band.** Each realm's colour as an inner band along its land borders: opacity 1.0 at the border fading as `t^0.85` to nothing at `band_width` pixels (`t = 1 − d / band`, `d` the distance to the nearest smoothed border line), no area fill. The width is `0.65 %` of the image's long edge, between 10 and 90 px (27 px on a 4,096 px world map; `political::band_width`), a function of the whole image or zoom level's size and not of a tile's, so the band at a pixel depends on its position alone (`render::political`) and tiles join. The legend swatch keeps the `11 · s` px scale.
@@ -117,7 +117,7 @@ The political map is the default look of `tektomancer-settle render` and the `po
 - **Roads** (`RoadStyle::Ivory`): ivory fill in a thin dark sepia casing, width by class (highway 6.0/3.8, road 3.2/1.7 casing/fill at `s = 1`); tracks dashed (5.5 on, 3.2 off) and footpaths dotted (1.2 on, 2.8 off) in sepia over a faint pale halo.
 - **Hamlets** are left off at world scale (coarser than 30 m/px) with every road built to them (logic/04 §overlay); area exports and relief tiles keep them.
 - **Legend** (`render::legend`): lists only what the page draws (no hamlet or track entries at world scale); its road swatches are painted by the map's road painter and the border swatch by `PoliticalLayer::swatch` with the map's constants, two neighbouring realms' colours either side of the line. The title block wraps the realm list to the panel (at most three lines).
-- `tektomancer-settle render --style classic` keeps the earlier page (a tint per realm deepening into a ribbon, dashed purple borders, red and yellow roads), with the new colours.
+- `tekto-settle render --style classic` keeps the earlier page (a tint per realm deepening into a ribbon, dashed purple borders, red and yellow roads), with the new colours.
 
 ### §api-tiles
 

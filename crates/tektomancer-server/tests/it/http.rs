@@ -31,7 +31,7 @@ pub fn config(world: &Path) -> ServerConfig {
     config
 }
 
-/// The world as `tektomancer generate` leaves it, for every test that only asks.
+/// The world as `tekto generate` leaves it, for every test that only asks.
 pub fn plain() -> &'static Server {
     static SERVER: OnceLock<Server> = OnceLock::new();
     SERVER.get_or_init(|| fresh(|_| ()))

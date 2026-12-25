@@ -1,6 +1,6 @@
 # Tektomancer viewer
 
-A small developer viewer for the `tektomancer-server` v1 HTTP API
+A small developer viewer for the `tekto-server` v1 HTTP API
 ([`crates/tektomancer-server/API.md`](../../crates/tektomancer-server/API.md)). It's a demo, a
 verification tool, and a reference for how a game client should consume Tektomancer.
 
@@ -41,8 +41,8 @@ Needs Node 22+ (the repo uses Node 26 through mise) and a running server.
 ```sh
 # from the repository root: build and start a server
 cargo build --release -p tektomancer-server -p tektomancer-cli
-target/release/tektomancer generate --seed 42 --micro --terrain fine --out out/micro42   # once
-target/release/tektomancer-server --world out/micro42 --port 8787
+target/release/tekto generate --seed 42 --micro --terrain fine --out out/micro42   # once
+target/release/tekto-server --world out/micro42 --port 8787
 
 # in another shell
 cd apps/viewer

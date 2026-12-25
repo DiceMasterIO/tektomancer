@@ -29,7 +29,7 @@ pub enum SocietyMode {
     Political,
 }
 
-/// Whether `world` has settled society files (`tektomancer settle` ran).
+/// Whether `world` has settled society files (`tekto settle` ran).
 #[must_use]
 pub fn has_society(world: &World) -> bool {
     world
@@ -51,7 +51,7 @@ fn wanted(world: &World, mode: SocietyMode, can_carry: bool) -> Result<bool, Exp
         SocietyMode::Off => Ok(false),
         SocietyMode::Auto => Ok(can_carry && has_society(world)),
         SocietyMode::On | SocietyMode::Political if !has_society(world) => Err(overlay_error(
-            "the world has no society/ directory; run `tektomancer settle` first",
+            "the world has no society/ directory; run `tekto settle` first",
         )),
         SocietyMode::On | SocietyMode::Political if !can_carry => Err(overlay_error(
             "the oblique look cannot carry the society layer",

@@ -30,7 +30,7 @@ pub const MAX_LISTED: usize = 20_000;
 pub(crate) fn people(state: &AppState) -> ServerResult<&World> {
     state.people.as_deref().ok_or_else(|| {
         ServerError::NotFound(
-            "this world has no society/ directory; run `tektomancer settle` and `tektomancer society build`"
+            "this world has no society/ directory; run `tekto settle` and `tekto society build`"
                 .into(),
         )
     })

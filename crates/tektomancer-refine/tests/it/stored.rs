@@ -102,12 +102,12 @@ fn cells_and_windows_outside_the_world_are_refused() {
     assert_eq!(last.layout.squares.len(), 64);
 }
 
-/// `tektomancer-refine render` writes what the library makes; a bad cell exits 1.
+/// `tekto-refine render` writes what the library makes; a bad cell exits 1.
 #[test]
 fn the_program_writes_the_librarys_map() {
     let dir = Temp::new();
     let run = |cell: &str| {
-        let mut program = Command::new(env!("CARGO_BIN_EXE_tektomancer-refine"));
+        let mut program = Command::new(env!("CARGO_BIN_EXE_tekto-refine"));
         program
             .args(["render", "--json", "--cell", cell, "--out"])
             .arg(dir.join("a.png"));

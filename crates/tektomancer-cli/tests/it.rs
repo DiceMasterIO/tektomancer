@@ -1,4 +1,4 @@
-//! The `tektomancer` program: the files each command writes, and what it refuses.
+//! The `tekto` program: the files each command writes, and what it refuses.
 #![allow(clippy::unwrap_used)]
 
 #[path = "../../../tests/support/golden.rs"]
@@ -15,10 +15,10 @@ const ART: &str = concat!(
     "/../../assets/tactical/placeholder"
 );
 
-/// Runs `tektomancer <args>` in `dir`; `ART` stands for the placeholder library.
-fn tektomancer(dir: &Path, args: &str) -> Output {
+/// Runs `tekto <args>` in `dir`; `ART` stands for the placeholder library.
+fn tekto(dir: &Path, args: &str) -> Output {
     let args = args.split(' ').map(|a| a.replace("ART", ART));
-    let mut command = Command::new(env!("CARGO_BIN_EXE_tektomancer"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tekto"));
     command.current_dir(dir).args(args).output().unwrap()
 }
 
@@ -30,7 +30,7 @@ fn rows(table: &str) -> impl Iterator<Item = (&str, &str)> {
 
 /// Runs a command that must succeed; what it printed.
 fn done(dir: &Path, command: &str) -> String {
-    let ran = tektomancer(dir, command);
+    let ran = tekto(dir, command);
     let said = String::from_utf8(ran.stderr).unwrap();
     assert!(ran.status.success(), "{command}: {said}");
     String::from_utf8(ran.stdout).unwrap()
@@ -105,7 +105,7 @@ fn bad_requests_are_refused() {
         export --world art --out n --detail --quality 4k | cannot be used with '--quality
         export --world art --out n --style atlas-oblique | valid only for overview
         export --world art --out n --society political | valid only for overview
-        export --world art --out n --block 0,0,0,0 | removed in 1.0; use `tektomancer-refine render
+        export --world art --out n --block 0,0,0,0 | removed in 1.0; use `tekto-refine render
         preview --seed 42 --out n --px 16 --quality 8k | cannot be used with
         preview --seed 42 --out n --px 16 --style atlas | cannot be used with
         tactical render --layout atlantis --library ART --out n | neither a built-in layout
@@ -117,7 +117,7 @@ fn bad_requests_are_refused() {
     std::fs::create_dir(dir.join("art")).unwrap();
     std::fs::copy(format!("{ART}/catalog.json"), dir.join("art/catalog.json")).unwrap();
     for (command, reason) in rows(refused) {
-        let ran = tektomancer(&dir, command);
+        let ran = tekto(&dir, command);
         let said = String::from_utf8(ran.stderr).unwrap();
         assert!(
             !ran.status.success() && said.contains(reason),

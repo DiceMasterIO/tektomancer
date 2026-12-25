@@ -7,7 +7,7 @@ pub mod world;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The world after `tektomancer settle` and `tektomancer society build`. Tests only read it.
+/// The world after `tekto settle` and `tekto society build`. Tests only read it.
 pub fn settled() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {

@@ -14,7 +14,7 @@ Code cites rules as `// logic/08 §<rule>`, for example `// logic/08 §settle-re
 
 ## Trigger & preconditions
 
-- Trigger: `tektomancer-settle generate --world <dir>` (or the library call `settle(world, seed)`), after a world batch has completed. It is a post-pass: it never runs inside `tektomancer generate` and never rewrites a world layer.
+- Trigger: `tekto-settle generate --world <dir>` (or the library call `settle(world, seed)`), after a world batch has completed. It is a post-pass: it never runs inside `tekto generate` and never rewrites a world layer.
 - Preconditions: a loadable world (`World::load`, format major 4) with every area's `cells.bin` and `objects.bin` readable; the world seed from the manifest. `<world>/society/` must be absent or hold only files this stage wrote with the same `format_version` (they are replaced atomically, see State transitions).
 - Resources: the whole-world grid is admitted before any output is written, against the 16 GiB ceiling (goal-prompt §8). Admission counts 128 bytes per 100 m cell (assumed, tunable; the stitched grid plus cost surface and route scratch). A default 500 × 1000 km world has 9 × 19 = 171 areas of 512² cells, 44,826,624 cells, so about 5.7 GB; the admitted figure is computed from the manifest, never estimated. A refusal names the requirement and writes nothing.
 
@@ -259,7 +259,7 @@ Export consumption (logic/04 §overlay): overview PNGs read `landuse.bin`, `sett
 
 | File | Content | Consumers |
 |---|---|---|
-| `settlements.json` | `{format_version, seed, width_cells, height_cells, settlements: [Settlement], stamp}`; `stamp` is the generation stamp `{id, seed, arda_version, world_arda_version, recipe_version, world_json}` (`stamp.rs`): `world_json` digests the world's `world.json` and `id` digests the stamp and every byte the stage wrote. `tektomancer society build` records `id` (`society.json` and `notables.json` `settle_stamp`, logic/21), and readers refuse files that do not match (review 3.3-4) | town, npc, society, names, server |
+| `settlements.json` | `{format_version, seed, width_cells, height_cells, settlements: [Settlement], stamp}`; `stamp` is the generation stamp `{id, seed, arda_version, world_arda_version, recipe_version, world_json}` (`stamp.rs`): `world_json` digests the world's `world.json` and `id` digests the stamp and every byte the stage wrote. `tekto society build` records `id` (`society.json` and `notables.json` `settle_stamp`, logic/21), and readers refuse files that do not match (review 3.3-4) | town, npc, society, names, server |
 | `roads.json` | `{format_version, roads: [Road], crossings: [Crossing], passes: [Pass], unreachable: [id]}` | ways, server |
 | `realms.json` | `{format_version, realms: [Realm]}` | society, server |
 | `features.json` | named rivers, peaks and regions (`{id, name, kind, anchor_m, …}`) | names, server |
@@ -267,7 +267,7 @@ Export consumption (logic/04 §overlay): overview PNGs read `landuse.bin`, `sett
 | `landuse.bin` | magic `ARDALND\0`, u32 version, u32 width, u32 height, then zstd(level 9) of `width·height` u8 codes followed by `width·height` u32 LE owner settlement ids (0 = none) | fields, town, server |
 | `roads.bin` | magic `ARDARDS\0`, same header, zstd of u8 society raster codes (§roads) | ways, refine, server |
 | `realms.bin` | magic `ARDARLM\0`, same header, zstd of u16 LE realm ids | society, server |
-| `overlay.png` (on request) | `tektomancer-settle render`: the political map over the Atlas overview (realm edge bands in one distinct colour per realm, dash-dot borders, ivory cased roads by class, tier symbols without hamlets at world scale, labels, legend; `--style classic` for the earlier tinted look; logic/16 §political-map) | maintainer, goal 41 |
+| `overlay.png` (on request) | `tekto-settle render`: the political map over the Atlas overview (realm edge bands in one distinct colour per realm, dash-dot borders, ivory cased roads by class, tier symbols without hamlets at world scale, labels, legend; `--style classic` for the earlier tinted look; logic/16 §political-map) | maintainer, goal 41 |
 
 **Settlement record** (the `tektomancer-npc` `SettlementProfile` fields first; extra fields are ignored by `SettlementProfile`, which does not deny unknown fields):
 

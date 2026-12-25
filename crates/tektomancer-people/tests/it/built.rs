@@ -1,4 +1,4 @@
-//! `tektomancer society build`: the two files it writes and what must hold of them.
+//! `tekto society build`: the two files it writes and what must hold of them.
 
 use crate::temp::Temp;
 use crate::{copy_settled, golden, society_files};

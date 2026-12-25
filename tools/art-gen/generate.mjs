@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates Tektomancer's tactical art through a local Slopify (http://127.0.0.1:6969) and writes a
-// folder `tektomancer tactical import` reads. Node 26, standard library only.
+// folder `tekto tactical import` reads. Node 26, standard library only.
 //
 //   node tools/art-gen/generate.mjs --only "ground.grass.*" --limit 3 --dry-run
 //   node tools/art-gen/generate.mjs --only "ground.grass.*" --limit 3 --out out/art-gen/raw --yes

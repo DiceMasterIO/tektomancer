@@ -114,7 +114,7 @@ fn thinned_and_extended_libraries() {
     golden::check("libraries", cases);
 }
 
-/// The committed files are what `tektomancer tactical placeholders` writes.
+/// The committed files are what `tekto tactical placeholders` writes.
 #[test]
 fn committed_placeholder_library_matches_the_generator() {
     let dir = placeholder_dir();

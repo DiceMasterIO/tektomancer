@@ -2,7 +2,7 @@
   "name": "tektomancer-viewer",
   "private": true,
   "version": "1.2.0",
-  "description": "Developer viewer for the tektomancer-server HTTP API",
+  "description": "Developer viewer for the tekto-server HTTP API",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

@@ -32,7 +32,7 @@
 <p align="center">
   <img src="assets/branding/tactical-examples.jpg" alt="Twelve procedural tactical maps from Tektomancer 1.0: city, port town, village, hamlet, forest, woodland, mountain, snow peak, wetland, coast, dungeon and cave" width="900">
   <br>
-  <sub>Procedural 64 × 64-square tactical maps from Tektomancer 1.0 (MICRO seed 42; the snow peak from the same seed at <code>--latitude 58,72</code>), served by <code>tektomancer-server</code> with an AI-generated art library: city, port town, village, hamlet; forest, woodland, mountain, snow peak; wetland, coast, dungeon, cave.</sub>
+  <sub>Procedural 64 × 64-square tactical maps from Tektomancer 1.0 (MICRO seed 42; the snow peak from the same seed at <code>--latitude 58,72</code>), served by <code>tekto-server</code> with an AI-generated art library: city, port town, village, hamlet; forest, woodland, mountain, snow peak; wetland, coast, dungeon, cave.</sub>
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@
 
 ## Install
 
-Tagged releases carry prebuilt `tektomancer` and `tektomancer-server` binaries for Linux (x86_64, aarch64), macOS (Apple silicon) and Windows (x86_64), and a multi-architecture image. Download an archive and `SHA256SUMS` from the [releases page](https://github.com/DiceMasterIO/tektomancer/releases), then check it:
+Tagged releases carry prebuilt `tekto` and `tekto-server` binaries for Linux (x86_64, aarch64), macOS (Apple silicon) and Windows (x86_64), and a multi-architecture image. Download an archive and `SHA256SUMS` from the [releases page](https://github.com/DiceMasterIO/tektomancer/releases), then check it:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -77,13 +77,13 @@ cd tektomancer
 cargo install --path crates/tektomancer-cli --locked
 ```
 
-This installs the `tektomancer` command. To build inside the checkout instead:
+This installs the `tekto` command. To build inside the checkout instead:
 
 ```sh
 cargo build --release -p tektomancer-cli --locked
 ```
 
-The binary is written to `target/release/tektomancer` (`tektomancer.exe` on Windows).
+The binary is written to `target/release/tekto` (`tekto.exe` on Windows).
 Use release builds for generation.
 
 ## Quick start
@@ -92,14 +92,14 @@ Start with the eight-area MICRO world:
 
 ```sh
 # Generate the saved world data.
-tektomancer generate --seed 42 --micro --out worlds/w42
+tekto generate --seed 42 --micro --out worlds/w42
 
 # Render an overview from that world.
-tektomancer export --world worlds/w42 --overview --out exports/w42
+tekto export --world worlds/w42 --overview --out exports/w42
 
 # Export one area at the default 8K resolution and as JSON.
-tektomancer export --world worlds/w42 --area 1,1 --out exports/w42
-tektomancer export --world worlds/w42 --area 1,1 --format json --out exports/w42
+tekto export --world worlds/w42 --area 1,1 --out exports/w42
+tekto export --world worlds/w42 --area 1,1 --format json --out exports/w42
 ```
 
 Generation writes `world.json` and the native binary layers under
@@ -112,7 +112,7 @@ world; it does not rerun terrain or water generation.
 For a single command that generates a new world and renders its overview:
 
 ```sh
-tektomancer preview --seed 42 --micro --quality 2k --out previews/w42
+tekto preview --seed 42 --micro --quality 2k --out previews/w42
 ```
 
 This writes `previews/w42/world/` and `previews/w42/overview.png`.
@@ -137,7 +137,7 @@ The default requested extent is 500 × 1000 km. `--micro` selects a
 `--size WIDTHxHEIGHT`:
 
 ```sh
-tektomancer generate --seed 42 --size 500x1000 --out worlds/continent42
+tekto generate --seed 42 --size 500x1000 --out worlds/continent42
 ```
 
 Requested kilometre extents and the exported area grid are not identical:
@@ -183,7 +183,7 @@ to reproduce an older world; changes to generation can change its output.
 
 ### Native world data: BIN
 
-`tektomancer generate` automatically writes the native saved world. Its `.bin`
+`tekto generate` automatically writes the native saved world. Its `.bin`
 files carry terrain, climate, cells, and water records. No separate `--format bin` export is
 needed.
 
@@ -216,7 +216,7 @@ or backend server.
 | High-resolution area | `--area 0,0 --quality 32k` | `area_00_00.png`, 32768 × 32768 |
 | Area data | `--area 0,0 --format json` | `area_00_00.json`, versioned cell and object data |
 
-Each row uses `tektomancer export --world WORLD_DIR ... --out EXPORT_DIR`.
+Each row uses `tekto export --world WORLD_DIR ... --out EXPORT_DIR`.
 PNG and JSON are separate exports. `--quality` applies to area and overview
 PNGs; it does not apply to JSON or tactical blocks.
 
@@ -227,8 +227,8 @@ Omitting `--style`, or choosing `--style classic`, retains the original render.
 Explicit styles apply only to area/overview PNGs, not JSON or tactical blocks.
 
 ```sh
-tektomancer export --world worlds/w42 --overview --style atlas --quality 8k --out exports/w42-atlas
-tektomancer export --world worlds/w42 --area 1,1 --style atlas --quality 32k --out exports/w42-atlas
+tekto export --world worlds/w42 --overview --style atlas --quality 8k --out exports/w42-atlas
+tekto export --world worlds/w42 --area 1,1 --style atlas --quality 32k --out exports/w42-atlas
 ```
 
 Quality accepts any whole-pixel size from **512 through 32768**, including
@@ -255,8 +255,8 @@ loading and network delivery are not implemented or benchmarked here.
 Use the same quality option for a saved world or a single area:
 
 ```sh
-tektomancer export --world worlds/w42 --overview --quality 32k --out exports/w42-32k
-tektomancer export --world worlds/w42 --area 1,1 --quality 16k --out exports/w42-16k
+tekto export --world worlds/w42 --overview --quality 32k --out exports/w42-32k
+tekto export --world worlds/w42 --area 1,1 --quality 16k --out exports/w42-16k
 ```
 
 Both paths stream PNG output using rows or bands, instead of keeping the
@@ -310,16 +310,16 @@ cargo doc --workspace --no-deps --open
 ## Docker and server use
 
 Tektomancer can generate and export worlds on a server using the same CLI or
-Rust API. The Docker image packages that CLI (`tektomancer`) and the HTTP server
-(`tektomancer-server`). To run the CLI, build locally, then mount a writable world
+Rust API. The Docker image packages that CLI (`tekto`) and the HTTP server
+(`tekto-server`). To run the CLI, build locally, then mount a writable world
 directory and select the CLI entry:
 
 ```sh
 docker build -t tektomancer-local .
-docker run --rm -v /absolute/path/to/worlds:/worlds --entrypoint tektomancer tektomancer-local \
+docker run --rm -v /absolute/path/to/worlds:/worlds --entrypoint tekto tektomancer-local \
   generate --seed 42 --micro --out /worlds/w42
 
-docker run --rm -v /absolute/path/to/worlds:/worlds --entrypoint tektomancer tektomancer-local \
+docker run --rm -v /absolute/path/to/worlds:/worlds --entrypoint tekto tektomancer-local \
   export --world /worlds/w42 --area 1,1 --format json --out /worlds/exports/w42
 ```
 
@@ -327,12 +327,12 @@ The container runs as UID 10001; the mounted directory must be writable by
 that user. Native `.bin` layers and exported files remain
 on the mounted volume after the container exits.
 
-The CLI is also the entry for one-off jobs (`--entrypoint tektomancer`, above); the HTTP server is
-`tektomancer-server`.
+The CLI is also the entry for one-off jobs (`--entrypoint tekto`, above); the HTTP server is
+`tekto-server`.
 
 ### Serving a world
 
-The same image runs `tektomancer-server`, the read-only HTTP service, as its default entry. Mount a
+The same image runs `tekto-server`, the read-only HTTP service, as its default entry. Mount a
 generated world read-only; the server never writes to it:
 
 ```sh
@@ -341,13 +341,13 @@ docker run --rm -p 8787:8787 -v /absolute/path/to/worlds/w42:/worlds/world:ro te
 curl http://127.0.0.1:8787/v1/health
 ```
 
-With no arguments the entry serves `/worlds/world` on `0.0.0.0:8787`. Pass `tektomancer-server` flags
+With no arguments the entry serves `/worlds/world` on `0.0.0.0:8787`. Pass `tekto-server` flags
 to override that (they replace the defaults, so give `--world` and `--host 0.0.0.0` yourself), or
-set `TEKTOMANCER_LIBRARY` / `TEKTOMANCER_WORLD`. The image has a `HEALTHCHECK` (`tektomancer-server --probe`), exposes
-8787, stops on SIGTERM, and runs the CLI with `--entrypoint tektomancer`:
+set `TEKTOMANCER_LIBRARY` / `TEKTOMANCER_WORLD`. The image has a `HEALTHCHECK` (`tekto-server --probe`), exposes
+8787, stops on SIGTERM, and runs the CLI with `--entrypoint tekto`:
 
 ```sh
-docker run --rm --entrypoint tektomancer tektomancer:local --version
+docker run --rm --entrypoint tekto tektomancer:local --version
 ```
 
 Two variants build from one `Dockerfile`:
@@ -377,7 +377,7 @@ Status updated on 2026-09-22 against source commit `342d03e55120`.
 | Persistence and loading | Format-4 saved worlds, manifest-first loading, requested area/archive caches and bounded owned area reads for exports |
 | Maps and interchange | Classic and shaded Atlas PNGs; per-output-pixel Atlas colour/light interpolation; versioned JSON; area/world image quality 512–32K, default 8K, with streamed quality PNG publication |
 | Developer tools | `generate`, `preview` and `export` CLI commands, a reusable Rust API, Docker execution and regression/CI infrastructure |
-| Tactical maps | On-demand 64×64-square blocks per 100 m cell from `tektomancer-refine`/`tektomancer-blocks`, served by `tektomancer-server` |
+| Tactical maps | On-demand 64×64-square blocks per 100 m cell from `tektomancer-refine`/`tektomancer-blocks`, served by `tekto-server` |
 
 | Remaining work or model boundary | Current boundary |
 | --- | --- |
@@ -385,7 +385,7 @@ Status updated on 2026-09-22 against source commit `342d03e55120`.
 | Water model scope | Annual water is implemented; seasonal storage, groundwater, snowpack and dynamic floods are outside the current model |
 | Rich vegetation and human geography | Full vegetation/forest density, soil moisture, settlements, roads, buildings, naming, realms and NPC generation remain deferred |
 | Tactical maps | On-demand refined blocks; detailed assets and gameplay geometry remain deferred |
-| Serving and integration | No `tektomancer serve` command or browser application; consumers use saved exports or the Rust API |
+| Serving and integration | No `tekto serve` command or browser application; consumers use saved exports or the Rust API |
 
 The Atlas first pass passed **648 workspace tests** on Linux (8 ignored),
 formatting, strict Clippy, Rust 1.96.1 checks and the dependency audit. Repeated
@@ -424,7 +424,7 @@ CLI:
 | [`tektomancer-gen`](crates/tektomancer-gen) | Continent, terrain, water, and area generation |
 | [`tektomancer-render`](crates/tektomancer-render) | PNG rendering and JSON serialization |
 | [`tektomancer`](crates/tektomancer) | Public generation, loading, query, and export API |
-| [`tektomancer-cli`](crates/tektomancer-cli) | The `tektomancer` command |
+| [`tektomancer-cli`](crates/tektomancer-cli) | The `tekto` command |
 
 Run the main local checks:
 

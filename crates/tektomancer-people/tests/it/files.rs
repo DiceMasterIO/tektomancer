@@ -59,17 +59,17 @@ fn files_from_another_settle_run_are_refused() {
         (
             check_stamps(&society_dir, &files, Some(&other), Some(&fresh)),
             "society.json",
-            "tektomancer society build",
+            "tekto society build",
         ),
         (
             check_stamps(&society_dir, &files, Some(&society), Some(&unstamped)),
             "notables.json",
-            "tektomancer society build",
+            "tekto society build",
         ),
         (
             check_stamps(&society_dir, &moved, None, None),
             "",
-            "tektomancer settle",
+            "tekto settle",
         ),
     ] {
         let message = result.unwrap_err().to_string();
@@ -111,7 +111,7 @@ fn missing_files_and_unknown_ids_are_errors() {
     let id = mix.unwrap().settlement_id.get();
     assert!(world.slots(id).unwrap().is_empty());
     let message = world.buildings(id).unwrap_err().to_string();
-    assert!(message.contains("tektomancer society build"), "{message}");
+    assert!(message.contains("tekto society build"), "{message}");
 
     let files = SocietyFiles::read(&society).unwrap();
     let realms = &files.realms.as_ref().unwrap().realms;

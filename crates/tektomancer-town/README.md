@@ -5,11 +5,11 @@ Town layouts for Tektomancer (goals 36, 44, 45 and 64). The crate turns a settle
 Output is deterministic for a given world seed and settlement id.
 
 ```sh
-tektomancer-town render --site aldermere --out out/town/aldermere-plan.png        # plan overview
-tektomancer-town block  --site aldermere --window 385,322,64,64 --out block.png   # plan-relative squares
-tektomancer-town block  --site aldermere --focus inn --size 32 --ppsq 96 --out inn.png --json inn.json
-tektomancer-town info   --site highcrag                                           # summary, mix, notes
-tektomancer-town export --site thornby --out out/town                             # plan JSON + BuildingSpecs
+tekto-town render --site aldermere --out out/town/aldermere-plan.png        # plan overview
+tekto-town block  --site aldermere --window 385,322,64,64 --out block.png   # plan-relative squares
+tekto-town block  --site aldermere --focus inn --size 32 --ppsq 96 --out inn.png --json inn.json
+tekto-town info   --site highcrag                                           # summary, mix, notes
+tekto-town export --site thornby --out out/town                             # plan JSON + BuildingSpecs
 ```
 
 The synthetic sites are `aldermere`, a riverside market town of 2,600 at a bridge; `thornby`, a crossroads village of 320; `highcrag`, a walled hilltop town of 1,800 under a castle; and `saltwick`, a fishing hamlet of 60 on a cove.

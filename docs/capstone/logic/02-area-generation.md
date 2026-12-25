@@ -386,7 +386,7 @@ loading and rendering read it from there.
   manifest on disk is left as written; a true recipe-5 world has no shore
   layer and stays recipe 5.
 
-Choosing a recipe: `tektomancer generate --recipe <4|5|6|7|8|9>` (fine terrain is
+Choosing a recipe: `tekto generate --recipe <4|5|6|7|8|9>` (fine terrain is
 the CLI default; default recipe 9: `tektomancer_core::FINE_TERRAIN_RECIPE_VERSION`,
 `FineRecipe::DEFAULT`); in code `tektomancer::generate_from_fine_recipe` or
 `tektomancer_gen::orchestrator::FineRecipe` (`Valleys` = 4, `FormationV5` = 5,
@@ -397,7 +397,7 @@ v0.2–v0.3 worlds. Manifests may name any recipe up to
 output. The gate is `tests/golden_world.rs`: MICRO seed 42 with recipes 5
 and 6 must match the v0.1 and v0.2.0 terrain, area, hydrology and Atlas 4K
 overview hashes, and recipes 7, 8 and 9 their own first releases. The latitude band is
-`tektomancer generate --latitude SOUTH,NORTH` (default 35,55); it only changes
+`tekto generate --latitude SOUTH,NORTH` (default 35,55); it only changes
 rainfall from recipe 7 on.
 Source: [formation/mod.rs](../../../crates/tektomancer-gen/src/formation/mod.rs)
 (`Recipe`), [plains.rs](../../../crates/tektomancer-gen/src/formation/plains.rs), [recipe5.rs](../../../crates/tektomancer-gen/src/formation/recipe5.rs),

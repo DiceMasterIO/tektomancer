@@ -16,7 +16,7 @@ paths_covered:
 
 # 17 — Mid-zoom relief: on-demand ~10 m refinement between the world map and tactical maps
 
-> The world stores one height every 39.0625 m. Zoomed past the overview's native scale, each sample spans many pixels and the map is smooth by construction. Storing a 4× finer level everywhere breaks the 16 GiB budget, so, like the tactical layer (09), detail is grown on demand for the tiles on screen only, from the stored fine terrain and area data (`crates/tektomancer-midzoom/src/lib.rs:1-21`). The layer reads only public APIs (`World::fine_terrain`, `World::read_area`, `tektomancer::area_atlas_terrain`), so it composes with any world that stores recipe-5 fine terrain. The rules were written as a normative design and merged with the crate; this file restates them against the code at commit 022ce7cb5707, each rule with its source sites. It owns the route `GET /v1/tiles/relief/{z}/{x}/{y}.webp` (`crates/tektomancer-server/src/routes.rs:41`, `:409-427`) and the `tektomancer-midzoom` binary (`crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs`).
+> The world stores one height every 39.0625 m. Zoomed past the overview's native scale, each sample spans many pixels and the map is smooth by construction. Storing a 4× finer level everywhere breaks the 16 GiB budget, so, like the tactical layer (09), detail is grown on demand for the tiles on screen only, from the stored fine terrain and area data (`crates/tektomancer-midzoom/src/lib.rs:1-21`). The layer reads only public APIs (`World::fine_terrain`, `World::read_area`, `tektomancer::area_atlas_terrain`), so it composes with any world that stores recipe-5 fine terrain. The rules were written as a normative design and merged with the crate; this file restates them against the code at commit 022ce7cb5707, each rule with its source sites. It owns the route `GET /v1/tiles/relief/{z}/{x}/{y}.webp` (`crates/tektomancer-server/src/routes.rs:41`, `:409-427`) and the `tektomancer-midzoom` binary (`crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs`).
 
 Code cites rules as `// logic/17 §<rule>`.
 
@@ -25,12 +25,12 @@ Code cites rules as `// logic/17 §<rule>`.
 | Entry point | Inputs | Site |
 |---|---|---|
 | `GET /v1/tiles/relief/{z}/{x}/{y}.webp[?labels=0\|1]` | `z`, `x`, `y` as `u32`; the last segment must end in `.webp`; `labels` is `0` (names off) or `1`/absent (names on) | `crates/tektomancer-server/src/overview/routes.rs:79-93`, `flag` `:355-366` |
-| `tektomancer-midzoom --world <dir> --z <z> --center x,y --out <png> [--size 512] [--base-px 4096] [--plain] [--tiles k]` | crop centre in world metres; side in pixels; overview base; `--plain` ignores `society/`; `--tiles k` times a k × k block of 256 px tiles instead | `crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:10-39` |
+| `tekto-midzoom --world <dir> --z <z> --center x,y --out <png> [--size 512] [--base-px 4096] [--plain] [--tiles k]` | crop centre in world metres; side in pixels; overview base; `--plain` ignores `society/`; `--tiles k` times a k × k block of 256 px tiles instead | `crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs:10-42` |
 | `tektomancer_midzoom::render_tile`, `render_window`, `refine_tile`, `refine_nodes(_for)` | library calls | `crates/tektomancer-midzoom/src/tile.rs:54`, `:66`, `crates/tektomancer-midzoom/src/lib.rs:61-89`, `crates/tektomancer-midzoom/src/refine.rs:41-76` |
 
 - Authority: none; the route shares the server's unauthenticated loopback binding (16 §api-conventions); the binary is a local process.
 - Preconditions: a loadable world whose manifest carries fine terrain with recipe ≥ 5. The server enables relief only then (`crates/tektomancer-server/src/relief.rs:67-76`); `ReliefWorld::new` refuses a world without fine terrain with `MidzoomError::NoFineTerrain` (`crates/tektomancer-midzoom/src/world.rs:48-60`, `crates/tektomancer-midzoom/src/source.rs:74-78`). Worked land (§land) additionally needs `<world>/society/settlements.json` (`crates/tektomancer-midzoom/src/land/mod.rs:78-90`); the server builds the landscape from the same society overlays as its tactical blocks (`crates/tektomancer-server/src/state.rs:106-116`).
-- The pyramid's native zoom is the overview's `max_zoom` (`crates/tektomancer-server/src/state.rs:222-228`); the binary derives it as `log2(base_px / 256)` (`crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:45-49`).
+- The pyramid's native zoom is the overview's `max_zoom` (`crates/tektomancer-server/src/state.rs:222-228`); the binary derives it as `log2(base_px / 256)` (`crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs:48-52`).
 
 ## Rules
 
@@ -95,7 +95,7 @@ Integer arithmetic over global nodes with a margin wider than the kernels: tiles
 Sites: `crates/tektomancer-midzoom/src/lowrelief.rs:24-32`, `crates/tektomancer-midzoom/src/lowrelief.rs:83-173`.
 
 ### §land
-Relief tiles of a world with `society/` (`tektomancer settle`, `tektomancer society build`) draw worked land from the geometry the tactical overlays compose (tektomancer-blocks `SocietyOverlays`, shared with the server's blocks), so parcels, roads and buildings stay in place across the relief → tactical hand-off as water does (§water). Order per land pixel: shader colour → §low-relief → land use and canopy → channels (§rivers) → roads → settlements. Detail by pixel size: > 45 m the 100 m land-use raster as a bilinear tone; ≤ 45 m parcels, hedgerows and roads; ≤ 20 m settlement plans; ≤ 6 m strips, furrows, orchard rows, crowns, roof pitches and shadows. A world without `society/` renders byte-identically to before.
+Relief tiles of a world with `society/` (`tekto settle`, `tekto society build`) draw worked land from the geometry the tactical overlays compose (tektomancer-blocks `SocietyOverlays`, shared with the server's blocks), so parcels, roads and buildings stay in place across the relief → tactical hand-off as water does (§water). Order per land pixel: shader colour → §low-relief → land use and canopy → channels (§rivers) → roads → settlements. Detail by pixel size: > 45 m the 100 m land-use raster as a bilinear tone; ≤ 45 m parcels, hedgerows and roads; ≤ 20 m settlement plans; ≤ 6 m strips, furrows, orchard rows, crowns, roof pitches and shadows. A world without `society/` renders byte-identically to before.
 
 The worked land is the `Works` struct (grid, parcels, coarse tone, roads, settlement plans), gathered by `Works::gather(land, grid, bbox)`; `LandWindow` holds `Works` plus the low-relief and forest fields that only relief tiles use. Area PNG exports reuse `Works` without the relief beneath (logic/04 §overlay): `AreaLandOverlay` (a `BandOverlay`) cuts each group of exported rows into chunks about 3,200 m wide, gathers `Works` per chunk in parallel and paints land-use tone, parcels (tone, walls, orchard trees), then roads and settlements, with the same pixel-size thresholds and geometry, no low-relief drainage or canopy; row groups hold at most 4 Mi pixels (16 to 1,024 rows). A pixel depends only on its world position, so a settlement across an area border paints the same pixels from both areas. `tektomancer_midzoom::export::{export_overview, export_area}` choose the layer by `SocietyMode` (`Off`, `Auto` when `society/settlements.json` exists, `On` errors without it, `Political` is `On` plus the political layer on overviews and refused for areas, logic/16 §political-map) and refuse the oblique look with an overlay. Hamlets are the area and relief scale's: relief tiles and area exports (30 m/px or finer) draw every hamlet plan and track, while the overview overlay and every overview tile leave them off (logic/04 §overlay), so a hamlet first appears where the relief levels take over.
 
@@ -147,7 +147,7 @@ Sites: `crates/tektomancer-midzoom/src/pyramid.rs:10-13`, `crates/tektomancer-mi
 3. Answer from the byte-bounded tile cache keyed `(z, x, y, labelled)` (128 MiB default) when present (`crates/tektomancer-server/src/relief.rs:19-25`, `:143-147`).
 4. Otherwise `render_tile` → `render_window` for the 256 px window (`crates/tektomancer-midzoom/src/tile.rs:54-72`): pick `n` (§pyramid), refine the nodes with a margin, fading waves shorter than four pixels (§base → §detail/§amplitude → §mantle → §means → §pits; `crates/tektomancer-midzoom/src/tile.rs:86-95`), gather area contexts, water (§water) and, with society, land (§land); shade each pixel (§render), skipping pixels outside the world (`crates/tektomancer-midzoom/src/tile.rs:96-111`); when labelled, draw the gazetteer's names over the render (`crates/tektomancer-midzoom/src/labels.rs:53-59`, `crates/tektomancer-server/src/relief.rs:135-137`).
 5. Encode lossless WebP, insert into the cache (`crates/tektomancer-server/src/relief.rs:138-143`), answer with `ETag` (BLAKE3 of the bytes), `Cache-Control: no-cache` and `304` on a matching `If-None-Match` (`crates/tektomancer-server/src/routes.rs:166`, `:169-195`).
-6. Binary: load the world, attach the landscape unless `--plain`, render the crop twice (cold, warm) and refuse a mismatch as "non-deterministic render", write an RGBA PNG and print timings; with `--tiles k`, render one warm-up tile then k × k tiles and print mean, median and max (`crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:41-132`).
+6. Binary: load the world, attach the landscape unless `--plain`, render the crop twice (cold, warm) and refuse a mismatch as "non-deterministic render", write an RGBA PNG and print timings; with `--tiles k`, render one warm-up tile then k × k tiles and print mean, median and max (`crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs:44-135`).
 
 ## Branches
 
@@ -169,7 +169,7 @@ Sites: `crates/tektomancer-midzoom/src/pyramid.rs:10-13`, `crates/tektomancer-mi
 | read, shading, water or society failure | `500 internal` "relief: …" | `crates/tektomancer-server/src/relief.rs:55`, `crates/tektomancer-midzoom/src/error.rs:6-48` |
 | refinement window empty or above 2,048 nodes a side, or `n ∉ {1, 2, 4, 8}` | `MidzoomError::Window` | `crates/tektomancer-midzoom/src/refine.rs:23`, `:63-68` |
 | world or fine layer unloadable at server start | server refuses to start | `crates/tektomancer-server/src/relief.rs:68-83` |
-| binary: malformed `--center`, unloadable world, unreadable society, write error | error, nonzero exit | `crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:41-86` |
+| binary: malformed `--center`, unloadable world, unreadable society, write error | error, nonzero exit | `crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs:44-89` |
 
 - Concurrency: two misses for the same tile both render; the cache lock is released during rendering and the second insert replaces the first with identical bytes (`crates/tektomancer-server/src/relief.rs:136-136`). No single-flight.
 - Retry: none. A failed render is not cached; the next request renders again.
@@ -198,7 +198,7 @@ Checked by tests:
 ## Outcomes & side effects
 
 - Route: a 256 × 256 lossless WebP (`image/webp`) with `ETag` and `Cache-Control: no-cache`, or `304` (`crates/tektomancer-server/src/routes.rs:174-200`). `/v1/world` advertises `tiles.relief_max_zoom` (`crates/tektomancer-server/src/dto.rs:54-56`).
-- Binary: a PNG at `--out` and one timing line, or timing lines only with `--tiles` (`crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:82-97`, `:103-131`).
+- Binary: a PNG at `--out` and one timing line, or timing lines only with `--tiles` (`crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs:85-100`, `:106-134`).
 - The relief world is shared with the tactical world grade as its tint source (`crates/tektomancer-server/src/state.rs:38-40`, `crates/tektomancer-server/src/relief.rs:85-89`).
 - No files written by the server, no notifications, no external calls.
 
@@ -206,7 +206,7 @@ Checked by tests:
 
 - D1 Authority: no roles; loopback server and local binary.
 - D5 Money: nothing is charged or credited.
-- D7 Time: no clock input to rendering; the binary's `Instant` timings are printed only (`crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:73-78`).
+- D7 Time: no clock input to rendering; the binary's `Instant` timings are printed only (`crates/tektomancer-midzoom/src/bin/tekto-midzoom.rs:76-81`).
 - D9 Lifecycle: no entity changes state (State transitions).
 - D11 Termination: one synchronous render per request; nothing half-done persists.
 - D12 Visibility: a tile shows the whole stored world at that place; nothing is hidden per viewer.

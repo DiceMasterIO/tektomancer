@@ -73,16 +73,16 @@ pub struct RealmSummary {
     pub land_cells: u64,
     /// Realms sharing a land border, decimal strings.
     pub neighbours: Vec<String>,
-    /// Formal style ("the Duchy of Veld"); absent before `tektomancer society build`.
+    /// Formal style ("the Duchy of Veld"); absent before `tekto society build`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
-    /// `kingdom`, `duchy` or `county`; absent before `tektomancer society build`.
+    /// `kingdom`, `duchy` or `county`; absent before `tekto society build`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank: Option<String>,
-    /// Readable government; absent before `tektomancer society build`.
+    /// Readable government; absent before `tekto society build`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub government_label: Option<String>,
-    /// Present ruler; absent before `tektomancer society build`.
+    /// Present ruler; absent before `tekto society build`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ruler: Option<RealmRuler>,
     /// The realm's colour on the political map (`#rrggbb`; the edge band
@@ -106,7 +106,7 @@ pub struct RealmList {
 pub struct RealmDetail {
     /// The `realms.json` record, with borders.
     pub record: tektomancer_settle::realms::Realm,
-    /// The realm today with its hooks, or `null` before `tektomancer society build`.
+    /// The realm today with its hooks, or `null` before `tekto society build`.
     pub politics: Option<tektomancer_society::RealmSociety>,
     /// Relations involving this realm.
     pub relations: Vec<tektomancer_society::politics::relations::Relation>,

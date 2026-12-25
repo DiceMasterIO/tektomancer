@@ -168,8 +168,7 @@ impl Overview {
                 "overlay=society or political cannot be combined with the oblique look".into(),
             )),
             Some(_) if !has => Err(ServerError::BadRequest(
-                "this world has no society files; run `tektomancer settle` or use overlay=none"
-                    .into(),
+                "this world has no society files; run `tekto settle` or use overlay=none".into(),
             )),
             Some(layer) => Ok(layer),
         }

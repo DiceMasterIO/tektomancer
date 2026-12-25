@@ -55,7 +55,7 @@ Sources: the goal prompts in `docs/goal-prompts/` (01–05 and `vocabulary.md`) 
 | Branch | Worktree | Base | Owns | State on 2026-09-30 |
 |---|---|---|---|---|
 | docs/product-specs | `../tektomancer-specs` | `7f32695` | `docs/capstone/` (this plan, logic/08–16) | this branch |
-| feat/tactical-catalogue | `../tektomancer-tactical` | `7f32695` | `crates/tektomancer-tactical`, `assets/tactical/placeholder`, `tektomancer tactical` CLI | 12 commits, reviewed |
+| feat/tactical-catalogue | `../tektomancer-tactical` | `7f32695` | `crates/tektomancer-tactical`, `assets/tactical/placeholder`, `tekto tactical` CLI | 12 commits, reviewed |
 | feat/world-server | `../tektomancer-server` | `7f32695` | `crates/tektomancer-server`, `bindings/ts/tektomancer` | 7 commits, reviewed |
 | feat/npc-population | `../tektomancer-npc` | `7f32695` | `crates/tektomancer-npc`, `NOTICE` | 11 commits, reviewed |
 | feat/settlements-roads | `../tektomancer-settle` | `7f32695` | `crates/tektomancer-settle` | uncommitted crate |
@@ -124,7 +124,7 @@ If variant Q is signed off before integration starts, phase E may move to the fr
 | `NOTICE` | feat/npc-population (SRD 5.1 attribution); feat/tactical-library if it adds art attributions | union; keep the SRD paragraph verbatim |
 | `crates/tektomancer-cli/src/main.rs`, `crates/tektomancer-cli/src/tactical.rs` | feat/tactical-catalogue; feat/tactical-library if it adds subcommands | union of `Commands` variants; each subcommand in its own module |
 | `crates/tektomancer-tactical/src/**` | feat/tactical-library (`library.rs`, `noise.rs`, placeholder modules renamed and deleted); branches based on `77d9626` compile against the old API | merge library first (step 9); rebuild and re-test town, scene, ways and fields against it before merging each |
-| `assets/tactical/placeholder/**` (catalogue and PNGs) | feat/tactical-library regenerates; any other branch that commits placeholder output | binary conflicts: take feat/tactical-library's, then regenerate with `tektomancer tactical placeholders` and validate; only that branch owns this output (11 §placeholders) |
+| `assets/tactical/placeholder/**` (catalogue and PNGs) | feat/tactical-library regenerates; any other branch that commits placeholder output | binary conflicts: take feat/tactical-library's, then regenerate with `tekto tactical placeholders` and validate; only that branch owns this output (11 §placeholders) |
 | `bindings/ts/tektomancer/**` | feat/world-server, feat/server-tactical, later DTO additions | regenerate with `TEKTOMANCER_BLESS_BINDINGS=1 cargo test -p tektomancer-server bindings`; never hand-merge generated files |
 | `crates/tektomancer-server/src/{routes,error,lib}.rs` | feat/server-tactical, adapter commits of step 16 | sequential edits on the integration branch; no parallel branch touches them |
 | `crates/tektomancer-gen/src/formation/mod.rs` | wip/variant-q, feat/world-water, feat/world-coast | merge in phase E order; the water and coast stage registrations go in the order water then coast |
@@ -162,7 +162,7 @@ After every merge and adapter commit on `integrate/product`:
 
 - `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`, counting successes with `grep "test result: ok. [1-9]"`, never the absence of FAILED.
 - The statistical and golden-world suites pass unchanged (phase E excepted, with approval).
-- `tektomancer tactical validate assets/tactical/placeholder` passes; TS bindings are fresh.
+- `tekto tactical validate assets/tactical/placeholder` passes; TS bindings are fresh.
 - No `unwrap`/`expect` outside tests, no `unsafe`, files ≤ ~500 lines (goal-prompt §8).
 - Every new rule comment cites a `logic/` rule (standards "Documentation").
 

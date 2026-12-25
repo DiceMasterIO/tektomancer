@@ -1,6 +1,6 @@
 # art-gen: Tektomancer's tactical art through Slopify
 
-This folder holds a prompt pack for Tektomancer's tactical art library, and a script that has a local Slopify generate it. The pack has 1,553 assets: the first 225 from the checklist, then 1,328 more in `expansion.mjs`. The expansion holds variants of every asset, building-function props, biome sets, culture sets, two wall kits and three thin partition kits. `plan.md` gives the order, tiers and commands for generating them. The output is a folder that `tektomancer tactical import` reads directly.
+This folder holds a prompt pack for Tektomancer's tactical art library, and a script that has a local Slopify generate it. The pack has 1,553 assets: the first 225 from the checklist, then 1,328 more in `expansion.mjs`. The expansion holds variants of every asset, building-function props, biome sets, culture sets, two wall kits and three thin partition kits. `plan.md` gives the order, tiers and commands for generating them. The output is a folder that `tekto tactical import` reads directly.
 
 | file | what it is |
 |---|---|

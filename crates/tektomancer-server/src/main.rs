@@ -1,4 +1,4 @@
-//! `tektomancer-server --world <dir> --port 8787 [--library <dir>]`: serves one
+//! `tekto-server --world <dir> --port 8787 [--library <dir>]`: serves one
 //! stored world and a tactical asset library under `/v1`.
 
 use clap::Parser;
@@ -13,9 +13,9 @@ use tektomancer_server::{router, AppState, ServerConfig};
 
 /// Serve a generated tektomancer world over HTTP.
 #[derive(Debug, Parser)]
-#[command(version)]
+#[command(name = "tekto-server", version)]
 struct Args {
-    /// World directory produced by `tektomancer generate`.
+    /// World directory produced by `tekto generate`.
     #[arg(long, required_unless_present = "probe")]
     world: Option<PathBuf>,
     /// Health probe for container healthchecks: GET /v1/health on loopback
@@ -118,7 +118,7 @@ async fn run(args: Args) -> Result<(), String> {
         .await
         .map_err(|e| format!("binding {addr}: {e}"))?;
     println!(
-        "tektomancer-server {} serving seed {} on http://{addr}/v1 (tactical library {}, sheet mapping {}, \
+        "tekto-server {} serving seed {} on http://{addr}/v1 (tactical library {}, sheet mapping {}, \
          admitted {} MiB of {} MiB)",
         env!("CARGO_PKG_VERSION"),
         state.query.world().seed(),
@@ -176,7 +176,7 @@ fn run_probe(port: u16) -> ExitCode {
     match tektomancer_server::probe::probe(addr, Duration::from_secs(3)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("tektomancer-server: {e}");
+            eprintln!("tekto-server: {e}");
             ExitCode::FAILURE
         }
     }
@@ -191,7 +191,7 @@ async fn main() -> ExitCode {
     match run(args).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("tektomancer-server: {e}");
+            eprintln!("tekto-server: {e}");
             ExitCode::FAILURE
         }
     }

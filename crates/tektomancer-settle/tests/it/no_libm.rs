@@ -1,4 +1,4 @@
-//! Everything `tektomancer settle` writes is byte-identical across platforms, so the
+//! Everything `tekto settle` writes is byte-identical across platforms, so the
 //! code behind it uses only `+ - * /` and `sqrt`: libm may round differently.
 //! The overlay renderer and the synthetic landscape write no `society/` file.
 

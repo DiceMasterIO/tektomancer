@@ -244,7 +244,7 @@ pub fn plan_specs(
 
 /// Fingerprint of the buildings a settlement's notables are generated in:
 /// 32 hex digits of a digest of their specs (ids, functions, capacities,
-/// slots, wealth). `tektomancer society build` stores it beside the notables; a
+/// slots, wealth). `tekto society build` stores it beside the notables; a
 /// plan the server draws again must give the same (review 3.3-5).
 #[must_use]
 pub fn fingerprint(specs: &[tektomancer_npc::BuildingSpec]) -> String {

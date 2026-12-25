@@ -264,7 +264,7 @@ pub fn provenance(o: Origin<'_>) -> (String, bool) {
     if let Some(a) = &o.library.author {
         parts.push(format!("curated by {a}"));
     }
-    parts.push(format!("raw file {}; tektomancer tactical import", o.file));
+    parts.push(format!("raw file {}; tekto tactical import", o.file));
     (parts.join("; "), tool.is_none() && model.is_none())
 }
 

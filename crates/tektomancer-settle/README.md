@@ -6,9 +6,9 @@ layers, and writes them to `<world>/society/`. It changes nothing else in the wo
 
 ```sh
 cargo build --release -p tektomancer-cli -p tektomancer-settle
-target/release/tektomancer generate --seed 42 --micro --terrain fine --out out/micro42
-target/release/tektomancer-settle generate --world out/micro42
-target/release/tektomancer-settle render --world out/micro42 --out out/settle/micro42-overlay.png --quality 4096
+target/release/tekto generate --seed 42 --micro --terrain fine --out out/micro42
+target/release/tekto-settle generate --world out/micro42
+target/release/tekto-settle render --world out/micro42 --out out/settle/micro42-overlay.png --quality 4096
 ```
 
 `generate` prints the statistics below and writes them to `society/stats.json`.

@@ -38,7 +38,7 @@ export function NotYetPanel({
       <h2>Not yet: no world-derived tactical block for cell {gx}, {gy}</h2>
       <p>
         The server answered <b>{notYet.error.status}</b> <code>{notYet.error.code}</code>. World-derived blocks will come from{" "}
-        <b className="planned-source">{notYet.planned_source}</b>, which isn't wired into tektomancer-server yet.
+        <b className="planned-source">{notYet.planned_source}</b>, which isn't wired into tekto-server yet.
       </p>
       <p className="muted">{notYet.error.message}</p>
       <p className="muted small">

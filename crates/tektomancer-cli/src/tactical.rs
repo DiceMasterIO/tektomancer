@@ -1,4 +1,4 @@
-//! `tektomancer tactical …`: the tactical asset library and map compositor
+//! `tekto tactical …`: the tactical asset library and map compositor
 //! (goals 58–63, `crates/tektomancer-tactical`).
 
 use anyhow::{bail, Context, Result};

@@ -11,7 +11,7 @@ description = "Versioned world-query contract and HTTP service for tektomancer w
 path = "src/lib.rs"
 
 [[bin]]
-name = "tektomancer-server"
+name = "tekto-server"
 path = "src/main.rs"
 
 [dependencies]

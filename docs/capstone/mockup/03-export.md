@@ -4,44 +4,44 @@ scenarios: [export-vtt, inspect-volume]
 absorbed_from: features/2026-09-07-area-water-terrain-realism@2026-09-08, features/2026-09-22-geographical-rendering-first-pass@2026-09-22
 ---
 
-# 03 — `tektomancer export` (CLI): images + JSON on demand
+# 03 — `tekto export` (CLI): images + JSON on demand
 
 Current implemented CLI surface as of 2026-09-22. Export reads a saved format-4 world and creates one PNG or JSON artifact per call. Repeating the request over unchanged saved data, style and quality produces identical bytes. Area and overview PNGs default to 8K and accept `--quality` up to 32K. PNGs default to Classic; explicit `--style atlas` adds natural relief and color over the same 100 m terrain. Quality and style add no tactical geometry. The corresponding loading, format and write rules are in [export logic](../logic/04-export.md).
 
 ## Layout
 
 ```text
-$ tektomancer export --world ./worlds/micro-42 --area 1,1 --format png --out ./maps
+$ tekto export --world ./worlds/micro-42 --area 1,1 --format png --out ./maps
 wrote ./maps/area_01_01.png
 
-$ tektomancer export --world ./worlds/micro-42 --area 1,1 --quality 32K --out ./maps
+$ tekto export --world ./worlds/micro-42 --area 1,1 --quality 32K --out ./maps
 wrote ./maps/area_01_01.png
 
-$ tektomancer export --world ./worlds/micro-42 --area 1,1 --style atlas --out ./atlas-maps
+$ tekto export --world ./worlds/micro-42 --area 1,1 --style atlas --out ./atlas-maps
 wrote ./atlas-maps/area_01_01.png
 
-$ tektomancer export --world ./worlds/micro-42 --area 1,1 --style atlas --detail --out ./atlas-maps
+$ tekto export --world ./worlds/micro-42 --area 1,1 --style atlas --detail --out ./atlas-maps
 wrote ./atlas-maps/area_01_01.png
 
-$ tektomancer export --world ./worlds/micro-42 --area 1,1 --detail --out ./maps
+$ tekto export --world ./worlds/micro-42 --area 1,1 --detail --out ./maps
 wrote ./maps/area_01_01_detail.png
 
-$ tektomancer export --world ./worlds/micro-42 --area 1,1 --format json --out ./maps
+$ tekto export --world ./worlds/micro-42 --area 1,1 --format json --out ./maps
 wrote ./maps/area_01_01.json
 
-$ tektomancer export --world ./worlds/micro-42 --overview --out ./maps
+$ tekto export --world ./worlds/micro-42 --overview --out ./maps
 wrote ./maps/overview.png
 
-$ tektomancer export --world ./worlds/micro-42 --overview --quality 16k --out ./maps
+$ tekto export --world ./worlds/micro-42 --overview --quality 16k --out ./maps
 wrote ./maps/overview.png
 
-$ tektomancer export --world ./worlds/micro-42 --overview --quality 16k --style atlas --out ./atlas-maps
+$ tekto export --world ./worlds/micro-42 --overview --quality 16k --style atlas --out ./atlas-maps
 wrote ./atlas-maps/overview.png
 
-$ tektomancer export --world ./worlds/micro-42 --block 1,1,64,128 --format png --out ./maps
+$ tekto export --world ./worlds/micro-42 --block 1,1,64,128 --format png --out ./maps
 wrote ./maps/block_01_01_064_128.png
 
-$ tektomancer export --world ./worlds/micro-42 --block 1,1,64,128 --format json --out ./maps
+$ tekto export --world ./worlds/micro-42 --block 1,1,64,128 --format json --out ./maps
 wrote ./maps/block_01_01_064_128.json
 ```
 
@@ -53,7 +53,7 @@ Element tree: command → required saved-world/output paths → target (area / o
 
 | Element | Exact form | Does | Status / notes |
 | --- | --- | --- | --- |
-| `export` | `tektomancer export` | Reads saved data and exports one artifact | Implemented; performs no generation |
+| `export` | `tekto export` | Reads saved data and exports one artifact | Implemented; performs no generation |
 | World | `--world <dir>`; required | Loads the completion manifest, then requested layers | Exact format-major 4 reader |
 | Output | `--out <dir>`; required | Creates the directory and writes the artifact | Quality PNGs replace the destination after a completed temporary-file write; legacy Detail/block/JSON retain buffered writes |
 | Area | `--area <ax,ay>`; default `0,0` | Selects a 51.2 km, 512×512-cell tile | Comma-separated indices; ignored by overview/block branches |
@@ -77,4 +77,4 @@ Area JSON is one combined schema-2 document: cell fields, local rivers/lakes, ph
 - **Invalid mode**: unknown styles, out-of-range quality values, explicit style with JSON/blocks, explicit quality with JSON/blocks/Detail, or Detail with JSON/overview/blocks are rejected before world loading/output creation. Ordinary JSON exports without quality are unchanged; overview still ignores format when quality is omitted and no style is explicit. Malformed selectors, out-of-range coordinates and absent materialized blocks fail with context.
 - **Data/render error**: unreadable, corrupt or truncated requested layers, invalid saved water geometry, raster resource limits and unknown symbolic tile IDs produce failure; the manifest alone does not prevalidate those layers. Atlas also requires every in-bounds neighbor needed for relief; missing or corrupt neighbors and invalid halo topology fail the export (`crates/tektomancer/src/atlas.rs:35`).
 - **Write error**: default and explicit-quality area/overview PNGs, including Atlas Detail, stream to a temporary sibling and rename it only after successful encoding/flushing. An ordinary failure preserves any previous completed PNG and attempts temporary-file cleanup. Abrupt termination can leave the temporary file; there is no power-loss durability guarantee. Classic Detail/block/JSON still write completed buffers, so I/O failure can leave a partial destination. The CLI may already have created the output directory.
-- **Deferred design**: custom tilesets/artwork, glyphs, collision/movement attributes, society/settlement/road/NPC output and `tektomancer serve` remain future surfaces. The 2026-09-07 mockup's `--cell`, `--format png,json`, implicit overview, default output directory, separate JSON files, invented sizes/timings and blanket atomic-write assumption were proposals, superseded by this implemented layout and its specific quality-PNG publication path. The C06 five-world data/export checks and separately approved golden pass; remaining visual realism findings stay open. This surface update is not an overall feature completion claim.
+- **Deferred design**: custom tilesets/artwork, glyphs, collision/movement attributes, society/settlement/road/NPC output and `tekto serve` remain future surfaces. The 2026-09-07 mockup's `--cell`, `--format png,json`, implicit overview, default output directory, separate JSON files, invented sizes/timings and blanket atomic-write assumption were proposals, superseded by this implemented layout and its specific quality-PNG publication path. The C06 five-world data/export checks and separately approved golden pass; remaining visual realism findings stay open. This surface update is not an overall feature completion claim.

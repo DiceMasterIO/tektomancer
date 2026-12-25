@@ -1,4 +1,4 @@
-//! `tektomancer generate`: the world size, latitude band and fine-terrain options
+//! `tekto generate`: the world size, latitude band and fine-terrain options
 //! (recipe and resource ceilings).
 
 use crate::Terrain;

@@ -1,4 +1,4 @@
-//! `tektomancer tactical import`: turns a folder of raw AI-generated images
+//! `tekto tactical import`: turns a folder of raw AI-generated images
 //! (ComfyUI with SDXL or FLUX, say) into a valid tektomancer tactical asset library
 //! (goals 58–61), with a report of every fix and every doubt.
 //!

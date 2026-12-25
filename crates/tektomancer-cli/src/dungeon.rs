@@ -1,4 +1,4 @@
-//! `tektomancer dungeon …`: dungeon and cave battle maps (`crates/tektomancer-dungeon`).
+//! `tekto dungeon …`: dungeon and cave battle maps (`crates/tektomancer-dungeon`).
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, ValueEnum};
@@ -27,7 +27,7 @@ pub(crate) struct DungeonArgs {
     #[arg(long, default_value = "48x36")]
     size: String,
     /// Output layout JSON (a `TacticalLayout`, renderable with
-    /// `tektomancer tactical render --layout FILE`).
+    /// `tekto tactical render --layout FILE`).
     #[arg(long, default_value = "out/dungeon/layout.json")]
     out: PathBuf,
     /// Also write the rules sidecar (rock impassable, scree difficult).

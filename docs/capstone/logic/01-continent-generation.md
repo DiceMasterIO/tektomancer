@@ -92,7 +92,7 @@ Source: [climate9.rs](../../../crates/tektomancer-gen/src/continent/climate9.rs)
 
 ## Trigger & preconditions
 
-`tektomancer generate`, `tektomancer::generate`, or `generate_world_with_limits` receives a
+`tekto generate`, `tektomancer::generate`, or `generate_world_with_limits` receives a
 u64 seed, validated configuration and absent or empty output directory. The
 default is 500 × 1000 km, 35–55°N and 15 people/km². Supported requested axes
 are 64–4000 km. The explicit-limit API uses the same physical model as the
@@ -247,7 +247,7 @@ bundle. The Steps and Invariants sections retain the chosen design; dated observ
 
 ### Trigger & preconditions
 
-- Trigger: `tektomancer generate` batch start; also callable via the crate .
+- Trigger: `tekto generate` batch start; also callable via the crate .
 - Preconditions: validated config (continent size, default 500×1000 km; latitude band, default 35–55°N; mean density, default 15 people/km²) and a u64 seed. Nothing else — no prior state exists.
 
 ### Steps

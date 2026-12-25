@@ -56,9 +56,9 @@ pub struct World {
     pub src: SharedSource,
     /// The settlement stage's files.
     pub files: SocietyFiles,
-    /// `society.json`, when `tektomancer society build` has run.
+    /// `society.json`, when `tekto society build` has run.
     pub society: Option<Society>,
-    /// `notables.json`, when `tektomancer society build` has run, read lazily
+    /// `notables.json`, when `tekto society build` has run, read lazily
     /// (review 3.3-10).
     pub notables: Option<Notables>,
     society_index: BTreeMap<u64, usize>,
@@ -194,9 +194,7 @@ impl World {
 
     fn society_of(&self, id: u64) -> Result<&tektomancer_society::SettlementSociety, PeopleError> {
         let society = self.society.as_ref().ok_or_else(|| {
-            PeopleError::World(
-                "society/society.json is missing: run `tektomancer society build`".into(),
-            )
+            PeopleError::World("society/society.json is missing: run `tekto society build`".into())
         })?;
         self.society_index
             .get(&id)
@@ -224,7 +222,7 @@ impl World {
     }
 
     /// Society's role slots of the settlement as notable slots (A14),
-    /// empty before `tektomancer society build`.
+    /// empty before `tekto society build`.
     ///
     /// # Errors
     /// Unknown settlement.
@@ -320,7 +318,7 @@ impl World {
         if stale {
             return Err(PeopleError::Stale(format!(
                 "the stored notables of settlement {id} were generated in another town plan \
-                 than this build draws: run `tektomancer society build`"
+                 than this build draws: run `tekto society build`"
             )));
         }
         Ok(())
@@ -397,7 +395,7 @@ pub fn check_stamps(
             (None, None) => Ok(()),
             _ => Err(PeopleError::Stale(format!(
                 "{} has no generation stamp but the society files were built from a stamped \
-                 one: run `tektomancer settle` and `tektomancer society build` again",
+                 one: run `tekto settle` and `tekto society build` again",
                 society_dir.join("settlements.json").display()
             ))),
         };
@@ -407,8 +405,8 @@ pub fn check_stamps(
             .map_err(|e| PeopleError::io(&world_dir.join("world.json"), e))?;
         if here != stamp.world_json {
             return Err(PeopleError::Stale(format!(
-                "{} was settled from another world.json (stamp {}, world {here}): run `tektomancer \
-                 settle --world {}` and `tektomancer society build --world {}`",
+                "{} was settled from another world.json (stamp {}, world {here}): run `tekto \
+                 settle --world {}` and `tekto society build --world {}`",
                 society_dir.display(),
                 stamp.world_json,
                 world_dir.display(),
@@ -422,7 +420,7 @@ pub fn check_stamps(
         } else {
             Err(PeopleError::Stale(format!(
                 "{} was built from other settlement files (built from {}, settlements {}): run \
-                 `tektomancer society build --world {}`",
+                 `tekto society build --world {}`",
                 society_dir.join(name).display(),
                 theirs.map_or("an unstamped run", String::as_str),
                 stamp.id,

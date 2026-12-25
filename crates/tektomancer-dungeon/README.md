@@ -12,10 +12,10 @@ let scene = tektomancer_scene::build_scene(&d.layout, &library, render_seed, Som
 ```
 
 ```sh
-tektomancer dungeon --seed 7 --kind dungeon --size 48x36 --out out/d7.json \
+tekto dungeon --seed 7 --kind dungeon --size 48x36 --out out/d7.json \
     --rules out/d7.rules.json --meta out/d7.meta.json --scene out/d7.scene.json \
     --render out/d7.png --library assets/tactical/placeholder
-tektomancer tactical render --layout out/d7.json --out out/d7.png   # the layout renders like any other
+tekto tactical render --layout out/d7.json --out out/d7.png   # the layout renders like any other
 ```
 
 The server serves the same levels at `GET /v1/tactical/dungeon`, `/dungeon.png` and

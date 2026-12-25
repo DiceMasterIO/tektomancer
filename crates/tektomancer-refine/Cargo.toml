@@ -8,8 +8,8 @@ repository.workspace = true
 description = "Tactical terrain refinement: 5-ft squares with WFC natural ground for tektomancer"
 
 [[bin]]
-name = "tektomancer-refine"
-path = "src/bin/tektomancer-refine.rs"
+name = "tekto-refine"
+path = "src/bin/tekto-refine.rs"
 
 [dependencies]
 tektomancer.workspace = true

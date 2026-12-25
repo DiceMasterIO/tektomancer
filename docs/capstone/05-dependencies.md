@@ -66,7 +66,7 @@ Shared declarations sit in `[workspace.dependencies]` (`Cargo.toml:11`); the 21 
 
 | Package | Status |
 |---|---|
-| `tiny_http` 0.12 | Removed from the record. It was the picked-but-not-installed synchronous HTTP server for `tektomancer serve`; it was never added to any manifest (`git log -S tiny_http` touches only docs) and is absent from `Cargo.lock`. HTTP serving shipped as the separate `tektomancer-server` binary on `axum`/`hyper`/`tokio` (`crates/tektomancer-server/Cargo.toml:32`-`crates/tektomancer-server/Cargo.toml:46`). No `serve` subcommand exists in `tektomancer-cli` (`crates/tektomancer-cli/src/main.rs:34`). |
+| `tiny_http` 0.12 | Removed from the record. It was the picked-but-not-installed synchronous HTTP server for `tekto serve`; it was never added to any manifest (`git log -S tiny_http` touches only docs) and is absent from `Cargo.lock`. HTTP serving shipped as the separate `tektomancer-server` binary on `axum`/`hyper`/`tokio` (`crates/tektomancer-server/Cargo.toml:32`-`crates/tektomancer-server/Cargo.toml:46`). No `serve` subcommand exists in `tektomancer-cli` (`crates/tektomancer-cli/src/main.rs:34`). |
 
 No other recorded pick is outstanding.
 

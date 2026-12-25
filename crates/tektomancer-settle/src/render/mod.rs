@@ -1,4 +1,4 @@
-//! `tektomancer-settle render`: the society overlay on the Atlas overview (spec
+//! `tekto-settle render`: the society overlay on the Atlas overview (spec
 //! step 9, goal 41).
 //!
 //! The overview comes from `tektomancer::export_overview_with_quality_and_style`

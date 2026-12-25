@@ -3,8 +3,8 @@
 #
 #   tools/smoke-binaries.sh <bin-dir> [--serve]
 #
-# Always checks `tektomancer --version` and `tektomancer-server --version`. With --serve it
-# also generates the micro world for seed 42, starts tektomancer-server on it and
+# Always checks `tekto --version` and `tekto-server --version`. With --serve it
+# also generates the micro world for seed 42, starts tekto-server on it and
 # requires /v1/health to answer, then stops the server.
 set -euo pipefail
 
@@ -12,12 +12,12 @@ bindir="${1:?usage: $0 <bin-dir> [--serve]}"
 serve="${2:-}"
 ext=""
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ext=".exe" ;; esac
-tektomancer="$bindir/tektomancer$ext"
-server="$bindir/tektomancer-server$ext"
+tekto="$bindir/tekto$ext"
+server="$bindir/tekto-server$ext"
 
-"$tektomancer" --version | grep -q '^tektomancer ' || { echo "FAIL: tektomancer --version" >&2; exit 1; }
-"$server" --version | grep -q '^tektomancer-server ' || { echo "FAIL: tektomancer-server --version" >&2; exit 1; }
-echo "versions ok: $("$tektomancer" --version), $("$server" --version)"
+"$tekto" --version | grep -q '^tekto ' || { echo "FAIL: tekto --version" >&2; exit 1; }
+"$server" --version | grep -q '^tekto-server ' || { echo "FAIL: tekto-server --version" >&2; exit 1; }
+echo "versions ok: $("$tekto" --version), $("$server" --version)"
 [ "$serve" = --serve ] || exit 0
 
 work="$(mktemp -d)"
@@ -29,7 +29,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$tektomancer" generate --seed 42 --micro --out "$work/world" >/dev/null
+"$tekto" generate --seed 42 --micro --out "$work/world" >/dev/null
 port="${TEKTOMANCER_SMOKE_PORT:-18788}"
 "$server" --world "$work/world" --port "$port" >"$work/server.log" 2>&1 &
 pid=$!

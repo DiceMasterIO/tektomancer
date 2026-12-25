@@ -19,7 +19,7 @@ function LoadError({ what, error }: { what: string; error: unknown }) {
     <div className="notice unavailable" data-testid="tactical-unavailable">
       <h2>Not available on this server</h2>
       <p>
-        {what} is not offered by this tektomancer-server (<code>{describeError(error)}</code>).
+        {what} is not offered by this tekto-server (<code>{describeError(error)}</code>).
       </p>
       <p className="muted">
         The tactical endpoints (<code>/v1/tactical/layouts</code>, <code>/v1/tactical/layout/&#123;name&#125;</code>, its <code>.png</code> and

@@ -1,7 +1,7 @@
 //! Realm routes over `<world>/society/` (logic/16 §api-routes; OI-46):
 //!
 //! - `GET /v1/realms`: every realm of `realms.json`, without borders, with
-//!   the politics headline when `tektomancer society build` has run and the
+//!   the politics headline when `tekto society build` has run and the
 //!   realm's political-map colour;
 //! - `GET /v1/realms/{id}`: one realm with borders, its politics, the
 //!   relations and events that involve it and its reigns.

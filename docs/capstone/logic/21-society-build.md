@@ -27,13 +27,13 @@ paths_covered:
 
 # 21 — Society build: planning, simulation and stored notables over a settled world
 
-> Descriptive extraction of current behavior at commit 022ce7cb5707, not a normative design. It owns the entry point `tektomancer society build --world <dir>` (`SocietyCommand::Build`, `crates/tektomancer-cli/src/society.rs:20`) and the library calls `tektomancer_people::build` and `tektomancer_people::compute` (`crates/tektomancer-people/src/build.rs:46`, `:58`): the orchestration that reads the settlement stage's files ([08](08-settlements-roads-realms.md)), draws town plans ([10](10-town-layout.md)), runs `tektomancer_society::simulate_society` ([14](14-society-history.md); the trigger text of 14 names `tektomancer-society generate`, which does not exist; this command is the real trigger), generates notables ([13](13-npc-population.md)) and writes `society/society.json` and `society/notables.json`. The internal rules of 08, 10, 13 and 14 are cited, not restated.
+> Descriptive extraction of current behavior at commit 022ce7cb5707, not a normative design. It owns the entry point `tekto society build --world <dir>` (`SocietyCommand::Build`, `crates/tektomancer-cli/src/society.rs:20`) and the library calls `tektomancer_people::build` and `tektomancer_people::compute` (`crates/tektomancer-people/src/build.rs:46`, `:58`): the orchestration that reads the settlement stage's files ([08](08-settlements-roads-realms.md)), draws town plans ([10](10-town-layout.md)), runs `tektomancer_society::simulate_society` ([14](14-society-history.md); the trigger text of 14 names `tektomancer-society generate`, which does not exist; this command is the real trigger), generates notables ([13](13-npc-population.md)) and writes `society/society.json` and `society/notables.json`. The internal rules of 08, 10, 13 and 14 are cited, not restated.
 
 Rule names below are descriptive labels for observed behavior; code may cite them as `// logic/21 §<rule>`.
 
 ## Trigger & preconditions
 
-- Trigger: `tektomancer society build --world <dir>`, parsed by clap as `Command::Society { command: SocietyCommand }` (`crates/tektomancer-cli/src/main.rs:144-147`) and dispatched to `society::run` (`crates/tektomancer-cli/src/main.rs:368`), which calls `tektomancer_people::build(&world)` (`crates/tektomancer-cli/src/society.rs:44-46`). `--world` is the only argument (`crates/tektomancer-cli/src/society.rs:21-23`).
+- Trigger: `tekto society build --world <dir>`, parsed by clap as `Command::Society { command: SocietyCommand }` (`crates/tektomancer-cli/src/main.rs:144-147`) and dispatched to `society::run` (`crates/tektomancer-cli/src/main.rs:368`), which calls `tektomancer_people::build(&world)` (`crates/tektomancer-cli/src/society.rs:44-46`). `--world` is the only argument (`crates/tektomancer-cli/src/society.rs:21-23`).
 - Other callers of `tektomancer_people::build`: the shared settled test world (`tests/support/society.rs`).
 - Preconditions (checked by the first failing read, not up front):
   | Precondition | Checked at |
@@ -42,7 +42,7 @@ Rule names below are descriptive labels for observed behavior; code may cite the
   | `<dir>/society/settlements.json` and `roads.json` exist and parse as `tektomancer_settle::output::SettlementsFile` / `RoadsFile` | `crates/tektomancer-people/src/files.rs:91-100` via `crates/tektomancer-people/src/build.rs:62` |
   | `settlements.json` has a top-level `settlements` array | `crates/tektomancer-people/src/files.rs:95-99` |
   | `settlements.json`, `roads.json`, `realms.json` have `format_version` 1, each at most 1 GiB | `crates/tektomancer-society/src/read.rs:20`, `:46-50`, `:56-65`, `:75-86` via `crates/tektomancer-people/src/build.rs:77` (after all planning) |
-- The CLI help names `tektomancer settle` as the prerequisite (`crates/tektomancer-cli/src/society.rs:17-19`); the CLI enforces nothing beyond the reads above.
+- The CLI help names `tekto settle` as the prerequisite (`crates/tektomancer-cli/src/society.rs:17-19`); the CLI enforces nothing beyond the reads above.
 - Authority: none. Any process that can read and write `<dir>/society/` runs it; no role, lock or ownership check exists in `crates/tektomancer-cli/src/society.rs` or `crates/tektomancer-people/src/`.
 
 ## Rules
@@ -150,7 +150,7 @@ Pointer only. `tektomancer_people::World` (`crates/tektomancer-people/src/people
 
 - `World::with_source` reads `SocietyFiles`, then `society.json` and `notables.json` only if they exist; either may be absent. `notables.json` is opened lazily (`Notables::open`): the header line is parsed, and a settlement's line the first time it is asked for; format-1 files are read whole. `check_stamps` then refuses (`PeopleError::Stale`, naming the file and the command to run) settlement files whose stamp's `world_json` is not the digest of this world's `world.json`, and a `society.json` or `notables.json` whose `settle_stamp` is not the settlement files' stamp id; unstamped files pass only beside unstamped settlement files (review 3.3-4).
 - `World::plan` draws plans on demand with `read_history` applied and an LRU-by-tick cache of at most `PLAN_CACHE` = 64 plans within `PLAN_CACHE_BYTES` = 768 MiB, shared with the plans being drawn (`plan_bytes`: the square grid plus twice the JSON; a draw first reserves `plan_estimate`, 8 KiB a person plus 16 MiB, or waits; the newest plan is always kept; draws run in their own rayon pool), and compares each plan's `town::fingerprint` with the stored `plan_fingerprint`; a mismatch marks that settlement's notables stale, and `try_notables_of` / `try_notable` then fail with `PeopleError::Stale` (`notables_of` / `notable` return nothing) (review 3.3-5). `World::buildings` and `slots` redo §build-buildings and §build-notables for one settlement; `World::generator` builds the population skeleton once (an owned `tektomancer_npc::Generator`) and keeps the 16 most recently used, so `population` and the server's commoner lookups do not rebuild it per call (review 3.3-10).
-- A plan-less settlement without `society.json` fails with `society/society.json is missing: run \`tektomancer society build\`` (`crates/tektomancer-people/src/people.rs:79-83`); `slots` returns empty instead (`crates/tektomancer-people/src/people.rs:108-114`).
+- A plan-less settlement without `society.json` fails with `society/society.json is missing: run \`tekto society build\`` (`crates/tektomancer-people/src/people.rs:79-83`); `slots` returns empty instead (`crates/tektomancer-people/src/people.rs:108-114`).
 - The server opens `World::with_source` when `society/settlements.json` exists, so stale files stop it at startup with the stale message, and warms town and city plans; routes reach it through `people()` and map errors with `people_error` (`PeopleError::Npc` keeps the generator's status); `GET /v1/settlements/{id}/npcs` answers an error rather than stale notables; the NPC resolver and the paged people queries (`crates/tektomancer-server/src/npcs/page.rs`) read `World::generator`, which counts its builds (`World::skeletons_built`), so paging on through a settlement builds its skeleton once (OI-51). Server admission charges an indexed `notables.json` as its header index (3× the header line) plus its lines (2×, since a parsed line is kept for the life of the process; `crates/tektomancer-server/src/admission.rs`). Server rules: [16](16-service-api.md). Shallow: server routes and `npcs/` not inventoried here.
 
 ## Steps
@@ -201,7 +201,7 @@ Absent:
 
 - Retry: not implemented anywhere in `crates/tektomancer-people/src/`.
 - Rollback or compensation of a half-written pair: not implemented (`crates/tektomancer-people/src/build.rs:49-50`).
-- Stale-output detection at build time: `tektomancer society build` does not refuse to run over files it would make stale; detection is on read (§build-read-path, `check_stamps`). 14's `inputs_hash` / `stale_society` is not implemented on this path; the 08 generation stamp stands in for it.
+- Stale-output detection at build time: `tekto society build` does not refuse to run over files it would make stale; detection is on read (§build-read-path, `check_stamps`). 14's `inputs_hash` / `stale_society` is not implemented on this path; the 08 generation stamp stands in for it.
 - `NotablesFile.format_version` selects the reader (an indexed header or a whole document) but is not otherwise checked.
 - Concurrent runs: no lock file or advisory lock; two builds on one world write the same paths, last writer per file wins (`crates/tektomancer-people/src/build.rs:49-50`).
 - Early version check: `format_version` of the 08 files is checked only by `read_dir` at step 6, after planning (`crates/tektomancer-people/src/build.rs:70-77`).
@@ -214,7 +214,7 @@ Absent:
 |---|---|---|---|
 | `<world>/society/society.json` | absent or any prior content | replaced by this run's `Society` | unchanged if failure precedes step 10; possibly partial if its write fails |
 | `<world>/society/notables.json` | absent or any prior content | replaced by this run's `NotablesFile` | unchanged unless its own write fails (then possibly partial) |
-| 08 files (`settlements.json`, `roads.json`, `realms.json`, others) | written by `tektomancer settle` | untouched (read only) | untouched |
+| 08 files (`settlements.json`, `roads.json`, `realms.json`, others) | written by `tekto settle` | untouched (read only) | untouched |
 | World directory outside `society/` | — | untouched | untouched |
 
 Reversible only by re-running the command; no history of previous outputs is kept.

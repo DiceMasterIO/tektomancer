@@ -12,7 +12,7 @@
 //! - [`town`]: its town plan and the plan's buildings as `tektomancer-npc`
 //!   `BuildingSpec`s (A4), or buildings derived from the settlement's mix
 //!   when no plan can be drawn;
-//! - [`fn@build`]: `tektomancer society build`: plans every settlement, simulates
+//! - [`fn@build`]: `tekto society build`: plans every settlement, simulates
 //!   `tektomancer-society` with the plan buildings as explicit buildings (A14),
 //!   and stores only the notables (goal 56) in `society/notables.json`;
 //! - [`people`]: a settlement's population on demand, with society's role

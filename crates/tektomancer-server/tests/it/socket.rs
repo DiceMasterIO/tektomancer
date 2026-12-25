@@ -76,7 +76,7 @@ fn a_shutdown_signal_ends_serving() {
     assert!(ended.unwrap().unwrap().is_ok());
 }
 
-/// `tektomancer-server --probe`, the container's health check.
+/// `tekto-server --probe`, the container's health check.
 #[test]
 fn the_probe_wants_a_200() {
     let (healthy, _stop, _) = start(StatusCode::OK, 60_000, 4);

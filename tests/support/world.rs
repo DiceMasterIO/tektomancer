@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The world as `tektomancer generate` leaves it. Tests only read it.
+/// The world as `tekto generate` leaves it. Tests only read it.
 pub fn plain() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {

@@ -265,7 +265,7 @@ fn work(pool: &Pool<Queue>, state: &Weak<AppState>) {
                 Err(e) => e.to_string(),
             };
             eprintln!(
-                "tektomancer-server tactical prefetch cell {},{} ppsq={} image={} {outcome} {:.3} ms",
+                "tekto-server tactical prefetch cell {},{} ppsq={} image={} {outcome} {:.3} ms",
                 job.req.gsx0 / 64,
                 job.req.gsy0 / 64,
                 job.ppsq,

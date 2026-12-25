@@ -20,7 +20,7 @@ export function importToml(records, options) {
   const models = [...new Set(records.map((r) => r.model))];
   const lines = [
     "# Written by tools/art-gen/generate.mjs; rewritten on every run.",
-    "# Use with: tektomancer tactical import <this folder> --out assets/tactical/ai --manifest <this file>",
+    "# Use with: tekto tactical import <this folder> --out assets/tactical/ai --manifest <this file>",
     "",
     "[library]",
     `name = ${tomlString(defaults.libraryName)}`,

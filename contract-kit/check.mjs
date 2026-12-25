@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Replays every case of the Tektomancer contract kit against a running tektomancer-server and compares
+// Replays every case of the Tektomancer contract kit against a running tekto-server and compares
 // status, content type, the listed headers and the body (golden bytes, or SHA-256 and size).
 // Node 22 or later, standard library only.
 //

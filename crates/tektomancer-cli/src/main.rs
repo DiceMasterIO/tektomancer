@@ -1,4 +1,4 @@
-//! The `tektomancer` binary: `generate` and `export` subcommands (`mockup/01`, `03`).
+//! The `tekto` binary: `generate` and `export` subcommands (`mockup/01`, `03`).
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -21,7 +21,7 @@ use generate::{parse_size, run_generate, FineOptions};
 
 #[derive(Parser)]
 #[command(
-    name = "tektomancer",
+    name = "tekto",
     version,
     about = "Deterministic procedural worldgen for tabletop"
 )]
@@ -128,7 +128,7 @@ enum Command {
         #[arg(long, value_enum)]
         style: Option<Style>,
         /// Society layer on PNG exports: `auto` paints land use, roads and
-        /// settlements when `<world>/society/` exists (run `tektomancer settle`),
+        /// settlements when `<world>/society/` exists (run `tekto settle`),
         /// `off` writes the plain terrain, `political` (overviews only) adds
         /// realm edge bands and borders with ivory roads.
         #[arg(long, value_enum, default_value_t = SocietyArg::Auto)]
@@ -326,7 +326,7 @@ fn run_export(
     image.validate(format, overview, block)?;
     if block.is_some() {
         bail!(
-            "--block was removed in 1.0; use `tektomancer-refine render --world <dir> --cell <gx>,<gy>` \
+            "--block was removed in 1.0; use `tekto-refine render --world <dir> --cell <gx>,<gy>` \
              or `GET /v1/tactical/cell/{{gx}}/{{gy}}.png`"
         );
     }

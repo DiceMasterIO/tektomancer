@@ -41,7 +41,7 @@ pub struct AppState {
     /// Gate on concurrent area builds ([`ServerConfig::area_builds`] permits).
     pub area_builds: tokio::sync::Semaphore,
     /// The world's settlements, plans and stored notables, when it has a
-    /// `society/` directory (`tektomancer settle`, `tektomancer society build`).
+    /// `society/` directory (`tekto settle`, `tekto society build`).
     pub people: Option<Arc<tektomancer_people::World>>,
     /// The tactical prefetch queue and workers.
     pub prefetch: Prefetcher,

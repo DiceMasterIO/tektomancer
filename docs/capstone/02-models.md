@@ -2558,7 +2558,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | settlements | `SettlementSociety[]` | yes | Settlements, in input order. |
 | economy | `Economy` | yes | World economy. |
 | history | `History` | yes | History. |
-| settle_stamp | `Option<String>` | no | The generation stamp id (`Stamp.id`) of the settlement files this society was built from, set by `tektomancer society build`; readers refuse a society whose stamp is not the settlement files'.; serde default; omitted when empty/none |
+| settle_stamp | `Option<String>` | no | The generation stamp id (`Stamp.id`) of the settlement files this society was built from, set by `tekto society build`; readers refuse a society whose stamp is not the settlement files'.; serde default; omitted when empty/none |
 
 ### Faction
 
@@ -3644,8 +3644,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | src | `SharedSource` | yes | The world's cells, shared with the tactical pipeline. |
 | files | `SocietyFiles` | yes | The settlement stage's files. |
-| society | `Option<Society>` | no | `society.json`, when `tektomancer society build` has run. |
-| notables | `Option<Notables>` | no | `notables.json`, when `tektomancer society build` has run. |
+| society | `Option<Society>` | no | `society.json`, when `tekto society build` has run. |
+| notables | `Option<Notables>` | no | `notables.json`, when `tekto society build` has run. |
 | society_index | `BTreeMap<u64, usize>` | yes | — |
 | plans | `Mutex<Plans>` | yes | — |
 | drawn | `Condvar` | yes | — |
@@ -6050,8 +6050,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | name, name_gloss, culture | `String` | yes | |
 | settlements, neighbours | `String[]` | yes | Decimal ids. |
 | population, land_cells | `u64` | yes | |
-| style, rank, government_label | `Option<String>` | no | Absent before `tektomancer society build`. |
-| ruler | `Option<RealmRuler>` | no | `{name, title}`; absent before `tektomancer society build`. |
+| style, rank, government_label | `Option<String>` | no | Absent before `tekto society build`. |
+| ruler | `Option<RealmRuler>` | no | `{name, title}`; absent before `tekto society build`. |
 | colour | `Option<String>` | no | The realm's colour on the political map (`#rrggbb`); no two realms of a world share one.; omitted when empty/none |
 
 ### RealmDetail
@@ -6059,7 +6059,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | record | `tektomancer_settle::realms::Realm` | yes | With borders. |
-| politics | `Option<tektomancer_society::RealmSociety>` | no | `null` before `tektomancer society build`. |
+| politics | `Option<tektomancer_society::RealmSociety>` | no | `null` before `tekto society build`. |
 | relations | `Relation[]` | yes | Those involving the realm. |
 | events | `Event[]` | yes | History events listing the realm. |
 | reigns | `Reign[]` | yes | The realm's reigns. |
@@ -6826,7 +6826,7 @@ The rasters `landuse.bin` (code + owning settlement id per cell), `realms.bin` (
 
 `Population` (`crates/tektomancer-npc/src/population.rs:51`) owns `Household[]`, the stored notable `Npc[]` and a `RosterEntry[]` with one entry per inhabitant; `RosterEntry.job` indexes `Population.job_keys`. `Npc.household` → `Household.id`; `Household.members[]` → `Npc.id`; `Npc.home_building` and `Npc.workplace_building` → `BuildingSpec.id`; `Npc.employer` → `Npc.id`; `Relationship.other` → `Npc.id`; `Npc.sheet` is an owned `Sheet`; `Npc.social_rank` is the `SocialRank` enum (`crates/tektomancer-npc/src/npc.rs:124`). `NpcId::from_parts(settlement, building, index)` derives a world-unique id from the `tektomancer-ids` subseed (`crates/tektomancer-ids/src/ids.rs:138`).
 
-The society's `NpcRole` becomes a `tektomancer-npc` `NotableSlot` in `tektomancer_people::slot` (`crates/tektomancer-people/src/people.rs:444`), and `Generator::with_notables` binds the slots to inhabitants (`crates/tektomancer-npc/src/lib.rs:75`). `StoredNotable` groups one settlement's notables with the source of its buildings (`plan` or `mix`) (`crates/tektomancer-people/src/files.rs:23`). Commoners are never stored: `World::population` regenerates them from the seed, profile, buildings and slots (`crates/tektomancer-people/src/people.rs:244`).
+The society's `NpcRole` becomes a `tektomancer-npc` `NotableSlot` in `tektomancer_people::slot` (`crates/tektomancer-people/src/people.rs:442`), and `Generator::with_notables` binds the slots to inhabitants (`crates/tektomancer-npc/src/lib.rs:75`). `StoredNotable` groups one settlement's notables with the source of its buildings (`plan` or `mix`) (`crates/tektomancer-people/src/files.rs:23`). Commoners are never stored: `World::population` regenerates them from the seed, profile, buildings and slots (`crates/tektomancer-people/src/people.rs:242`).
 
 ### Town plans (tektomancer-town)
 
@@ -6855,11 +6855,11 @@ A site (`Site`, `crates/tektomancer-server/src/sites/mod.rs:54`: `SiteId`, kind,
 | Binary world (`world.json`, `areas/`, `continent/`, `hydrology/`, `terrain/`; a `blocks/` folder in a pre-1.0 world is ignored) | `tektomancer-gen` writers | `tektomancer` `World` | codecs in `crates/tektomancer-core/src/formats/`; `World::load` `crates/tektomancer/src/world.rs:33` |
 | `CellSample` / `PointSample` (contract 3) | `tektomancer-server` | HTTP clients, viewer | `cell_sample` `crates/tektomancer-server/src/contract/convert.rs:190`; society overlay `crates/tektomancer-server/src/contract/convert.rs:172`, rasters `crates/tektomancer-server/src/society_cells.rs:59` |
 | `AreaCells` JSON / `ARDACOLS` v2 binary | `tektomancer-server` | viewer | `build` `crates/tektomancer-server/src/columnar.rs:223`, `encode` `crates/tektomancer-server/src/columnar.rs:248` |
-| Export JSON (`AreaOut` schema 2) | `tektomancer-render` | `tektomancer export` files | `crates/tektomancer-render/src/json.rs:65`, `crates/tektomancer-render/src/hydrology_json.rs:145` |
+| Export JSON (`AreaOut` schema 2) | `tektomancer-render` | `tekto export` files | `crates/tektomancer-render/src/json.rs:65`, `crates/tektomancer-render/src/hydrology_json.rs:145` |
 | `society/settlements.json`, `roads.json`, `realms.json`, `names.json`, `stats.json`, three rasters | `tektomancer-settle` domain types | readers below | `encode` `crates/tektomancer-settle/src/lib.rs:68`, `write` `crates/tektomancer-settle/src/lib.rs:180` |
 | `tektomancer-society` input view of `society/*.json` | `WorldSettlements::read_dir` | `simulate_society` | `crates/tektomancer-society/src/read.rs:75`, `crates/tektomancer-society/src/lib.rs:141` |
 | `SocietyFiles` (typed + raw JSON records) | `tektomancer-people` | town, NPC, server routes | `crates/tektomancer-people/src/files.rs:40`; raw record → `TownSite` `crates/tektomancer-people/src/town.rs:71`; raw record → `SettlementProfile` `crates/tektomancer-people/src/people.rs:189` |
-| `society/society.json`, `society/notables.json` | `tektomancer society build` | `tektomancer-people` `World` | written `crates/tektomancer-people/src/build.rs:48`; read `crates/tektomancer-people/src/people.rs:102` |
+| `society/society.json`, `society/notables.json` | `tekto society build` | `tektomancer-people` `World` | written `crates/tektomancer-people/src/build.rs:48`; read `crates/tektomancer-people/src/people.rs:102` |
 | settle roads/land use → `tektomancer-ways` / `tektomancer-fields` inputs | `tektomancer-blocks` | overlay layers | `crates/tektomancer-blocks/src/society/layers.rs:25`, `crates/tektomancer-blocks/src/society/layers.rs:106`, `crates/tektomancer-blocks/src/society/layers.rs:319` |
 | `tektomancer-npc` domain JSON ↔ `npc_dto` mirrors | handlers serialise domain types | ts-rs / schemars | mirror rule `crates/tektomancer-server/src/npc_dto/mod.rs:1`; page wire form `crates/tektomancer-server/src/npcs/dto.rs:1` |
 | `tektomancer-tactical` `TacticalLayout` ↔ `TacticalLayoutDto` | handlers | ts-rs / schemars | `crates/tektomancer-server/src/tactical/dto.rs:1` |
@@ -6934,7 +6934,7 @@ Every `hydrology/*.bin` begins with the 32-byte header `ARDAHYD4`, kind u32, rec
 
 ### society/ directory
 
-Written by `tektomancer settle` except the last two rows, which `tektomancer society build` adds. JSON files are pretty-printed serde output of the types named (`crates/tektomancer-settle/src/lib.rs:68`, `crates/tektomancer-people/src/files.rs:74`).
+Written by `tekto settle` except the last two rows, which `tekto society build` adds. JSON files are pretty-printed serde output of the types named (`crates/tektomancer-settle/src/lib.rs:68`, `crates/tektomancer-people/src/files.rs:74`).
 
 | File | Content | Codec |
 |---|---|---|
@@ -6956,9 +6956,9 @@ Written by `tektomancer settle` except the last two rows, which `tektomancer soc
 |---|---|---|
 | library `catalog.json` | `Catalog` beside the asset images | `crates/tektomancer-tactical/src/library.rs:14` |
 | `import.toml` / `report.json` | art-import `Manifest` in; `Report` out | `crates/tektomancer-art-import/src/manifest.rs:37`, `crates/tektomancer-art-import/src/output.rs:270` |
-| `layout.json` / `meta.json` | `tektomancer-refine` CLI: `TacticalLayout` and `MapMeta` | `crates/tektomancer-refine/src/bin/tektomancer-refine.rs:122`, `crates/tektomancer-refine/src/bin/tektomancer-refine.rs:130` |
-| `out/dungeon/layout.json` | dungeon `TacticalLayout` from `tektomancer dungeon` | `crates/tektomancer-cli/src/dungeon.rs:31` |
+| `layout.json` / `meta.json` | `tektomancer-refine` CLI: `TacticalLayout` and `MapMeta` | `crates/tektomancer-refine/src/bin/tekto-refine.rs:122`, `crates/tektomancer-refine/src/bin/tekto-refine.rs:130` |
+| `out/dungeon/layout.json` | dungeon `TacticalLayout` from `tekto dungeon` | `crates/tektomancer-cli/src/dungeon.rs:31` |
 | compiled-in tables | `crates/tektomancer-npc/data/{srd,content}/*.json`, `crates/tektomancer-society/data/*.json` via `include_str!` | `crates/tektomancer-npc/src/data/mod.rs:45`, `crates/tektomancer-society/src/tables.rs:349` |
 | `ARDACOLS` v2 (HTTP only) | 48-byte header (magic, layout version, contract version, ax, ay, gx0, gy0, width, height, column count, data offset), column table, 4-byte aligned column data | `crates/tektomancer-server/src/columnar.rs:16`, `crates/tektomancer-server/src/columnar.rs:248` |
 
-Server caches (tactical blocks, JSON bodies, image pyramids, town plans) are in-memory (`crates/tektomancer-blocks/src/pipeline.rs:76`, `crates/tektomancer-people/src/people.rs:143`); the only server file writes outside tests are overview renders in a per-request scratch directory under the system temp directory, removed on drop (`crates/tektomancer-server/src/overview.rs:302`, `crates/tektomancer-server/src/overview.rs:339`).
+Server caches (tactical blocks, JSON bodies, image pyramids, town plans) are in-memory (`crates/tektomancer-blocks/src/pipeline.rs:76`, `crates/tektomancer-people/src/people.rs:143`); the only server file writes outside tests are overview renders in a per-request scratch directory under the system temp directory, removed on drop (`crates/tektomancer-server/src/overview.rs:301`, `crates/tektomancer-server/src/overview.rs:338`).

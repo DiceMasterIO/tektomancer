@@ -30,7 +30,7 @@ schema = ["dep:schemars", "tektomancer-ids/schema", "tektomancer-names/schema"]
 blake3 = { workspace = true }
 
 [[bin]]
-name = "tektomancer-settle"
+name = "tekto-settle"
 path = "src/main.rs"
 
 [lints]

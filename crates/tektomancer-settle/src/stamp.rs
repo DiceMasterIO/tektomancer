@@ -1,9 +1,9 @@
 //! The generation stamp: which world and which code a `society/` directory
 //! was settled from (review 3.3-4, §4 item 4).
 //!
-//! `tektomancer settle` writes the stamp into `settlements.json`. Its `id` is a
+//! `tekto settle` writes the stamp into `settlements.json`. Its `id` is a
 //! digest of the stamp's own fields and of every byte the stage wrote, so
-//! two settle runs that differ in any output differ in `id`. `tektomancer society
+//! two settle runs that differ in any output differ in `id`. `tekto society
 //! build` records the `id` it read (`society.json` `settle_stamp`,
 //! `notables.json` `settle_stamp`), and readers refuse files whose stamp
 //! does not match the world or the settlement files beside them.

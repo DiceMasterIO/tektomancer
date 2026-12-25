@@ -1,4 +1,4 @@
-//! A std-only health probe for container healthchecks (`tektomancer-server --probe`).
+//! A std-only health probe for container healthchecks (`tekto-server --probe`).
 //!
 //! The runtime image has no curl, so the server binary can ask itself: it
 //! opens a loopback connection, sends `GET /v1/health` and reports whether

@@ -1,6 +1,6 @@
 //! Worked land on area PNG exports (task 15): the parcels, roads and
 //! settlement plans of relief tiles ([`super::Works`]) painted over the
-//! finished rows of `tektomancer export --area`, from the same society data and the
+//! finished rows of `tekto export --area`, from the same society data and the
 //! same geometry, so an area map keeps its fields, roads and buildings in
 //! place across the relief and tactical zooms.
 //!

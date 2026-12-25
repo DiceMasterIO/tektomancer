@@ -125,7 +125,7 @@ pub struct Society {
     /// History.
     pub history: History,
     /// The generation stamp id (`tektomancer_settle::stamp::Stamp::id`) of the
-    /// settlement files this society was built from, set by `tektomancer society
+    /// settlement files this society was built from, set by `tekto society
     /// build`; readers refuse a society whose stamp is not the settlement
     /// files' (review 3.3-4). Absent in older files.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -4,7 +4,7 @@
 #   tools/package-release.sh <version> <target> <bin-dir> <out-dir>
 #
 # Writes <out-dir>/tektomancer-<version>-<target>.tar.gz (.zip for *-windows-*) holding
-# tektomancer, tektomancer-server, LICENSE, NOTICE, README.md and CHANGELOG.md under one
+# tekto, tekto-server, LICENSE, NOTICE, README.md and CHANGELOG.md under one
 # top-level directory, plus a .sha256 file beside it.
 set -euo pipefail
 
@@ -22,7 +22,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$name" "$outdir"
 outdir="$(cd "$outdir" && pwd)"
-for bin in tektomancer tektomancer-server; do
+for bin in tekto tekto-server; do
     install -m 755 "$bindir/$bin$ext" "$stage/$name/$bin$ext"
 done
 for doc in LICENSE NOTICE README.md CHANGELOG.md; do
