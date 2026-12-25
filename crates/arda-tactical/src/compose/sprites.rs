@@ -140,7 +140,7 @@ pub(super) fn stamp_of(a: &Asset, ppsq: u32, scale_pct: u8) -> Stamp {
     let canopy = a.layer == Layer::Canopy;
     let pct = i32::from(scale_pct);
     let height = (a.casts_shadow && !canopy)
-        .then(|| i32::from(a.height_ft.min(SWEEP_CAP_FT)) * 256 * pct / 100);
+        .then_some(i32::from(a.height_ft.min(SWEEP_CAP_FT)) * 256 * pct / 100);
     // A crown's shadow is offset by about 0.45 of its radius along the
     // sun's diagonal (0.32 of the radius on each axis).
     let radius = i64::from(a.footprint.w.min(a.footprint.h) * ppsq) * i64::from(pct) / 200;

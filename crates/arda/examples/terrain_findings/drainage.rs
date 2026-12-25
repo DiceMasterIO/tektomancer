@@ -260,7 +260,7 @@ fn trough(g: &Grid, x: isize, y: isize, d: usize, n: usize) -> Option<f64> {
             cnt += 1;
         }
     }
-    (cnt * 2 >= n).then(|| sum / cnt as f64 / 1000.0)
+    (cnt * 2 >= n).then_some(sum / cnt as f64 / 1000.0)
 }
 
 /// Run statistics as JSON (runs of at least 20 cells are kept for ranking).

@@ -169,7 +169,7 @@ fn surface(inputs: &FieldInputs<'_>, b: Sq, down: [i64; 2], along: [i64; 2]) -> 
             }
         }
     }
-    (n > 0.0).then(|| sum / n)
+    (n > 0.0).then_some(sum / n)
 }
 
 /// Builds the watermill of a cell, or `None` without a river bank.
