@@ -23,6 +23,7 @@ key: refactor/2026-12-23-repo-cleanup
 - Rejected: merging two float helpers that differ in the last bit; the order of a sum is behaviour here.
 - Input: `arda-settle`'s files accept ids as numbers as well as strings, as every other crate did; the text of the error for a malformed id is the shared one.
 - Found, not fixed, because a fix changes worlds or replies: `open-items.md` (2026-12-23).
+- Dependencies (2026-12-25), so that the `deny` job passes: `serde_json` 1.0.157 (RUSTSEC-2026-0649, closes OI-79), and replacements for versions their authors withdrew: `serde` 1.0.230, `owned_ttf_parser` 0.25.3 with `ab_glyph` 0.2.33, `pin-project-lite` 0.2.19. No pinned output moved.
 
 ## 2026-11-14 - implement: 2026-11-14-occupation-keys
 key: implement/2026-11-14-occupation-keys@Q3

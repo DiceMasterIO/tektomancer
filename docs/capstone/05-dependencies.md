@@ -32,13 +32,13 @@ Shared declarations sit in `[workspace.dependencies]` (`Cargo.toml:11`); the 21 
 
 | Package | Declared (site) | Locked | License | Used by / role |
 |---|---|---|---|---|
-| `ab_glyph` | 0.2 (`Cargo.toml:33`) | 0.2.32 | Apache-2.0 | `arda-settle` label rasterising over embedded Noto Serif fonts (`crates/arda-settle/src/render/font.rs:12`) |
+| `ab_glyph` | 0.2 (`Cargo.toml:33`) | 0.2.33 | Apache-2.0 | `arda-settle` label rasterising over embedded Noto Serif fonts (`crates/arda-settle/src/render/font.rs:12`) |
 | `zstd` | 0.13 (`Cargo.toml:34`) | 0.13.3 | MIT | Settlement outputs in `arda-settle` (`crates/arda-settle/src/output.rs:174`) |
 | `png` | 0.17 (`Cargo.toml:35`) | 0.17.16 | MIT OR Apache-2.0 | PNG encode/decode in `arda-render`, `arda-tactical`, `arda-settle`, `arda-refine`, `arda-midzoom`, `arda-art-import`, `arda-server` |
 | `flate2` | 1 (`Cargo.toml:36`) | 1.1.9 | MIT OR Apache-2.0 | Deflate in the server's tactical PNG encoder (`crates/arda-server/src/tactical/encode.rs:12`) |
 | `crc32fast` | 1 (`Cargo.toml:37`) | 1.5.1 | MIT OR Apache-2.0 | PNG chunk CRCs in the same encoder (`crates/arda-server/src/tactical/encode.rs:76`) |
-| `serde` (feature `derive`) | 1.0 (`Cargo.toml:38`) | 1.0.229 | MIT OR Apache-2.0 | Derives on manifests, configs, records and DTOs in most crates |
-| `serde_json` | 1.0 (`Cargo.toml:39`) | 1.0.151 | MIT OR Apache-2.0 | JSON manifests, exports, sidecars and HTTP bodies |
+| `serde` (feature `derive`) | 1.0 (`Cargo.toml:38`) | 1.0.230 | MIT OR Apache-2.0 | Derives on manifests, configs, records and DTOs in most crates |
+| `serde_json` | 1.0 (`Cargo.toml:39`) | 1.0.157 | MIT OR Apache-2.0 | JSON manifests, exports, sidecars and HTTP bodies |
 | `schemars` | 1.2 (`Cargo.toml:40`) | 1.2.2 | MIT | JSON Schema derives behind the optional `schema` feature of `arda-ids`, `arda-names`, `arda-settle`, `arda-society`, `arda-town` (`crates/arda-ids/Cargo.toml`, `crates/arda-settle/Cargo.toml`); unconditional in `arda-server` (`crates/arda-server/Cargo.toml:42`), which enables those features (`crates/arda-server/Cargo.toml`) |
 | `rand_chacha` | 0.3 (`Cargo.toml:41`) | 0.3.1 | MIT OR Apache-2.0 | ChaCha behind the keyed RNG; `arda-core`, `arda-gen` |
 | `rand_core` | 0.6 (`Cargo.toml:42`) | 0.6.4 | MIT OR Apache-2.0 | RNG traits; `arda-core`, `arda-gen` |

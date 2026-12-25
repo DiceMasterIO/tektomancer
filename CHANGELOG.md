@@ -7,6 +7,11 @@ lives in `docs/capstone/changelog.md` and `docs/capstone/changelog.d/`.
 
 A cleanup of the whole code base and its tests. No API, format or content change.
 
+**Security**
+
+- `serde_json` 1.0.151 → 1.0.157 (RUSTSEC-2026-0649).
+- Versions their authors withdrew are replaced: `serde` 1.0.229 → 1.0.230, `owned_ttf_parser` 0.25.1 → 0.25.3 with `ab_glyph` 0.2.32 → 0.2.33, `pin-project-lite` 0.2.17 → 0.2.19.
+
 ## 1.2.0 — 2026-11-15
 
 Three changes DiceMaster asked for: a memory ceiling for one server process, forest that is heavily obscured only in thickets, and the occupation keys served as a route. Additive under `/v1`; forest cells change content.
