@@ -8,34 +8,14 @@
 //! (goal 46, `mockup-artifact.md` "Inside a cell": linear features must
 //! leave one block exactly where they enter the next).
 
-/// A world point in metres (x east, y south).
-pub type P = [f64; 2];
+use arda_ids::plane::{bounds, dot, foot, sub};
+use std::ops::RangeInclusive;
+
+pub use crate::zig::Zig;
+pub use arda_ids::plane::{dist, lerp, unit, P};
 
 /// Dense sampling step along a piece, metres.
 pub const STEP_M: f64 = 0.5;
-
-/// `a + (b - a) t`.
-#[must_use]
-pub fn lerp(a: P, b: P, t: f64) -> P {
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-}
-
-/// Euclidean distance.
-#[must_use]
-pub fn dist(a: P, b: P) -> f64 {
-    arda_ids::pmath::hypot(a[0] - b[0], a[1] - b[1])
-}
-
-/// Unit vector of `v`, or east for a zero vector.
-#[must_use]
-pub fn unit(v: P) -> P {
-    let l = arda_ids::pmath::hypot(v[0], v[1]);
-    if l > 1e-12 {
-        [v[0] / l, v[1] / l]
-    } else {
-        [1.0, 0.0]
-    }
-}
 
 /// The geometric shape of a piece before any switchback wave.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -67,7 +47,7 @@ impl Shape {
     #[must_use]
     pub fn tangent(&self, t: f64) -> P {
         match *self {
-            Self::Line(a, b) => [b[0] - a[0], b[1] - a[1]],
+            Self::Line(a, b) => sub(b, a),
             Self::Quad(a, c, b) => [
                 2.0 * (1.0 - t) * (c[0] - a[0]) + 2.0 * t * (b[0] - c[0]),
                 2.0 * (1.0 - t) * (c[1] - a[1]) + 2.0 * t * (b[1] - c[1]),
@@ -83,8 +63,6 @@ impl Shape {
         }
     }
 }
-
-pub use crate::zig::Zig;
 
 /// One piece of a centreline with its design heights and arc length.
 #[derive(Debug, Clone, PartialEq)]
@@ -128,7 +106,7 @@ pub fn wave_at(shape: &Shape, zig: Option<Zig>, t: f64) -> P {
         None => base,
         Some(z) => {
             let (a, b) = shape.ends();
-            let d = unit([b[0] - a[0], b[1] - a[1]]);
+            let d = unit(sub(b, a));
             let o = z.offset(t);
             [base[0] - d[1] * o, base[1] + d[0] * o]
         }
@@ -145,11 +123,9 @@ pub fn min_radius(shape: &Shape, zig: Option<Zig>, n: u32) -> f64 {
     let mut p1 = wave_at(shape, zig, 1.0 / f64::from(n));
     for k in 2..=n {
         let p2 = wave_at(shape, zig, f64::from(k) / f64::from(n));
-        let u = [p1[0] - p0[0], p1[1] - p0[1]];
-        let v = [p2[0] - p1[0], p2[1] - p1[1]];
         let (lu, lv) = (dist(p0, p1), dist(p1, p2));
         if lu > 1e-9 && lv > 1e-9 {
-            let c = ((u[0] * v[0] + u[1] * v[1]) / (lu * lv)).clamp(-1.0, 1.0);
+            let c = (dot(sub(p1, p0), sub(p2, p1)) / (lu * lv)).clamp(-1.0, 1.0);
             let turn = arda_ids::pmath::acos(c);
             if turn > 1e-12 {
                 best = best.min(0.5 * (lu + lv) / turn);
@@ -195,20 +171,11 @@ impl Piece {
     /// Axis-aligned bounds, padded by the wave amplitude.
     #[must_use]
     pub fn bounds(&self) -> [f64; 4] {
-        let pts: Vec<P> = match self.shape {
-            Shape::Line(a, b) => vec![a, b],
-            Shape::Quad(a, c, b) => vec![a, c, b],
+        let b = match self.shape {
+            Shape::Line(a, b) => bounds(&[a, b]),
+            Shape::Quad(a, c, b) => bounds(&[a, c, b]),
         };
         let pad = self.zig.map_or(0.0, |z| z.amp.abs());
-        let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-        for p in pts {
-            b = [
-                b[0].min(p[0]),
-                b[1].min(p[1]),
-                b[2].max(p[0]),
-                b[3].max(p[1]),
-            ];
-        }
         [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]
     }
 
@@ -323,11 +290,14 @@ pub struct Hit {
 /// Station runs chunked with bounds for fast nearest queries.
 #[derive(Debug, Clone, Default)]
 pub struct Dense {
-    /// Contiguous runs of stations.
+    /// Contiguous runs of stations; change them with [`Dense::splice`], which
+    /// keeps the chunks in step.
     pub runs: Vec<Vec<Station>>,
+    /// Per chunk its run, its first station and its bounds.
     chunks: Vec<(usize, usize, [f64; 4])>,
 }
 
+/// Segments per chunk.
 const CHUNK: usize = 32;
 
 impl Dense {
@@ -345,20 +315,19 @@ impl Dense {
             let mut i = 0;
             while i + 1 < run.len() {
                 let j = (i + CHUNK).min(run.len() - 1);
-                let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-                for st in &run[i..=j] {
-                    b = [
-                        b[0].min(st.p[0]),
-                        b[1].min(st.p[1]),
-                        b[2].max(st.p[0]),
-                        b[3].max(st.p[1]),
-                    ];
-                }
-                chunks.push((r, i, b));
+                chunks.push((r, i, bounds(run[i..=j].iter().map(|st| &st.p))));
                 i = j;
             }
         }
         Self { runs, chunks }
+    }
+
+    /// Replaces stations `range` of run `run` with `fresh` and rebuilds the
+    /// index, so the next query sees them (review round 2 #35).
+    pub fn splice(&mut self, run: usize, range: RangeInclusive<usize>, fresh: Vec<Station>) {
+        let mut runs = std::mem::take(&mut self.runs);
+        runs[run].splice(range, fresh);
+        *self = Self::new(runs);
     }
 
     /// The nearest foot point within `reach` metres, if any.
@@ -385,13 +354,11 @@ impl Dense {
 }
 
 fn seg_hit(a: &Station, b: &Station, q: P) -> Option<Hit> {
-    let v = [b.p[0] - a.p[0], b.p[1] - a.p[1]];
-    let l2 = v[0] * v[0] + v[1] * v[1];
-    if l2 <= 1e-18 {
+    let v = sub(b.p, a.p);
+    if dot(v, v) <= 1e-18 {
         return None;
     }
-    let w = [q[0] - a.p[0], q[1] - a.p[1]];
-    let t = ((w[0] * v[0] + w[1] * v[1]) / l2).clamp(0.0, 1.0);
+    let t = foot(q, a.p, b.p);
     let foot = lerp(a.p, b.p, t);
     let d = dist(q, foot);
     let dir = unit(v);
@@ -405,27 +372,4 @@ fn seg_hit(a: &Station, b: &Station, q: P) -> Option<Hit> {
         dir,
         foot,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn quadratic_pieces_join_at_midpoints() {
-        let s = shapes(&[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]]);
-        assert_eq!(s.len(), 3);
-        assert_eq!(s[0].ends().1, [50.0, 0.0]);
-        assert_eq!(s[1].ends(), ([50.0, 0.0], [100.0, 50.0]));
-    }
-
-    #[test]
-    fn nearest_reports_side_and_arc() {
-        let p = Piece::new(Shape::Line([0.0, 0.0], [10.0, 0.0]), None, 0.0, 1.0);
-        let d = Dense::new(vec![p.stations()]);
-        let h = d.nearest([5.0, 2.0], 10.0).unwrap();
-        assert!((h.d - 2.0).abs() < 1e-9);
-        assert!(h.side > 0.0, "south of an eastbound road is its right");
-        assert!((h.s - 5.0).abs() < 1e-9 && (h.z - 0.5).abs() < 1e-9);
-    }
 }

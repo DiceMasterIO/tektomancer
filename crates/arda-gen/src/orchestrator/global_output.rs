@@ -6,8 +6,10 @@ use super::publication::{PublicationError, WorldOutput};
 use super::shared_solve::SharedArtifacts;
 use crate::hydrology::final_index::FinalIndex;
 use crate::hydrology::hierarchy_disk;
-use crate::hydrology::routing::{CellIndex, RoutingStore};
-use arda_core::formats::hydrology::{FixedRecord, HydrologyFormatError, TableWriter};
+use crate::hydrology::routing::RoutingStore;
+use arda_core::formats::hydrology::{
+    FixedRecord, HydrologyFormatError, TableWriter, MODEL_REVISION,
+};
 use arda_core::hydrology::{BasinId, HydrologyMetadata};
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read};
@@ -69,10 +71,7 @@ pub fn write(
     index: &FinalIndex,
 ) -> Result<HydrologyMetadata, GlobalOutputError> {
     let extent = shared.routing.extent();
-    let last = CellIndex::new(extent.cells() - 1, extent)
-        .ok_or(GlobalOutputError::Invalid("empty routing domain"))?;
-    let (mx, my) = extent.coordinates(last);
-    if index.domain.width_cells != mx + 1 || index.domain.height_cells != my + 1 {
+    if index.domain.width_cells != extent.width() || index.domain.height_cells != extent.height() {
         return Err(GlobalOutputError::Invalid("index/physical domain mismatch"));
     }
     let (basin_count, _) = shared.hierarchy.output_counts()?;
@@ -155,7 +154,7 @@ pub fn write(
     table(output, "crossings.bin", &index.crossings)?;
     table(output, "catchments.bin", &index.catchments)?;
     let metadata = HydrologyMetadata {
-        model_revision: 2,
+        model_revision: MODEL_REVISION,
         domain: index.domain,
         basin_count,
         lake_count: count(shared.lakes.len())?,

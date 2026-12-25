@@ -4,6 +4,7 @@
 //! values are fixed-point so the layer is bit-identical across platforms.
 
 use crate::fixed::{DischargeMilli, HeightMm, RainfallMm, TempCentiC};
+use crate::formats::from_u8;
 
 /// Whether a cell is sea, dry land, or lake surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -18,18 +19,7 @@ pub enum TerrainKind {
     Lake = 2,
 }
 
-impl TerrainKind {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        match v {
-            0 => Some(Self::Sea),
-            1 => Some(Self::Land),
-            2 => Some(Self::Lake),
-            _ => None,
-        }
-    }
-}
+from_u8!(TerrainKind: Sea, Land, Lake);
 
 /// Dominant ground cover (`logic/02` vegetation).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -52,22 +42,7 @@ pub enum Cover {
     Ice = 6,
 }
 
-impl Cover {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        match v {
-            0 => Some(Self::Bare),
-            1 => Some(Self::Grass),
-            2 => Some(Self::Scrub),
-            3 => Some(Self::Forest),
-            4 => Some(Self::Marsh),
-            5 => Some(Self::Rock),
-            6 => Some(Self::Ice),
-            _ => None,
-        }
-    }
-}
+from_u8!(Cover: Bare, Grass, Scrub, Forest, Marsh, Rock, Ice);
 
 /// Road class crossing a cell (`logic/02` roads).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -84,19 +59,7 @@ pub enum RoadClass {
     Highway = 3,
 }
 
-impl RoadClass {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        match v {
-            0 => Some(Self::None),
-            1 => Some(Self::Track),
-            2 => Some(Self::Road),
-            3 => Some(Self::Highway),
-            _ => None,
-        }
-    }
-}
+from_u8!(RoadClass: None, Track, Road, Highway);
 
 /// Everything the finished map knows about one 100 m cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

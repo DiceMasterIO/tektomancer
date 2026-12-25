@@ -1,16 +1,14 @@
 //! The `/v1` axum router. Handlers parse, then run world work on the blocking pool.
 
 use crate::columnar;
+use crate::contract::{CellSample, PointSample, CONTRACT_VERSION};
 use crate::dto::{self, AreaLakes, AreaRivers, Health, Origin, TilePyramidDto, WorldInfo};
 use crate::error::{ServerError, ServerResult};
-use crate::overview::{Overlay, Overview, Style, TileFormat};
-use crate::sheet_map::NpcAt;
+use crate::query::outside_area;
 use crate::AppState;
-use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{CONTENT_TYPE, ETAG, IF_NONE_MATCH};
-use axum::http::StatusCode;
-use axum::http::{HeaderMap, HeaderValue, Method};
+use axum::http::{HeaderValue, Method};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -34,12 +32,19 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/area/{ax}/{ay}/rivers", get(area_rivers))
         .route("/area/{ax}/{ay}/lakes", get(area_lakes))
         .route("/point", get(point))
-        .route("/overview.png", get(overview_png))
-        .route("/tiles/overview/{z}/{x}/{y}", get(overview_tile))
-        .route("/tiles/relief/{z}/{x}/{y}", get(relief_tile))
+        .route("/overview.png", get(crate::overview::routes::png))
+        .route(
+            "/tiles/overview/{z}/{x}/{y}",
+            get(crate::overview::routes::tile),
+        )
+        .route(
+            "/tiles/relief/{z}/{x}/{y}",
+            get(crate::overview::routes::relief_tile),
+        )
         .route(
             "/npc/population",
-            post(npc_population).layer(DefaultBodyLimit::max(crate::npc::MAX_BODY_BYTES)),
+            post(crate::npc::population_route)
+                .layer(DefaultBodyLimit::max(crate::npc::MAX_BODY_BYTES)),
         )
         .route(
             "/npc/generate",
@@ -47,8 +52,8 @@ pub fn router(state: Arc<AppState>) -> Router {
                 .layer(DefaultBodyLimit::max(crate::npc::MAX_GENERATE_BODY_BYTES)),
         )
         .route("/npc/occupations", get(crate::npc::occupations_route))
-        .route("/npc/demo", get(npc_demo))
-        .route("/npc/demo/{npc_id}", get(npc_demo_one))
+        .route("/npc/demo", get(crate::npc::demo_route))
+        .route("/npc/demo/{npc_id}", get(crate::npc::demo_npc_route))
         .route("/npc/{npc_id}", get(crate::npcs::one))
         .route("/npcs", get(crate::npcs::list))
         .route(
@@ -169,42 +174,56 @@ pub(crate) fn params(query: Params) -> ServerResult<BTreeMap<String, String>> {
         .map_err(|e| ServerError::BadRequest(e.body_text()))
 }
 
-/// `Cache-Control` of every image: revalidate by `ETag`. The bytes depend
-/// on the served world (seed, terrain, library), which the URL does not
-/// name, so a browser must not reuse an image for an hour after the server
-/// restarts on another world (review round 2 #44).
-pub const IMAGE_CACHE_CONTROL: &str = "no-cache";
-
-/// An image tagged with its request-keyed `etag` (review 3.6-11),
-/// answering `304` when `If-None-Match` names it.
-fn image(headers: &HeaderMap, etag: &str, content_type: &'static str, bytes: &[u8]) -> Response {
-    if crate::etag::fresh(headers, etag) {
-        return crate::etag::not_modified(etag, IMAGE_CACHE_CONTROL);
-    }
-    crate::etag::tagged(
-        (
-            [(CONTENT_TYPE, HeaderValue::from_static(content_type))],
-            bytes.to_vec(),
-        )
-            .into_response(),
-        etag,
-        IMAGE_CACHE_CONTROL,
-    )
+/// The query value `name`, when present.
+pub(crate) fn value<T: FromStr>(
+    q: &BTreeMap<String, String>,
+    name: &str,
+) -> ServerResult<Option<T>> {
+    q.get(name).map(|text| parse(name, text)).transpose()
 }
 
-/// The request-keyed tag of an overview or relief image, and the early
-/// `304` when the client holds it (nothing is rendered).
-fn tag(
-    state: &AppState,
-    headers: &HeaderMap,
-    route: &str,
-    path: &[String],
-    q: &std::collections::BTreeMap<String, String>,
-) -> (String, Option<Response>) {
-    let etag = state.tactical.etags().of_request(route, path, q);
-    let early = crate::etag::fresh(headers, &etag)
-        .then(|| crate::etag::not_modified(&etag, IMAGE_CACHE_CONTROL));
-    (etag, early)
+/// A `0`/`1` query flag, `default` when absent.
+pub(crate) fn flag(q: &BTreeMap<String, String>, name: &str, default: bool) -> ServerResult<bool> {
+    match q.get(name).map(String::as_str) {
+        None => Ok(default),
+        Some("0") => Ok(false),
+        Some("1") => Ok(true),
+        Some(other) => Err(ServerError::BadRequest(format!(
+            "{name} must be 0 or 1, not {other:?}"
+        ))),
+    }
+}
+
+/// `?bbox=x0,y0,x1,y1`, a box in world metres.
+pub(crate) fn bbox(q: &BTreeMap<String, String>) -> ServerResult<Option<[i64; 4]>> {
+    let Some(text) = q.get("bbox") else {
+        return Ok(None);
+    };
+    let n: Vec<i64> = text
+        .split(',')
+        .map(|v| v.trim().parse::<i64>())
+        .collect::<Result<_, _>>()
+        .map_err(|_| ServerError::BadRequest("`bbox` is x0,y0,x1,y1 in metres".into()))?;
+    match n[..] {
+        [x0, y0, x1, y1] if x0 <= x1 && y0 <= y1 => Ok(Some([x0, y0, x1, y1])),
+        _ => Err(ServerError::BadRequest(
+            "`bbox` is x0,y0,x1,y1 in metres with x0 <= x1 and y0 <= y1".into(),
+        )),
+    }
+}
+
+/// A tile address.
+pub(crate) fn zxy(z: &str, x: &str, y: &str) -> ServerResult<(u32, u32, u32)> {
+    Ok((parse("z", z)?, parse("x", x)?, parse("y", y)?))
+}
+
+/// The address `{z}/{x}/{y}.webp`; `what` names the tiles in the `404` a
+/// `file` of any other kind gets.
+pub(crate) fn webp_tile(what: &str, z: &str, x: &str, file: &str) -> ServerResult<(u32, u32, u32)> {
+    let y = file
+        .strip_suffix(".webp")
+        .ok_or_else(|| ServerError::NotFound(format!("{what} tiles are served as {{y}}.webp")))?;
+    zxy(z, x, y)
 }
 
 async fn not_found() -> ServerError {
@@ -214,7 +233,7 @@ async fn not_found() -> ServerError {
 async fn health(State(state): Shared) -> Json<Health> {
     Json(Health {
         status: "ok".into(),
-        contract_version: crate::contract::CONTRACT_VERSION,
+        contract_version: CONTRACT_VERSION,
         seed: state.query.world().seed().to_string(),
         server_version: crate::versions::SERVER_VERSION.to_owned(),
     })
@@ -228,11 +247,12 @@ async fn world(State(state): Shared) -> Json<WorldInfo> {
     Json(WorldInfo::new(&state.query, tiles))
 }
 
-async fn cell(State(state): Shared, path: Segments) -> ServerResult<Response> {
+async fn cell(State(state): Shared, path: Segments) -> ServerResult<Json<CellSample>> {
     let p = segments(path, 2)?;
     let (gx, gy) = (parse::<u32>("gx", &p[0])?, parse::<u32>("gy", &p[1])?);
-    let sample = blocking(state, move |s| s.query.cell(gx, gy)).await?;
-    Ok(Json(sample).into_response())
+    blocking(state, move |s| s.query.cell(gx, gy))
+        .await
+        .map(Json)
 }
 
 fn area_coords(path: Segments) -> ServerResult<(i32, i32)> {
@@ -280,7 +300,7 @@ fn origin(ax: i32, ay: i32) -> ServerResult<Origin> {
         u32::try_from(a)
             .ok()
             .and_then(|a| a.checked_mul(u32::from(arda_core::AREA_CELLS)))
-            .ok_or_else(|| ServerError::OutOfRange(format!("area {ax},{ay} is outside the world")))
+            .ok_or_else(|| outside_area(ax, ay))
     };
     Ok(Origin {
         gx: o(ax)?,
@@ -290,238 +310,42 @@ fn origin(ax: i32, ay: i32) -> ServerResult<Origin> {
 
 async fn area_rivers(State(state): Shared, path: Segments) -> ServerResult<Json<AreaRivers>> {
     let (ax, ay) = area_coords(path)?;
-    let body = blocking(state, move |s| {
-        let area = s.query.area(ax, ay)?;
-        let at = origin(ax, ay)?;
+    blocking(state, move |s| {
+        let (area, at) = (s.query.area(ax, ay)?, origin(ax, ay)?);
         Ok(AreaRivers {
-            contract_version: crate::contract::CONTRACT_VERSION,
+            contract_version: CONTRACT_VERSION,
             ax,
             ay,
             rivers: area.rivers().iter().map(|r| dto::river(r, at)).collect(),
         })
     })
-    .await?;
-    Ok(Json(body))
+    .await
+    .map(Json)
 }
 
 async fn area_lakes(State(state): Shared, path: Segments) -> ServerResult<Json<AreaLakes>> {
     let (ax, ay) = area_coords(path)?;
-    let body = blocking(state, move |s| {
-        let area = s.query.area(ax, ay)?;
-        let at = origin(ax, ay)?;
+    blocking(state, move |s| {
+        let (area, at) = (s.query.area(ax, ay)?, origin(ax, ay)?);
         Ok(AreaLakes {
-            contract_version: crate::contract::CONTRACT_VERSION,
+            contract_version: CONTRACT_VERSION,
             ax,
             ay,
             lakes: area.lakes().iter().map(|l| dto::lake(l, at)).collect(),
         })
     })
-    .await?;
-    Ok(Json(body))
+    .await
+    .map(Json)
 }
 
-async fn point(State(state): Shared, query: Params) -> ServerResult<Response> {
+async fn point(State(state): Shared, query: Params) -> ServerResult<Json<PointSample>> {
     let q = params(query)?;
     let get = |name: &str| -> ServerResult<f64> {
-        let text = q
-            .get(name)
-            .ok_or_else(|| ServerError::BadRequest(format!("missing query parameter {name}")))?;
-        parse(name, text)
+        value(&q, name)?
+            .ok_or_else(|| ServerError::BadRequest(format!("missing query parameter {name}")))
     };
     let (x_m, y_m) = (get("x_m")?, get("y_m")?);
-    let sample = blocking(state, move |s| s.query.sample_point(x_m, y_m)).await?;
-    Ok(Json(sample).into_response())
-}
-
-async fn overview_png(
-    State(state): Shared,
-    headers: HeaderMap,
-    query: Params,
-) -> ServerResult<Response> {
-    let q = params(query)?;
-    let (etag, early) = tag(&state, &headers, "overview.png", &[], &q);
-    if let Some(r) = early {
-        return Ok(r);
-    }
-    let quality = state
-        .overview
-        .quality(q.get("quality").map(String::as_str))?;
-    let style = q
-        .get("style")
-        .map_or(Ok(Style::Atlas), |s| Style::parse(s))?;
-    let overlay = Overview::overlay(&state.query, style, overlay_flag(&q)?)?;
-    let labels = overview_labels_flag(&q)?;
-    let bytes = blocking(state, move |s| {
-        s.overview.png(&s.query, quality, (style, overlay), labels)
-    })
-    .await?;
-    Ok(image(&headers, &etag, "image/png", &bytes))
-}
-
-/// `?overlay=society|political|none`: the society layer (land use, roads,
-/// settlements), that layer with the political one (realm edge bands and
-/// borders), or neither, on overview renders and tiles; absent, it follows
-/// the world (society when it has `society/`).
-fn overlay_flag(q: &std::collections::BTreeMap<String, String>) -> ServerResult<Option<Overlay>> {
-    q.get("overlay").map(|v| Overlay::parse(v)).transpose()
-}
-
-/// `?labels=1` draws the gazetteer's names on an `overview.png`; absent or
-/// `0` is the plain image (names are opt-in there, default on for tiles).
-fn overview_labels_flag(q: &std::collections::BTreeMap<String, String>) -> ServerResult<bool> {
-    match q.get("labels").map(String::as_str) {
-        None | Some("0") => Ok(false),
-        Some("1") => Ok(true),
-        Some(other) => Err(ServerError::BadRequest(format!(
-            "labels must be 0 or 1, not {other:?}"
-        ))),
-    }
-}
-
-/// `?labels=0` leaves the gazetteer's names off a tile; they are on by
-/// default (logic/17 §labels).
-fn labels_flag(q: &std::collections::BTreeMap<String, String>) -> ServerResult<bool> {
-    match q.get("labels").map(String::as_str) {
-        None | Some("1") => Ok(true),
-        Some("0") => Ok(false),
-        Some(other) => Err(ServerError::BadRequest(format!(
-            "labels must be 0 or 1, not {other:?}"
-        ))),
-    }
-}
-
-/// `/v1/tiles/overview/{z}/{x}/{y}.webp` (goal 68) and `.png`;
-/// `?oblique=1` serves the opt-in oblique pyramid (goal 24).
-async fn overview_tile(
-    State(state): Shared,
-    headers: HeaderMap,
-    path: Segments,
-    query: Params,
-) -> ServerResult<Response> {
-    let q = params(query)?;
-    let oblique = crate::tactical::world_routes::flag(&q, "oblique")?;
-    let labels = labels_flag(&q)?;
-    let overlay = Overview::overlay(
-        &state.query,
-        if oblique {
-            Style::AtlasOblique
-        } else {
-            Style::Atlas
-        },
-        overlay_flag(&q)?,
-    )?;
-    let p = segments(path, 3)?;
-    let (etag, early) = tag(&state, &headers, "overview.tile", &p, &q);
-    if let Some(r) = early {
-        return Ok(r);
-    }
-    let (y_text, format) = TileFormat::split(&p[2]).ok_or_else(|| {
-        ServerError::NotFound("overview tiles are served as {y}.webp or {y}.png".into())
-    })?;
-    let (z, x, y) = (
-        parse::<u32>("z", &p[0])?,
-        parse::<u32>("x", &p[1])?,
-        parse::<u32>("y", y_text)?,
-    );
-    if z > 31 {
-        return Err(ServerError::NotFound(format!(
-            "zoom {z} is outside the pyramid"
-        )));
-    }
-    let bytes = blocking(state, move |s| {
-        s.overview
-            .tile(&s.query, (z, x, y), (format, oblique, labels, overlay))
-    })
-    .await?;
-    Ok(image(&headers, &etag, format.content_type(), &bytes))
-}
-
-/// `/v1/tiles/relief/{z}/{x}/{y}.webp`: mid-zoom relief past native zoom.
-async fn relief_tile(
-    State(state): Shared,
-    headers: HeaderMap,
-    path: Segments,
-    query: Params,
-) -> ServerResult<Response> {
-    let q = params(query)?;
-    let labels = labels_flag(&q)?;
-    let p = segments(path, 3)?;
-    let (etag, early) = tag(&state, &headers, "relief.tile", &p, &q);
-    if let Some(r) = early {
-        return Ok(r);
-    }
-    let y_text = p[2]
-        .strip_suffix(".webp")
-        .ok_or_else(|| ServerError::NotFound("relief tiles are served as {y}.webp".into()))?;
-    let (z, x, y) = (
-        parse::<u32>("z", &p[0])?,
-        parse::<u32>("x", &p[1])?,
-        parse::<u32>("y", y_text)?,
-    );
-    let bytes = blocking(state, move |s| s.relief.tile(z, x, y, labels)).await?;
-    Ok(image(&headers, &etag, "image/webp", &bytes))
-}
-
-async fn npc_population(
-    State(state): Shared,
-    body: Result<Json<crate::npc::PopulationRequest>, JsonRejection>,
-) -> ServerResult<Response> {
-    let Json(request) = body.map_err(|e| {
-        if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            ServerError::PayloadTooLarge(format!(
-                "request body is above {} bytes",
-                crate::npc::MAX_BODY_BYTES
-            ))
-        } else {
-            ServerError::BadRequest(e.body_text())
-        }
-    })?;
-    blocking(state, move |s| {
-        let population = crate::npc::populate(&request)?;
-        s.npc_response(&population, NpcAt::List("/npcs", None))
-    })
-    .await
-}
-
-async fn npc_demo(State(state): Shared) -> ServerResult<Response> {
-    blocking(state, |s| {
-        s.npc_response(s.npc.demo()?, NpcAt::List("/population/npcs", None))
-    })
-    .await
-}
-
-async fn npc_demo_one(State(state): Shared, path: Segments) -> ServerResult<Response> {
-    let p = segments(path, 1)?;
-    let id = crate::npc::parse_npc_id(&p[0])?;
-    blocking(state, move |s| {
-        s.npc_response(&s.npc.demo_npc(id)?, NpcAt::Root)
-    })
-    .await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_local_origin;
-
-    #[test]
-    fn only_loopback_dev_origins_are_allowed() {
-        for ok in [
-            "http://localhost:5173",
-            "http://127.0.0.1:3000",
-            "https://localhost",
-            "http://[::1]:8080",
-        ] {
-            assert!(is_local_origin(ok.as_bytes()), "{ok}");
-        }
-        for bad in [
-            "http://localhost.evil.com",
-            "http://example.com",
-            "http://127.0.0.1.nip.io:80",
-            "file://localhost",
-            "http://localhost:",
-            "http://localhost:80x",
-        ] {
-            assert!(!is_local_origin(bad.as_bytes()), "{bad}");
-        }
-    }
+    blocking(state, move |s| s.query.sample_point(x_m, y_m))
+        .await
+        .map(Json)
 }

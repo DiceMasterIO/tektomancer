@@ -16,6 +16,7 @@
 use crate::index::SceneIndex;
 use crate::types::{CoverLevel, Sq};
 use arda_tactical::layout::EdgeAxis;
+use arda_tactical::sight::{self, Corner};
 
 /// Integer units per square.
 pub const SCALE: i64 = 8;
@@ -47,41 +48,13 @@ enum Event {
 fn crossings(p: (i64, i64), q: (i64, i64)) -> Vec<(i64, i64, Event)> {
     let (dx, dy) = (q.0 - p.0, q.1 - p.1);
     let mut ev = Vec::new();
-    if dx != 0 {
-        let (lo, hi) = (p.0.min(q.0), p.0.max(q.0));
-        let mut k = lo.div_euclid(SCALE) + 1;
-        while k * SCALE < hi {
-            let x = k * SCALE;
-            // y = p.y + (x - p.x) dy / dx = n / d
-            let (mut n, mut d) = (p.1 * dx + (x - p.0) * dy, dx);
-            if d < 0 {
-                (n, d) = (-n, -d);
-            }
-            let (tn, td) = ((x - p.0) * dx.signum(), dx.abs());
-            if n.rem_euclid(SCALE * d) == 0 {
-                ev.push((tn, td, Event::Vertex(k, n / (SCALE * d))));
-            } else {
-                ev.push((tn, td, Event::V(k, n.div_euclid(SCALE * d))));
-            }
-            k += 1;
-        }
+    for c in sight::crossings(p, (dx, dy), SCALE) {
+        let e = if c.vertex { Event::Vertex } else { Event::V };
+        ev.push((c.num, c.den, e(c.line, c.at)));
     }
-    if dy != 0 {
-        let (lo, hi) = (p.1.min(q.1), p.1.max(q.1));
-        let mut j = lo.div_euclid(SCALE) + 1;
-        while j * SCALE < hi {
-            let y = j * SCALE;
-            let (mut n, mut d) = (p.0 * dy + (y - p.1) * dx, dy);
-            if d < 0 {
-                (n, d) = (-n, -d);
-            }
-            // Vertices were found on the vertical lines.
-            if n.rem_euclid(SCALE * d) != 0 {
-                let (tn, td) = ((y - p.1) * dy.signum(), dy.abs());
-                ev.push((tn, td, Event::H(n.div_euclid(SCALE * d), j)));
-            }
-            j += 1;
-        }
+    // Vertices were found on the vertical lines.
+    for c in sight::crossings((p.1, p.0), (dy, dx), SCALE).filter(|c| !c.vertex) {
+        ev.push((c.num, c.den, Event::H(c.at, c.line)));
     }
     ev.sort_by(|a, b| {
         let l = i128::from(a.0) * i128::from(b.1);
@@ -147,35 +120,17 @@ impl SceneIndex<'_> {
     /// The corner rule for a line with direction `(dx, dy)` (both non-zero)
     /// passing exactly through vertex `(vx, vy)`.
     fn vertex_blocks(&self, vx: i64, vy: i64, dx: i64, dy: i64) -> bool {
-        let mut sides = [false; 2];
-        let mut mark = |side: i64| {
-            if side > 0 {
-                sides[0] = true;
-            } else if side < 0 {
-                sides[1] = true;
-            }
-        };
-        // Arms N, S, E, W; the side is sign(cross(D, arm direction)).
-        let arms = [
-            (EdgeAxis::Vertical, vx, vy - 1, -dx),
-            (EdgeAxis::Vertical, vx, vy, dx),
-            (EdgeAxis::Horizontal, vx, vy, -dy),
-            (EdgeAxis::Horizontal, vx - 1, vy, dy),
-        ];
-        for (axis, x, y, side) in arms {
-            if self.edge(axis, x, y).sight {
-                mark(side);
-            }
-        }
+        let mut corner = Corner::default();
+        corner.mark_arms((vx, vy), (dx, dy), |axis, x, y| self.edge(axis, x, y).sight);
         // The two quadrant squares the line does not pass through.
         let (sx, sy) = (dx.signum(), dy.signum());
         for (qx, qy) in [(sx, -sy), (-sx, sy)] {
             let (x, y) = (vx + (qx - 1) / 2, vy + (qy - 1) / 2);
             if self.opaque(x, y) {
-                mark(dx * qy - dy * qx);
+                corner.mark(dx * qy - dy * qx);
             }
         }
-        sides[0] && sides[1]
+        corner.blocks()
     }
 
     /// Line of sight between the centres of two squares.
@@ -288,21 +243,5 @@ impl crate::types::Scene {
     #[must_use]
     pub fn cover_between(&self, attacker: Sq, target: Sq) -> CoverLevel {
         self.queries().cover_between(attacker, target)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crossings_come_in_order_and_find_vertices() {
-        let ev = crossings((4, 4), (20, 20));
-        assert_eq!(ev.len(), 2);
-        assert!(matches!(ev[0].2, Event::Vertex(1, 1)));
-        assert!(matches!(ev[1].2, Event::Vertex(2, 2)));
-        let ev = crossings((4, 4), (20, 12));
-        let kinds: Vec<_> = ev.iter().map(|e| format!("{:?}", e.2)).collect();
-        assert_eq!(kinds, vec!["V(1, 0)", "H(1, 1)", "V(2, 1)"]);
     }
 }

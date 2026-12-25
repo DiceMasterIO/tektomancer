@@ -27,13 +27,7 @@ impl MinimumReader {
         comparisons: u64,
         comparison_limit: u64,
     ) -> Result<Self, StageError> {
-        let mut h = [0; 64];
-        file.read(0, &mut h, &mut meter)?;
-        if h != io::header(extent, 0, u64::from(count), 16)?
-            || file.length(&mut meter)? != 64 + u64::from(count) * 16
-        {
-            return Err(StageError::Invalid("minimum header/length"));
-        }
+        io::check_minima(&mut file, extent, count, &mut meter)?;
         Ok(Self {
             file,
             extent,
@@ -49,21 +43,9 @@ impl MinimumReader {
             failed: false,
         })
     }
-    /// Declared exact number of closed minima.
-    pub fn count(&self) -> u32 {
-        self.count
-    }
     /// Producer I/O including minimum stream reads already consumed.
     pub fn io_work(&self) -> IoWork {
         self.meter.work
-    }
-    /// Producer ordering comparisons including final minimum-order validation.
-    pub fn comparisons(&self) -> u64 {
-        self.comparisons
-    }
-    /// Exact private table path; no directory discovery is needed.
-    pub fn path(&self) -> &Path {
-        &self.file.path
     }
     fn read_next(&mut self) -> Result<Minimum, StageError> {
         if self.at >= self.start + self.loaded {

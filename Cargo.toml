@@ -63,6 +63,11 @@ cast_sign_loss = "warn"
 needless_pass_by_value = "warn"
 semicolon_if_nothing_returned = "warn"
 
+# Backtraces still name file and line. Full debug data is only for stepping
+# through code in a debugger, and it makes test builds several times larger.
+[profile.dev]
+debug = "line-tables-only"
+
 # Sim code is heavy enough that unoptimised tests dominate CI wall-clock;
 # erosion alone is ~8x slower without this.
 [profile.test]
@@ -88,15 +93,13 @@ path = "tests/empty_lib.rs"
 arda = { workspace = true }
 arda-core = { workspace = true }
 arda-midzoom = { workspace = true }
-arda-npc = { workspace = true }
 arda-people = { workspace = true }
+arda-refine = { workspace = true }
 arda-server = { path = "crates/arda-server" }
 arda-settle = { workspace = true }
-arda-town = { workspace = true }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 blake3 = { workspace = true }
 http-body-util = "0.1"
-png = { workspace = true }
 serde_json = { workspace = true }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
@@ -104,26 +107,6 @@ tower = { version = "0.5", features = ["util"] }
 [[test]]
 name = "golden_world"
 path = "tests/golden_world.rs"
-
-[[test]]
-name = "golden_recipes"
-path = "tests/golden_recipes.rs"
-
-[[test]]
-name = "arid_recipe7"
-path = "tests/arid_recipe7.rs"
-
-[[test]]
-name = "e2e_village"
-path = "tests/e2e_village.rs"
-
-[[test]]
-name = "zoom_continuity"
-path = "tests/zoom_continuity.rs"
-
-[[test]]
-name = "fixture_dir"
-path = "tests/fixture_dir.rs"
 
 [lints]
 workspace = true

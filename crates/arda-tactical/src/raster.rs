@@ -31,6 +31,13 @@ pub fn blend_px(dst: &mut [u8], px: [u8; 4]) {
     dst[3] = to_u8((out_a + 127) / 255);
 }
 
+/// Rounds and clamps to a byte.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped first
+pub fn byte(v: f32) -> u8 {
+    (v + 0.5).clamp(0.0, 255.0) as u8
+}
+
 /// A straight-alpha RGBA8 image, row-major.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rgba {
@@ -57,10 +64,19 @@ impl Rgba {
     #[must_use]
     pub fn filled(width: u32, height: u32, px: [u8; 4]) -> Self {
         let mut img = Self::new(width, height);
-        for chunk in img.data.as_chunks_mut::<4>().0.iter_mut() {
-            chunk.copy_from_slice(&px);
-        }
+        img.pixels_mut().fill(px);
         img
+    }
+
+    /// The pixels, row-major.
+    #[must_use]
+    pub fn pixels(&self) -> &[[u8; 4]] {
+        self.data.as_chunks::<4>().0
+    }
+
+    /// The pixels, row-major, writable.
+    pub fn pixels_mut(&mut self) -> &mut [[u8; 4]] {
+        self.data.as_chunks_mut::<4>().0
     }
 
     fn index(&self, x: u32, y: u32) -> usize {
@@ -291,14 +307,21 @@ impl Rgba {
             std::fs::create_dir_all(parent).map_err(|e| err(e.to_string()))?;
         }
         let file = std::fs::File::create(path).map_err(|e| err(e.to_string()))?;
-        let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), self.width, self.height);
+        self.encode_png(std::io::BufWriter::new(file))
+            .map_err(|e| err(e.to_string()))
+    }
+
+    /// Encodes an RGBA PNG. Deterministic for identical pixels.
+    ///
+    /// # Errors
+    /// Write and encode failures.
+    pub fn encode_png(&self, out: impl std::io::Write) -> Result<(), png::EncodingError> {
+        let mut encoder = png::Encoder::new(out, self.width, self.height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().map_err(|e| err(e.to_string()))?;
-        writer
-            .write_image_data(&self.data)
-            .map_err(|e| err(e.to_string()))?;
-        writer.finish().map_err(|e| err(e.to_string()))
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(&self.data)?;
+        writer.finish()
     }
 }
 
@@ -330,66 +353,4 @@ fn clamp_index(v: i64, len: u32) -> u32 {
 
 fn to_u32(v: u64) -> u32 {
     u32::try_from(v).unwrap_or(u32::MAX)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn gradient() -> Rgba {
-        let mut img = Rgba::new(3, 2);
-        for y in 0..2 {
-            for x in 0..3 {
-                img.set(x, y, [to_u8(x * 10), to_u8(y * 10), 0, 255]);
-            }
-        }
-        img
-    }
-
-    #[test]
-    fn four_quarter_turns_are_identity() {
-        let img = gradient();
-        assert_eq!(img.rotated(4), img);
-        let r = img.rotated(1);
-        assert_eq!((r.width, r.height), (2, 3));
-        // Top-left moves to top-right under a clockwise turn.
-        assert_eq!(r.get(1, 0), img.get(0, 0));
-        assert_eq!(img.rotated(1).rotated(3), img);
-    }
-
-    #[test]
-    fn mirror_twice_is_identity() {
-        let img = gradient();
-        assert_eq!(img.mirrored().get(0, 0), img.get(2, 0));
-        assert_eq!(img.mirrored().mirrored(), img);
-    }
-
-    #[test]
-    fn blend_over_opaque_is_a_lerp() {
-        let mut img = Rgba::filled(1, 1, [0, 0, 0, 255]);
-        img.blend(0, 0, [255, 255, 255, 128]);
-        let p = img.get(0, 0);
-        assert!((127..=129).contains(&p[0]) && p[3] == 255);
-    }
-
-    #[test]
-    fn downscale_premultiplies_so_edges_do_not_darken() {
-        let mut img = Rgba::new(2, 2);
-        img.set(0, 0, [200, 100, 50, 255]);
-        let small = img.resized(1, 1);
-        assert_eq!(&small.get(0, 0)[..3], &[200, 100, 50]);
-        assert_eq!(small.get(0, 0)[3], 64);
-    }
-
-    #[test]
-    fn upscale_keeps_flat_colour_exact() {
-        let img = Rgba::filled(2, 2, [10, 20, 30, 255]);
-        let big = img.resized(5, 5);
-        assert!(big
-            .data
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|p| *p == [10, 20, 30, 255]));
-    }
 }

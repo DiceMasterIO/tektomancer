@@ -58,7 +58,7 @@ pub enum ServerError {
     Tactical(#[from] arda_tactical::TacticalError),
     /// A block source could not supply a world-derived tactical block.
     #[error(transparent)]
-    Block(#[from] crate::tactical::block::BlockError),
+    Block(#[from] BlockError),
     /// The `--sheet-mapping` file was refused at startup, or could not
     /// reshape an NPC (logic/16 §api-sheet-mapping).
     #[error("sheet mapping: {0}")]
@@ -256,91 +256,58 @@ pub fn lock<T>(m: &std::sync::Mutex<T>) -> ServerResult<std::sync::MutexGuard<'_
 #[cfg(test)]
 mod tests {
     use super::*;
+    use arda_core::{FormatError, LoadError};
+    use std::io::ErrorKind::{self, NotFound, Other, PermissionDenied};
 
+    fn unreadable(path: &str, kind: ErrorKind) -> ServerError {
+        let (path, source) = (path.into(), kind.into());
+        let source = FormatError::Io { path, source };
+        ServerError::Load(LoadError::Corrupt { source })
+    }
+
+    /// The refusals no request of the integration tests meets.
     #[test]
-    fn statuses_follow_the_documented_mapping() {
-        let range = ServerError::Load(arda_core::LoadError::OutOfRange {
+    fn failures_have_documented_statuses() {
+        use {BlockError as B, ServerError as E};
+        let x = || String::from("x");
+        let outside = LoadError::OutOfRange {
             what: "area",
             x: 9,
             y: 0,
             max_x: 1,
             max_y: 3,
-        });
-        assert_eq!(range.classify(), (StatusCode::BAD_REQUEST, "out_of_range"));
-        let missing = ServerError::Load(arda_core::LoadError::Corrupt {
-            source: arda_core::FormatError::Io {
-                path: "x".into(),
-                source: std::io::Error::from(std::io::ErrorKind::NotFound),
-            },
-        });
-        assert_eq!(missing.classify().0, StatusCode::NOT_FOUND);
-        let body = ServerError::Internal("boom".into()).body();
-        assert_eq!(
-            (body.error.status, body.error.code.as_str()),
-            (500, "internal")
-        );
-        let unknown = ServerError::Npc(arda_npc::NpcError::UnknownNpc(arda_npc::NpcId(1)));
-        assert_eq!(unknown.classify(), (StatusCode::NOT_FOUND, "not_found"));
-        let housing = ServerError::Npc(arda_npc::NpcError::NotEnoughHousing {
-            population: 2,
-            capacity: 1,
-        });
-        assert_eq!(housing.classify(), (StatusCode::BAD_REQUEST, "bad_request"));
-        let big = ServerError::PayloadTooLarge("x".into());
-        assert_eq!(big.classify().0, StatusCode::PAYLOAD_TOO_LARGE);
-    }
-
-    #[test]
-    fn error_bodies_never_disclose_absolute_paths() {
-        let io = ServerError::Load(arda_core::LoadError::Corrupt {
-            source: arda_core::FormatError::Io {
-                path: "/home/someone/worlds/micro42/areas/1_2/cells.bin".into(),
-                source: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
-            },
-        });
-        assert!(io.to_string().contains("/home/someone"), "{io}");
-        let body = io.body().error.message;
-        assert!(!body.contains("/home"), "{body}");
-        assert!(body.contains("…/cells.bin"), "{body}");
-        let cases = [
-            (
-                "open \"/srv/w/world.json\": denied",
-                "open \"…/world.json\": denied",
-            ),
-            ("read /a/b/c.bin: gone.", "read …/c.bin: gone."),
-            ("at C:\\worlds\\x\\fine.bin (x)", "at …/fine.bin (x)"),
-            ("cell 3/4 and ratio 1/2 stay", "cell 3/4 and ratio 1/2 stay"),
-            ("~/w/x.bin", "…/x.bin"),
-        ];
-        for (raw, want) in cases {
-            assert_eq!(redact_paths(raw), want);
+        };
+        for (error, status, code) in [
+            (E::Load(outside), 400, "out_of_range"),
+            (unreadable("x", NotFound), 404, "not_found"),
+            (unreadable("x", PermissionDenied), 500, "internal"),
+            (E::Npc(arda_npc::NpcError::Data(x())), 500, "internal"),
+            (E::Block(B::Window(x())), 400, "bad_request"),
+            (E::Block(B::Failed(x())), 500, "internal"),
+            (E::ResourceLimit(x()), 500, "resource_limit"),
+            (E::SheetMapping(x()), 500, "sheet_mapping"),
+            (E::Image(x()), 500, "internal"),
+        ] {
+            let body = error.body().error;
+            assert_eq!((body.status, &*body.code), (status, code), "{error}");
         }
     }
 
+    /// A body names a file, never where the server keeps its worlds.
     #[test]
-    fn tactical_errors_have_their_own_statuses() {
-        let not_yet = ServerError::Block(BlockError::NotYet {
-            planned_source: "arda-refine".into(),
-        });
-        assert_eq!(
-            not_yet.classify(),
-            (StatusCode::NOT_IMPLEMENTED, "not_implemented")
-        );
-        assert_eq!(
-            ServerError::PayloadTooLarge("x".into()).classify().0,
-            StatusCode::PAYLOAD_TOO_LARGE
-        );
-        assert_eq!(
-            ServerError::InvalidLayout("x".into()).classify().0,
-            StatusCode::UNPROCESSABLE_ENTITY
-        );
-        assert_eq!(
-            ServerError::Busy("x".into()).classify(),
-            (StatusCode::SERVICE_UNAVAILABLE, "busy")
-        );
-        assert_eq!(
-            ServerError::Disabled("x".into()).classify(),
-            (StatusCode::NOT_IMPLEMENTED, "not_implemented")
-        );
+    fn error_bodies_hide_absolute_paths() {
+        let error = unreadable("/home/me/w/areas/1_2/cells.bin", Other);
+        assert!(error.to_string().contains("/home/me/w"));
+        let shown = error.body().error.message;
+        assert!(shown.contains("…/cells.bin") && !shown.contains("home"));
+        for (raw, shown) in [
+            ("open \"/srv/a.json\": no", "open \"…/a.json\": no"),
+            ("read /a/b/c.bin: gone.", "read …/c.bin: gone."),
+            ("at C:\\worlds\\x\\fine.bin (x)", "at …/fine.bin (x)"),
+            ("cell 3/4 and ratio 1/2", "cell 3/4 and ratio 1/2"),
+            ("~/w/x.bin", "…/x.bin"),
+        ] {
+            assert_eq!(redact_paths(raw), shown);
+        }
     }
 }

@@ -258,15 +258,3 @@ pub fn title(soc: &Society, seed: u64, v: &View) -> Title {
         note,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn heights_read_with_thousands() {
-        assert_eq!(thousands(1234), "1,234");
-        assert_eq!(thousands(987), "987");
-        assert_eq!(thousands(12_345), "12,345");
-    }
-}

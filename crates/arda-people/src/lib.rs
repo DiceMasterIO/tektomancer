@@ -12,7 +12,7 @@
 //! - [`town`]: its town plan and the plan's buildings as `arda-npc`
 //!   `BuildingSpec`s (A4), or buildings derived from the settlement's mix
 //!   when no plan can be drawn;
-//! - [`build`]: `arda society build`: plans every settlement, simulates
+//! - [`fn@build`]: `arda society build`: plans every settlement, simulates
 //!   `arda-society` with the plan buildings as explicit buildings (A14),
 //!   and stores only the notables (goal 56) in `society/notables.json`;
 //! - [`people`]: a settlement's population on demand, with society's role
@@ -25,10 +25,12 @@ pub mod build;
 pub mod files;
 pub mod notables;
 pub mod people;
+mod plans;
 pub mod rivers;
 pub mod shared;
 pub mod terrain;
 pub mod town;
+mod warm;
 
 pub use build::{build, compute, BuildReport, Built};
 pub use files::{SocietyFiles, StoredNotable};

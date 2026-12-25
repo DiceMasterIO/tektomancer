@@ -8,10 +8,12 @@
 
 use super::super::lattice::Lattice;
 use super::super::FormationError;
-use super::geom::{hash3, m_to_q8, pick, q8_to_um, rotate, CELL_Q8, ONE_Q14, TURN};
+use super::geom::{
+    hash3, height_at, length, m_to_q8, nodes_around, pick, q8_to_um, rotate, CELL_Q8, ONE_Q14, TURN,
+};
 use super::meander::{
-    carve_depth_mm, channel_radius, Plan, BELT_CUT_MM, FLOODPLAIN_TILT_PERMILLE, FLOOR_RISE_MM,
-    OXBOW_MIN_FLOOR_MM,
+    carve_depth_mm, channel_radius, plane_node, Plan, BELT_CUT_MM, FLOODPLAIN_TILT_PERMILLE,
+    FLOOR_RISE_MM, OXBOW_MIN_FLOOR_MM,
 };
 use super::network::Stream;
 use super::{Sink, SinkKind, WaterFeatures};
@@ -46,17 +48,13 @@ pub fn carve_cutoffs(
     // Drainage of the carved, re-drained surface: a loop may not capture a
     // river, including courses moved by other meander spans.
     let net = super::network::build(g, runoff)?;
-    let floor_cells = u32::try_from(CAPTURE_MAX_M2 / super::cell_m2(g).max(1)).unwrap_or(u32::MAX);
+    let floor_cells = u32::try_from(CAPTURE_MAX_M2 / g.cell_m2()).unwrap_or(u32::MAX);
     for c in cutoffs {
         let small = floor_cells.max(c.river_cells / 5);
         if !clear_of_channels(g, &net.area, c, small) {
             continue;
         }
-        let floors: Vec<i64> = c
-            .arc
-            .iter()
-            .map(|&q| i64::from(super::geom::height_at(g, q)))
-            .collect();
+        let floors: Vec<i64> = c.arc.iter().map(|&q| i64::from(height_at(g, q))).collect();
         let Some(low) = floors.iter().copied().min() else {
             continue;
         };
@@ -106,25 +104,17 @@ pub fn carve_cutoffs(
 /// edge: an abandoned channel's flat, silted bed, which the 100 m samples
 /// read at one depth. Only lowers, and only land.
 fn carve_flat(g: &mut Lattice, centre: (i64, i64), radius: i64, bottom: i64, rise: i64) {
-    let (w, h) = (g.width as i64, g.height as i64);
     let r = radius.max(1);
     let inner = r * 17 / 20;
-    for y in ((centre.1 - r) / CELL_Q8).max(1)..=((centre.1 + r) / CELL_Q8 + 1).min(h - 2) {
-        for x in ((centre.0 - r) / CELL_Q8).max(1)..=((centre.0 + r) / CELL_Q8 + 1).min(w - 2) {
-            let (dx, dy) = (x * CELL_Q8 - centre.0, y * CELL_Q8 - centre.1);
-            let d = super::geom::isqrt_i(i128::from(dx * dx + dy * dy));
-            if d > r {
-                continue;
-            }
-            let j = (y as usize) * g.width + x as usize;
-            if g.z[j] <= 0 {
-                continue;
-            }
-            let t = (d - inner).max(0);
-            let target = bottom + rise * t * t / ((r - inner).max(1) * (r - inner).max(1));
-            if i64::from(g.z[j]) > target {
-                g.z[j] = i32::try_from(target.max(1)).unwrap_or(g.z[j]);
-            }
+    for (j, dx, dy) in nodes_around((g.width, g.height), centre, r) {
+        let d = length(dx, dy);
+        if d > r || g.z[j] <= 0 {
+            continue;
+        }
+        let t = (d - inner).max(0);
+        let target = bottom + rise * t * t / ((r - inner).max(1) * (r - inner).max(1));
+        if i64::from(g.z[j]) > target {
+            g.z[j] = i32::try_from(target.max(1)).unwrap_or(g.z[j]);
         }
     }
 }
@@ -264,25 +254,15 @@ fn plane_pad(
     (axis, n): ((i64, i64), (i64, i64)),
     floor: i64,
 ) {
-    let (w, h) = (g.width as i64, g.height as i64);
     let tilt = g.spacing_um / 1000 / CELL_Q8 * FLOODPLAIN_TILT_PERMILLE;
-    for y in ((c.1 - r) / CELL_Q8).max(1)..=((c.1 + r) / CELL_Q8 + 1).min(h - 2) {
-        for x in ((c.0 - r) / CELL_Q8).max(1)..=((c.0 + r) / CELL_Q8 + 1).min(w - 2) {
-            let (px, py) = (x * CELL_Q8, y * CELL_Q8);
-            let d = super::geom::isqrt_i(i128::from((px - c.0).pow(2) + (py - c.1).pow(2)));
-            if d > r {
-                continue;
-            }
-            let lat = (((px - axis.0) * n.0 + (py - axis.1) * n.1) / ONE_Q14).abs();
-            let plain = floor + lat * tilt / 1000;
-            let j = (y as usize) * g.width + x as usize;
-            let z = i64::from(g.z[j]);
-            if z <= plain || z - floor > BELT_CUT_MM + FLOOR_RISE_MM {
-                continue;
-            }
-            let blend = ((d * 1000 / r.max(1) - 800).max(0) * 5).min(1000);
-            g.z[j] = i32::try_from(plain + (z - plain) * blend / 1000).unwrap_or(g.z[j]);
+    for (j, dx, dy) in nodes_around((g.width, g.height), c, r) {
+        let d = length(dx, dy);
+        if d > r {
+            continue;
         }
+        let (px, py) = (c.0 + dx, c.1 + dy);
+        let lat = (((px - axis.0) * n.0 + (py - axis.1) * n.1) / ONE_Q14).abs();
+        plane_node(g, j, floor + lat * tilt / 1000, floor, d * 1000 / r.max(1));
     }
 }
 
@@ -359,7 +339,7 @@ pub(super) fn plan(
         let bed = s.bed(g, kc);
         let on_floor = bed >= OXBOW_MIN_FLOOR_MM
             && arc.iter().all(|&q| {
-                let z = i64::from(super::geom::height_at(g, q));
+                let z = i64::from(height_at(g, q));
                 z > 0 && z <= bed + FLOOR_RISE_MM + BELT_CUT_MM
             });
         let apart = arc.iter().all(|&q| {

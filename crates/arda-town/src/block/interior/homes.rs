@@ -201,15 +201,7 @@ pub(crate) fn partition(rng: &mut Rng, w: i64, d: i64, wealth: W) -> Partition {
         Partition::Cross,
     ];
     let ok: Vec<(Partition, u32)> = all.into_iter().zip(weights).filter(|p| fits(p.0)).collect();
-    let total: u32 = ok.iter().map(|p| p.1).sum();
-    let mut t = u32::try_from(rng.next_u64() % u64::from(total.max(1))).unwrap_or(0);
-    for (p, wt) in ok {
-        if t < wt {
-            return p;
-        }
-        t -= wt;
-    }
-    Partition::Open
+    rng.weighted(&ok).unwrap_or(Partition::Open)
 }
 
 /// A door in horizontal partition `y` at a random column of `x0..x1`.

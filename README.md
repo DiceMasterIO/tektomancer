@@ -429,6 +429,7 @@ Run the main local checks:
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+tools/test.sh   # only what your change touches
 cargo test --workspace --all-features
 ```
 

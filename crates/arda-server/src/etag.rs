@@ -11,7 +11,6 @@
 //! overview and relief routes carries one with `Cache-Control: no-cache`.
 
 use crate::error::{ServerError, ServerResult};
-use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -62,9 +61,7 @@ impl Etags {
         let hex = h.finalize().to_hex();
         format!("\"{}\"", &hex.as_str()[..TAG_HEX])
     }
-}
 
-impl Etags {
     /// The tag of a request: its route, path segments and query (sorted
     /// by name, so their order in the URL does not matter).
     #[must_use]
@@ -122,22 +119,21 @@ pub fn fresh(headers: &HeaderMap, etag: &str) -> bool {
         .is_some_and(|v| v.split(',').any(|t| t.trim() == etag || t.trim() == "*"))
 }
 
-/// `304 Not Modified` with the tag and `cache_control`.
+/// `304 Not Modified` with the tag and `cache_control`, for a client that
+/// already holds `etag`; asked before any work is done.
 #[must_use]
-pub fn not_modified(etag: &str, cache_control: &'static str) -> Response {
-    let mut r = (StatusCode::NOT_MODIFIED, Body::empty()).into_response();
-    let h = r.headers_mut();
-    h.insert(
-        ETAG,
-        HeaderValue::from_str(etag).unwrap_or(HeaderValue::from_static("\"\"")),
-    );
-    h.insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
-    r
+pub fn not_modified(
+    headers: &HeaderMap,
+    etag: &str,
+    cache_control: &'static str,
+) -> Option<Response> {
+    fresh(headers, etag).then(|| tagged(StatusCode::NOT_MODIFIED, etag, cache_control))
 }
 
-/// Adds the tag and `cache_control` to a response.
+/// `body` with the tag and `cache_control`.
 #[must_use]
-pub fn tagged(mut r: Response, etag: &str, cache_control: &'static str) -> Response {
+pub fn tagged(body: impl IntoResponse, etag: &str, cache_control: &'static str) -> Response {
+    let mut r = body.into_response();
     let h = r.headers_mut();
     h.insert(
         ETAG,
@@ -151,26 +147,38 @@ pub fn tagged(mut r: Response, etag: &str, cache_control: &'static str) -> Respo
 mod tests {
     use super::*;
 
+    /// A tag changes with the world, its seed, the library, the route and
+    /// the request, whose parts do not run into each other.
     #[test]
-    fn tags_name_the_request_and_the_identity() {
-        let a = Etags::new(&[1; 32], 42, "v1");
-        let t = a.of("cell", &[&1, &2]);
-        assert_eq!(t.len(), TAG_HEX + 2);
-        assert_eq!(t, a.of("cell", &[&1, &2]));
-        assert_ne!(t, a.of("cell", &[&12]));
-        assert_ne!(t, a.of("cell.png", &[&1, &2]));
-        assert_ne!(t, Etags::new(&[2; 32], 42, "v1").of("cell", &[&1, &2]));
-        assert_ne!(t, Etags::new(&[1; 32], 43, "v1").of("cell", &[&1, &2]));
-        assert_ne!(t, Etags::new(&[1; 32], 42, "v2").of("cell", &[&1, &2]));
+    fn tags_name_what_a_reply_is_made_from() {
+        let tag = |world, seed, library, route, parts: &[&dyn std::fmt::Display]| {
+            Etags::new(&[world; 32], seed, library).of(route, parts)
+        };
+        let tags: std::collections::BTreeSet<_> = [
+            tag(1, 42, "v1", "cell", &[&1, &2]),
+            tag(2, 42, "v1", "cell", &[&1, &2]),
+            tag(1, 43, "v1", "cell", &[&1, &2]),
+            tag(1, 42, "v2", "cell", &[&1, &2]),
+            tag(1, 42, "v1", "cell.png", &[&1, &2]),
+            tag(1, 42, "v1", "cell", &[&12]),
+        ]
+        .into();
+        assert!(tags.len() == 6 && tags.iter().all(|t| t.len() == 34));
     }
 
+    /// The tags of a world follow every file its replies are made from.
     #[test]
-    fn if_none_match_lists_and_stars_match() {
-        let mut h = HeaderMap::new();
-        h.insert(IF_NONE_MATCH, HeaderValue::from_static("\"a\", \"b\""));
-        assert!(fresh(&h, "\"b\""));
-        assert!(!fresh(&h, "\"c\""));
-        h.insert(IF_NONE_MATCH, HeaderValue::from_static("*"));
-        assert!(fresh(&h, "\"c\""));
+    fn a_worlds_identity_is_its_files() {
+        let world = crate::temp::Temp::new();
+        assert!(world_identity(&world).is_err());
+        let write = |file: &str, text| std::fs::write(world.join(file), text).unwrap();
+        write("world.json", "a");
+        let bare = world_identity(&world).unwrap();
+        std::fs::create_dir_all(world.join("society/ignored")).unwrap();
+        assert_eq!(world_identity(&world).unwrap(), bare);
+        write("society/realms.json", "b");
+        let settled = world_identity(&world).unwrap();
+        write("society/realms.json", "c");
+        assert!(bare != settled && settled != world_identity(&world).unwrap());
     }
 }

@@ -6,21 +6,11 @@ use crate::image_io::GenMeta;
 use crate::manifest::{AssetEntry, LibrarySection};
 use crate::naming::{is_water, Target};
 use arda_tactical::catalog::{
-    Asset, AssetClass, Catalog, Cover, Footprint, Layer, PlacementRules, Tags, WallPiece,
-    EFFECT_DECAL_TAG, EFFECT_TEXTURE_TAG,
+    Asset, AssetClass, Catalog, Cover, Footprint, Layer, WallPiece, EFFECT_DECAL_TAG,
+    EFFECT_TEXTURE_TAG,
 };
 use arda_tactical::compose::{FIXED_POSE, ROT_FREE};
-
-/// Ground keys whose variants share an aligned layout by default.
-const STRUCTURED_KEYS: &[&str] = &[
-    "cobbles",
-    "flagstone",
-    "planks",
-    "stone_floor",
-    "rug",
-    "farmland",
-    "cliff",
-];
+use arda_tactical::placeholders::ground;
 
 /// The base libraries' records, top first.
 #[derive(Debug, Clone, Default)]
@@ -88,7 +78,7 @@ impl Base {
 /// A record with no base to inherit from.
 #[must_use]
 pub fn class_default(target: &Target) -> Asset {
-    let mut a = blank();
+    let mut a = Asset::blank(String::new(), AssetClass::Prop, Layer::Prop);
     match target {
         Target::Texture { key } => {
             let water = is_water(key);
@@ -98,16 +88,14 @@ pub fn class_default(target: &Target) -> Asset {
                 AssetClass::Ground
             };
             a.layer = if water { Layer::Water } else { Layer::Ground };
-            a.footprint = Footprint { w: 2, h: 2 };
             a.rotations = vec![0, 90, 180, 270];
             a.mirror = true;
             a.tileable = true;
             a.ground = Some(key.clone());
-            if STRUCTURED_KEYS.contains(&key.as_str()) {
+            let side = ground::squares(key);
+            a.footprint = Footprint { w: side, h: side };
+            if ground::STRUCTURED.contains(&key.as_str()) {
                 a.tags.free.push("structured".into());
-                if matches!(key.as_str(), "cobbles" | "flagstone") {
-                    a.footprint = Footprint { w: 4, h: 4 };
-                }
             }
         }
         Target::Wall { kit, role } => {
@@ -160,38 +148,6 @@ fn effect_default(a: &mut Asset, name: &str) {
         }
         .into(),
     );
-}
-
-fn blank() -> Asset {
-    Asset {
-        id: String::new(),
-        class: AssetClass::Prop,
-        image: String::new(),
-        footprint: Footprint { w: 1, h: 1 },
-        anchor: None,
-        rotations: vec![0],
-        mirror: false,
-        tags: Tags {
-            biome: vec!["temperate".into()],
-            culture: vec!["human".into()],
-            ..Tags::default()
-        },
-        placement: PlacementRules::default(),
-        blocks_sight: false,
-        blocks_movement: false,
-        difficult_terrain: false,
-        cover: Cover::None,
-        light: None,
-        layer: Layer::Prop,
-        z: 0,
-        casts_shadow: false,
-        height_ft: 0,
-        tileable: false,
-        ground: None,
-        wall: None,
-        provenance: String::new(),
-        licence: String::new(),
-    }
 }
 
 fn prop_default(a: &mut Asset, name: &str) {
@@ -356,88 +312,4 @@ pub fn apply_entry(a: &mut Asset, e: &AssetEntry) {
 #[must_use]
 pub fn is_structured(a: &Asset) -> bool {
     a.tags.free.iter().any(|t| t == "structured")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn defaults_by_name() {
-        let tree = class_default(&Target::Vegetation {
-            name: "tree_maple".into(),
-        });
-        assert_eq!(
-            (tree.layer, tree.footprint.w, tree.height_ft),
-            (Layer::Canopy, 3, 30)
-        );
-        let cob = class_default(&Target::Texture {
-            key: "cobbles".into(),
-        });
-        assert!(is_structured(&cob) && cob.footprint.w == 4 && cob.tileable);
-        let deep = class_default(&Target::Texture {
-            key: "water_deep".into(),
-        });
-        assert_eq!(deep.class, AssetClass::Water);
-        let rug = class_default(&Target::Prop {
-            name: "rug_large".into(),
-        });
-        assert_eq!(rug.layer, Layer::Floor);
-    }
-
-    #[test]
-    fn small_scattered_rocks_default_to_difficult_terrain() {
-        for (name, cover) in [
-            ("stones", Cover::None),
-            ("pebbles", Cover::None),
-            ("scree_pieces", Cover::None),
-            ("rock_small", Cover::Half),
-            ("lichen_rock", Cover::Half),
-        ] {
-            let a = class_default(&Target::Vegetation { name: name.into() });
-            assert!(!a.blocks_movement && !a.blocks_sight, "{name}");
-            assert!(a.difficult_terrain, "{name}");
-            assert_eq!(a.cover, cover, "{name}");
-        }
-        let boulder = class_default(&Target::Vegetation {
-            name: "boulder".into(),
-        });
-        assert!(boulder.blocks_movement && !boulder.difficult_terrain);
-    }
-
-    #[test]
-    fn effects_default_to_inert_transparent_art() {
-        let frost = class_default(&Target::Effect {
-            name: "frost".into(),
-        });
-        assert_eq!(frost.class, AssetClass::Effect);
-        assert!(frost.tileable && frost.tags.free == [EFFECT_TEXTURE_TAG]);
-        assert!(!frost.blocks_movement && !frost.blocks_sight && !frost.casts_shadow);
-        assert_eq!((frost.cover, frost.light), (Cover::None, None));
-        let scorch = class_default(&Target::Effect {
-            name: "scorch_mark".into(),
-        });
-        assert!(!scorch.tileable && scorch.tags.free == [EFFECT_DECAL_TAG]);
-    }
-
-    #[test]
-    fn provenance_names_what_is_known() {
-        let lib = LibrarySection {
-            tool: Some("ComfyUI".into()),
-            model: Some("FLUX.1-schnell".into()),
-            ..LibrarySection::default()
-        };
-        let found = GenMeta {
-            seed: Some(7),
-            ..GenMeta::default()
-        };
-        let (p, unknown) = provenance(Origin {
-            file: "prop.anvil.png",
-            library: &lib,
-            entry: None,
-            found: &found,
-        });
-        assert!(!unknown);
-        assert!(p.starts_with("ComfyUI / FLUX.1-schnell; seed 7"), "{p}");
-    }
 }

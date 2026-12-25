@@ -16,8 +16,7 @@ mod vegetation;
 pub mod walls;
 
 use crate::catalog::{
-    Asset, AssetClass, Catalog, Cover, Footprint, Layer, PlacementRules, TagVocabulary, Tags,
-    WallPiece, FORMAT_VERSION,
+    Asset, AssetClass, Catalog, Cover, Footprint, Layer, TagVocabulary, WallPiece, FORMAT_VERSION,
 };
 use crate::error::TacticalError;
 use crate::library::CATALOG_FILE;
@@ -43,33 +42,13 @@ pub(crate) fn base(
     seed: u64,
 ) -> Asset {
     Asset {
-        id: id.to_string(),
-        class,
         image: format!("{dir}/{id}.png"),
         footprint: Footprint { w, h },
-        anchor: None,
         rotations: vec![0, 90, 180, 270],
         mirror: true,
-        tags: Tags {
-            biome: vec!["temperate".into()],
-            culture: vec!["human".into()],
-            ..Tags::default()
-        },
-        placement: PlacementRules::default(),
-        blocks_sight: false,
-        blocks_movement: false,
-        difficult_terrain: false,
-        cover: Cover::None,
-        light: None,
-        layer,
-        z: 0,
-        casts_shadow: false,
-        height_ft: 0,
-        tileable: false,
-        ground: None,
-        wall: None,
         provenance: format!("arda-tactical placeholder generator, seed {seed}"),
         licence: LICENCE.to_string(),
+        ..Asset::blank(id.to_string(), class, layer)
     }
 }
 
@@ -192,7 +171,7 @@ fn kit_functions(kit: &str) -> &'static [&'static str] {
 /// The snake-case name of a wall role, as used in ids.
 #[must_use]
 pub fn role_name(role: crate::catalog::WallRole) -> String {
-    format!("{role:?}").to_lowercase()
+    role.name().to_string()
 }
 
 /// Every building function in the shared vocabulary
@@ -285,6 +264,3 @@ pub fn write(dir: &Path, seed: u64) -> Result<Catalog, TacticalError> {
     std::fs::write(&path, json + "\n").map_err(|source| TacticalError::Io { path, source })?;
     Ok(catalog)
 }
-
-#[cfg(test)]
-mod tests;

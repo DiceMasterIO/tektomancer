@@ -3,6 +3,7 @@ use super::{
     hierarchy::{ElderLink, NodeRow, Store, UnionRow},
     private_rows::{self, RowError, ELDER_BYTES, NODE_BYTES, UNION_BYTES},
     routing::Extent,
+    scratch::{checksum, evict, DiskMeter, FileError, Page, Scratch, CACHE_CHARGE, PAGE},
 };
 use crate::orchestrator::child_links::{ChildError, DiskChildLinks};
 use arda_core::{
@@ -11,38 +12,15 @@ use arda_core::{
 };
 use std::{
     collections::{BTreeMap, VecDeque},
-    fs::{File, OpenOptions},
-    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
-mod scratch;
 mod store;
-use scratch::{header, pages, slot_bytes, slots, Cached, Meter, Scratch};
+// Reservations and counters cover these files and their cache; the child sorter
+// reports its own.
+pub use super::scratch::{DiskLimits, IoWork as DiskWork};
 
-const PAGE: usize = 4096;
 const HEADER: u64 = 64;
-const CACHE_CHARGE: u64 = 8192;
 const BASIN_BYTES: usize = 76;
-/// Independent reservations for these hierarchy files and cache, excluding child sorting.
-#[derive(Debug, Clone, Copy)]
-pub struct DiskLimits {
-    /// Conservative cache allowance, 8192 bytes per page plus one transient page.
-    pub cache_bytes: u64,
-    /// Maximum combined logical lengths of private scratch and output files.
-    pub scratch_bytes: u64,
-    /// Requested payload read/write bytes, charged even on failure.
-    pub io_bytes: u128,
-    /// Seek, metadata and payload operations, charged before each call.
-    pub io_operations: u64,
-}
-/// Counted hierarchy file I/O; child-sort I/O is reported by its separate owner.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct DiskWork {
-    /// Requested payload bytes.
-    pub bytes: u128,
-    /// Seek, metadata and payload calls attempted after successful admission.
-    pub operations: u64,
-}
 /// Checked record, reservation, child-sort or actual filesystem failure.
 #[derive(Debug, thiserror::Error)]
 pub enum DiskError {
@@ -69,6 +47,40 @@ pub enum DiskError {
     },
 }
 type Result<T> = std::result::Result<T, DiskError>;
+impl From<FileError> for DiskError {
+    fn from(error: FileError) -> Self {
+        match error {
+            FileError::Limit(resource) => Self::Limit(resource),
+            FileError::Io { path, source } => Self::Io { path, source },
+        }
+    }
+}
+/// Row width of the four tables, in file order: unions, nodes, basins, elders.
+const ROW_BYTES: [usize; 4] = [UNION_BYTES, NODE_BYTES, BASIN_BYTES, ELDER_BYTES];
+/// Rows per page of the union or node table.
+fn slots(kind: usize) -> u64 {
+    (PAGE / ROW_BYTES[kind]) as u64
+}
+fn pages(rows: u64, kind: usize) -> u64 {
+    rows.div_ceil(slots(kind))
+}
+fn header(e: Extent, kind: usize, count: u64) -> [u8; 64] {
+    let word = |n: usize| (n as u64).to_le_bytes();
+    let mut h = [0; 64];
+    h[..8].copy_from_slice(b"ARDAHSP1");
+    h[8] = word(kind)[0];
+    h[16..24].copy_from_slice(&count.to_le_bytes());
+    h[24..28].copy_from_slice(&word(ROW_BYTES[kind])[..4]);
+    h[28..32].copy_from_slice(&word(PAGE)[..4]);
+    h[32..36].copy_from_slice(&e.width().to_le_bytes());
+    h[36..40].copy_from_slice(&e.height().to_le_bytes());
+    let sum = checksum(&h[..56]);
+    h[56..].copy_from_slice(&sum.to_le_bytes());
+    h
+}
+fn reserved(files: &mut Option<[Scratch; 4]>) -> Result<&mut [Scratch; 4]> {
+    files.as_mut().ok_or(DiskError::Invalid("not reserved"))
+}
 /// Two paged scratch tables plus streamed checked containment/elder outputs.
 ///
 /// The concrete child sorter is passed by its caller after whole-stage admission.
@@ -77,13 +89,13 @@ type Result<T> = std::result::Result<T, DiskError>;
 pub struct DiskHierarchyStore {
     directory: PathBuf,
     extent: Extent,
-    meter: Meter,
+    meter: DiskMeter,
     children: DiskChildLinks,
     files: Option<[Scratch; 4]>,
     unions: u64,
     nodes: u64,
     capacity: usize,
-    cache: BTreeMap<(usize, u64), Cached>,
+    cache: BTreeMap<(usize, u64), Page>,
     fifo: VecDeque<(usize, u64)>,
     emitted_nodes: u64,
     emitted_elders: u64,
@@ -108,7 +120,7 @@ impl DiskHierarchyStore {
         Ok(Self {
             directory: directory.to_path_buf(),
             extent,
-            meter: Meter {
+            meter: DiskMeter {
                 limits,
                 work: DiskWork::default(),
             },
@@ -165,14 +177,6 @@ impl DiskHierarchyStore {
             .and_then(|v| v.checked_add((unions - 1).checked_mul(ELDER_BYTES as u64)?))
             .ok_or(DiskError::Limit("scratch bytes"))
     }
-    /// Actual requested file I/O so far, including initialization and failed attempts.
-    pub fn work(&self) -> DiskWork {
-        self.meter.work
-    }
-    /// Checked maximum file-length reservation for the currently initialized tables.
-    pub fn reserved_bytes(&self) -> Result<u64> {
-        Self::required_bytes(self.unions, self.nodes)
-    }
     fn active(&self) -> Result<()> {
         if self.files.is_none() {
             Err(DiskError::Invalid("not reserved"))
@@ -189,124 +193,81 @@ impl DiskHierarchyStore {
             self.nodes
         }
     }
-    fn save(&mut self, key: (usize, u64)) -> Result<()> {
-        let page = self
-            .cache
-            .get(&key)
-            .ok_or(DiskError::Invalid("cache entry"))?;
-        if page.dirty {
-            let files = self
-                .files
-                .as_mut()
-                .ok_or(DiskError::Invalid("not reserved"))?;
-            files[key.0].write(
-                HEADER + key.1 * PAGE as u64,
-                &page.bytes[..],
-                &mut self.meter,
-            )?;
-        }
+    fn evict(&mut self) -> Result<()> {
+        let (files, meter) = (reserved(&mut self.files)?, &mut self.meter);
+        evict(&mut self.cache, &mut self.fifo, |(kind, page), bytes| {
+            files[kind].write(HEADER + page * PAGE as u64, bytes, meter)
+        })?;
         Ok(())
     }
-    fn ensure(&mut self, key: (usize, u64)) -> Result<()> {
-        if self.cache.contains_key(&key) {
-            return Ok(());
-        }
-        if self.cache.len() == self.capacity {
-            let old = *self.fifo.front().ok_or(DiskError::Invalid("cache FIFO"))?;
-            self.save(old)?;
-            self.cache.remove(&old);
-            self.fifo.pop_front();
-        }
+    /// Reads one page and validates its table and every initialized row.
+    fn load(&mut self, (kind, page): (usize, u64)) -> Result<Box<[u8; PAGE]>> {
+        let count = self.count(kind);
+        let file = &mut reserved(&mut self.files)?[kind];
         let mut bytes = Box::new([0; PAGE]);
-        let files = self
-            .files
-            .as_mut()
-            .ok_or(DiskError::Invalid("not reserved"))?;
         let mut h = [0; 64];
-        files[key.0].read(0, &mut h, &mut self.meter)?;
-        if h != header(
-            self.extent,
-            key.0,
-            self.count(key.0),
-            u32::try_from(slot_bytes(key.0)).map_err(|_| DiskError::Invalid("slot width"))?,
-        )? {
+        file.read(0, &mut h, &mut self.meter)?;
+        if h != header(self.extent, kind, count) {
             return Err(DiskError::Invalid("scratch header"));
         }
-        self.files
-            .as_mut()
-            .ok_or(DiskError::Invalid("not reserved"))?[key.0]
-            .read(
-                HEADER + key.1 * PAGE as u64,
-                &mut bytes[..],
-                &mut self.meter,
-            )?;
-        let expected = HEADER + pages(self.count(key.0), key.0) * PAGE as u64;
-        if self
-            .files
-            .as_ref()
-            .ok_or(DiskError::Invalid("not reserved"))?[key.0]
-            .length(&mut self.meter)?
-            != expected
-        {
+        file.read(HEADER + page * PAGE as u64, &mut bytes[..], &mut self.meter)?;
+        if file.length(&mut self.meter)? != HEADER + pages(count, kind) * PAGE as u64 {
             return Err(DiskError::Invalid("scratch file length"));
         }
-        let width = slot_bytes(key.0);
-        let nslots = PAGE / width;
-        for i in 0..nslots {
-            let at = key.1 * slots(key.0) + i as u64;
-            let row = &bytes[i * width..(i + 1) * width];
+        let mut rows = bytes.chunks_exact(ROW_BYTES[kind]);
+        for (at, row) in (page * slots(kind)..).zip(&mut rows) {
             if row.iter().all(|&v| v == 0) {
                 continue;
             }
-            if at >= self.count(key.0) {
+            if at >= count {
                 return Err(DiskError::Invalid("nonzero page padding"));
             }
-            if key.0 == 0 {
+            if kind == 0 {
                 private_rows::decode_union(row, self.extent, at, self.unions, self.nodes)?;
             } else {
                 private_rows::decode_node(row, self.extent, at, self.unions - 1, self.nodes)?;
             }
         }
-        if bytes[nslots * width..].iter().any(|&b| b != 0) {
+        if rows.remainder().iter().any(|&b| b != 0) {
             return Err(DiskError::Invalid("page tail padding"));
         }
-        self.cache.insert(
-            key,
-            Cached {
-                bytes,
-                dirty: false,
-            },
-        );
-        self.fifo.push_back(key);
-        Ok(())
+        Ok(bytes)
     }
-    fn location(&self, kind: usize, at: u64) -> Result<((usize, u64), usize)> {
+    /// The resident page holding one union or node row, and the row's offset.
+    fn slot(&mut self, kind: usize, at: u64) -> Result<(&mut Page, usize)> {
         self.active()?;
-        if kind > 1 || at >= self.count(kind) {
+        if at >= self.count(kind) {
             return Err(DiskError::Invalid("record index"));
         }
-        let per = slots(kind);
-        let offset = usize::try_from(at % per).map_err(|_| DiskError::Invalid("slot index"))?
-            * slot_bytes(kind);
-        Ok(((kind, at / per), offset))
+        let key = (kind, at / slots(kind));
+        let offset = usize::try_from(at % slots(kind))
+            .map_err(|_| DiskError::Invalid("slot index"))?
+            * ROW_BYTES[kind];
+        if !self.cache.contains_key(&key) {
+            if self.cache.len() == self.capacity {
+                self.evict()?;
+            }
+            let bytes = self.load(key)?;
+            self.cache.insert(
+                key,
+                Page {
+                    bytes,
+                    dirty: false,
+                },
+            );
+            self.fifo.push_back(key);
+        }
+        let page = self.cache.get_mut(&key);
+        Ok((page.ok_or(DiskError::Invalid("cache entry"))?, offset))
     }
     fn read_slot<const N: usize>(&mut self, kind: usize, at: u64) -> Result<[u8; N]> {
-        let (key, offset) = self.location(kind, at)?;
-        self.ensure(key)?;
-        self.cache
-            .get(&key)
-            .ok_or(DiskError::Invalid("cache entry"))?
-            .bytes[offset..offset + N]
+        let (page, offset) = self.slot(kind, at)?;
+        page.bytes[offset..offset + N]
             .try_into()
             .map_err(|_| DiskError::Invalid("slot width"))
     }
     fn put_slot(&mut self, kind: usize, at: u64, b: &[u8]) -> Result<()> {
-        let (key, offset) = self.location(kind, at)?;
-        self.ensure(key)?;
-        let page = self
-            .cache
-            .get_mut(&key)
-            .ok_or(DiskError::Invalid("cache entry"))?;
+        let (page, offset) = self.slot(kind, at)?;
         page.bytes[offset..offset + b.len()].copy_from_slice(b);
         page.dirty = true;
         Ok(())
@@ -314,10 +275,8 @@ impl DiskHierarchyStore {
     /// Flush in FIFO order; dirty pages remain readable after any failed write.
     pub fn flush(&mut self) -> Result<()> {
         self.active()?;
-        while let Some(&key) = self.fifo.front() {
-            self.save(key)?;
-            self.cache.remove(&key);
-            self.fifo.pop_front();
+        while !self.fifo.is_empty() {
+            self.evict()?;
         }
         Ok(())
     }
@@ -332,30 +291,15 @@ impl DiskHierarchyStore {
             return Err(DiskError::Invalid("incomplete elder output"));
         }
         self.flush()?;
-        let mut headers = [[0; 64]; 2];
-        headers[0] = header(
-            self.extent,
-            2,
-            self.emitted_nodes,
-            u32::try_from(BASIN_BYTES).map_err(|_| DiskError::Invalid("basin width"))?,
-        )?;
-        headers[1] = header(
-            self.extent,
-            3,
-            self.emitted_elders,
-            u32::try_from(ELDER_BYTES).map_err(|_| DiskError::Invalid("elder width"))?,
-        )?;
-        let f = self
-            .files
-            .as_mut()
-            .ok_or(DiskError::Invalid("not reserved"))?;
+        let f = reserved(&mut self.files)?;
         if f[2].length(&mut self.meter)? != HEADER + self.emitted_nodes * BASIN_BYTES as u64
             || f[3].length(&mut self.meter)? != HEADER + self.emitted_elders * ELDER_BYTES as u64
         {
             return Err(DiskError::Invalid("output file length"));
         }
-        f[2].write(0, &headers[0], &mut self.meter)?;
-        f[3].write(0, &headers[1], &mut self.meter)?;
+        for (kind, count) in [(2, self.emitted_nodes), (3, self.emitted_elders)] {
+            f[kind].write(0, &header(self.extent, kind, count), &mut self.meter)?;
+        }
         self.finished = true;
         Ok(())
     }
@@ -370,25 +314,17 @@ impl DiskHierarchyStore {
         if !self.finished || at >= count {
             return Err(DiskError::Invalid("output index/state"));
         }
-        let f = self
-            .files
-            .as_mut()
-            .ok_or(DiskError::Invalid("not reserved"))?;
+        let file = &mut reserved(&mut self.files)?[kind];
         let mut h = [0; 64];
-        f[kind].read(0, &mut h, &mut self.meter)?;
-        if h != header(
-            self.extent,
-            kind,
-            count,
-            u32::try_from(N).map_err(|_| DiskError::Invalid("row width"))?,
-        )? {
+        file.read(0, &mut h, &mut self.meter)?;
+        if h != header(self.extent, kind, count) {
             return Err(DiskError::Invalid("output header"));
         }
-        if f[kind].length(&mut self.meter)? != HEADER + count * N as u64 {
+        if file.length(&mut self.meter)? != HEADER + count * N as u64 {
             return Err(DiskError::Invalid("output file length"));
         }
         let mut b = [0; N];
-        f[kind].read(HEADER + at * N as u64, &mut b, &mut self.meter)?;
+        file.read(HEADER + at * N as u64, &mut b, &mut self.meter)?;
         Ok(b)
     }
     /// Exact finalized private table paths for a bounded sequential consumer.
@@ -407,13 +343,4 @@ impl DiskHierarchyStore {
         let b = self.output::<BASIN_BYTES>(2, at, self.emitted_nodes)?;
         decode_record(&b).map_err(|_| DiskError::Invalid("public basin row"))
     }
-    /// Read one checked finalized exclusive elder row.
-    pub fn output_elder(&mut self, at: u64) -> Result<ElderLink> {
-        let b = self.output::<ELDER_BYTES>(3, at, self.emitted_elders)?;
-        Ok(private_rows::decode_elder(&b, self.extent)?)
-    }
 }
-
-#[cfg(test)]
-#[path = "disk_tests.rs"]
-mod tests;

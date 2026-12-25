@@ -20,8 +20,6 @@ use crate::site::Tier;
 pub struct Draft {
     /// Function.
     pub function: F,
-    /// Raw plot indices it stands on (empty for off-plot buildings).
-    pub plots: Vec<usize>,
     /// Footprint in global squares.
     pub rect: SquareRect,
     /// Side facing the street.
@@ -42,14 +40,9 @@ pub fn merged(plots: &[RawPlot], group: &[usize]) -> RawPlot {
     base
 }
 
-fn along(a: Side, c: (i64, i64)) -> i64 {
-    let (dx, dy) = a.step();
-    c.0 * dx + c.1 * dy
-}
-
 fn cell_at(a: Side, col: &Col, t: i64) -> (i64, i64) {
     let (dx, dy) = a.step();
-    let k = t - along(a, col.front);
+    let k = t - a.along(col.front);
     (col.front.0 + dx * k, col.front.1 + dy * k)
 }
 
@@ -143,7 +136,7 @@ pub fn place(
     let f = a.function;
     let ((w0, w1), (d0, d1)) = f.size(tier);
     let barn = f == F::Farmhouse;
-    let urban = matches!(tier, Tier::Town | Tier::City);
+    let urban = tier.is_urban();
     let gap = i64::from(params.side_gap);
     let passage = i64::from(barn && gap == 0);
     let wmax = (n - 2 * gap - passage).max(3);
@@ -167,10 +160,10 @@ pub fn place(
     let full = &plot.cols[usize::try_from(k0).unwrap_or(0)
         ..usize::try_from(k0 + w + i64::from(gap_col)).unwrap_or(0)];
     let setback = i64::from(rng.range(params.setback.0, params.setback.1));
-    let front_line = full.iter().map(|c| along(axis, c.front)).max().unwrap_or(0) + setback;
+    let front_line = full.iter().map(|c| axis.along(c.front)).max().unwrap_or(0) + setback;
     let rear = full
         .iter()
-        .map(|c| along(axis, c.front) + c.len)
+        .map(|c| axis.along(c.front) + c.len)
         .min()
         .unwrap_or(0);
     let yard_min = if barn { 9 } else { 2 };
@@ -209,7 +202,6 @@ pub fn place(
     }
     let mut out = vec![Draft {
         function: f,
-        plots: a.plots.clone(),
         rect,
         front,
         doors,
@@ -222,7 +214,7 @@ pub fn place(
         let b_rear = plot
             .cols
             .iter()
-            .map(|c| along(axis, c.front) + c.len)
+            .map(|c| axis.along(c.front) + c.len)
             .min()
             .unwrap_or(0);
         let b_front = b_rear - bd;
@@ -234,7 +226,6 @@ pub fn place(
             let (i, j) = cell_at(axis, &bwin[bwin.len() / 2], b_front);
             out.push(Draft {
                 function: F::Barn,
-                plots: a.plots.clone(),
                 rect: brect,
                 front,
                 doors: vec![Door {

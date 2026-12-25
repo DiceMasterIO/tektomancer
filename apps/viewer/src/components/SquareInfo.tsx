@@ -1,10 +1,16 @@
 import type { SceneSquare } from "../api/scene.ts";
 import { squareAt, wallsAround, type RulesCellDto, type TacticalLayoutDto } from "../api/tactical.ts";
+import { COMPASS } from "../format.ts";
 import { SQUARE_FT, squareLabel } from "../geo/coords.ts";
+import { DataRow } from "./DataRow.tsx";
 import type { SquareRef } from "./TacticalMap.tsx";
 
 const SIDE_NAMES = { N: "north", E: "east", S: "south", W: "west" } as const;
-const DIRECTIONS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
+
+/** A rules flag, or a dash when the sidecar does not set it. */
+function flag(value: boolean | undefined): string {
+  return value === undefined ? "—" : String(value);
+}
 
 function depth(ft: number): string {
   if (ft <= 0) return "dry";
@@ -34,36 +40,24 @@ export function SquareInfo({
         Square {squareLabel(at.sx, at.sy)} ({at.sx}, {at.sy}){pinned ? " · pinned" : ""}
       </h3>
       <dl>
-        <div className="row">
-          <dt>Ground</dt>
-          <dd>
-            <code>{sq.ground}</code>
-          </dd>
-        </div>
-        <div className="row">
-          <dt>Elevation</dt>
-          <dd>{sq.elevation_ft} ft</dd>
-        </div>
-        <div className="row">
-          <dt>Water depth</dt>
-          <dd>{depth(sq.water_depth_ft)}</dd>
-        </div>
-        <div className="row">
-          <dt>Walls on edges</dt>
-          <dd>
-            {walls.length === 0 ? (
-              <span className="muted">none</span>
-            ) : (
-              <ul className="plain">
-                {walls.map(({ side, wall }) => (
-                  <li key={`${side}-${wall.axis}-${wall.x}-${wall.y}`}>
-                    {SIDE_NAMES[side]}: <b>{wall.kind}</b> <span className="muted">({wall.kit})</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </dd>
-        </div>
+        <DataRow term="Ground">
+          <code>{sq.ground}</code>
+        </DataRow>
+        <DataRow term="Elevation">{sq.elevation_ft} ft</DataRow>
+        <DataRow term="Water depth">{depth(sq.water_depth_ft)}</DataRow>
+        <DataRow term="Walls on edges">
+          {walls.length === 0 ? (
+            <span className="muted">none</span>
+          ) : (
+            <ul className="plain">
+              {walls.map(({ side, wall }) => (
+                <li key={`${side}-${wall.axis}-${wall.x}-${wall.y}`}>
+                  {SIDE_NAMES[side]}: <b>{wall.kind}</b> <span className="muted">({wall.kit})</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DataRow>
       </dl>
       {rules !== undefined && (
         <>
@@ -72,28 +66,15 @@ export function SquareInfo({
             <p className="muted">No rules sidecar.</p>
           ) : (
             <dl>
-              <div className="row">
-                <dt>Difficult terrain</dt>
-                <dd>{rules.difficult === undefined ? "—" : rules.difficult ? "yes" : "no (cleared)"}</dd>
-              </div>
-              <div className="row">
-                <dt>Water depth</dt>
-                <dd>{rules.water_depth_ft === undefined ? "—" : depth(rules.water_depth_ft)}</dd>
-              </div>
-              <div className="row">
-                <dt>Cover</dt>
-                <dd>{rules.cover?.replace("_", "-") ?? "—"}</dd>
-              </div>
-              <div className="row">
-                <dt>Blocks sight / move</dt>
-                <dd>
-                  {rules.blocks_sight === undefined ? "—" : String(rules.blocks_sight)} / {rules.blocks_movement === undefined ? "—" : String(rules.blocks_movement)}
-                </dd>
-              </div>
-              <div className="row">
-                <dt>Deck</dt>
-                <dd>{rules.deck === undefined ? "—" : String(rules.deck)}</dd>
-              </div>
+              <DataRow term="Difficult terrain">
+                {rules.difficult === undefined ? "—" : rules.difficult ? "yes" : "no (cleared)"}
+              </DataRow>
+              <DataRow term="Water depth">{rules.water_depth_ft === undefined ? "—" : depth(rules.water_depth_ft)}</DataRow>
+              <DataRow term="Cover">{rules.cover?.replace("_", "-") ?? "—"}</DataRow>
+              <DataRow term="Blocks sight / move">
+                {flag(rules.blocks_sight)} / {flag(rules.blocks_movement)}
+              </DataRow>
+              <DataRow term="Deck">{flag(rules.deck)}</DataRow>
             </dl>
           )}
         </>
@@ -102,20 +83,13 @@ export function SquareInfo({
         <>
           <h3>Scene</h3>
           <dl>
-            <div className="row">
-              <dt>Movement</dt>
-              <dd>{scene.movement}</dd>
-            </div>
-            <div className="row">
-              <dt>Cover / sight</dt>
-              <dd>
-                {scene.cover.replace("_", "-")} / {scene.obscured}
-              </dd>
-            </div>
-            <div className="row">
-              <dt>Climb to</dt>
-              <dd>{scene.climb.length === 0 ? <span className="muted">none</span> : scene.climb.map((d) => DIRECTIONS[d]).join(", ")}</dd>
-            </div>
+            <DataRow term="Movement">{scene.movement}</DataRow>
+            <DataRow term="Cover / sight">
+              {scene.cover.replace("_", "-")} / {scene.obscured}
+            </DataRow>
+            <DataRow term="Climb to">
+              {scene.climb.length === 0 ? <span className="muted">none</span> : scene.climb.map((d) => COMPASS[d]).join(", ")}
+            </DataRow>
           </dl>
         </>
       )}

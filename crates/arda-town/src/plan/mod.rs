@@ -4,7 +4,7 @@
 //! 1. focal point and market ([`focal`]);
 //! 2. main streets along the entering roads, market square, castle ward and
 //!    wall ring ([`focal`], [`square`], [`wall`]);
-//! 3. back lanes, cross alleys and the intramural lane ([`lanes`]);
+//! 3. back lanes and the intramural lane ([`lanes`]);
 //! 4. main streets kept off the rivers but where they cross ([`wet`]),
 //!    rasterisation onto the square grid, bridges and gates ([`raster`],
 //!    [`bridge`]);
@@ -39,7 +39,7 @@ pub mod wet;
 
 use crate::error::TownError;
 use crate::function::BuildingFunction as F;
-use crate::geom::{v2, Vec2};
+use crate::geom::{self, v2, Vec2};
 use crate::rng::{hash, Rng};
 use crate::site::{SettlementFunction, TerrainInput, Tier, TownSite};
 use assign::{Demand, InfoCtx};
@@ -89,34 +89,13 @@ fn consume(wanted: &mut BTreeMap<F, u32>, drafts: &[Draft]) {
     }
 }
 
-fn bbox(points: &[Vec2], margin: f64) -> (Vec2, Vec2) {
-    let lo = points.iter().fold(v2(f64::MAX, f64::MAX), |a, p| {
-        v2(a.x.min(p.x), a.y.min(p.y))
-    });
-    let hi = points.iter().fold(v2(f64::MIN, f64::MIN), |a, p| {
-        v2(a.x.max(p.x), a.y.max(p.y))
-    });
-    (lo - v2(margin, margin), hi + v2(margin, margin))
-}
-
-fn geom_len(a: &focal::Arm) -> f64 {
-    crate::geom::length(&a.points)
-}
-
 fn street_specs(
-    site: &TownSite,
     terrain: &TerrainInput,
     params: &Params,
     fc: &Focal,
     seed: u64,
-) -> (
-    Vec<focal::Arm>,
-    MarketSquare,
-    Option<Vec<Vec2>>,
-    Vec<LaneSpec>,
-    f64,
-) {
-    let r_ext = params.r_core * 1.7 + 90.0;
+    r_ext: f64,
+) -> (MarketSquare, Option<Vec<Vec2>>, Vec<LaneSpec>) {
     let mut arms = focal::arms(terrain, fc, params, seed, r_ext);
     for a in &mut arms {
         let half_w = f64::from(a.class.width_squares().max(2)) * grid::SQUARE_M * 0.5;
@@ -130,17 +109,16 @@ fn street_specs(
     }
     let axis = arms
         .iter()
-        .max_by(|a, b| geom_len(a).total_cmp(&geom_len(b)))
+        .max_by(|a, b| geom::length(&a.points).total_cmp(&geom::length(&b.points)))
         .map_or(v2(1.0, 0.0), |a| {
             (a.points[a.points.len() - 1] - a.points[0]).norm()
         });
     let ring = params
         .walled
         .then(|| wall::ring(fc.market, params, terrain, seed, &enclose, 30.0, axis));
-    let sq_r = square::radius(&sq, fc.market);
     let bounds = Bounds {
         market: fc.market,
-        square_r: sq_r + 6.0,
+        square_r: square::radius(&sq, fc.market) + 6.0,
         r_core: params.r_core,
         ring: ring
             .as_deref()
@@ -172,8 +150,7 @@ fn street_specs(
         let inset = wall::THICKNESS_M * 0.5 + params.lane_w * 0.5 + 0.8;
         specs.push(lanes::intramural(r, fc.market, inset, params.lane_w));
     }
-    let _ = site;
-    (arms, sq, ring, specs, sq_r)
+    (sq, ring, specs)
 }
 
 #[allow(clippy::too_many_lines)]
@@ -187,12 +164,14 @@ fn build(
 ) -> Option<TownPlan> {
     let params = Params::for_site(site, grow);
     let fc = focal::find(site, terrain, &params);
-    let (_arms, sq, ring, specs, sq_r) = street_specs(site, terrain, &params, &fc, seed);
     let r_ext = params.r_core * 1.7 + 90.0;
-    let (lo, hi) = bbox(&[fc.market, fc.feature, site.position()], r_ext + 40.0);
+    let (sq, ring, specs) = street_specs(terrain, &params, &fc, seed, r_ext);
+    let (lo, hi) = geom::bounds(&[fc.market, fc.feature, site.position()]);
+    let margin = v2(r_ext + 40.0, r_ext + 40.0);
+    let (lo, hi) = (lo - margin, hi + margin);
     let base_height_m = (terrain.height)(fc.market);
     let mut g = PlanGrid::new(lo, hi, terrain, base_height_m);
-    let urban = matches!(site.tier, Tier::Town | Tier::City);
+    let urban = site.tier.is_urban();
     let streets: Vec<Street> = bridge::cut(&g, specs)
         .into_iter()
         .enumerate()
@@ -364,7 +343,6 @@ fn build(
         streets,
         bridges,
         square: sq,
-        square_r: sq_r,
         ring,
         gates,
         castle,

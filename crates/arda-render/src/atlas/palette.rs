@@ -58,9 +58,7 @@ pub(super) fn relief_light(dx: i64, dy: i64) -> u16 {
     let dx = i128::from(dx);
     let dy = i128::from(dy);
     let squared = dx * dx + dy * dy + CELL_DIAMETER_MM * CELL_DIAMETER_MM;
-    let length = i128::try_from(squared.unsigned_abs().isqrt()).unwrap_or_else(|_| {
-        unreachable!("saved i32 height differences yield an i128 normal length")
-    });
+    let length = squared.isqrt();
     let dot =
         dx * LIGHT_HORIZONTAL_Q15 + dy * LIGHT_HORIZONTAL_Q15 + CELL_DIAMETER_MM * LIGHT_UP_Q15;
     let cosine_q15 = dot / length;
@@ -97,17 +95,12 @@ pub(super) fn land_palette(height_mm: i32) -> [u8; 3] {
 }
 
 /// Varies exposed rock with measured slope and snow with saved elevation.
-///
-/// All weights are Q12 integers. Opposing saved cells are 200 m apart, so
-/// their millimetre height difference provides a bounded physical gradient.
-#[cfg(test)]
-pub(super) fn land_material(height_mm: i32, dx: i64, dy: i64, wetness: u8) -> [u8; 3] {
-    land_material_ecology(height_mm, dx, dy, wetness, 0, 0)
-}
-
 /// Climate and canopy affect the ground before rock and snow override it.
 /// Old saved worlds have both ecology fields zero and keep their original
 /// palette byte for byte.
+///
+/// All weights are Q12 integers. Opposing saved cells are 200 m apart, so
+/// their millimetre height difference provides a bounded physical gradient.
 pub(super) fn land_material_ecology(
     height_mm: i32,
     dx: i64,
@@ -140,8 +133,7 @@ pub(super) fn land_material_ecology(
         )
     };
     let squared = i128::from(dx) * i128::from(dx) + i128::from(dy) * i128::from(dy);
-    let slope_mm = i128::try_from(squared.unsigned_abs().isqrt())
-        .unwrap_or_else(|_| unreachable!("i32 saved heights yield a bounded slope"));
+    let slope_mm = squared.isqrt();
     let rock_q12 = ((slope_mm - 35_000) * 3_500 / 170_000).clamp(0, 3_500);
     let rock_altitude_q12 =
         ((i128::from(height_mm) - 1_000_000) * 4_096 / 1_000_000).clamp(0, 4_096);
@@ -194,7 +186,6 @@ pub(super) fn modulate(palette: [u8; 3], light: u16) -> [u8; 3] {
     std::array::from_fn(|channel| {
         let value = (u32::from(palette[channel]) * u32::from(light) + u32::from(LIGHT_ONE) / 2)
             / u32::from(LIGHT_ONE);
-        u8::try_from(value.min(255))
-            .unwrap_or_else(|_| unreachable!("clamped RGB modulation fits u8"))
+        u8::try_from(value).unwrap_or(u8::MAX)
     })
 }

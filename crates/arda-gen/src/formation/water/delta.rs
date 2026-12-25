@@ -13,7 +13,7 @@
 //! Here a river of at least [`DELTA_MIN_KM2`] on a low coast (relief mask
 //! below 100/255, rising to 160/255 for rivers of 2,000 km², see
 //! [`coast_limit_q8`]) builds a delta by filling accommodation with its Holocene
-//! sediment ([`TRAPPED_M3_PER_KM2`] per km² of catchment). The fan is a
+//! sediment (`TRAPPED_M3_PER_KM2` per km² of catchment). The fan is a
 //! rounded lobe from the mouth, pointing down the river blended with the
 //! macro shelf normal, whose reach falls as `√cos θ` off its axis and varies
 //! ±30% with bearing, so its front is a chain of rounded sub-lobes. Its
@@ -26,12 +26,13 @@
 //! is split into delta islands by open water. Built after the shore rework,
 //! so the lobes and channels survive. Steep coasts keep their open rias.
 
-use super::super::drainage::{
-    fill, neighbour, open_sea_flags, receiver_index, receivers, upstream_order,
-};
+use super::super::drainage::{neighbour, receiver_index};
+use super::super::flow::{self, Flow};
 use super::super::lattice::{alloc, Lattice};
 use super::super::FormationError;
-use super::geom::{hash3, isqrt_i, m_to_q8, node_q8, pick, q8_to_um, unit, CELL_Q8, ONE_Q14};
+use super::geom::{
+    hash3, isqrt_i, length, m_to_q8, node_q8, noise_1d, q8_to_um, unit, CELL_Q8, ONE_Q14,
+};
 use super::{Delta, WaterFeatures};
 
 /// Least catchment for a delta, km².
@@ -90,44 +91,25 @@ pub fn build(
     let (w, h) = (g.width, g.height);
     let n = w * h;
     let d_m = g.spacing_um / 1_000_000;
-    let cell_m2 = super::cell_m2(g);
-    // Route on a drained copy so shore pits do not split catchments.
-    let mut z: Vec<i32> = alloc(n)?;
-    z.copy_from_slice(&g.z);
-    let mut flags: Vec<u8> = alloc(n)?;
-    open_sea_flags(&z, w, h, &mut flags);
-    {
-        let mut next: Vec<u32> = alloc(n)?;
-        let mut closed: Vec<u8> = alloc(n)?;
-        fill(&mut z, w, h, &flags, 1, &mut next, &mut closed)?;
-    }
-    let mut rcv: Vec<u8> = alloc(n)?;
-    receivers(&z, w, h, &flags, 0, 0, &mut rcv);
-    let mut area: Vec<u32> = alloc(n)?;
+    // Routed on a drained copy, so shore pits do not split catchments.
+    let Flow {
+        rcv,
+        area,
+        open: flags,
+        order,
+        ..
+    } = flow::route(g)?;
     // Recipe 7: distributaries are sized from runoff-weighted area
     // (logic/02 §fine-formation climate runoff); the sediment volume and
     // the delta threshold keep reading the catchment.
     let mut flow_area: Vec<u32> = Vec::new();
-    {
-        let mut order: Vec<u32> = alloc(n)?;
-        let mut indeg: Vec<u8> = alloc(n)?;
-        upstream_order(&rcv, w, h, &mut indeg, &mut order);
-        area.fill(1);
-        for &i in &order {
-            let i = i as usize;
-            let r = receiver_index(i, w, h, rcv[i]);
-            if r != i {
-                area[r] = area[r].saturating_add(area[i]);
-            }
-        }
-        if let Some(weight) = runoff {
-            flow_area = alloc(n)?;
-            super::network::weighted_area(&rcv, w, h, &order, weight, &mut flow_area)?;
-        }
+    if let Some(weight) = runoff {
+        flow_area = alloc(n)?;
+        super::network::weighted_area(&rcv, w, h, &order, weight, &mut flow_area)?;
     }
-    drop(z);
-    let min_cells = DELTA_MIN_KM2 * 1_000_000 / cell_m2;
-    let old_cells = OLD_DELTA_MIN_KM2 * 1_000_000 / cell_m2;
+    drop(order);
+    let min_cells = DELTA_MIN_KM2 * 1_000_000 / g.cell_m2();
+    let old_cells = OLD_DELTA_MIN_KM2 * 1_000_000 / g.cell_m2();
     let mut mouths = Vec::new();
     for i in 0..n {
         let r = receiver_index(i, w, h, rcv[i]);
@@ -136,8 +118,7 @@ pub fn build(
             if u64::from(area[i]) >= old_cells {
                 features.stats.delta_old_rule_mouths += 1;
             }
-            let km2 = u64::from(area[i]) * cell_m2 / 1_000_000;
-            if relief_q8[i] < coast_limit_q8(km2) {
+            if relief_q8[i] < coast_limit_q8(g.km2(area[i])) {
                 mouths.push(i);
             }
         }
@@ -146,7 +127,7 @@ pub fn build(
     // largest builds its delta.
     mouths.sort_by_key(|&i| (std::cmp::Reverse(area[i]), i));
     for &m in &mouths {
-        let km2 = u64::from(area[m]) * cell_m2 / 1_000_000;
+        let km2 = g.km2(area[m]);
         let apex = receiver_index(m, w, h, rcv[m]);
         // Several mouths into one bay share one delta.
         let ap_um = q8_to_um(g, node_q8(apex, w));
@@ -183,8 +164,7 @@ pub fn build(
             usize::try_from(1_500 / d_m.max(1)).unwrap_or(1),
         );
         let dir = unit(2 * river.0 + sea.0, 2 * river.1 + sea.1);
-        let radius_m =
-            M_PER_ROOT_KM2 * i64::try_from(super::super::incision::isqrt(km2)).unwrap_or(0);
+        let radius_m = M_PER_ROOT_KM2 * i64::try_from(km2.isqrt()).unwrap_or(0);
         let volume = i64::try_from(km2).unwrap_or(0) * TRAPPED_M3_PER_KM2 * 1_000;
         let Some(built) = fan(g, ap, dir, (radius_m, volume), &flags, seed ^ (m as u64)) else {
             continue;
@@ -193,11 +173,7 @@ pub fn build(
         // Distributaries: a tree of wandering, forking channels with
         // levees, cut into the tidal reach (see `delta_net`).
         let h0 = hash3(seed, m as i64, 3);
-        let q = super::nominal_discharge(
-            flow_area
-                .get(m)
-                .map_or(km2, |&a| u64::from(a) * cell_m2 / 1_000_000),
-        );
+        let q = super::nominal_discharge(flow_area.get(m).map_or(km2, |&a| g.km2(a)));
         let width_m = i64::from(arda_core::hydrology::channel_width_dm(q).unwrap_or(0)) / 10;
         let w = g.width;
         let inside = |p: (i64, i64)| {
@@ -211,10 +187,9 @@ pub fn build(
         if km2 >= ISLAND_MIN_KM2 && split {
             features.stats.delta_islands += 1;
         }
-        let reach_q8 = reach;
         features.deltas.push(Delta {
             apex_um: q8_to_um(g, ap),
-            radius_m: reach_q8 * g.spacing_um / CELL_Q8 / 1_000_000,
+            radius_m: reach * g.spacing_um / CELL_Q8 / 1_000_000,
             catchment_km2: i64::try_from(km2).unwrap_or(i64::MAX),
         });
         features.stats.deltas += 1;
@@ -253,12 +228,7 @@ fn upstream(m: usize, rcv: &[u8], area: &[u32], w: usize, h: usize, steps: usize
 /// Smooth 1-D noise in −1000..=1000 over the bearing `sin` (Q14), with
 /// knots every 0.35 (about five lobes across a fan).
 fn lobes(seed: u64, sin: i64) -> i64 {
-    let period = 5_734;
-    let t = sin + 4 * ONE_Q14;
-    let (k, f) = (t.div_euclid(period), t.rem_euclid(period) * 1000 / period);
-    let at = |k: i64| pick(hash3(seed, k, 17), 2_001) as i64 - 1_000;
-    let sf = f * f * (3_000 - 2 * f) / 1_000_000;
-    at(k) + (at(k + 1) - at(k)) * sf / 1000
+    noise_1d(seed, 17, sin + 4 * ONE_Q14, 5_734)
 }
 
 /// Nodes of the lobe at radius `r` (Q8) with their relative position
@@ -285,7 +255,7 @@ fn lobe(
             ((apex.0 - reach_max) / CELL_Q8).max(1)..=((apex.0 + reach_max) / CELL_Q8).min(w - 2)
         {
             let (dx, dy) = (x * CELL_Q8 - apex.0, y * CELL_Q8 - apex.1);
-            let d = isqrt_i(i128::from(dx * dx + dy * dy));
+            let d = length(dx, dy);
             let cos = if d > 0 {
                 (dx * dir.0 + dy * dir.1) / d
             } else {
@@ -332,7 +302,7 @@ fn fan(
     flags: &[u8],
     seed: u64,
 ) -> Option<Fan> {
-    let cell_m2 = i64::try_from(super::cell_m2(g)).unwrap_or(1);
+    let cell_m2 = i64::try_from(g.cell_m2()).unwrap_or(1);
     let sea = |j: usize| flags[j] != 0 && g.z[j] <= 0 && i64::from(g.z[j]) >= -SHELF_MM;
     let cost = |cells: &[(usize, i64, i64)]| -> (i64, usize) {
         cells
@@ -420,11 +390,9 @@ fn connected(
         if !seen.insert(j) {
             continue;
         }
-        for k in 0..8 {
-            if let Some(nb) = neighbour(j, g.width, g.height, k) {
-                if inside.contains(&nb) && !seen.contains(&nb) {
-                    stack.push(nb);
-                }
+        for nb in (0..8).filter_map(|k| neighbour(j, g.width, g.height, k)) {
+            if inside.contains(&nb) && !seen.contains(&nb) {
+                stack.push(nb);
             }
         }
     }

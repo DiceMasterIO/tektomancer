@@ -7,7 +7,6 @@ use crate::error::SettleError;
 use crate::model::Settlement;
 use crate::realms::Realm;
 use crate::roads::Road;
-use crate::stats::Stats;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -29,7 +28,7 @@ pub struct SettlementsFile {
     /// Format version.
     pub format_version: u32,
     /// World seed.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub seed: u64,
     /// Grid cells across (100 m each).
@@ -70,7 +69,7 @@ pub struct RealmsFile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NamedRiver {
     /// 1-based id.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     pub id: u64,
     /// Native name.
     pub name: String,
@@ -103,7 +102,7 @@ pub struct NamedPeak {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NamedRegion {
     /// 1-based id.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     pub id: u64,
     /// Native name.
     pub name: String,
@@ -356,14 +355,6 @@ pub fn road_map_bytes(
 /// I/O and format errors.
 pub fn read_road_map(path: &Path) -> Result<(usize, usize, Vec<u8>), SettleError> {
     read_raster(path, ROADS_MAGIC, 1)
-}
-
-/// Writes `stats.json`.
-///
-/// # Errors
-/// JSON and I/O errors.
-pub fn write_stats(path: &Path, stats: &Stats) -> Result<(), SettleError> {
-    write_json(path, stats)
 }
 
 #[cfg(all(test, feature = "schema"))]

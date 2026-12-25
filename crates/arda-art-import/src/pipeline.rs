@@ -5,7 +5,7 @@ use crate::fit::{fit_canvas, fit_cutout, fit_fill, fit_vegetation};
 use crate::holes::HolePolicy;
 use crate::image_io::RawImage;
 use crate::manifest::{AlphaMode, HoleMode, ShadowMode};
-use crate::naming::{role_name, Target};
+use crate::naming::Target;
 use crate::shadow;
 use crate::texture;
 use crate::wall::{self, Orientation};
@@ -100,7 +100,7 @@ pub fn process(
     if let Some(f) = shadow::residual_flag(&p.img) {
         p.flags.push(f);
     }
-    if p.img.data.as_chunks::<4>().0.iter().all(|px| px[3] == 255) {
+    if p.img.pixels().iter().all(|px| px[3] == 255) {
         p.flags
             .push("no transparent pixels: the background was not removed".into());
     }
@@ -126,7 +126,7 @@ fn matte(
     let found = shadow::grow_in_alpha(&img);
     let mut removed = vec![false; found.mask.len()];
     shadow::apply(&found, mode, &mut removed, fixes, flags);
-    for (p, r) in img.data.as_chunks_mut::<4>().0.iter_mut().zip(&removed) {
+    for (p, r) in img.pixels_mut().iter_mut().zip(&removed) {
         if *r {
             *p = [0; 4];
         }
@@ -144,7 +144,7 @@ fn orient(p: &mut Processed, role: WallRole) {
             p.fixes.push(format!(
                 "turned {}° clockwise to the canonical {} arms ({})",
                 u32::from(k) * 90,
-                role_name(role),
+                role.name(),
                 wall::arm_names(wall::canonical(role))
             ));
         }

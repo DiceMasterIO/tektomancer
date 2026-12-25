@@ -33,8 +33,6 @@ pub struct Params {
     pub castle: bool,
     /// Whether back lanes run behind the main-street plots.
     pub back_lanes: bool,
-    /// Spacing of cross alleys along main streets, metres.
-    pub alley_spacing: (f64, f64),
     /// Market square length and width, metres.
     pub square: (f64, f64),
     /// Whether the square is a green.
@@ -70,7 +68,6 @@ impl Params {
                 walled: true,
                 castle,
                 back_lanes: true,
-                alley_spacing: (70.0, 110.0),
                 square: (110.0, 44.0),
                 green: false,
             },
@@ -87,7 +84,6 @@ impl Params {
                 walled: true,
                 castle,
                 back_lanes: true,
-                alley_spacing: (80.0, 130.0),
                 square: (80.0, 34.0),
                 green: false,
             },
@@ -104,7 +100,6 @@ impl Params {
                 walled: false,
                 castle,
                 back_lanes: true,
-                alley_spacing: (140.0, 220.0),
                 square: (46.0, 30.0),
                 green: true,
             },
@@ -121,7 +116,6 @@ impl Params {
                 walled: false,
                 castle,
                 back_lanes: false,
-                alley_spacing: (400.0, 600.0),
                 square: (22.0, 14.0),
                 green: true,
             },

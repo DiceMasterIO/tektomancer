@@ -7,7 +7,7 @@
 //! vertical strips, so memory is a few strips of canvas and masks, never a
 //! page. Every layer draws from geometry in whole-image coordinates (masks
 //! are placed in them), so a strip, a band or the whole image give the very
-//! same pixels; `tests/band.rs` pins that.
+//! same pixels; `tests/it/render.rs` pins that.
 //!
 //! What is drawn follows metres per pixel: land-use tone up to
 //! [`LAND_MAX_M`]; highways and roads at any scale, tracks up to

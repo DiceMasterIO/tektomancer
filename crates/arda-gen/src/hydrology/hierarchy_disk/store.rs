@@ -39,28 +39,13 @@ impl Store for DiskHierarchyStore {
             return Err(DiskError::Limit("initial I/O operations"));
         }
         let mut files = [
-            Scratch::create(self.directory.join("hierarchy-unions.pages"))?,
-            Scratch::create(self.directory.join("hierarchy-nodes.pages"))?,
-            Scratch::create(self.directory.join("hierarchy-basins.rows"))?,
-            Scratch::create(self.directory.join("hierarchy-elders.rows"))?,
+            Scratch::fresh(self.directory.join("hierarchy-unions.pages"))?,
+            Scratch::fresh(self.directory.join("hierarchy-nodes.pages"))?,
+            Scratch::fresh(self.directory.join("hierarchy-basins.rows"))?,
+            Scratch::fresh(self.directory.join("hierarchy-elders.rows"))?,
         ];
-        for (kind, f) in files.iter_mut().enumerate() {
-            let (count, width) = match kind {
-                0 => (unions, UNION_BYTES),
-                1 => (nodes, NODE_BYTES),
-                2 => (0, BASIN_BYTES),
-                _ => (0, ELDER_BYTES),
-            };
-            f.write(
-                0,
-                &header(
-                    self.extent,
-                    kind,
-                    count,
-                    u32::try_from(width).map_err(|_| DiskError::Invalid("row width"))?,
-                )?,
-                &mut self.meter,
-            )?;
+        for (kind, (f, count)) in files.iter_mut().zip([unions, nodes, 0, 0]).enumerate() {
+            f.write(0, &header(self.extent, kind, count), &mut self.meter)?;
             if kind < 2 {
                 for page in 0..pages(count, kind) {
                     f.write(HEADER + page * PAGE as u64, &[0; PAGE], &mut self.meter)?;
@@ -134,14 +119,11 @@ impl Store for DiskHierarchyStore {
             return Err(DiskError::Invalid("too many child references"));
         }
         let b = encode_record(&row).map_err(|_| DiskError::Invalid("public basin codec"))?;
-        self.files
-            .as_mut()
-            .ok_or(DiskError::Invalid("not reserved"))?[2]
-            .write(
-                HEADER + self.emitted_nodes * BASIN_BYTES as u64,
-                &b,
-                &mut self.meter,
-            )?;
+        reserved(&mut self.files)?[2].write(
+            HEADER + self.emitted_nodes * BASIN_BYTES as u64,
+            &b,
+            &mut self.meter,
+        )?;
         self.emitted_nodes += 1;
         self.last_node = Some(row.id.0);
         self.emitted_child_count = child_total;
@@ -155,14 +137,11 @@ impl Store for DiskHierarchyStore {
             return Err(DiskError::Invalid("elder output count/order"));
         }
         let b = private_rows::encode_elder(row, self.extent)?;
-        self.files
-            .as_mut()
-            .ok_or(DiskError::Invalid("not reserved"))?[3]
-            .write(
-                HEADER + self.emitted_elders * ELDER_BYTES as u64,
-                &b,
-                &mut self.meter,
-            )?;
+        reserved(&mut self.files)?[3].write(
+            HEADER + self.emitted_elders * ELDER_BYTES as u64,
+            &b,
+            &mut self.meter,
+        )?;
         self.emitted_elders += 1;
         self.last_elder = Some(row.leaf.0);
         Ok(())

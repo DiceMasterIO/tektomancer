@@ -7,7 +7,7 @@ use super::bake_dto::{BakeRequest, BakeRequestParsed};
 use super::bake_store::BakeResult;
 use super::block::BlockRequest;
 use super::pyramid::{self, Pyramid, TACTICAL_TILE_PX};
-use super::{encode_webp, tiles_dto_sized, Encoded, Tactical, PPSQ_OPTIONS};
+use super::{encode_webp, tiles_dto_sized, Encoded, Tactical};
 use crate::error::{ServerError, ServerResult};
 use arda_tactical::TacticalLayout;
 use std::collections::BTreeMap;
@@ -39,18 +39,12 @@ impl Tactical {
             )));
         }
         let ppsq = body.ppsq.unwrap_or(super::DEFAULT_PPSQ);
-        if !PPSQ_OPTIONS.contains(&ppsq) {
-            return Err(ServerError::BadRequest(format!(
-                "ppsq must be one of {PPSQ_OPTIONS:?}, not {ppsq}"
-            )));
-        }
+        let ppsq = super::routes::served_ppsq(ppsq, &[])?;
         let layout: TacticalLayout = serde_json::to_value(&body.layout)
             .and_then(serde_json::from_value)
             .map_err(|e| ServerError::InvalidLayout(e.to_string()))?;
-        let origin = [
-            i64::from(gx) * i64::from(CELL_SQUARES),
-            i64::from(gy) * i64::from(CELL_SQUARES),
-        ];
+        let cell = BlockRequest::cell(gx, gy);
+        let origin = [cell.gsx0, cell.gsy0];
         if (layout.width, layout.height) != (CELL_SQUARES, CELL_SQUARES)
             || layout.origin != Some(origin)
         {
@@ -65,7 +59,7 @@ impl Tactical {
             i64::from(cells.0) * i64::from(CELL_SQUARES),
             i64::from(cells.1) * i64::from(CELL_SQUARES),
         );
-        self.world_block_cut(&BlockRequest::cell(gx, gy), world)?;
+        self.world_block_cut(&cell, world)?;
         Ok(BakeRequestParsed {
             gx,
             gy,
@@ -97,11 +91,11 @@ impl Tactical {
         drop(block);
         let mut key = self.key_cropped(&layout, key.anchor, req.ppsq, false, Some(crop))?;
         key.world_grade = req.world_grade;
-        let img = self.render_uncached(&key, &layout)?;
+        let img = self.render_key(&key, &layout)?;
         drop(layout);
         let (w, h) = (img.width, img.height);
         let p = {
-            let _slot = self.lanes.encode_slot_uncancelled();
+            let _slot = self.lanes.encode_slot()?;
             Pyramid::build(Arc::new(img))
         };
         let top = p.max_zoom();
@@ -113,7 +107,7 @@ impl Tactical {
                 for x in 0..cols {
                     let rgba = p.tile(z, x, y)?;
                     let tile = {
-                        let _slot = self.lanes.encode_slot_uncancelled();
+                        let _slot = self.lanes.encode_slot()?;
                         Encoded::new(encode_webp(&rgba, TACTICAL_TILE_PX)?)
                     };
                     bytes += tile.bytes.len() as u64;
@@ -132,12 +126,11 @@ impl Tactical {
     #[doc(hidden)]
     #[must_use]
     pub fn cache_counts(&self) -> [usize; 4] {
-        let n = |len: Option<usize>| len.unwrap_or(0);
         [
-            n(self.renders.lock().ok().map(|c| c.len())),
-            n(self.pyramids.lock().ok().map(|c| c.len())),
-            n(self.pngs.lock().ok().map(|c| c.len())),
-            n(self.tiles.lock().ok().map(|c| c.len())),
+            self.renders.lock().map_or(0, |c| c.len()),
+            self.pyramids.lock().map_or(0, |c| c.len()),
+            self.pngs.lock().map_or(0, |c| c.len()),
+            self.tiles.lock().map_or(0, |c| c.len()),
         ]
     }
 

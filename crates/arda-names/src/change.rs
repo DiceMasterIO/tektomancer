@@ -69,8 +69,7 @@ fn voiced(p: Ph) -> Ph {
 }
 
 fn devoiced(p: Ph) -> Ph {
-    let rev: Vec<(&str, &str)> = VOICE.iter().map(|&(a, b)| (b, a)).collect();
-    swap(p, &rev)
+    swap(p, &VOICE.map(|(a, b)| (b, a)))
 }
 
 fn between_vowels(w: &[Ph], i: usize) -> bool {
@@ -245,25 +244,20 @@ mod tests {
     }
 
     #[test]
-    fn changes_apply_in_context() {
-        assert_eq!(SoundChange::Lenition.apply(&w("a t a t")), w("a d a t"));
-        assert_eq!(SoundChange::FinalDevoicing.apply(&w("b a d")), w("b a t"));
-        assert_eq!(
-            SoundChange::Palatalisation.apply(&w("k e k a")),
-            w("ch e k a")
-        );
-        assert_eq!(SoundChange::Apocope.apply(&w("t a l a")), w("t a l"));
-        assert_eq!(
-            SoundChange::Monophthongisation.apply(&w("t a i n")),
-            w("t e: n")
-        );
-        assert_eq!(SoundChange::Rhotacism.apply(&w("a s a")), w("a r a"));
-    }
-
-    #[test]
-    fn tidy_breaks_long_runs() {
-        let mut x = w("a r s t k a");
-        tidy(&mut x, Ph::code("e"));
-        assert_eq!(x, w("a r s t e k a"));
+    fn sound_changes_apply_in_context() {
+        use SoundChange as C;
+        for (change, from, to) in [
+            (C::Lenition, "a t a t", "a d a t"),
+            (C::FinalDevoicing, "b a d", "b a t"),
+            (C::Palatalisation, "k e k a", "ch e k a"),
+            (C::Apocope, "t a l a", "t a l"),
+            (C::Monophthongisation, "t a i n", "t e: n"),
+            (C::Rhotacism, "a s a", "a r a"),
+        ] {
+            assert_eq!(change.apply(&w(from)), w(to), "{from}");
+        }
+        let mut long = w("a r s t k a");
+        tidy(&mut long, Ph::code("e"));
+        assert_eq!(long, w("a r s t e k a"));
     }
 }

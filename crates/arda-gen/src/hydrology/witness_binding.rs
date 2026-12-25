@@ -1,7 +1,7 @@
 //! Bind physical spill witnesses to actual receiver ownership and physical dry junctions.
 use super::{
     hierarchy::{BoundSpill, Witness},
-    routing::{CellIndex, CellRecord, Extent, OutletKind, Receiver, RoutingStore},
+    routing::{adjacent, CellIndex, CellRecord, OutletKind, Receiver, RoutingStore},
 };
 use arda_core::{
     hydrology::{BasinId, JunctionId, ReceivingAccount, SpillConnection},
@@ -81,10 +81,6 @@ impl BreakpointRegistry {
         self.records.insert(record.id.0, record);
         Ok(())
     }
-    /// Actual unique breakpoints, streamed in packed-coordinate identity order.
-    pub fn records(&self) -> impl Iterator<Item = &JunctionBreakpoint> {
-        self.records.values()
-    }
     /// Indexed lookup required by annual binding and final course extraction; absent references are errors.
     pub fn get<E>(&self, id: JunctionId) -> Result<JunctionBreakpoint, BindingError<E>> {
         self.records
@@ -109,24 +105,6 @@ impl BreakpointRegistry {
             }
         })
     }
-}
-fn point(extent: Extent, at: CellIndex) -> GlobalCell {
-    let (x, y) = extent.coordinates(at);
-    GlobalCell { x, y }
-}
-fn ordinal(extent: Extent, at: GlobalCell) -> Option<CellIndex> {
-    let (x, y) = extent.coordinates(CellIndex::new(extent.cells() - 1, extent)?);
-    if at.x > x || at.y > y {
-        return None;
-    }
-    CellIndex::new(at.y.checked_mul(x + 1)?.checked_add(at.x)?, extent)
-}
-fn rim(extent: Extent, at: GlobalCell) -> bool {
-    let Some(last) = CellIndex::new(extent.cells() - 1, extent) else {
-        return false;
-    };
-    let last = point(extent, last);
-    at.x == 0 || at.y == 0 || at.x == last.x || at.y == last.y
 }
 
 /// Small indexed reader over the caller's immutable final routing authority.
@@ -187,7 +165,7 @@ impl<'a, S: RoutingStore> WitnessResolver<'a, S> {
                 Destination::Sea
             }
             Some(Receiver::Stop(OutletKind::DomainExport))
-                if !terminal.is_marine() && rim(extent, point(extent, owner)) =>
+                if !terminal.is_marine() && extent.on_rim(extent.cell(owner)) =>
             {
                 Destination::DomainExport
             }
@@ -199,7 +177,9 @@ impl<'a, S: RoutingStore> WitnessResolver<'a, S> {
     /// The hierarchy verifies returned terminal membership before publishing the row.
     pub fn resolve(&mut self, w: Witness) -> Result<BoundSpill, BindingError<S::Error>> {
         let extent = self.routing.extent();
-        let from = ordinal(extent, w.from).ok_or(BindingError::Invalid("source extent"))?;
+        let from = extent
+            .index(w.from)
+            .ok_or(BindingError::Invalid("source extent"))?;
         let source = self.read(from)?;
         let (source_terminal, source_destination) = self.terminal(from, source)?;
         if source.is_marine() || !matches!(source_destination, Destination::Basin(_)) {
@@ -209,17 +189,19 @@ impl<'a, S: RoutingStore> WitnessResolver<'a, S> {
         }
         let (mut target_terminal, mut breakpoint) = (None, None);
         let receiving = if let Some(to) = w.to {
-            if to == w.from || to.x.abs_diff(w.from.x) > 1 || to.y.abs_diff(w.from.y) > 1 {
+            if !adjacent(w.from, to) {
                 return Err(BindingError::Invalid("nonadjacent witness"));
             }
-            let at = ordinal(extent, to).ok_or(BindingError::Invalid("target extent"))?;
+            let at = extent
+                .index(to)
+                .ok_or(BindingError::Invalid("target extent"))?;
             let row = self.read(at)?;
             if source.height().max(row.height()) != w.sill.raw() {
                 return Err(BindingError::Invalid("physical sill"));
             }
             let (owner, destination) = self.terminal(at, row)?;
             if matches!(destination, Destination::Basin(_)) {
-                target_terminal = Some(point(extent, owner));
+                target_terminal = Some(extent.cell(owner));
             }
             match row
                 .receiver(extent, at)
@@ -231,8 +213,8 @@ impl<'a, S: RoutingStore> WitnessResolver<'a, S> {
                 }
                 receiver if !row.is_marine() => {
                     let next = match receiver {
-                        Receiver::Cell(next) => Some(point(extent, next)),
-                        Receiver::Stop(OutletKind::DomainExport) if rim(extent, to) => None,
+                        Receiver::Cell(next) => Some(extent.cell(next)),
+                        Receiver::Stop(OutletKind::DomainExport) if extent.on_rim(to) => None,
                         _ => return Err(BindingError::Invalid("dry target receiver")),
                     };
                     let id = JunctionId::at(to);
@@ -247,7 +229,7 @@ impl<'a, S: RoutingStore> WitnessResolver<'a, S> {
                 _ => return Err(BindingError::Invalid("marine target receiver")),
             }
         } else {
-            if !rim(extent, w.from) || source.height() != w.sill.raw() {
+            if !extent.on_rim(w.from) || source.height() != w.sill.raw() {
                 return Err(BindingError::Invalid("physical domain export"));
             }
             ReceivingAccount::DomainExport
@@ -262,7 +244,7 @@ impl<'a, S: RoutingStore> WitnessResolver<'a, S> {
                 sill: w.sill,
                 receiving,
             },
-            source_terminal: point(extent, source_terminal),
+            source_terminal: extent.cell(source_terminal),
             target_terminal,
         })
     }

@@ -12,13 +12,6 @@ use arda_town::TownPlan;
 use rayon::prelude::*;
 use std::sync::Arc;
 
-fn err(message: String) -> BlocksError {
-    BlocksError::Overlay {
-        layer: "town",
-        message,
-    }
-}
-
 /// Settlement ids with their plans (`None` for a settlement without one).
 pub type Plans = Vec<(u64, Arc<Option<TownPlan>>)>;
 
@@ -49,7 +42,7 @@ pub fn plans_near(
             world
                 .plan(id)
                 .map(|p| (id, p))
-                .map_err(|x| err(x.to_string()))
+                .map_err(|x| BlocksError::overlay("town", x))
         })
         .collect()
 }
@@ -122,13 +115,6 @@ impl Streets {
         Self { discs }
     }
 
-    /// Whether global `(gx, gy)` lies inside a town's reach, where its
-    /// streets take over the roads.
-    #[must_use]
-    pub fn within(&self, gx: i64, gy: i64) -> bool {
-        self.reaching(gx, gy).next().is_some()
-    }
-
     fn reaching(&self, gx: i64, gy: i64) -> impl Iterator<Item = &TownPlan> {
         #[allow(clippy::cast_precision_loss)] // squares are far below 2^52
         let p = (gx as f64 + 0.5, gy as f64 + 0.5);
@@ -175,7 +161,8 @@ pub fn town(ctx: &OverlayCtx<'_>, world: &World) -> Result<Option<OverlayLayer>,
             w: i64::from(w),
             h: i64::from(h),
         };
-        let blk = arda_town::block::generate(plan, window).map_err(|x| err(x.to_string()))?;
+        let blk = arda_town::block::generate(plan, window)
+            .map_err(|x| BlocksError::overlay("town", x))?;
         if !blk.owned.iter().any(|&o| o) {
             continue;
         }
@@ -286,35 +273,5 @@ fn mark_relaxed(
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use arda_settle::model::{Settlement, Tier};
-
-    /// OI-50: a window just past a city's tier radius still sees a city
-    /// of 120,000 people, whose plan window is wider.
-    #[test]
-    fn a_large_city_reaches_windows_past_its_tier_radius() {
-        let r = arda_people::town::plan_radius_m(Tier::City);
-        let x = r + 200.0;
-        let win = Bbox {
-            x0: x,
-            y0: -10.0,
-            x1: x + 100.0,
-            y1: 10.0,
-        };
-        assert!(!reaches(
-            &Settlement::bare(1, 0, 0, Tier::City, 8_000),
-            &win,
-            0.0
-        ));
-        assert!(reaches(
-            &Settlement::bare(2, 0, 0, Tier::City, 120_000),
-            &win,
-            0.0
-        ));
     }
 }

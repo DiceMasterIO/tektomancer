@@ -104,7 +104,7 @@ bump() {
     sed -i -E 's/"(arda_version|server_version)":"[^"]*"/"\1":"'"$new"'"/g' crates/arda-server/API.md
     (cd apps/viewer && npm version "$new" --no-git-tag-version --allow-same-version >/dev/null)
     cargo update -w
-    ARDA_BLESS=1 cargo test --release --test golden_world --test golden_recipes
+    ARDA_BLESS=1 cargo test --release --test golden_world
     # Blessing rewrites every golden without a trailing newline. Keep only the
     # files whose content really changed (the recipe-5/6 pins must not move).
     local g

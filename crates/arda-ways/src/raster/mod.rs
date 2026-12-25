@@ -21,6 +21,20 @@ pub const APRON: i64 = 3;
 /// sprites overlapping the border are drawn on both sides.
 pub const PROP_MARGIN: f64 = 3.0;
 
+/// The bands of a way's cross-section, outermost first: where two ways
+/// overlap, the inner band keeps the square.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Band {
+    /// Graded between the road and the ground.
+    Shoulder,
+    /// The side ditch.
+    Ditch,
+    /// The verge beside the surface.
+    Verge,
+    /// The travelled surface.
+    Surface,
+}
+
 /// One square of the working grid.
 #[derive(Debug, Clone, Default)]
 pub struct Cell {
@@ -44,8 +58,9 @@ pub struct Cell {
     pub feature: Feature,
     /// Road class owning the square.
     pub class: Option<RoadClass>,
-    /// Band priority and class of the owner, for overlaps.
-    pub rank: (u8, u8),
+    /// The band and class rank ([`RoadClass::rank`]) of the way that keeps
+    /// the square.
+    pub claim: Option<(Band, u8)>,
     /// Deck level when the square is decked.
     pub deck_ft: Option<i16>,
     /// Difficult terrain.
@@ -304,7 +319,22 @@ pub fn apply(
     emit(layout, &g, plan.window)
 }
 
+/// Writes the grid's window into `layout`.
 fn emit(layout: &mut TacticalLayout, g: &Grid, win: Window) -> Sidecar {
+    let squares = emit_squares(layout, g, win);
+    let edges = emit_walls(layout, g, win);
+    emit_props(layout, g, win);
+    Sidecar {
+        format_version: SIDECAR_VERSION,
+        layout: layout.name.clone(),
+        width: layout.width,
+        height: layout.height,
+        squares,
+        edges,
+    }
+}
+
+fn emit_squares(layout: &mut TacticalLayout, g: &Grid, win: Window) -> Vec<SquareRules> {
     let (w, h) = (layout.width, layout.height);
     let mut squares = Vec::with_capacity(w as usize * h as usize);
     for y in 0..h {
@@ -344,14 +374,21 @@ fn emit(layout: &mut TacticalLayout, g: &Grid, win: Window) -> Sidecar {
             });
         }
     }
+    squares
+}
+
+/// Adds the walls whose edge the window holds, the last wall of an edge
+/// winning, and returns their rules.
+fn emit_walls(layout: &mut TacticalLayout, g: &Grid, win: Window) -> Vec<EdgeRule> {
+    let (w, h) = (i64::from(layout.width), i64::from(layout.height));
     let mut walls: BTreeMap<(u32, u32, EdgeAxis), &Wall> = BTreeMap::new();
     for wall in &g.walls {
         let (lx, ly) = (wall.gx - win.gx0, wall.gy - win.gy0);
         let (mx, my) = match wall.axis {
-            EdgeAxis::Horizontal => (i64::from(w) - 1, i64::from(h)),
-            EdgeAxis::Vertical => (i64::from(w), i64::from(h) - 1),
+            EdgeAxis::Horizontal => (w - 1, h),
+            EdgeAxis::Vertical => (w, h - 1),
         };
-        if lx < 0 || ly < 0 || lx > mx || ly > my {
+        if lx > mx || ly > my {
             continue;
         }
         if let (Ok(x), Ok(y)) = (u32::try_from(lx), u32::try_from(ly)) {
@@ -378,6 +415,11 @@ fn emit(layout: &mut TacticalLayout, g: &Grid, win: Window) -> Sidecar {
             blocks_sight: solid && wall.kind != WallRole::Window,
         });
     }
+    edges
+}
+
+/// Adds the props and lights near enough the window to show in it.
+fn emit_props(layout: &mut TacticalLayout, g: &Grid, win: Window) {
     // Earlier placements (trees, rocks) cannot stand on the new ways.
     layout.placements.retain(|p| {
         #[allow(clippy::cast_possible_truncation)] // anchors are small
@@ -385,44 +427,37 @@ fn emit(layout: &mut TacticalLayout, g: &Grid, win: Window) -> Sidecar {
         g.get(win.gx0 + x, win.gy0 + y)
             .is_none_or(|c| !clears_props(c.feature))
     });
+    let (w, h) = (f64::from(layout.width), f64::from(layout.height));
     #[allow(clippy::cast_precision_loss)] // window indices are small
-    let (ox, oy) = (win.gx0 as f64, win.gy0 as f64);
+    let local = |x: f64, y: f64| (quant(x - win.gx0 as f64), quant(y - win.gy0 as f64));
+    // Whether a local anchor lies within `margin` squares of the window.
+    let shows = |(x, y): (f64, f64), margin: f64| {
+        x >= -margin && y >= -margin && x < w + margin && y < h + margin
+    };
     for p in &g.props {
-        let (lx, ly) = (quant(p.x - ox), quant(p.y - oy));
-        let inside = lx >= -PROP_MARGIN
-            && ly >= -PROP_MARGIN
-            && lx < f64::from(w) + PROP_MARGIN
-            && ly < f64::from(h) + PROP_MARGIN;
-        if inside {
+        let at = local(p.x, p.y);
+        if shows(at, PROP_MARGIN) {
             #[allow(clippy::cast_possible_truncation)] // quantised small values
             layout.placements.push(Placement {
                 asset: AssetRef::Id(p.id.to_string()),
-                x: lx as f32,
-                y: ly as f32,
+                x: at.0 as f32,
+                y: at.1 as f32,
                 rotation: p.rotation,
                 mirror: false,
             });
         }
     }
-    for &(x, y, r) in &g.lights {
-        let (lx, ly) = (quant(x - ox), quant(y - oy));
-        if lx >= 0.0 && ly >= 0.0 && lx < f64::from(w) && ly < f64::from(h) {
+    for &(x, y, radius_ft) in &g.lights {
+        let at = local(x, y);
+        if shows(at, 0.0) {
             #[allow(clippy::cast_possible_truncation)] // quantised small values
             layout.lights.push(LightSource {
-                x: lx as f32,
-                y: ly as f32,
-                radius_ft: r,
+                x: at.0 as f32,
+                y: at.1 as f32,
+                radius_ft,
                 colour: [255, 190, 120],
             });
         }
-    }
-    Sidecar {
-        format_version: SIDECAR_VERSION,
-        layout: layout.name.clone(),
-        width: w,
-        height: h,
-        squares,
-        edges,
     }
 }
 

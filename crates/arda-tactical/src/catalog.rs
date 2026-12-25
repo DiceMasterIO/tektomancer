@@ -46,6 +46,24 @@ pub struct TagVocabulary {
     pub function: Vec<String>,
 }
 
+impl TagVocabulary {
+    /// Appends every tag of `from` not already listed.
+    pub fn merge(&mut self, from: &Self) {
+        for (dst, src) in [
+            (&mut self.biome, &from.biome),
+            (&mut self.culture, &from.culture),
+            (&mut self.wealth, &from.wealth),
+            (&mut self.function, &from.function),
+        ] {
+            for t in src {
+                if !dst.contains(t) {
+                    dst.push(t.clone());
+                }
+            }
+        }
+    }
+}
+
 /// One asset record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -119,6 +137,59 @@ fn default_rotations() -> Vec<u16> {
 }
 
 impl Asset {
+    /// A temperate, human 1 × 1 record with nothing else set, for a
+    /// generator or importer to fill in.
+    #[must_use]
+    pub fn blank(id: String, class: AssetClass, layer: Layer) -> Self {
+        Self {
+            id,
+            class,
+            image: String::new(),
+            footprint: Footprint { w: 1, h: 1 },
+            anchor: None,
+            rotations: default_rotations(),
+            mirror: false,
+            tags: Tags {
+                biome: vec!["temperate".into()],
+                culture: vec!["human".into()],
+                ..Tags::default()
+            },
+            placement: PlacementRules::default(),
+            blocks_sight: false,
+            blocks_movement: false,
+            difficult_terrain: false,
+            cover: Cover::None,
+            light: None,
+            layer,
+            z: 0,
+            casts_shadow: false,
+            height_ft: 0,
+            tileable: false,
+            ground: None,
+            wall: None,
+            provenance: String::new(),
+            licence: String::new(),
+        }
+    }
+
+    /// The anchor and footprint size `(ax, ay, w, h)`, in squares, after
+    /// mirroring and then `turns` clockwise quarter turns.
+    #[must_use]
+    pub fn posed_anchor(&self, turns: u8, mirror: bool) -> (f32, f32, f32, f32) {
+        let anchor = self.anchor_or_centre();
+        let (mut ax, mut ay) = (anchor.x, anchor.y);
+        let (mut w, mut h) = (self.footprint.w as f32, self.footprint.h as f32);
+        if mirror {
+            ax = w - ax;
+        }
+        for _ in 0..turns % 4 {
+            // A clockwise turn maps (x, y) in a w × h image to (h - y, x).
+            (ax, ay) = (h - ay, ax);
+            (w, h) = (h, w);
+        }
+        (ax, ay, w, h)
+    }
+
     /// The anchor, defaulting to the footprint centre.
     #[must_use]
     pub fn anchor_or_centre(&self) -> Anchor {
@@ -258,6 +329,28 @@ pub enum Cover {
     Full,
 }
 
+impl From<Cover> for arda_ids::Cover {
+    fn from(c: Cover) -> Self {
+        match c {
+            Cover::None => Self::None,
+            Cover::Half => Self::Half,
+            Cover::ThreeQuarters => Self::ThreeQuarters,
+            Cover::Full => Self::Total,
+        }
+    }
+}
+
+impl From<arda_ids::Cover> for Cover {
+    fn from(c: arda_ids::Cover) -> Self {
+        match c {
+            arda_ids::Cover::None => Self::None,
+            arda_ids::Cover::Half => Self::Half,
+            arda_ids::Cover::ThreeQuarters => Self::ThreeQuarters,
+            arda_ids::Cover::Total => Self::Full,
+        }
+    }
+}
+
 /// A light source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -323,6 +416,35 @@ pub enum WallRole {
 }
 
 impl WallRole {
+    /// Every role, edge pieces first.
+    pub const ALL: [Self; 9] = [
+        Self::Run,
+        Self::Door,
+        Self::Window,
+        Self::Gate,
+        Self::Corner,
+        Self::Tee,
+        Self::Cross,
+        Self::End,
+        Self::Post,
+    ];
+
+    /// The role's serialised (snake case) name, as used in asset ids.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Run => "run",
+            Self::Door => "door",
+            Self::Window => "window",
+            Self::Gate => "gate",
+            Self::Corner => "corner",
+            Self::Tee => "tee",
+            Self::Cross => "cross",
+            Self::End => "end",
+            Self::Post => "post",
+        }
+    }
+
     /// Edge pieces span an edge; the rest are vertex joints.
     #[must_use]
     pub fn is_edge(self) -> bool {
@@ -347,96 +469,4 @@ pub fn parse(json: &str) -> Result<Catalog, serde_json::Error> {
 /// Returns the serde error if serialisation fails.
 pub fn to_json(catalog: &Catalog) -> Result<String, serde_json::Error> {
     serde_json::to_string_pretty(catalog)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cover_serialises_as_total_and_accepts_full() {
-        assert_eq!(serde_json::to_string(&Cover::Full).unwrap(), "\"total\"");
-        let a: Cover = serde_json::from_str("\"full\"").unwrap();
-        let b: Cover = serde_json::from_str("\"total\"").unwrap();
-        assert_eq!((a, b), (Cover::Full, Cover::Full));
-    }
-
-    const MINIMAL: &str = r#"{
-        "format_version": 1, "library": "t", "library_version": "0.1",
-        "pixels_per_square": 64,
-        "assets": [{
-            "id": "prop.barrel", "class": "prop", "image": "barrel.png",
-            "footprint": {"w": 1, "h": 1}, "layer": "prop",
-            "provenance": "hand", "licence": "CC0"
-        }]
-    }"#;
-
-    #[test]
-    fn minimal_catalog_parses_with_defaults() {
-        let cat = parse(MINIMAL).unwrap();
-        let a = &cat.assets[0];
-        assert_eq!(a.class, AssetClass::Prop);
-        assert_eq!(a.rotations, vec![0]);
-        assert_eq!(a.cover, Cover::None);
-        assert_eq!(a.anchor_or_centre(), Anchor { x: 0.5, y: 0.5 });
-    }
-
-    #[test]
-    fn full_catalog_round_trips() {
-        let mut cat = parse(MINIMAL).unwrap();
-        let a = &mut cat.assets[0];
-        a.anchor = Some(Anchor { x: 0.25, y: 0.75 });
-        a.rotations = vec![0, 90, 180, 270];
-        a.mirror = true;
-        a.tags.function = vec!["warehouse".into()];
-        a.tags.free = vec!["container".into()];
-        a.placement.clearance_squares = 1;
-        a.placement.ground = vec!["dirt".into()];
-        a.cover = Cover::ThreeQuarters;
-        a.light = Some(Light {
-            radius_ft: 20,
-            colour: [255, 180, 90],
-        });
-        a.wall = Some(WallPiece {
-            kit: "stone".into(),
-            role: WallRole::Tee,
-        });
-        a.height_ft = 4;
-        let json = to_json(&cat).unwrap();
-        assert_eq!(parse(&json).unwrap(), cat);
-    }
-
-    #[test]
-    fn unknown_class_parses_for_the_validator_to_reject() {
-        let json = MINIMAL.replace("\"class\": \"prop\"", "\"class\": \"spaceship\"");
-        assert_eq!(parse(&json).unwrap().assets[0].class, AssetClass::Unknown);
-    }
-
-    #[test]
-    fn unknown_fields_are_rejected() {
-        let json = MINIMAL.replace("\"layer\"", "\"colour\": 1, \"layer\"");
-        assert!(parse(&json).is_err());
-    }
-
-    #[test]
-    fn effect_asset_round_trips() {
-        let json = MINIMAL
-            .replace("\"class\": \"prop\"", "\"class\": \"effect\"")
-            .replace("prop.barrel", "effect.frost.0");
-        let mut cat = parse(&json).unwrap();
-        assert_eq!(cat.assets[0].class, AssetClass::Effect);
-        assert!(cat.assets[0].class.is_effect() && !cat.assets[0].class.is_texture());
-        cat.assets[0].tags.free = vec![EFFECT_TEXTURE_TAG.into()];
-        cat.assets[0].tileable = true;
-        assert_eq!(parse(&to_json(&cat).unwrap()).unwrap(), cat);
-    }
-
-    #[test]
-    fn layers_order_ground_to_canopy() {
-        assert!(Layer::Ground < Layer::Water);
-        assert!(Layer::Water < Layer::Floor);
-        assert!(Layer::Floor < Layer::Prop);
-        assert!(Layer::Prop < Layer::Wall);
-        assert!(Layer::Wall < Layer::Canopy);
-    }
 }

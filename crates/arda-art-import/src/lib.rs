@@ -20,7 +20,6 @@
 //! cannot change a result).
 
 #![deny(unsafe_code)]
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod cleanup;
 pub mod contact;
@@ -193,8 +192,7 @@ fn plan(
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
         let spec = manifest
-            .for_file(&name)
-            .or_else(|| manifest.for_file(&file))
+            .for_raw(&name, &file)
             .and_then(|e| e.id.clone())
             .unwrap_or(stem);
         let target = match naming::parse(&spec) {
@@ -260,8 +258,7 @@ fn process_one(
     let raw = image_io::read(&p.path)?;
     let name = file_name(&p.path);
     let entry = manifest
-        .for_file(&name)
-        .or_else(|| manifest.for_file(&p.file))
+        .for_raw(&name, &p.file)
         .or_else(|| manifest.for_id(&p.target.base_id()));
     let mut asset = match base.find(&p.target) {
         Some(b) => b.clone(),

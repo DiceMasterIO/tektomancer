@@ -176,18 +176,12 @@ pub fn violations(v: &Vocab, f: &Frame<'_>, tiles: &[u16]) -> usize {
             Dir::ALL.map(|d| f.kind(x, y, d))
         })
         .collect();
-    let weight = |_: usize, _: usize| 1;
-    let p = Problem {
-        rules: &v.rules,
-        w: usize::try_from(f.w).unwrap_or(0),
-        h: usize::try_from(f.d).unwrap_or(0),
-        domains: vec![TileSet::first_n(v.tiles.len()); n],
+    let p = Problem::new(
+        &v.rules,
+        usize::try_from(f.w).unwrap_or(0),
+        usize::try_from(f.d).unwrap_or(0),
+        vec![TileSet::first_n(v.tiles.len()); n],
         edges,
-        weight: &weight,
-        anchors: Vec::new(),
-        limits: Vec::new(),
-        seed: 0,
-        key: [0; 3],
-    };
+    );
     arda_wfc::violations(&p, tiles).len()
 }

@@ -34,8 +34,6 @@ pub struct RawPlot {
     pub axis: Side,
     /// Columns ordered along the frontage.
     pub cols: Vec<Col>,
-    /// Lower is more valuable.
-    pub value: f64,
     /// Frontage run id (plots in one run are neighbours).
     pub run: u32,
     /// Position within the run.
@@ -71,7 +69,7 @@ const fn vertical(a: Side) -> bool {
     matches!(a, Side::North | Side::South)
 }
 
-fn frontage_u(a: Side, c: (i64, i64)) -> i64 {
+pub(super) fn frontage_u(a: Side, c: (i64, i64)) -> i64 {
     if vertical(a) {
         c.0
     } else {
@@ -249,8 +247,7 @@ pub fn generate(g: &mut PlanGrid, inp: &PlotInputs<'_>) -> Vec<RawPlot> {
         }
     };
     if let Some(sq) = inp.square {
-        let mut ring = sq.polygon.clone();
-        ring.push(sq.polygon[0]);
+        let ring = geom::closed(&sq.polygon);
         let probe = ring[0].lerp(ring[1], 0.5);
         let t = (ring[1] - ring[0]).norm();
         let side = if geom::inside(&sq.polygon, probe + t.perp() * 1.0) {
@@ -318,11 +315,10 @@ fn claim(g: &PlanGrid, c: &Cand, p: &Params) -> Option<RawPlot> {
     if best.len() < min_w {
         return None;
     }
-    let along = |f: (i64, i64)| f.0 * dx + f.1 * dy;
-    let fmax = best.iter().map(|&f| along(f)).max().unwrap_or(0);
+    let fmax = best.iter().map(|&f| a.along(f)).max().unwrap_or(0);
     let mut cols = Vec::with_capacity(best.len());
     for &f in &best {
-        let target = fmax + c.depth - along(f);
+        let target = fmax + c.depth - a.along(f);
         let mut len = 0;
         while len < target && g.claimable(f.0 + dx * len, f.1 + dy * len) {
             len += 1;
@@ -355,7 +351,6 @@ fn claim(g: &PlanGrid, c: &Cand, p: &Params) -> Option<RawPlot> {
         class: c.class,
         axis: a,
         cols,
-        value: c.value,
         run: c.run,
         order: c.order,
     })

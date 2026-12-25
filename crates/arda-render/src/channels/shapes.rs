@@ -236,12 +236,3 @@ pub(super) fn shapes_results(
     }
     Ok(out)
 }
-
-#[cfg(test)]
-pub(super) fn shapes(
-    inputs: impl IntoIterator<Item = ChannelInput>,
-    origin: GlobalCell,
-    scale: AreaImageScale,
-) -> Result<Vec<Shape>, RenderError> {
-    shapes_results(inputs.into_iter().map(Ok), origin, scale, None, false)
-}

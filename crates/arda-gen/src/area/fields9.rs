@@ -19,6 +19,7 @@
 //! slope, smoothed over a 5 × 5 binomial kernel of land cells, so single D8
 //! lines and log steps no longer print into it. Integer only.
 
+use crate::continent::erode::NEIGHBOURS;
 use arda_core::biome::aspect;
 
 /// Cells of halo read beyond each edge of the area.
@@ -69,12 +70,6 @@ impl Default for Halo {
     }
 }
 
-/// `atan` of a gradient scaled by 10,000, in milli-degrees (the shared
-/// table of [`super::fields`]).
-fn atan_milli_deg(grad_10k: i64) -> u16 {
-    super::fields::atan_milli_deg(grad_10k)
-}
-
 /// Slope (milli-degrees) and stored aspect of local cell `(x, y)`, halo
 /// included. The slope keeps the world's meaning, the steepest descent to
 /// one of the eight neighbours (`fields::slope_and_aspect`), now read across
@@ -84,7 +79,7 @@ fn atan_milli_deg(grad_10k: i64) -> u16 {
 pub fn slope_aspect(h: &Halo, x: i32, y: i32) -> (u16, u16) {
     let z = |dx: i32, dy: i32| h.h(x + dx, y + dy);
     let mut steepest = 0_i64;
-    for (dx, dy) in super::fill::NEIGHBOURS {
+    for (dx, dy) in NEIGHBOURS {
         let drop = z(0, 0) - z(dx, dy);
         if drop <= 0 {
             continue;
@@ -97,7 +92,7 @@ pub fn slope_aspect(h: &Halo, x: i32, y: i32) -> (u16, u16) {
     let gy = (z(-1, 1) + 2 * z(0, 1) + z(1, 1)) - (z(-1, -1) + 2 * z(0, -1) + z(1, -1));
     // Downhill is against the gradient.
     let bearing = aspect::compass_bearing(-gx, -gy).map_or(aspect::FLAT, aspect::encode);
-    (atan_milli_deg(steepest), bearing)
+    (super::fields::atan_milli_deg(steepest), bearing)
 }
 
 /// `log2(v)` in Q8 for `v >= 1`: the integer part from the highest bit,
@@ -174,71 +169,46 @@ pub fn wetness(h: &Halo) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    fn tilted(f: impl Fn(i32, i32) -> i32) -> Halo {
+    /// Dry land of the given height and drained cells, halo included.
+    fn halo(cell: impl Fn(i32, i32) -> (i32, u32)) -> Halo {
         let mut h = Halo::new();
-        for y in -HALO..512 + HALO {
-            for x in -HALO..512 + HALO {
-                let i = Halo::at(x, y);
-                h.heights[i] = f(x, y);
-                h.land[i] = true;
-                h.drainage[i] = 1;
-            }
+        h.land.fill(true);
+        let side = -HALO..512 + HALO;
+        for (x, y) in side.clone().flat_map(|y| side.clone().map(move |x| (x, y))) {
+            let i = Halo::at(x, y);
+            (h.heights[i], h.drainage[i]) = cell(x, y);
         }
         h
     }
 
+    /// A slope reads across the edges of the area, and faces a whole degree:
+    /// north is 360 and flat ground 0.
     #[test]
-    fn edge_cells_read_the_neighbouring_area() {
-        // A plane rising 10 m per cell eastward: every cell, the edges
-        // included, has the same slope and faces west (review 3.2-5).
-        let h = tilted(|x, _| x * 10_000);
-        let inner = slope_aspect(&h, 200, 200);
-        assert_eq!(slope_aspect(&h, 0, 200), inner);
-        assert_eq!(slope_aspect(&h, 511, 0), inner);
-        assert_eq!(inner.1, 270);
-        assert!((5_600..5_800).contains(&inner.0), "{inner:?}");
-    }
-
-    #[test]
-    fn aspect_is_continuous_and_north_is_not_flat() {
-        // Rising southward: downhill is north, stored as 360 (review 3.2-7).
-        let north = tilted(|_, y| y * 5_000);
-        assert_eq!(slope_aspect(&north, 10, 10).1, 360);
-        let flat = tilted(|_, _| 7_000);
-        assert_eq!(slope_aspect(&flat, 10, 10), (0, 0));
-        // A plane falling toward 30° east of north is not snapped to 45°.
-        let ne = tilted(|x, y| -x * 5_000 + y * 8_660);
-        assert_eq!(slope_aspect(&ne, 10, 10).1, 30);
-    }
-
-    #[test]
-    fn wetness_has_no_single_cell_routing_lines() {
-        // A flat plain with one D8 line of large drainage: the raw index
-        // jumps by its whole log range across the line; the smoothed index
-        // spreads it so no cell differs from its neighbour by more than a
-        // third of that jump (review 3.2-16).
-        let mut h = tilted(|_, _| 50_000);
-        for y in -HALO..512 + HALO {
-            h.drainage[Halo::at(100, y)] = 1 << 16;
+    fn a_plane_slopes_alike_to_its_edges() {
+        type Plane = (fn(i32, i32) -> i32, (u16, u16));
+        let planes: [Plane; 4] = [
+            (|x, _| x * 10_000, (5_700, 270)),
+            (|_, y| y * 5_000, (2_850, 360)),
+            (|x, y| y * 8_660 - x * 5_000, (5_500, 30)),
+            (|_, _| 7_000, (0, 0)),
+        ];
+        for (height, expected) in planes {
+            let h = halo(|x, y| (height(x, y), 1));
+            for (x, y) in [(0, 200), (511, 0), (200, 511)] {
+                assert_eq!(slope_aspect(&h, x, y), expected);
+            }
         }
-        let wet = wetness(&h);
-        let at = |x: usize| i64::from(wet[200 * 512 + x]);
+    }
+
+    /// A line of drainage across a plain is spread over its neighbours: no
+    /// step is more than a third of the raw one.
+    #[test]
+    fn a_drainage_line_is_blurred() {
+        let wet = wetness(&halo(|x, _| (50_000, if x == 100 { 1 << 16 } else { 1 })));
         let raw = (twi_q8(1 << 16, 50) - twi_q8(1, 50)) / 256;
-        for x in 95..105 {
-            assert!(
-                (at(x + 1) - at(x)).abs() * 3 <= raw,
-                "{x}: {} {}",
-                at(x),
-                at(x + 1)
-            );
-        }
-        assert!(at(100) > at(90));
-    }
-
-    #[test]
-    fn continuous_logs_track_the_integer_ones() {
-        assert_eq!(log2_q8(1), 0);
-        assert_eq!(log2_q8(1024), 10 * 256);
-        assert_eq!(log2_q8(1536), 10 * 256 + 128);
+        let steps = wet[95..106]
+            .windows(2)
+            .map(|w| i64::from(w[0].abs_diff(w[1])));
+        assert!(wet[100] > wet[95] && steps.max().unwrap() * 3 <= raw);
     }
 }

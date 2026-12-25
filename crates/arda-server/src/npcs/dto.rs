@@ -1,7 +1,7 @@
 //! Bodies of the world-people queries (goal 57; logic/16 §api-routes
 //! `NpcPage`). [`NpcPage`] and [`NpcEntry`] are the TypeScript mirrors;
 //! handlers serialise [`PageOut`], which borrows the domain `arda_npc::Npc`
-//! and writes the same JSON (tested below).
+//! and writes the same JSON (`tests/it/schemas.rs`).
 
 use crate::npc_dto;
 use schemars::JsonSchema;
@@ -65,37 +65,4 @@ pub struct PageOut {
     pub next_cursor: Option<String>,
     /// See [`NpcPage::scanned_settlements`].
     pub scanned_settlements: u32,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use arda_npc::{sample, Generator};
-
-    #[test]
-    fn the_wire_page_reads_as_its_mirror_unchanged() {
-        let (seed, settlement, buildings) = sample::market_town();
-        let g = Generator::new(seed, &settlement, &buildings).unwrap();
-        let npcs = (0..3)
-            .map(|p| {
-                let r = g.resident(p).unwrap();
-                EntryOut {
-                    npc_ref: format!("{}.{}.{}", settlement.id, r.home, r.index),
-                    settlement_id: settlement.id.to_string(),
-                    notable: r.notable,
-                    npc: g.npc_at(p).unwrap(),
-                }
-            })
-            .collect();
-        let out = PageOut {
-            format_version: NPC_PAGE_FORMAT,
-            npcs,
-            next_cursor: Some("1.3".into()),
-            scanned_settlements: 1,
-        };
-        let json = serde_json::to_value(&out).unwrap();
-        let mirror: NpcPage = serde_json::from_value(json.clone()).unwrap();
-        assert_eq!(serde_json::to_value(&mirror).unwrap(), json);
-        assert_eq!(mirror.npcs.len(), 3);
-    }
 }

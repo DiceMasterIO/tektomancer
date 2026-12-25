@@ -8,6 +8,13 @@
 
 mod terrain_interpolation;
 
+#[cfg(test)]
+#[path = "../../../tests/support/golden.rs"]
+mod golden;
+#[cfg(test)]
+#[path = "../../../tests/support/temp.rs"]
+mod temp;
+
 pub mod area;
 pub mod continent;
 pub mod formation;

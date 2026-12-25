@@ -8,6 +8,7 @@ mod channel_curve;
 mod channel_geometry;
 mod channels;
 mod hydrology_json;
+mod interpolate;
 mod overlay;
 mod overview;
 mod quality;
@@ -20,21 +21,19 @@ pub use atlas::{
     formed_river_rgb, AtlasFineWorldBounds, AtlasHalo, AtlasNeighbor, AtlasTerrain, ReliefGeometry,
     ReliefSurface, SALT_CRUST, SALT_MUDFLAT, SALT_NONE, SALT_SALINE_LAKE,
 };
-pub use carto::{
-    render_area_png, render_area_png_to, render_area_png_to_atlas, render_area_png_to_with_overlay,
-    render_overview_png,
-};
+pub use carto::{render_area_png, render_area_png_to_with_overlay};
 pub use channels::AreaImageScale;
 pub use json::{area_json, SCHEMA_VERSION};
 pub use overlay::{BandOverlay, AREA_OVERLAY_ROWS};
 pub use overview::{
-    write_atlas_overview_png, write_atlas_overview_png_with_channels,
-    write_atlas_overview_png_with_channels_formed, write_atlas_overview_png_with_channels_oblique,
-    write_atlas_overview_png_with_channels_overlay, write_atlas_overview_png_with_channels_recipe4,
-    write_overview_png, write_overview_png_with_overlay, AtlasChannelLook, ObliqueRelief,
-    ObliqueReliefBuilder, OverviewChannelContext, OverviewRaster, DEFAULT_TILT_Q12,
+    write_atlas_overview_png_with_channels_oblique, write_atlas_overview_png_with_channels_overlay,
+    write_overview_png_with_overlay, AtlasChannelLook, ObliqueRelief, ObliqueReliefBuilder,
+    OverviewChannelContext, OverviewRaster, DEFAULT_TILT_Q12,
 };
 pub use quality::ImageQuality;
+
+#[cfg(test)]
+mod tests;
 
 use thiserror::Error;
 
@@ -87,9 +86,6 @@ pub enum RenderError {
         /// Serializer failure.
         reason: String,
     },
-    /// The world is missing its manifest.
-    #[error("refusing to export a partial world")]
-    PartialWorld,
     /// An overlay could not paint its rows.
     #[error("overlay failed: {reason}")]
     Overlay {
@@ -142,100 +138,4 @@ where
     }
     writer.finish().map_err(|_| RenderError::Png)?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use arda_core::{
-        AreaCells, Cell, GenerateConfig, HeightMm, Manifest, TerrainKind, ValidationStats,
-        FORMAT_VERSION,
-    };
-
-    fn manifest() -> Manifest {
-        Manifest {
-            format_version: FORMAT_VERSION,
-            arda_version: "0.1.0".to_owned(),
-            seed: 42,
-            config: GenerateConfig::MICRO,
-            areas_wide: 2,
-            areas_high: 4,
-            stats: ValidationStats {
-                land_fraction_permille: 600,
-                area_count: 8,
-                settlement_count: 0,
-                named_river_count: 0,
-                river_count: 0,
-            },
-            fine_terrain: None,
-        }
-    }
-
-    fn cells() -> AreaCells {
-        AreaCells::flat(Cell {
-            height: HeightMm::new(180_000),
-            terrain: TerrainKind::Land,
-            ..Cell::default()
-        })
-    }
-
-    #[test]
-    fn area_png_is_byte_identical_on_repeat() {
-        assert_eq!(
-            render_area_png(
-                &cells(),
-                &arda_core::AreaObjects::empty(),
-                GlobalCell { x: 0, y: 0 },
-                AreaImageScale::Preview
-            )
-            .unwrap(),
-            render_area_png(
-                &cells(),
-                &arda_core::AreaObjects::empty(),
-                GlobalCell { x: 0, y: 0 },
-                AreaImageScale::Preview
-            )
-            .unwrap()
-        );
-    }
-
-    #[test]
-    fn area_json_carries_the_schema_version_and_snake_case_keys() {
-        let json = area_json(
-            &manifest(),
-            1,
-            1,
-            &cells(),
-            &arda_core::AreaObjects::empty(),
-        )
-        .unwrap();
-        assert!(json.contains("\"schema_version\""));
-        assert!(json.contains("\"area_x\""));
-        assert!(json.contains("\"height_mm\""));
-        assert!(
-            !json.contains("areaX"),
-            "schema must be snake_case (logic/04)"
-        );
-    }
-
-    #[test]
-    fn json_is_byte_identical_on_repeat() {
-        let a = area_json(
-            &manifest(),
-            1,
-            1,
-            &cells(),
-            &arda_core::AreaObjects::empty(),
-        )
-        .unwrap();
-        let b = area_json(
-            &manifest(),
-            1,
-            1,
-            &cells(),
-            &arda_core::AreaObjects::empty(),
-        )
-        .unwrap();
-        assert_eq!(a, b);
-    }
 }

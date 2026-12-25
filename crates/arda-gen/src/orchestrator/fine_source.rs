@@ -12,7 +12,7 @@ use arda_core::{
 use thiserror::Error;
 
 use crate::{
-    continent::{bundles::coarse_height, ContinentGrid},
+    continent::{structural_relief::coarse_range_mm, surface::coarse_height, ContinentGrid},
     spectral::{calibration, filter_relief, white_noise, white_noise_world, SpectralError},
     spectral_composition::{compose_smooth_relief, forced_rim_taper_q32, FULL_RANGE_MM},
 };
@@ -21,24 +21,11 @@ use super::prepared_domain::PreparedDomain;
 
 /// Source lattice spacing inherited from the qualified 512²/20 km field.
 pub const FINE_SPACING_UM: u32 = 39_062_500;
-/// Fine-specific macro terrain with the qualified spectral gain. This is the raw
-/// source version; the valley-carved canonical field is recipe 4.
-pub const SOURCE_RECIPE_VERSION: u16 = 3;
 const MACRO_SPACING_UM: i64 = 100_000_000;
 const HEADER_BYTES: u128 = 88;
 const REFERENCE_SIDE: usize = 512;
 const REFERENCE_SPAN_MM: u32 = 3_000_000;
 const BUFFER_BYTES: u128 = 65_536;
-const OFFSETS: [(i32, i32); 8] = [
-    (0, 50),
-    (0, -50),
-    (50, 0),
-    (-50, 0),
-    (35, 35),
-    (35, -35),
-    (-35, 35),
-    (-35, -35),
-];
 
 /// Caller-admitted peak RAM and final terrain-file bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,22 +35,20 @@ pub struct FineSourceLimits {
     /// Exact serialized terrain file ceiling.
     pub max_file_bytes: u128,
 }
+impl FineSourceLimits {
+    /// The file ceiling alone, for a terrain whose RAM is admitted elsewhere.
+    #[must_use]
+    pub const fn file_only(self) -> Self {
+        Self {
+            max_ram_bytes: u128::MAX,
+            max_file_bytes: self.max_file_bytes,
+        }
+    }
+}
 
 /// Geometry and conservative resource envelope, computed before any output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FineSourcePlan {
-    /// Nominal request width, in micrometres.
-    pub nominal_width_um: u64,
-    /// Nominal request height, in micrometres.
-    pub nominal_height_um: u64,
-    /// Source coverage before rounding up to fine lattice points.
-    pub covered_width_um: u64,
-    /// Source coverage before rounding up to fine lattice points.
-    pub covered_height_um: u64,
-    /// Last stored fine X coordinate; may exceed the requested endpoint.
-    pub sampled_last_x_um: u64,
-    /// Last stored fine Y coordinate; may exceed the requested endpoint.
-    pub sampled_last_y_um: u64,
     /// Closed fine lattice width.
     pub fine_width: u32,
     /// Closed fine lattice height.
@@ -76,29 +61,6 @@ pub struct FineSourcePlan {
     pub admitted_peak_ram_bytes: u128,
     /// Header plus exact row-major i32 payload.
     pub file_bytes: u128,
-}
-
-/// Exact generation facts for a file that was successfully finalized.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FineSourceReceipt {
-    /// Source-composition recipe used for this persisted file.
-    pub recipe_version: u16,
-    /// Full 64-bit source seed.
-    pub world_seed: u64,
-    /// Deterministic validation attempt.
-    pub attempt: u8,
-    /// Admitted lattice and resource envelope.
-    pub plan: FineSourcePlan,
-    /// Physical sample interval in micrometres.
-    pub spacing_um: u32,
-    /// Native reference seed used only for fixed-gain calibration.
-    pub calibration_seed: u32,
-    /// Reference longest retained wavelength in fine samples.
-    pub reference_period_samples: u32,
-    /// Fixed reference relief span in millimetres.
-    pub reference_span_mm: u32,
-    /// Raw integer calibration denominator; serialized as decimal text.
-    pub calibration_raw_range: String,
 }
 
 /// Rejected source geometry, resource request, or file operation.
@@ -224,12 +186,6 @@ pub fn admit(
         });
     }
     Ok(FineSourcePlan {
-        nominal_width_um: nominal_w,
-        nominal_height_um: nominal_h,
-        covered_width_um: covered_w,
-        covered_height_um: covered_h,
-        sampled_last_x_um: (fine_w - 1) * u64::from(FINE_SPACING_UM),
-        sampled_last_y_um: (fine_h - 1) * u64::from(FINE_SPACING_UM),
         fine_width: u32::try_from(fine_w).map_err(|_| FineSourceError::ArithmeticOverflow)?,
         fine_height: u32::try_from(fine_h).map_err(|_| FineSourceError::ArithmeticOverflow)?,
         fft_width: u32::try_from(fft_w).map_err(|_| FineSourceError::ArithmeticOverflow)?,
@@ -258,19 +214,11 @@ fn macro_pair(
         let yi = i32::try_from(row).map_err(|_| FineSourceError::ArithmeticOverflow)?;
         for x in 0..width {
             let xi = i32::try_from(x).map_err(|_| FineSourceError::ArithmeticOverflow)?;
-            let base = HeightMm::new(coarse_height(grid, xi, yi));
-            let neighbors =
-                OFFSETS.map(|(dx, dy)| HeightMm::new(coarse_height(grid, xi + dx, yi + dy)));
-            let mut lo = i64::from(base.raw());
-            let mut hi = lo;
-            for height in neighbors {
-                let value = i64::from(height.raw());
-                lo = lo.min(value);
-                hi = hi.max(value);
-            }
-            macro_values.push(base);
+            let base = coarse_height(grid, xi, yi);
+            let range = coarse_range_mm(xi, yi, base, |x, y| coarse_height(grid, x, y));
+            macro_values.push(HeightMm::new(base));
             range_values.push(HeightMm::new(
-                i32::try_from((hi - lo).min(i64::from(FULL_RANGE_MM)))
+                i32::try_from(range.min(i64::from(FULL_RANGE_MM)))
                     .map_err(|_| FineSourceError::ArithmeticOverflow)?,
             ));
         }
@@ -287,7 +235,7 @@ fn macro_pair(
 
 /// Writes one recipe-3 raw source from a
 /// [`generate_continent_attempt_fine`](crate::continent::generate_continent_attempt_fine)
-/// macro grid without changing the normal world pipeline.
+/// macro grid; the valley-carved canonical field is recipe 4.
 ///
 /// `destination` must not exist. Output is left provisional if row writing
 /// fails; the caller owns temporary-name/atomic-publication policy.
@@ -298,41 +246,7 @@ pub fn generate(
     macro_grid: &ContinentGrid,
     destination: &Path,
     limits: FineSourceLimits,
-) -> Result<FineSourceReceipt, FineSourceError> {
-    generate_with_recipe(
-        seed,
-        attempt,
-        config,
-        macro_grid,
-        destination,
-        limits,
-        SOURCE_RECIPE_VERSION,
-    )
-}
-
-/// Reproduces the delivered recipe-2 raw source from the caller's legacy
-/// macro grid. Existing saved recipe-2 worlds remain readable regardless;
-/// this entry keeps their generator available for exact replay.
-pub fn generate_recipe2(
-    seed: u64,
-    attempt: u8,
-    config: GenerateConfig,
-    macro_grid: &ContinentGrid,
-    destination: &Path,
-    limits: FineSourceLimits,
-) -> Result<FineSourceReceipt, FineSourceError> {
-    generate_with_recipe(seed, attempt, config, macro_grid, destination, limits, 2)
-}
-
-fn generate_with_recipe(
-    seed: u64,
-    attempt: u8,
-    config: GenerateConfig,
-    macro_grid: &ContinentGrid,
-    destination: &Path,
-    limits: FineSourceLimits,
-    recipe_version: u16,
-) -> Result<FineSourceReceipt, FineSourceError> {
+) -> Result<(), FineSourceError> {
     let plan = admit(config, limits)?;
     let size = config.size_km();
     if macro_grid.width()
@@ -439,17 +353,7 @@ fn generate_with_recipe(
     }
     let mut buffered = writer.finish()?;
     buffered.flush()?;
-    Ok(FineSourceReceipt {
-        recipe_version,
-        world_seed: seed,
-        attempt,
-        plan,
-        spacing_um: FINE_SPACING_UM,
-        calibration_seed: 42,
-        reference_period_samples: scale.reference_period_samples(),
-        reference_span_mm: scale.span_mm(),
-        calibration_raw_range: scale.calibration_raw_range().to_string(),
-    })
+    Ok(())
 }
 
 #[cfg(test)]

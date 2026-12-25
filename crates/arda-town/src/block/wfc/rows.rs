@@ -66,15 +66,6 @@ type Trial = (usize, Squares, Vec<u8>);
 /// `(cell, tile)` squares of fixed pieces.
 type Squares = Vec<(usize, usize)>;
 
-fn dims(v: &Vocab, p: usize, o: u8) -> (i64, i64) {
-    let piece = &v.pieces[p];
-    if o.is_multiple_of(2) {
-        (piece.w, piece.h)
-    } else {
-        (piece.h, piece.w)
-    }
-}
-
 fn tile(v: &Vocab, p: usize, o: u8, px: i64, py: i64) -> Option<usize> {
     v.tiles
         .iter()
@@ -87,7 +78,7 @@ fn spots(order: Order, v: &Vocab, p: usize, rect: [i64; 4], reserve: i64) -> Vec
     let (w, d) = (x1 - x0, y1 - y0);
     match order {
         Order::Pews => {
-            let (pw, _) = dims(v, p, 0);
+            let (pw, _) = v.pieces[p].dims(0);
             // A central aisle of one square (odd widths) or two (even).
             let (al, ar) = if w >= 5 {
                 let c = x0 + (w - 1) / 2;
@@ -130,7 +121,7 @@ fn spots(order: Order, v: &Vocab, p: usize, rect: [i64; 4], reserve: i64) -> Vec
                 .iter()
                 .filter(|o| v.pieces[p].orients.contains(o))
                 .flat_map(|&o| {
-                    let (rw, rh) = dims(v, p, o);
+                    let (rw, rh) = v.pieces[p].dims(o);
                     let mut run = Vec::new();
                     if long_x {
                         let y = if o == 0 { y0 } else { y1 - rh };
@@ -160,7 +151,7 @@ fn spots(order: Order, v: &Vocab, p: usize, rect: [i64; 4], reserve: i64) -> Vec
                 .into_iter()
                 .filter(|o| v.pieces[p].orients.contains(o))
             {
-                let (rw, rh) = dims(v, p, o);
+                let (rw, rh) = v.pieces[p].dims(o);
                 for (dx, dy) in [(1, 1), (2, 1), (1, 2), (2, 2)] {
                     let mut spots = Vec::new();
                     let mut y = y0 + dy;
@@ -191,7 +182,7 @@ fn end_walls(v: &Vocab, p: usize, rect: [i64; 4], gap: i64) -> Vec<Spot> {
         .into_iter()
         .filter(|o| v.pieces[p].orients.contains(o))
     {
-        let (rw, rh) = dims(v, p, o);
+        let (rw, rh) = v.pieces[p].dims(o);
         if long_x {
             let x = if o == 3 { x0 } else { x1 - rw };
             let mut y = y0 + 2;
@@ -263,7 +254,7 @@ impl Ctx<'_, '_> {
     /// when it fits.
     fn fit(&self, p: usize, spot: Spot) -> Option<(Squares, Vec<usize>)> {
         let (ax, ay, o) = spot;
-        let (rw, rh) = dims(self.v, p, o);
+        let (rw, rh) = self.v.pieces[p].dims(o);
         let lay = self.f.layout;
         let mut out = Vec::new();
         let mut fronts = Vec::new();
@@ -389,12 +380,7 @@ pub fn apply(
             is_fixed[i] = true;
         }
     }
-    let walk = (0..v.tiles.len())
-        .filter(|&t| v.walkable(t))
-        .fold(TileSet::empty(), |mut s, t| {
-            s.insert(t);
-            s
-        });
+    let walk = v.tiles_where(|t, _| v.walkable(t));
     for &i in &fixed.open {
         if let Some(d) = domains.get_mut(i) {
             if !is_fixed[i] && d.meets(&walk) {
@@ -450,14 +436,7 @@ pub type Laid = ([i64; 4], Vec<(i64, i64, u8)>);
 #[must_use]
 pub fn laid_out(p: &super::indoor::Plan<'_>, tag: &str, name: &str) -> Vec<Laid> {
     let (v, f) = &p.furnished;
-    let w = p
-        .layout
-        .rooms
-        .iter()
-        .map(|r| r.rect[2])
-        .max()
-        .unwrap_or(1)
-        .max(1);
+    let w = p.layout.width();
     p.layout
         .rooms
         .iter()

@@ -70,7 +70,6 @@ fn cold(operations: u64, initial: u64) -> Result<(u128, u64)> {
 /// # Errors
 /// Rejects invalid requests, unrepresentable counts/paths or any complete resource sum
 /// beyond the supplied public limits before the caller creates its output transaction.
-#[allow(clippy::too_many_lines)]
 pub fn admit(
     config: GenerateConfig,
     scratch: &Path,
@@ -444,3 +443,6 @@ pub fn admit(
         reservations,
     })
 }
+
+#[cfg(test)]
+mod tests;

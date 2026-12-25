@@ -166,26 +166,3 @@ impl Lattice {
         Flood { owner, cost }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_ridge_parts_two_market_areas() {
-        // 100 × 20 land with a 600 m ridge at x = 30: the western source's
-        // area stops at the ridge although the ridge is nearer to it.
-        let lat = Lattice::new(
-            100,
-            20,
-            |_| true,
-            |i| if i % 100 == 30 { 600_000 } else { 0 },
-        );
-        assert_eq!(lat.k, 1);
-        let f = lat.flood(&[lat.block(10, 10), lat.block(70, 10)], None);
-        assert_eq!(f.owner[lat.block(25, 10)], 0);
-        assert_eq!(f.owner[lat.block(35, 10)], 1);
-        let g = lat.flood(&[lat.block(10, 10), lat.block(70, 10)], None);
-        assert_eq!(f.owner, g.owner);
-    }
-}

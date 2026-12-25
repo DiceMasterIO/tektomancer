@@ -6,6 +6,7 @@ use crate::data::content::IdealEntry;
 use crate::data::Data;
 use crate::npc::{Ideal, Personality};
 use crate::rng::Rng;
+use arda_names::ortho::capitalise_first;
 
 /// Weight of an ideal that suits the job, against 1 for any other allowed one.
 const AFFINITY_WEIGHT: u32 = 4;
@@ -91,7 +92,7 @@ pub(crate) fn generate(
     let adjectives: Vec<&str> = traits.iter().map(|t| t.short.as_str()).collect();
     let summary = format!(
         "{} {} who {}, but {}.",
-        capitalise(&adjectives.join(" and ")),
+        capitalise_first(&adjectives.join(" and ")),
         title.to_lowercase(),
         ideal.map_or("keeps to themselves", |i| i.short.as_str()),
         flaw.map_or("has no great faults", |f| f.short.as_str()),
@@ -117,11 +118,4 @@ pub(crate) fn generate(
         mannerism,
         summary,
     }
-}
-
-fn capitalise(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |f| {
-        f.to_uppercase().collect::<String>() + chars.as_str()
-    })
 }

@@ -33,6 +33,39 @@ pub(crate) fn alloc<T: Clone + Default>(count: usize) -> Result<Vec<T>, Formatio
     Ok(v)
 }
 
+/// `f(x_um, y_um)` at every node of a lattice of the given size.
+pub(super) fn at_nodes<T: Clone + Default + Send>(
+    width: usize,
+    height: usize,
+    spacing_um: i64,
+    f: impl Fn(i64, i64) -> T + Sync,
+) -> Result<Vec<T>, FormationError> {
+    let mut out = alloc(width * height)?;
+    out.par_iter_mut().enumerate().for_each(|(i, v)| {
+        *v = f(
+            (i % width) as i64 * spacing_um,
+            (i / width) as i64 * spacing_um,
+        );
+    });
+    Ok(out)
+}
+
+/// The nodes of a `width x height` lattice within `r` nodes of `(cx, cy)` on
+/// both axes and at least `margin` nodes inside the rim: index and offset
+/// from the centre, row by row.
+pub(super) fn window(
+    (width, height): (usize, usize),
+    (cx, cy): (i64, i64),
+    r: i64,
+    margin: i64,
+) -> impl Iterator<Item = (usize, i64, i64)> {
+    let (w, h) = (width as i64, height as i64);
+    ((cy - r).max(margin)..=(cy + r).min(h - 1 - margin)).flat_map(move |y| {
+        ((cx - r).max(margin)..=(cx + r).min(w - 1 - margin))
+            .map(move |x| (y as usize * width + x as usize, x - cx, y - cy))
+    })
+}
+
 impl Lattice {
     /// Zeroed lattice.
     ///
@@ -48,6 +81,19 @@ impl Lattice {
             spacing_um,
             z: alloc(count)?,
         })
+    }
+
+    /// Area of one cell in whole square metres, at least one.
+    #[must_use]
+    pub fn cell_m2(&self) -> u64 {
+        let mm = u64::try_from(self.spacing_um / 1000).unwrap_or(0);
+        (mm * mm / 1_000_000).max(1)
+    }
+
+    /// Catchment of `cells` cells in km², rounded down.
+    #[must_use]
+    pub fn km2(&self, cells: u32) -> u64 {
+        u64::from(cells) * self.cell_m2() / 1_000_000
     }
 
     #[inline]
@@ -229,45 +275,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catmull_weights_partition_unity_and_interpolate_nodes() {
+    fn upsampling_reproduces_nodes_and_linear_ramps() {
+        assert_eq!(catmull_weights(0), [0, 65_536, 0, 0]);
         for t in [0, 1, 16_384, 32_768, 65_535] {
             assert_eq!(catmull_weights(t).iter().sum::<i64>(), 65_536);
         }
-        assert_eq!(catmull_weights(0), [0, 65_536, 0, 0]);
-    }
-
-    #[test]
-    fn upsample_reproduces_nodes_and_linear_ramps() {
         let mut g = Lattice::new(8, 8, 1_000_000).unwrap();
-        for y in 0..8 {
-            for x in 0..8 {
-                g.z[y * 8 + x] = i32::try_from(1000 * x + 300 * y).unwrap();
-            }
+        for (i, z) in g.z.iter_mut().enumerate() {
+            *z = i32::try_from(1000 * (i % 8) + 300 * (i / 8)).unwrap();
         }
         let f = g.resample_warped(15, 15, 500_000, 0, 1, 0).unwrap();
         // Interior only: the clamped edge is not a linear extrapolation.
-        for y in 3..12 {
-            for x in 3..12 {
-                let expect = i32::try_from(500 * x + 150 * y).unwrap();
-                assert!((f.z[y * 15 + x] - expect).abs() <= 1, "{x},{y}");
-            }
+        for (x, y) in (3..12).flat_map(|x| (3..12).map(move |y| (x, y))) {
+            let want = i32::try_from(500 * x + 150 * y).unwrap();
+            assert!((f.z[y * 15 + x] - want).abs() <= 1, "{x},{y}");
         }
     }
 
     #[test]
-    fn bounded_sample_never_overshoots_a_cliff() {
-        // A 1.5 km coast cliff above a -30 m shelf: the plain cubic
-        // undershoots the shelf beside the cliff, the bounded one never
-        // leaves the range of the enclosing nodes.
+    fn bounded_sampling_never_overshoots_a_cliff() {
+        // A 1.5 km coast cliff above a -30 m shelf.
         let mut g = Lattice::new(8, 4, 1_000_000).unwrap();
-        for y in 0..4 {
-            for x in 0..8 {
-                g.z[y * 8 + x] = if x < 4 { 1_500_000 } else { -30_000 };
-            }
+        for (i, z) in g.z.iter_mut().enumerate() {
+            *z = if i % 8 < 4 { 1_500_000 } else { -30_000 };
         }
         let y = 1_500_000;
-        let x = 4_300_000;
-        assert!(g.sample_um(x, y) < -30_000, "cubic undershoot expected");
+        assert!(g.sample_um(4_300_000, y) < -30_000);
         for x in (0..7_000_000).step_by(50_000) {
             let v = g.sample_um_bounded(x, y);
             assert!((-30_000..=1_500_000).contains(&v), "{x}: {v}");
@@ -276,23 +309,19 @@ mod tests {
     }
 
     #[test]
-    fn blur_preserves_constants_and_is_thread_independent() {
+    fn blur_keeps_constants_and_ignores_the_thread_count() {
         let (w, h) = (97, 53);
         let src: Vec<i32> = (0..w * h)
             .map(|i| i32::try_from((i * 7919) % 1000).unwrap())
             .collect();
-        let mut tmp = vec![0; w * h];
-        let mut a = vec![0; w * h];
+        let (mut tmp, mut a, mut b) = (vec![0; w * h], vec![0; w * h], vec![0; w * h]);
         blur_into(&src, w, h, 5, &mut tmp, &mut a);
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(1)
-            .build()
-            .unwrap();
-        let mut b = vec![0; w * h];
-        pool.install(|| blur_into(&src, w, h, 5, &mut tmp, &mut b));
+        let one = rayon::ThreadPoolBuilder::new().num_threads(1);
+        one.build()
+            .unwrap()
+            .install(|| blur_into(&src, w, h, 5, &mut tmp, &mut b));
         assert_eq!(a, b);
-        let flat = vec![1234; w * h];
-        blur_into(&flat, w, h, 9, &mut tmp, &mut b);
+        blur_into(&vec![1234; w * h], w, h, 9, &mut tmp, &mut b);
         assert!(b.iter().all(|&v| v == 1234));
     }
 }

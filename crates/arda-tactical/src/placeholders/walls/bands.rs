@@ -10,7 +10,7 @@
 
 use super::Kit;
 use crate::noise::{fbm, hash2, mix as mix64, unit};
-use crate::placeholders::material::{drift, leafy, stone, wood, Rng};
+use crate::placeholders::material::{drift, end_grain, leafy, stone, wood, Rng};
 use crate::placeholders::paint::{blob, circle, rbox, tone, Rgb};
 use crate::placeholders::relief::{bevel, bumpy, dome, Bounds, Relief, INK, SOFT_INK};
 use crate::placeholders::vegetation::rocks::rock;
@@ -252,16 +252,12 @@ fn palisade(r: &mut Relief, kit: &Kit, seed: u64, f: Frame, (u0, u1): (f32, f32)
             INK,
         );
         let end = tone(kit.joint, 0.9 + 0.2 * unit(hash2(seed, i, 5)));
-        let rings = move |px: f32, py: f32, _d: f32| {
-            let d = ((px - x) * (px - x) + (py - y) * (py - y)).sqrt();
-            tone(end, if (d / 2.4).fract() < 0.3 { 0.86 } else { 1.0 })
-        };
         // The sharpened point: a cone rising to a lit tip.
         let (tip, cr) = (rad * 0.9, rad * 0.68);
         r.part(
             Bounds::around(x, y, rad),
             circle(x, y, cr),
-            rings,
+            end_grain((x, y), end, 2.4, 0.3, 0.86),
             move |_, _, d| rad * 0.5 + tip * (-d / cr).clamp(0.0, 1.0),
             SOFT_INK,
         );

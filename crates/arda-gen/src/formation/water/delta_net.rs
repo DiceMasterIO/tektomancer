@@ -22,7 +22,8 @@
 
 use super::super::lattice::Lattice;
 use super::geom::{
-    carve_disc, hash3, isqrt_i, m_to_q8, pick, rotate, sin_q14, unit, CELL_Q8, ONE_Q14, TURN,
+    carve_disc, hash3, height_at, isqrt_i, length, m_to_q8, noise_1d, pick, rotate, sin_q14, unit,
+    CELL_Q8, ONE_Q14, TURN,
 };
 
 /// Levee crest above the local plain at the apex and at the lobe edge, mm.
@@ -116,7 +117,7 @@ pub fn grow(
             };
             let base = unit(heading.0 * 3 + radial.0, heading.1 * 3 + radial.1);
             let swing = omega * sin_q14(phase0 + s * TURN / lam.max(1)) / ONE_Q14;
-            let drift = TURN * 25 / 360 * wander(h, done + s, knot) / 1_000;
+            let drift = TURN * 25 / 360 * noise_1d(h, 5, done + s, knot) / 1_000;
             let hd = rotate(base, swing + drift);
             pos = (pos.0 + hd.0 * ds / ONE_Q14, pos.1 + hd.1 * ds / ONE_Q14);
             s += ds;
@@ -142,7 +143,7 @@ pub fn grow(
             }
             if inside(pos) {
                 outside = 0;
-            } else if super::geom::height_at(g, pos) > 0 {
+            } else if height_at(g, pos) > 0 {
                 // Off the fan onto older land: the channel ends, it never
                 // trenches the valley sides.
                 points.pop();
@@ -165,15 +166,6 @@ pub fn grow(
         });
     }
     out
-}
-
-/// Smooth 1-D noise in −1000..=1000 over `t` with knots every `period`.
-fn wander(seed: u64, t: i64, period: i64) -> i64 {
-    let period = period.max(1);
-    let (k, f) = (t.div_euclid(period), t.rem_euclid(period) * 1000 / period);
-    let at = |k: i64| pick(hash3(seed, k, 5), 2_001) as i64 - 1_000;
-    let sf = f * f * (3_000 - 2 * f) / 1_000_000;
-    at(k) + (at(k + 1) - at(k)) * sf / 1000
 }
 
 /// Raises natural levees along `channels` over the plain nodes `plain`:
@@ -204,7 +196,7 @@ pub fn levees(g: &mut Lattice, channels: &[Channel], plain: &[(usize, i64, i32)]
                 {
                     let (x, yy) = ((j % w) as i64, (j / w) as i64);
                     let (dx, dy) = (x * CELL_Q8 - p.0, yy * CELL_Q8 - p.1);
-                    let d = isqrt_i(i128::from(dx * dx + dy * dy));
+                    let d = length(dx, dy);
                     if d > reach {
                         continue;
                     }
@@ -231,7 +223,7 @@ pub fn cut(g: &mut Lattice, channels: &[Channel]) -> bool {
     for ch in channels {
         let mut reached = false;
         for &p in &ch.points {
-            let surface = i64::from(super::geom::height_at(g, p));
+            let surface = i64::from(height_at(g, p));
             if surface <= 0 {
                 reached = true;
                 continue;
@@ -271,10 +263,10 @@ pub fn cut(g: &mut Lattice, channels: &[Channel]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
 
     #[test]
-    fn large_fans_grow_forking_sinuous_distributaries() {
-        // Regression (seed-42 full size: three straight rays from the apex).
+    fn a_large_fan_of_distributaries_is_pinned() {
         let g = Lattice::new(1_200, 1_200, 39_062_500).unwrap();
         let apex = (600 * CELL_Q8, 100 * CELL_Q8);
         let reach = m_to_q8(&g, 18_000);
@@ -283,31 +275,10 @@ mod tests {
             dy >= 0 && dx * dx + dy * dy <= reach * reach
         };
         let chans = grow(&g, apex, (0, ONE_Q14), reach, 50, 11, &inside);
-        assert!(
-            chans.len() >= 7,
-            "three forks deep: {} channels",
-            chans.len()
-        );
-        assert!(chans.iter().any(|c| c.generation == 3));
-        for c in chans.iter().filter(|c| c.points.len() > 200) {
-            let len: i64 = c
-                .points
-                .windows(2)
-                .map(|w| {
-                    isqrt_i(i128::from(
-                        (w[1].0 - w[0].0).pow(2) + (w[1].1 - w[0].1).pow(2),
-                    ))
-                })
-                .sum();
-            let (a, b) = (c.points[0], c.points[c.points.len() - 1]);
-            let chord = isqrt_i(i128::from((b.0 - a.0).pow(2) + (b.1 - a.1).pow(2)));
-            assert!(
-                len * 1_000 >= chord * 1_050,
-                "sinuosity {}‰",
-                len * 1_000 / chord.max(1)
-            );
-        }
+        assert!(chans.iter().any(|c| c.generation == 3), "three forks deep");
         // Small fans keep a single channel.
         assert_eq!(generations(2_000), 0);
+        let out: Vec<_> = chans.iter().map(|c| (c.generation, &c.points)).collect();
+        crate::golden::check("form_delta_net", [case("fan", &out)]);
     }
 }

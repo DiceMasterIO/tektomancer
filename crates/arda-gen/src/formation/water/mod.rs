@@ -3,7 +3,7 @@
 //!
 //! After the first final drainage fill, the main-stem network of the fine
 //! lattice is extracted and shaped in two phases, with a drainage fill
-//! between them ([`shape_channels`], then [`shape_basins`]):
+//! between them ([`shape_channels_recipe`], then [`shape_basins`]):
 //! - braided belts where slope exceeds the Leopold–Wolman threshold, bed
 //!   load is plentiful (piedmont or proglacial) and the valley opens;
 //! - free meanders on alluvial floors below that threshold, with oxbow
@@ -206,13 +206,6 @@ pub fn record_basins(
 /// Sink lookup bucket: wider than any protected radius.
 const BUCKET_UM: i64 = 2_000_000_000;
 
-/// Lattice cell area in whole square metres.
-#[must_use]
-pub fn cell_m2(g: &Lattice) -> u64 {
-    let mm = u64::try_from(g.spacing_um / 1000).unwrap_or(0);
-    (mm * mm / 1_000_000).max(1)
-}
-
 /// Mean discharge of a catchment at [`NOMINAL_RUNOFF_MM`].
 #[must_use]
 pub fn nominal_discharge(km2: u64) -> DischargeMilli {
@@ -220,7 +213,7 @@ pub fn nominal_discharge(km2: u64) -> DischargeMilli {
     DischargeMilli::new(km2 * NOMINAL_RUNOFF_MM * 1_000_000 / 31_557_600)
 }
 
-/// Channels shaped by [`shape_channels`], awaiting [`shape_basins`].
+/// Channels shaped by [`shape_channels_recipe`], awaiting [`shape_basins`].
 pub struct Shaped {
     streams: Vec<network::Stream>,
     area: Vec<u32>,
@@ -234,21 +227,7 @@ pub struct Shaped {
 /// mountainous). `runoff` weights (recipe 7) size channels from real
 /// runoff instead of [`NOMINAL_RUNOFF_MM`]. Drain the lattice again before
 /// [`shape_basins`], so pits the channels leave never merge with a
-/// deliberate basin.
-///
-/// # Errors
-/// Allocation failure.
-pub fn shape_channels(
-    g: &mut Lattice,
-    relief_q8: &[u8],
-    seed: u64,
-    features: &mut WaterFeatures,
-    runoff: Option<&[u16]>,
-) -> Result<Shaped, FormationError> {
-    shape_channels_recipe(g, relief_q8, seed, features, runoff, false)
-}
-
-/// [`shape_channels`]; with `v9` (recipe 9, review 3.1-8) braided belts and
+/// deliberate basin. With `v9` (recipe 9, review 3.1-8) braided belts and
 /// meander courses are graded to the bed as it stood before planing
 /// ([`braid::apply`], [`meander::apply`]).
 ///
@@ -263,7 +242,7 @@ pub fn shape_channels_recipe(
     v9: bool,
 ) -> Result<Shaped, FormationError> {
     let net = network::build(g, runoff)?;
-    let min_cells = u32::try_from(STREAM_MIN_KM2 * 1_000_000 / cell_m2(g)).unwrap_or(u32::MAX);
+    let min_cells = u32::try_from(STREAM_MIN_KM2 * 1_000_000 / g.cell_m2()).unwrap_or(u32::MAX);
     let smooth = usize::try_from(geom::m_to_q8(g, 400) / geom::CELL_Q8).unwrap_or(1);
     let mut streams = network::streams(g, &net, min_cells, smooth.max(1));
     // Largest rivers first, so tributaries adapt to the carved trunks.
@@ -322,23 +301,12 @@ pub fn shape_basins(
     )
 }
 
-/// Both phases without the intermediate drainage (tests and tools).
+/// Both phases without the intermediate drainage, with the recipe-9 belt
+/// grading when `v9`.
 ///
 /// # Errors
 /// Allocation failure.
-pub fn shape(
-    g: &mut Lattice,
-    relief_q8: &[u8],
-    seed: u64,
-    features: &mut WaterFeatures,
-) -> Result<(), FormationError> {
-    shape_recipe(g, relief_q8, seed, features, false)
-}
-
-/// [`shape`] with the recipe-9 belt grading when `v9`.
-///
-/// # Errors
-/// Allocation failure.
+#[cfg(test)]
 pub fn shape_recipe(
     g: &mut Lattice,
     relief_q8: &[u8],
@@ -372,14 +340,14 @@ mod unit_tests {
             });
         }
         f.index();
-        assert!(f.is_sink(5_000_000_000, 1_050_000_000));
-        assert!(!f.is_sink(5_000_000_000, 1_080_000_000));
-        assert!(f.is_sink(9_070_000_000, 1_000_000_000));
-        assert!(!f.is_sink(7_000_000_000, 1_000_000_000));
-    }
-
-    #[test]
-    fn nominal_discharge_scales_with_catchment() {
+        let found = [
+            (5_000_000_000, 1_050_000_000),
+            (5_000_000_000, 1_080_000_000),
+            (9_070_000_000, 1_000_000_000),
+            (7_000_000_000, 1_000_000_000),
+        ]
+        .map(|(x, y)| f.is_sink(x, y));
+        assert_eq!(found, [true, false, true, false]);
         // 100 km² at 500 mm/yr: 1.584 m³/s.
         assert_eq!(nominal_discharge(100).raw(), 1_584);
     }

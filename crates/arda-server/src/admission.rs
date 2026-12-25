@@ -189,51 +189,34 @@ fn dir_bytes(dir: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::temp::Temp;
 
     #[test]
-    fn the_pipeline_bound_counts_every_holder() {
-        let p = pipeline_bytes(&PipelineLimits::default());
-        assert!(p >= COMPOSE_SLOTS as u64 * COMPOSE_TRANSIENT_BYTES);
-        assert!(p >= refine_source::admitted_bytes() + PLAN_CACHE_BYTES);
-        assert!(p < 2 << 30, "{p}");
+    fn the_pipeline_has_a_fixed_bound() {
+        assert_eq!(pipeline_bytes(&PipelineLimits::default()) >> 20, 1_848);
     }
 
+    /// A parsed file takes twice its text. `notables.json` in lines is
+    /// charged three times its first line, the index, which is always held.
     #[test]
-    fn the_notables_index_and_its_lines_are_charged_apart() {
-        // OI-51: an indexed `notables.json` holds its parsed header index
-        // from startup and each settlement's line once it is asked for.
-        let lib = Library::load_stack(&std::path::PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/tactical/placeholder"
-        )))
-        .unwrap();
-        let dir = std::env::temp_dir().join(format!("arda-admission-{}", std::process::id()));
-        let soc = dir.join("society");
-        std::fs::create_dir_all(&soc).unwrap();
-        let mut header = "{\"format_version\":2,\"index\":[],\"settlements\":[".to_owned();
-        header.insert_str(1, &" ".repeat(1000 - header.len()));
-        let body = "x".repeat(9000);
-        std::fs::write(soc.join("notables.json"), format!("{header}\n{body}")).unwrap();
-        std::fs::write(soc.join("settlements.json"), "y".repeat(500)).unwrap();
-        let r = Resident::measure(&lib, &dir, (8, 8), None);
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(
-            r.society,
-            500 * SOCIETY_FACTOR + 1001 * NOTABLES_INDEX_FACTOR + 9000 * SOCIETY_FACTOR
-        );
-    }
-
-    #[test]
-    fn the_largest_plan_is_charged_once_beyond_the_plan_budget() {
-        let lib = Library::load_stack(&std::path::PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/tactical/placeholder"
-        )))
-        .unwrap();
-        let none = Resident::measure(&lib, Path::new("/nonexistent"), (8, 8), None);
-        assert_eq!(none.plans, 0);
-        let big = Resident::measure(&lib, Path::new("/nonexistent"), (8, 8), Some(500 << 20));
-        assert_eq!(big.plans, 500 << 20);
-        assert!(big.library > 0 && big.shore == 64 * SHORE_COPIES);
+    fn a_world_is_measured_by_its_files() {
+        let world = Temp::new();
+        let art = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tactical/placeholder");
+        let library = Library::load_stack(&art).unwrap();
+        let measure = |plan| Resident::measure(&library, &world, (8, 6), plan);
+        let bare = measure(None);
+        assert_eq!((bare.library, bare.shore), (library_bytes(&library), 96));
+        assert_eq!((bare.library >> 20, bare.society, bare.plans), (89, 0, 0));
+        let society = world.join("society");
+        std::fs::create_dir(&society).unwrap();
+        let write = |name: &str, text: &str| std::fs::write(society.join(name), text).unwrap();
+        let (lines, index) = ("x\n".repeat(5_000), "{\"index\":[],\"settlements\":[\n");
+        write("settlements.json", &lines);
+        write("notables.json", &lines);
+        assert_eq!(measure(Some(7)).society, 2 * 20_000);
+        write("notables.json", &format!("{index}{lines}"));
+        let held = 2 * 20_000 + 3 * index.len() as u64;
+        assert_eq!(measure(Some(7)).society, held);
+        assert_eq!(measure(Some(7)).total(), bare.library + 96 + held + 7);
     }
 }

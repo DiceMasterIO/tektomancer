@@ -1,37 +1,36 @@
 //! Paged lookup of a parent's child span in the finished span file, and the
 //! 24-byte span row codec.
 use super::*;
+use std::io::{Read, Seek, SeekFrom};
 
 impl DiskChildLinks {
     fn span_row(&mut self, index: u64) -> Result<(u64, TableSpan)> {
+        let Stage::Ready { file, spans, links } = &mut self.stage else {
+            return Err(ChildError::Invalid("unfinished"));
+        };
         let page = index / PAGE_ROWS;
         if self.cache_page != Some(page) {
             let first = mul(page, PAGE_ROWS)?;
-            let rows = (self.span_count - first).min(PAGE_ROWS);
+            let rows = (*spans - first).min(PAGE_ROWS);
             let bytes = size(mul(rows, 24)?)?;
             self.budget.io(0)?;
-            let file = self
-                .span_file
-                .as_mut()
-                .ok_or(ChildError::Invalid("missing span file"))?;
             file.seek(SeekFrom::Start(mul(first, 24)?))?;
             self.budget.io(bytes)?;
             file.read_exact(&mut self.cache[..bytes])?;
+            let mut start = None;
             let mut previous = None;
-            for row in self.cache[..bytes].as_chunks::<24>().0 {
-                let (p, s) = decode_span(row, self.count)?;
-                if let Some((old, prior)) = previous {
-                    if self.budget.compare(&old, &p)? != Ordering::Less || prior != s.offset {
+            for row in self.cache[..bytes].as_chunks().0 {
+                let (parent, span) = decode_span(row, *links)?;
+                if let Some((old, end)) = previous {
+                    if self.budget.compare(&old, &parent)? != Ordering::Less || end != span.offset {
                         return Err(ChildError::Corrupt("span page order"));
                     }
                 }
-                previous = Some((p, add(s.offset, s.count)?));
+                start = start.or(Some(span.offset));
+                previous = Some((parent, add(span.offset, span.count)?));
             }
-            let (_, initial) = decode_span(&self.cache[..24], self.count)?;
-            let (_, final_row) = decode_span(&self.cache[bytes - 24..bytes], self.count)?;
-            if (first == 0 && initial.offset != 0)
-                || (first + rows == self.span_count
-                    && add(final_row.offset, final_row.count)? != self.count)
+            if (first == 0 && start != Some(0))
+                || (first + rows == *spans && previous.is_none_or(|(_, end)| end != *links))
             {
                 return Err(ChildError::Corrupt("span coverage"));
             }
@@ -42,7 +41,7 @@ impl DiskChildLinks {
         if at >= self.cache_rows {
             return Err(ChildError::Corrupt("span row index"));
         }
-        decode_span(&self.cache[at * 24..(at + 1) * 24], self.count)
+        decode_span(&self.cache.as_chunks().0[at], *links)
     }
     /// Returns the exact child slice; an absent parent has canonical span `(0,0)`.
     ///
@@ -53,12 +52,11 @@ impl DiskChildLinks {
         self.abort(result)
     }
     fn span_inner(&mut self, parent: BasinId) -> Result<TableSpan> {
-        match self.stage {
-            Stage::Ready => {}
-            Stage::Writing => return Err(ChildError::Invalid("unfinished")),
+        let (mut lo, mut hi) = match self.stage {
+            Stage::Ready { spans, .. } => (0, spans),
+            Stage::Writing(_) => return Err(ChildError::Invalid("unfinished")),
             Stage::Poisoned => return Err(ChildError::Poisoned),
-        }
-        let (mut lo, mut hi) = (0, self.span_count);
+        };
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
             let (key, value) = self.span_row(mid)?;
@@ -88,26 +86,11 @@ pub(super) fn write_span(
     bytes[16..].copy_from_slice(&count.to_le_bytes());
     writer.row(&bytes, budget)
 }
-pub(super) fn decode_span(bytes: &[u8], total: u64) -> Result<(u64, TableSpan)> {
-    if bytes.len() != 24 {
-        return Err(ChildError::Corrupt("span width"));
-    }
-    let mut values = [0u64; 3];
-    for (i, v) in values.iter_mut().enumerate() {
-        *v = u64::from_le_bytes(
-            bytes[i * 8..i * 8 + 8]
-                .try_into()
-                .map_err(|_| ChildError::Corrupt("span integer"))?,
-        );
-    }
-    if values[2] == 0 || add(values[1], values[2])? > total {
+fn decode_span(row: &[u8; SPAN_BYTES], links: u64) -> Result<(u64, TableSpan)> {
+    let words = row.as_chunks::<8>().0;
+    let [parent, offset, count] = [0, 1, 2].map(|i| u64::from_le_bytes(words[i]));
+    if count == 0 || add(offset, count)? > links {
         return Err(ChildError::Corrupt("span bounds"));
     }
-    Ok((
-        values[0],
-        TableSpan {
-            offset: values[1],
-            count: values[2],
-        },
-    ))
+    Ok((parent, TableSpan { offset, count }))
 }

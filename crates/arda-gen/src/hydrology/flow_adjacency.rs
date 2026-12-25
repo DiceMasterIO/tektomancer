@@ -1,8 +1,8 @@
 //! Bounded read-only adjacency for final flow metrics and saved physical edges.
 #![deny(missing_docs)]
 
-use super::fine_flow::{FlowStore, DIRECTIONS};
-use super::routing::{CellIndex, Extent, OutletKind, Receiver, RoutingStore};
+use super::fine_flow::FlowStore;
+use super::routing::{CellIndex, OutletKind, Receiver, RoutingStore};
 use arda_core::hydrology::Litres;
 
 /// Maximum routing/flow record reads in one incident query; callers reserve this before calling.
@@ -36,19 +36,6 @@ pub enum AdjacencyError<R, F> {
 /// Fixed-size result retaining the original two backend error types.
 pub type IncidentResult<R, F> = Result<[Option<MetricEdge>; 9], AdjacencyError<R, F>>;
 
-fn neighbor(extent: Extent, at: CellIndex, direction: usize) -> Option<CellIndex> {
-    let last = CellIndex::new(extent.cells() - 1, extent)?;
-    let (max_x, max_y) = extent.coordinates(last);
-    let (x, y) = extent.coordinates(at);
-    let (dx, dy) = DIRECTIONS[direction];
-    let x = u32::try_from(i64::from(x) + i64::from(dx)).ok()?;
-    let y = u32::try_from(i64::from(y) + i64::from(dy)).ok()?;
-    if x > max_x || y > max_y {
-        return None;
-    }
-    CellIndex::new(y * (max_x + 1) + x, extent)
-}
-
 /// Read at most two records per D8 point and return a fixed-size incident edge set.
 /// This requires a successfully completed fine-flow solve; it never repairs or reroutes input.
 /// Positive amounts follow signed subtree flow. Zero original receiver edges keep their
@@ -61,7 +48,7 @@ pub fn incident<R: RoutingStore, F: FlowStore>(
     at: CellIndex,
 ) -> IncidentResult<R::Error, F::Error> {
     let extent = routing.extent();
-    if flow.extent() != extent || CellIndex::new(at.raw(), extent).is_none() {
+    if flow.extent() != extent || !extent.holds(at) {
         return Err(AdjacencyError::Invalid("extent or coordinate"));
     }
     let terrain = routing.read(at).map_err(AdjacencyError::Routing)?;
@@ -82,11 +69,7 @@ pub fn incident<R: RoutingStore, F: FlowStore>(
         if direct_export && own.exterior {
             return Err(AdjacencyError::Invalid("duplicate rim edge"));
         }
-        let (x, y) = extent.coordinates(at);
-        let last = CellIndex::new(extent.cells() - 1, extent)
-            .ok_or(AdjacencyError::Invalid("empty extent"))?;
-        let (mx, my) = extent.coordinates(last);
-        if x != 0 && y != 0 && x != mx && y != my {
+        if !extent.on_rim(extent.cell(at)) {
             return Err(AdjacencyError::Invalid("interior export"));
         }
         Some(None)
@@ -95,7 +78,7 @@ pub fn incident<R: RoutingStore, F: FlowStore>(
     };
     for (direction, slot) in edges[..8].iter_mut().enumerate() {
         let selected = own.selected & (1 << direction) != 0;
-        let Some(other_at) = neighbor(extent, at, direction) else {
+        let Some(other_at) = extent.neighbor(at, direction) else {
             if selected {
                 return Err(AdjacencyError::Invalid("selected outside direction"));
             }

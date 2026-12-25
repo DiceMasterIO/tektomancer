@@ -2,12 +2,14 @@ import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import type { CellSample, WorldInfo } from "@arda";
 import { describeError, type ArdaClient } from "../api/client.ts";
-import { areasHigh, areasWide, basePxToCell, cellBoundsBasePx, cellToArea, type CellRef } from "../geo/coords.ts";
+import { Checkbox } from "../components/Checkbox.tsx";
+import { basePxToCell, cellBoundsBasePx, cellToArea, type CellRef } from "../geo/coords.ts";
 import { fitOnResize } from "../geo/fitOnResize.ts";
-import { pyramidCrs, unitsToLatLng } from "../geo/leafletCrs.ts";
+import { pyramidCrs, unitBounds } from "../geo/leafletCrs.ts";
+import { areaGridLayer } from "../geo/areaGrid.ts";
 import { deepestZoom, hasRelief, metresPerPx, offersTactical } from "../geo/relief.ts";
 import { cellHash } from "../geo/cellWalk.ts";
-import { whileLive } from "../hooks.ts";
+import { loadWhileLive } from "../hooks.ts";
 import { CellInspector } from "./CellInspector.tsx";
 
 type Selected = { cell: CellRef; seq: number } & ({ state: "loading" } | { state: "ok"; sample: CellSample } | { state: "error"; message: string });
@@ -36,7 +38,7 @@ export function WorldView({ client, world }: { client: ArdaClient; world: WorldI
     if (!el) return;
     const { tiles } = world;
     const crs = pyramidCrs(tiles.max_zoom);
-    const bounds = L.latLngBounds(unitsToLatLng(0, 0), unitsToLatLng(tiles.image_width_px, tiles.image_height_px));
+    const bounds = unitBounds(0, 0, tiles.image_width_px, tiles.image_height_px);
     const deepest = deepestZoom(world);
     const map = L.map(el, {
       crs,
@@ -71,30 +73,7 @@ export function WorldView({ client, world }: { client: ArdaClient; world: WorldI
     map.fitBounds(bounds);
     const stopResize = fitOnResize(map, el, bounds);
 
-    // Area boundaries with labels.
-    const areas = L.layerGroup();
-    const aw = areasWide(world);
-    const ah = areasHigh(world);
-    for (let ay = 0; ay < ah; ay++) {
-      for (let ax = 0; ax < aw; ax++) {
-        const [x0, y0] = cellBoundsBasePx(world, ax * world.area_cells, ay * world.area_cells);
-        const [, , x1, y1] = cellBoundsBasePx(
-          world,
-          Math.min(world.cells_wide, (ax + 1) * world.area_cells) - 1,
-          Math.min(world.cells_high, (ay + 1) * world.area_cells) - 1,
-        );
-        L.rectangle(L.latLngBounds(unitsToLatLng(x0, y0), unitsToLatLng(x1, y1)), {
-          color: "#ffffff",
-          weight: 1,
-          opacity: 0.45,
-          fill: false,
-          dashArray: "4 4",
-          interactive: false,
-        })
-          .bindTooltip(`area ${ax},${ay}`, { permanent: true, direction: "center", className: "area-label" })
-          .addTo(areas);
-      }
-    }
+    const areas = areaGridLayer(world);
     areasRef.current = areas;
     areas.addTo(map);
 
@@ -167,18 +146,13 @@ export function WorldView({ client, world }: { client: ArdaClient; world: WorldI
   const selSeq = selected?.seq;
   useEffect(() => {
     if (selGx === undefined || selGy === undefined) return;
-    const ctl = new AbortController();
     const cell = { gx: selGx, gy: selGy };
     const seq = selSeq ?? 0;
-    whileLive(
-      ctl.signal,
-      client.cell(selGx, selGy, { signal: ctl.signal }),
+    return loadWhileLive(
+      (signal) => client.cell(selGx, selGy, { signal }),
       (sample) => { setSelected({ cell, seq, state: "ok", sample }); },
       (e) => { setSelected({ cell, seq, state: "error", message: describeError(e) }); },
     );
-    return () => {
-      ctl.abort();
-    };
   }, [client, selGx, selGy, selSeq]);
 
   // Outline the selected cell.
@@ -188,7 +162,7 @@ export function WorldView({ client, world }: { client: ArdaClient; world: WorldI
     markRef.current = null;
     if (!map || selGx === undefined || selGy === undefined) return;
     const [x0, y0, x1, y1] = cellBoundsBasePx(world, selGx, selGy);
-    markRef.current = L.rectangle(L.latLngBounds(unitsToLatLng(x0, y0), unitsToLatLng(x1, y1)), {
+    markRef.current = L.rectangle(unitBounds(x0, y0, x1, y1), {
       color: "#ff3b30",
       weight: 2,
       fill: false,
@@ -213,38 +187,25 @@ export function WorldView({ client, world }: { client: ArdaClient; world: WorldI
           )}
         </div>
         <div className="map-tools">
-          <label>
-            <input
-              type="checkbox"
-              checked={showAreas}
-              onChange={(e) => {
-                setShowAreas(e.target.checked);
-              }}
-            />{" "}
+          <Checkbox checked={showAreas} onChange={setShowAreas}>
             area grid
-          </label>
-          <label title="?oblique=1 (goal 24, opt-in): the overview seen slightly obliquely; ground shifts north with its height, coasts stay put. Relief levels are hidden while it is on.">
-            <input
-              type="checkbox"
-              aria-label="oblique"
-              checked={oblique}
-              onChange={(e) => {
-                setOblique(e.target.checked);
-              }}
-            />{" "}
+          </Checkbox>
+          <Checkbox
+            title="?oblique=1 (goal 24, opt-in): the overview seen slightly obliquely; ground shifts north with its height, coasts stay put. Relief levels are hidden while it is on."
+            name="oblique"
+            checked={oblique}
+            onChange={setOblique}
+          >
             oblique
-          </label>
-          <label title="Open tactical maps with ?world_grade=1 (goal 49, opt-in): ground and water pulled toward the world map's colours">
-            <input
-              type="checkbox"
-              aria-label="world grade"
-              checked={grade}
-              onChange={(e) => {
-                setGrade(e.target.checked);
-              }}
-            />{" "}
+          </Checkbox>
+          <Checkbox
+            title="Open tactical maps with ?world_grade=1 (goal 49, opt-in): ground and water pulled toward the world map's colours"
+            name="world grade"
+            checked={grade}
+            onChange={setGrade}
+          >
             world grade
-          </label>
+          </Checkbox>
           <span className="muted" data-testid="scale-readout">
             {metresPerPx(world, zoom).toFixed(metresPerPx(world, zoom) < 10 ? 2 : 0)} m/px
             {zoom > world.tiles.max_zoom && hasRelief(world) && !oblique ? " · relief" : ""}

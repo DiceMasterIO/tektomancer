@@ -55,34 +55,7 @@ impl Movement {
 }
 
 /// SRD 5.1 degrees of cover, ordered from least to most protective.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum CoverLevel {
-    /// No cover.
-    #[default]
-    None,
-    /// Half cover: +2 to AC and Dexterity saving throws.
-    Half,
-    /// Three-quarters cover: +5 to AC and Dexterity saving throws.
-    ThreeQuarters,
-    /// Total cover: cannot be targeted directly.
-    #[serde(alias = "full")]
-    Total,
-}
-
-impl From<arda_tactical::catalog::Cover> for CoverLevel {
-    fn from(c: arda_tactical::catalog::Cover) -> Self {
-        use arda_tactical::catalog::Cover;
-        match c {
-            Cover::None => Self::None,
-            Cover::Half => Self::Half,
-            Cover::ThreeQuarters => Self::ThreeQuarters,
-            Cover::Full => Self::Total,
-        }
-    }
-}
+pub use arda_ids::Cover as CoverLevel;
 
 /// SRD 5.1 vision obscurement of a square.
 #[derive(
@@ -281,7 +254,7 @@ pub struct Scene {
     /// Height in squares.
     pub height: u32,
     /// Seed the layout's asset queries were resolved with; a JSON string.
-    #[serde(with = "crate::serde_str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub seed: u64,
     /// Library name.
     pub library: String,

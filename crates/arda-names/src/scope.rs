@@ -9,12 +9,13 @@
 //! lowest free Roman numeral ("Oakmark II"), so a scope never runs out
 //! (logic/15 §name-unique; OI-49).
 
-use crate::compose::{compound, join, Modifier};
+use crate::compose::{compound, Modifier};
 use crate::language::Language;
-use crate::person::founder;
+use crate::person::{founder, fused};
 use crate::place::{attempt, distinguished, kind_head, place_name, DISTINGUISH};
-use crate::rng::{hash_str, Rng};
-use crate::types::{Name, Part, PlaceSpec};
+use crate::rng::Rng;
+use crate::types::{Name, PlaceSpec};
+use arda_ids::tag;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -148,7 +149,7 @@ fn founded(lang: &Language, spec: &PlaceSpec, salt: u64) -> Option<Name> {
     let mut rng = Rng::new(
         lang.seed,
         &[
-            hash_str("place-founded"),
+            tag("place-founded"),
             lang.preset as u64,
             spec.key,
             spec.kind as u64,
@@ -160,13 +161,7 @@ fn founded(lang: &Language, spec: &PlaceSpec, salt: u64) -> Option<Name> {
         // Founders' names alone run to a few hundred per language; a
         // second element ("Gekyukin") multiplies them.
         parts.extend(founder(lang, &mut rng).0);
-        let ph = join(&lang.phonology, &parts);
-        gloss = lang.spell(&lang.speak(&ph));
-        parts = vec![Part {
-            meaning: None,
-            gloss: gloss.clone(),
-            ph,
-        }];
+        (parts, gloss) = fused(lang, &parts);
     }
     compound(
         lang,
@@ -208,14 +203,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn skeleton_ignores_case_and_doubles() {
+    fn skeletons_ignore_doubles_and_numbers_are_roman() {
         assert_eq!(skeleton("Tobbo's Hill"), "toboshil");
         assert_eq!(skeleton("TOBO"), skeleton("tobbo"));
-    }
-
-    #[test]
-    fn roman_numerals() {
-        let got: Vec<String> = [2, 4, 9, 14, 40, 90, 1994, 3000].map(roman).to_vec();
-        assert_eq!(got, ["II", "IV", "IX", "XIV", "XL", "XC", "MCMXCIV", "MMM"]);
+        let numbers = [2, 4, 9, 14, 40, 90, 1994, 3000].map(roman);
+        assert_eq!(
+            numbers,
+            ["II", "IV", "IX", "XIV", "XL", "XC", "MCMXCIV", "MMM"]
+        );
     }
 }

@@ -10,7 +10,7 @@ use super::programme::{self, Programme};
 use super::rooms::{self, Layout};
 use super::shell::{self, Slot};
 use crate::block::frame::{Canon, Frame, Want};
-use crate::block::interior::{self, door_edge, light_on, to_global, wide_entrance, Interior};
+use crate::block::interior::{self, light_on, to_global, Interior};
 use crate::block::kits;
 use crate::function::BuildingFunction as F;
 use crate::plan::{Building, TownPlan, WealthLevel};
@@ -65,18 +65,7 @@ fn shell_canon(plan: &TownPlan, b: &Building) -> (Canon, Frame, Vec<(i64, i64, b
     let kit = look.shell;
     let mut c = Canon::new(frame.w, frame.d, look.floor);
     c.shell(kit);
-    let mut doors = Vec::new();
-    for (k, d) in b.doors.iter().enumerate() {
-        if let Some(e) = door_edge(&frame, d) {
-            let role = if k == 0 && wide_entrance(b.function) {
-                WallRole::Gate
-            } else {
-                WallRole::Door
-            };
-            c.walls.insert(e, (role, kit));
-            doors.push(e);
-        }
-    }
+    let mut doors = interior::hang_doors(&mut c, &frame, b, kit);
     if b.function == F::MarketHall {
         // An open arcade: every other bay of the long walls is an opening.
         for x in (1..frame.w - 1).step_by(2) {
@@ -239,11 +228,6 @@ pub fn draw_canon(plan: &TownPlan, p: &Plan<'_>) -> (Canon, Frame) {
         let rot = super::piece::Vocab::rotation(tile.o);
         let placed = match piece.what {
             What::Prop(id) => c.put(Want::Id(id), r, rot),
-            What::Query(tags) => c.put(
-                Want::Query(tags.iter().map(|s| (*s).to_string()).collect()),
-                r,
-                rot,
-            ),
             What::Ground(key) => {
                 c.floor_rect(r, key);
                 None

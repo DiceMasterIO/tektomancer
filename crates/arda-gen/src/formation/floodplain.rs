@@ -7,7 +7,7 @@
 //! and reads as a bluff or terrace edge.
 
 use super::drainage::{receiver_index, FIXED};
-use super::incision::{isqrt, Scratch};
+use super::incision::Scratch;
 use super::lattice::Lattice;
 
 /// Channel threshold: 2 km^2 in Q8 finest-cell units (1 cell = 1525.88 m^2).
@@ -51,7 +51,7 @@ pub fn apply(
             continue;
         }
         let km2_q8 = scratch.area[c] * 390_625 / 256 / 1_000_000;
-        let root4 = isqrt(isqrt(km2_q8.max(1) << 24)); // (A km^2)^(1/4), Q8
+        let root4 = (km2_q8.max(1) << 24).isqrt().isqrt(); // (A km^2)^(1/4), Q8
         let depth = DEPTH_MM_PER_ROOT4_KM2 * lw * i64::try_from(root4).unwrap_or(0) / 65_536;
         let zc = i64::from(g.z[c]);
         let hand = i64::from(g.z[i]) - zc;

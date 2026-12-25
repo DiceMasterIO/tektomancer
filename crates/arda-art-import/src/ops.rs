@@ -12,6 +12,7 @@
     clippy::cast_possible_wrap
 )]
 
+pub use arda_tactical::raster::byte as to_u8;
 use arda_tactical::Rgba;
 use std::collections::VecDeque;
 
@@ -25,13 +26,6 @@ pub fn luma(p: [u8; 4]) -> f32 {
 #[must_use]
 pub fn chan_dist(a: [u8; 4], b: [u8; 4]) -> u8 {
     (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0)
-}
-
-/// Saturating `f32` → `u8` with rounding.
-#[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-pub fn to_u8(v: f32) -> u8 {
-    (v + 0.5).clamp(0.0, 255.0) as u8
 }
 
 /// Chebyshev distance from every pixel to the nearest `true` pixel of
@@ -82,19 +76,74 @@ pub fn distance_to(mask: &[bool], w: usize, h: usize) -> Vec<u32> {
     d
 }
 
+/// Pixel `i` of an image, counting row by row.
+#[must_use]
+pub fn pixel(img: &Rgba, i: usize) -> [u8; 4] {
+    img.pixels()[i]
+}
+
+/// 4-neighbours of pixel `i`, in a fixed order.
+pub fn neighbours(i: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
+    let (x, y) = (i % w, i / w);
+    [
+        (x > 0).then(|| i - 1),
+        (x + 1 < w).then(|| i + 1),
+        (y > 0).then(|| i - w),
+        (y + 1 < h).then(|| i + w),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// The 4-connected region of `inside` pixels holding `start`, in breadth-
+/// first order; its pixels are marked in `seen`.
+pub fn region(start: usize, inside: &[bool], seen: &mut [bool], w: usize, h: usize) -> Vec<usize> {
+    let mut region = vec![start];
+    seen[start] = true;
+    let mut k = 0;
+    while k < region.len() {
+        for j in neighbours(region[k], w, h) {
+            if inside[j] && !seen[j] {
+                seen[j] = true;
+                region.push(j);
+            }
+        }
+        k += 1;
+    }
+    region
+}
+
+/// A colour with its RGB scaled by its alpha; alpha stays in 0–255.
+#[must_use]
+pub fn premultiply(p: [u8; 4]) -> [f32; 4] {
+    let a = f32::from(p[3]) / 255.0;
+    [
+        f32::from(p[0]) * a,
+        f32::from(p[1]) * a,
+        f32::from(p[2]) * a,
+        f32::from(p[3]),
+    ]
+}
+
+/// The straight-alpha pixel of a [`premultiply`]-style value; all zero when
+/// it rounds to transparent.
+#[must_use]
+pub fn unpremultiply(v: [f32; 4]) -> [u8; 4] {
+    let a = v[3].clamp(0.0, 255.0);
+    if a < 0.5 {
+        return [0, 0, 0, 0];
+    }
+    let k = 255.0 / a;
+    [to_u8(v[0] * k), to_u8(v[1] * k), to_u8(v[2] * k), to_u8(a)]
+}
+
 /// For every pixel, the RGB of the nearest pixel where `known` holds, by
 /// breadth-first propagation in scan order (pixels with no known pixel
 /// reachable keep their own colour).
 #[must_use]
 pub fn nearest_colour(img: &Rgba, known: &[bool]) -> Vec<[u8; 3]> {
     let (w, h) = (img.width as usize, img.height as usize);
-    let mut out: Vec<[u8; 3]> = img
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| [p[0], p[1], p[2]])
-        .collect();
+    let mut out: Vec<[u8; 3]> = img.pixels().iter().map(|p| [p[0], p[1], p[2]]).collect();
     let mut seen = known.to_vec();
     let mut queue: VecDeque<usize> = (0..w * h).filter(|&i| known[i]).collect();
     while let Some(i) = queue.pop_front() {
@@ -222,21 +271,7 @@ pub fn resize(img: &Rgba, w: u32, h: u32, wrap: bool) -> Rgba {
     }
     let (sw, sh) = (img.width as usize, img.height as usize);
     let (dw, dh) = (w as usize, h as usize);
-    let pre: Vec<[f32; 4]> = img
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| {
-            let a = f32::from(p[3]) / 255.0;
-            [
-                f32::from(p[0]) * a,
-                f32::from(p[1]) * a,
-                f32::from(p[2]) * a,
-                f32::from(p[3]),
-            ]
-        })
-        .collect();
+    let pre: Vec<[f32; 4]> = img.pixels().iter().map(|&p| premultiply(p)).collect();
     let tx = taps(sw, dw, wrap);
     let ty = taps(sh, dh, wrap);
     let mut mid = vec![[0.0f32; 4]; dw * sh];
@@ -262,57 +297,8 @@ pub fn resize(img: &Rgba, w: u32, h: u32, wrap: bool) -> Rgba {
                     acc[c] += p[c] * wgt;
                 }
             }
-            let a = acc[3].clamp(0.0, 255.0);
-            let px = if a < 0.5 {
-                [0, 0, 0, 0]
-            } else {
-                let k = 255.0 / a;
-                [
-                    to_u8(acc[0] * k),
-                    to_u8(acc[1] * k),
-                    to_u8(acc[2] * k),
-                    to_u8(a),
-                ]
-            };
-            out.set(x as u32, y as u32, px);
+            out.set(x as u32, y as u32, unpremultiply(acc));
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn distance_is_chebyshev() {
-        let mut m = vec![false; 25];
-        m[12] = true;
-        let d = distance_to(&m, 5, 5);
-        assert_eq!(d[0], 2);
-        assert_eq!(d[2], 2);
-        assert_eq!(d[7], 1);
-    }
-
-    #[test]
-    fn resize_keeps_flat_colour_and_premultiplies() {
-        let img = Rgba::filled(10, 10, [40, 90, 200, 255]);
-        let r = resize(&img, 7, 13, false);
-        assert!(r
-            .data
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|p| *p == [40, 90, 200, 255]));
-        let mut half = Rgba::new(8, 8);
-        for y in 0..8 {
-            for x in 0..4 {
-                half.set(x, y, [200, 10, 10, 255]);
-            }
-        }
-        let small = resize(&half, 4, 4, false);
-        // Edge pixels keep the opaque colour; only alpha falls off.
-        let p = small.get(2, 2);
-        assert!(p[0] > 190 && p[1] < 20, "{p:?}");
-    }
 }

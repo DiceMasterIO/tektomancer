@@ -14,14 +14,6 @@ pub enum TownError {
         /// What is wrong.
         message: String,
     },
-    /// The planner could not satisfy a hard rule.
-    #[error("plan {site}: {message}")]
-    Plan {
-        /// Site name.
-        site: String,
-        /// What failed.
-        message: String,
-    },
     /// A tactical window is empty or too large.
     #[error("window {0}")]
     Window(String),

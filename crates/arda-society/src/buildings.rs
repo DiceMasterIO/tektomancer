@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BuildingRef {
     /// Building id, unique within the settlement.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub id: u64,
     /// Building-function key (plain snake_case).

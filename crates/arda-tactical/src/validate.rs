@@ -312,7 +312,7 @@ fn image_rules(
         push(&a.id, Rule::ImageSize, msg);
         return;
     }
-    let alphas = || img.data.as_chunks::<4>().0.iter().map(|p| p[3]);
+    let alphas = || img.pixels().iter().map(|p| p[3]);
     if a.class.is_effect() {
         effect_rules(a, img, t, push);
         return;
@@ -376,7 +376,7 @@ fn effect_rules(
     t: &Thresholds,
     push: &mut impl FnMut(&str, Rule, String),
 ) {
-    let alphas = img.data.as_chunks::<4>().0.iter().map(|p| p[3]);
+    let alphas = img.pixels().iter().map(|p| p[3]);
     let (mut any_visible, mut any_clear) = (false, false);
     for v in alphas {
         any_visible |= v > 0;
@@ -457,9 +457,7 @@ fn seam_ratio_with(img: &Rgba, diff: fn([u8; 4], [u8; 4]) -> u32) -> f32 {
 fn stray_fraction(img: &Rgba, t: &Thresholds) -> f32 {
     let (w, h) = (img.width as usize, img.height as usize);
     let opaque: Vec<bool> = img
-        .data
-        .as_chunks::<4>()
-        .0
+        .pixels()
         .iter()
         .map(|p| p[3] >= t.opaque_alpha)
         .collect();

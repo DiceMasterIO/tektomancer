@@ -24,6 +24,14 @@ fn norm(s: &str) -> String {
         .collect()
 }
 
+/// Adds `entry` in its normal form, unless nothing is left of it.
+fn insert(set: &mut BTreeSet<String>, entry: &str) {
+    let entry = norm(entry);
+    if !entry.is_empty() {
+        set.insert(entry);
+    }
+}
+
 impl Blocklist {
     /// The list shipped with the crate (`src/blocklist.txt`).
     #[must_use]
@@ -51,18 +59,12 @@ impl Blocklist {
 
     /// Blocks a whole word.
     pub fn add_word(&mut self, word: &str) {
-        let w = norm(word);
-        if !w.is_empty() {
-            self.words.insert(w);
-        }
+        insert(&mut self.words, word);
     }
 
     /// Blocks a fragment anywhere.
     pub fn add_fragment(&mut self, frag: &str) {
-        let f = norm(frag);
-        if !f.is_empty() {
-            self.fragments.insert(f);
-        }
+        insert(&mut self.fragments, frag);
     }
 
     /// Number of entries.
@@ -88,30 +90,5 @@ impl Blocklist {
         }
         let whole = norm(name);
         self.fragments.iter().any(|f| whole.contains(f.as_str()))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn builtin_blocks_words_and_fragments() {
-        let b = Blocklist::builtin();
-        assert!(b.len() > 50);
-        assert!(b.blocks("Tit"));
-        assert!(!b.blocks("Titharen"));
-        assert!(b.blocks("Mashitor"));
-        assert!(b.blocks("Dun Mordor"));
-        assert!(!b.blocks("Kelmarton"));
-    }
-
-    #[test]
-    fn maintainer_can_extend() {
-        let mut b = Blocklist::builtin().clone();
-        assert!(!b.blocks("Kelmar"));
-        b.extend_from_str("# local\nkelmar\n*zzq\n");
-        assert!(b.blocks("kelmar"));
-        assert!(b.blocks("Buzzqa"));
     }
 }

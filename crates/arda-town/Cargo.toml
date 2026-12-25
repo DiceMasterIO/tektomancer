@@ -15,6 +15,7 @@ name = "arda-town"
 path = "src/main.rs"
 
 [dependencies]
+arda-ids.workspace = true
 arda-scene.workspace = true
 arda-tactical.workspace = true
 arda-wfc.workspace = true
@@ -27,7 +28,10 @@ rayon.workspace = true
 
 [features]
 # JSON Schema derives for the town plan (`schemars`).
-schema = ["dep:schemars"]
+schema = ["dep:schemars", "arda-ids/schema"]
+
+[dev-dependencies]
+blake3.workspace = true
 
 [lints]
 workspace = true

@@ -1,6 +1,7 @@
 use super::super::super::drainage::{fill, neighbour, open_sea_flags, FIXED};
 use super::super::super::sampled::{drain_sampled, sample};
 use super::*;
+use crate::formation::tests::case;
 
 const D: i64 = 39_062_500;
 
@@ -92,51 +93,37 @@ fn plain_with_cutoff(r_m: i64, centre: (i64, i64)) -> (Lattice, Cutoff) {
     (g, cut)
 }
 
+/// Regression: with only a mid-arc disc protected, the drainage guarantees
+/// broke oxbows into lakes of 1-3 cells.
 #[test]
-fn a_cutoff_is_one_whole_lake_or_none_after_the_guarantees() {
-    // Regression (seed-42 full size: 59 lakes of 1-3 cells, 62 of the
-    // 63 smallest being oxbows): with only a 75 m mid-arc disc
-    // protected, the fills and the 100 m sampled pass lifted every part
-    // of a crescent that did not drain to that point at 100 m.
-    for (k, &(r_m, cx, cy)) in [(160, 80, 80), (200, 77, 83), (240, 81, 76), (180, 79, 79)]
-        .iter()
-        .enumerate()
-    {
+fn a_cutoff_is_one_whole_lake_or_none() {
+    let loops = [(160, 80, 80), (200, 77, 83), (240, 81, 76), (180, 79, 79)];
+    let cases = loops.map(|(r_m, cx, cy)| {
         let (mut g, cut) = plain_with_cutoff(r_m, (cx, cy));
         let mut f = WaterFeatures::default();
-        carve_cutoffs(&mut g, std::slice::from_ref(&cut), &mut f, None).unwrap();
+        carve_cutoffs(&mut g, &[cut], &mut f, None).unwrap();
         let sizes = lakes_after_guarantees(&mut g, &mut f);
-        if f.stats.oxbows == 0 {
-            assert!(
-                sizes.is_empty(),
-                "case {k}: an undone loop leaves {sizes:?}"
-            );
-            continue;
+        match f.stats.oxbows {
+            0 => assert!(sizes.is_empty(), "r {r_m}: {sizes:?}"),
+            _ => assert!(
+                sizes.len() == 1 && sizes[0] >= MIN_SAMPLES,
+                "r {r_m}: {sizes:?}"
+            ),
         }
-        assert_eq!(
-            sizes.len(),
-            1,
-            "case {k}: one lake, not fragments: {sizes:?}"
-        );
-        assert!(sizes[0] >= MIN_SAMPLES, "case {k}: {sizes:?}");
-    }
+        case(&format!("r{r_m}"), &(&f, g.z))
+    });
+    crate::golden::check("form_oxbow", cases);
 }
 
+/// Regression: a loop cut across a distributary was protected as a sink but
+/// drained.
 #[test]
 fn a_loop_breached_by_a_lower_channel_is_undone() {
-    // Regression (seed-42 full size: five bed pits): a loop cut across a
-    // delta distributary was protected as a sink but drained, a dry flat.
     let (mut g, cut) = plain_with_cutoff(200, (80, 80));
-    let w = g.width;
-    // A channel far below the pad runs west to the sea just north of
-    // the loop, off its arc: the loop's 100 m rim is breached.
-    for y in 69..72 {
-        for x in 1..120 {
-            g.z[y * w + x] = 1_000 + x as i32;
-        }
+    for (x, y) in (1..120).flat_map(|x| (69..72).map(move |y| (x, y))) {
+        g.z[y * g.width + x] = 1_000 + x as i32;
     }
     let mut f = WaterFeatures::default();
-    carve_cutoffs(&mut g, std::slice::from_ref(&cut), &mut f, None).unwrap();
-    assert_eq!(f.stats.oxbows, 0, "a breached loop holds no lake");
-    assert!(f.sinks.is_empty());
+    carve_cutoffs(&mut g, &[cut], &mut f, None).unwrap();
+    assert_eq!((f.stats.oxbows, f.sinks.len()), (0, 0));
 }

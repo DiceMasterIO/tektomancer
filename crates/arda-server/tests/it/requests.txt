@@ -1,0 +1,388 @@
+# world: identity, single cells, points and whole areas
+GET /v1/health
+GET /v1/world
+GET /v1/nothing
+GET /v2/world
+POST /v1/world
+GET /v1/cell/530/1063
+GET /v1/cell/894/1174
+GET /v1/cell/0/0
+GET /v1/cell/1023/2047
+GET /v1/cell/1024/0
+GET /v1/cell/0/2048
+GET /v1/cell/x/0
+GET /v1/cell/0/-1
+GET /v1/cell/%FF/0
+GET /v1/point?x_m=53034.5&y_m=106317.25
+GET /v1/point?x_m=0&y_m=0
+GET /v1/point?x_m=102399.999&y_m=204799.999
+GET /v1/point?x_m=102400&y_m=0
+GET /v1/point?x_m=0&y_m=204800
+GET /v1/point?x_m=-1&y_m=0
+GET /v1/point?x_m=NaN&y_m=0
+GET /v1/point?x_m=0&y_m=inf
+GET /v1/point?x_m=0
+GET /v1/point?x_m=0&y_m=a
+GET /v1/area/1/2/cells?format=bin
+GET /v1/area/0/3/cells?format=bin
+GET /v1/area/1/2/rivers
+GET /v1/area/1/2/lakes
+GET /v1/area/0/0/lakes
+GET /v1/area/2/0/rivers
+GET /v1/area/0/4/lakes
+GET /v1/area/-1/0/rivers
+GET /v1/area/0/-1/cells
+GET /v1/area/2/3/cells?format=json
+GET /v1/area/0/0/cells?format=csv
+GET /v1/area/x/0/cells
+
+# overview: the whole world as one image; the contract kit has the default look
+GET /v1/overview.png?quality=512&style=classic
+GET /v1/overview.png?quality=512&style=classic&overlay=none
+GET /v1/overview.png?quality=512&style=classic&overlay=political&labels=1
+GET /v1/overview.png?quality=1K&style=classic&overlay=society
+GET /v1/overview.png?quality=256
+GET /v1/overview.png?quality=513
+GET /v1/overview.png?quality=16K
+GET /v1/overview.png?quality=x
+GET /v1/overview.png?quality=8192&labels=1
+GET /v1/overview.png?labels=yes
+GET /v1/overview.png?style=sepia
+GET /v1/overview.png?overlay=roads
+GET /v1/overview.png?style=atlas-oblique&labels=1
+GET /v1/overview.png?style=atlas-oblique&overlay=society
+GET /v1/overview.png?style=atlas-oblique&overlay=political
+GET /v1/tiles/overview/0/1/0.png
+GET /v1/tiles/overview/1/2/0.png
+GET /v1/tiles/overview/1/0/2.webp
+GET /v1/tiles/overview/2/0/0.png
+GET /v1/tiles/overview/31/0/0.png
+GET /v1/tiles/overview/32/0/0.png
+GET /v1/tiles/overview/0/0/0.jpg
+GET /v1/tiles/overview/0/0/x.png
+GET /v1/tiles/overview/0/0/0.png?oblique=yes
+GET /v1/tiles/overview/0/0/0.png?labels=2
+GET /v1/tiles/overview/0/0/0.png?overlay=roads
+
+# oblique: the default look seen from the south, which takes seconds
+GET /v1/overview.png?quality=512&style=atlas-oblique
+GET /v1/tiles/overview/1/0/1.png?oblique=1
+GET /v1/tiles/overview/0/0/0.webp?oblique=1&labels=1
+
+# relief: the levels below the overview's
+GET /v1/tiles/relief/6/14/38.webp
+GET /v1/tiles/relief/6/14/38.webp?labels=0
+GET /v1/tiles/relief/9/119/311.webp
+GET /v1/tiles/relief/1/0/0.webp
+GET /v1/tiles/relief/10/0/0.webp
+GET /v1/tiles/relief/5/32/0.webp
+GET /v1/tiles/relief/5/0/32.webp
+GET /v1/tiles/relief/5/0/0.png
+GET /v1/tiles/relief/5/0/0.webp?labels=x
+
+# society: names, realms and settlements
+GET /v1/gazetteer?kind=sea,range
+GET /v1/gazetteer?kind=city,town&min_rank=3
+GET /v1/gazetteer?min_rank=1
+GET /v1/gazetteer?min_rank=5&bbox=0,%200,20000,20000
+GET /v1/gazetteer?min_rank=0
+GET /v1/gazetteer?min_rank=6
+GET /v1/gazetteer?kind=dragon
+GET /v1/gazetteer?bbox=1,2,3
+GET /v1/gazetteer?bbox=5,0,1,9
+GET /v1/gazetteer?bbox=0,9,1,5
+GET /v1/gazetteer?bbox=a,0,1,9
+GET /v1/realms/1
+GET /v1/realms/4
+GET /v1/realms/x
+GET /v1/settlements?tier=village&realm=2
+GET /v1/settlements?realm=9
+GET /v1/settlements/1
+GET /v1/settlements/718
+GET /v1/settlements/x
+GET /v1/settlements/2/plan
+GET /v1/settlements/46/plan
+GET /v1/settlements/718/plan
+GET /v1/settlements/1/npcs
+GET /v1/settlements/718/npcs
+
+# sites: the world's dungeons and caves
+GET /v1/sites?kind=cave
+GET /v1/sites?kind=dungeon
+GET /v1/sites?kind=crypt
+GET /v1/sites?bbox=76450,115050,76450,115050
+GET /v1/sites?bbox=76451,115050,76452,115050
+GET /v1/sites?bbox=76450,115051,76450,115052
+GET /v1/sites?bbox=76440,115040,76449,115050
+GET /v1/sites?bbox=76450,115040,76450,115049
+GET /v1/sites?bbox=5,5,1,1
+GET /v1/sites/7127306452435285468
+GET /v1/sites/7127306452435285468/levels/1
+GET /v1/sites/7127306452435285468/levels/3
+GET /v1/sites/16082272973977122710/levels/1.png?ppsq=64
+GET /v1/sites/16082272973977122710/levels/2.png?ppsq=64&grid=1
+GET /v1/sites/16082272973977122710/levels/2/scene
+GET /v1/sites/16082272973977122710/levels/0
+GET /v1/sites/16082272973977122710/levels/3
+GET /v1/sites/16082272973977122710/levels/3.png
+GET /v1/sites/16082272973977122710/levels/3/scene
+GET /v1/sites/16082272973977122710/levels/x
+GET /v1/sites/16082272973977122710/levels/x.png
+GET /v1/sites/16082272973977122710/levels/x/scene
+GET /v1/sites/16082272973977122710/levels/1.png?ppsq=50
+GET /v1/sites/16082272973977122710/levels/1.png?grid=2
+GET /v1/sites/1
+GET /v1/sites/x
+
+# people: anyone in the world, or someone new
+GET /v1/npc/12901117751307732419
+GET /v1/npc/12901117751307732419?settlement=46
+GET /v1/npc/12901117751307732419?settlement=47
+GET /v1/npc/12901117751307732419?town=46
+GET /v1/npc/46.7.0
+GET /v1/npc/46.24.5
+GET /v1/npc/46.24.6
+GET /v1/npc/46.24.5?settlement=46
+GET /v1/npc/46.24.5?settlement=47
+GET /v1/npc/46.999999.0
+GET /v1/npc/718.1.0
+GET /v1/npc/46.x.0
+GET /v1/npc/46.1
+GET /v1/npc/46..1
+GET /v1/npc/46.1.0.0
+GET /v1/npc/46.1.4294967296
+GET /v1/npc/12345
+GET /v1/npcs?settlement=638&limit=11
+GET /v1/npcs?settlement=638&limit=12
+GET /v1/npcs?settlement=638&cursor=638.11
+GET /v1/npcs?settlement=638&cursor=638.12
+GET /v1/npcs?settlement=638&cursor=1.0
+GET /v1/npcs?settlement=638&realm=9
+GET /v1/npcs?settlement=638&notable=0&job=herder
+GET /v1/npcs?settlement=638&notable=true
+GET /v1/npcs?building=46.7&limit=200
+GET /v1/npcs?settlement=46&building=7&limit=1
+GET /v1/npcs?realm=2&notable=1&limit=1&cursor=10.0
+GET /v1/npcs?job=astronaut&cursor=10.0
+GET /v1/npcs?job=astronaut&cursor=703.0
+GET /v1/npcs?settlement=718
+GET /v1/npcs?limit=0
+GET /v1/npcs?limit=201
+GET /v1/npcs?notable=maybe
+GET /v1/npcs?building=5
+GET /v1/npcs?colour=red
+GET /v1/npcs?cursor=7
+GET /v1/npcs?cursor=a.1
+GET /v1/buildings/46.24/residents
+GET /v1/buildings/46.24/residents?limit=5
+GET /v1/buildings/24/residents?settlement=46&cursor=46.0&limit=1
+GET /v1/buildings/46.7/workers?limit=200
+GET /v1/buildings/46.24/workers
+GET /v1/buildings/46.24/residents?settlement=47
+GET /v1/buildings/46.24/residents?job=x
+GET /v1/buildings/46.999999/residents
+GET /v1/buildings/46.999999/workers
+GET /v1/buildings/24/residents
+GET /v1/buildings/46.x/residents
+GET /v1/npc/demo
+GET /v1/npc/demo/12345
+GET /v1/npc/demo/7.1.0
+POST /v1/npc/generate {}
+POST /v1/npc/generate {"job":"smith","ancestry":"dwarf","seed":"7"}
+POST /v1/npc/generate {"office":"reeve","notable":true,"sex":"female"}
+POST /v1/npc/generate {"rank":"gentry","tier":"town","culture":"coastal"}
+POST /v1/npc/generate {"settlement_id":"1","job":"farmer"}
+POST /v1/npc/generate {"settlement_id":"718"}
+POST /v1/npc/generate {"settlement_id":"x"}
+POST /v1/npc/generate {"seed":"-1"}
+POST /v1/npc/generate {"seed":7}
+POST /v1/npc/generate {"colour":"red"}
+POST /v1/npc/generate {"job":"astronaut"}
+POST /v1/npc/generate {"job":"farmhand","notable":true}
+POST /v1/npc/population @market-town
+POST /v1/npc/population @market-town /world_seed "-1"
+POST /v1/npc/population @market-town /settlement/population 50000
+POST /v1/npc/population @market-town /settlement/population 50001
+POST /v1/npc/population @inn*20000
+POST /v1/npc/population @inn*20001
+POST /v1/npc/population {"world_seed":1}
+
+# cells: the world's cells as battle maps
+GET /v1/tactical/cell/518/822?ppsq=16
+GET /v1/tactical/cell/732/1081?ppsq=32
+GET /v1/tactical/cell/530/1063?ppsq=64
+GET /v1/tactical/cell/894/1174?ppsq=96
+GET /v1/tactical/cell/518/822?demo_overlays=1
+GET /v1/tactical/cell/518/822?demo_overlays=1&demo_at=517,%20822
+GET /v1/tactical/cell/518/822.png?ppsq=16
+GET /v1/tactical/cell/518/822.png?ppsq=16&world_grade=1
+GET /v1/tactical/cell/518/822.png?ppsq=16&demo_overlays=1
+GET /v1/tactical/cell/732/1081.png?ppsq=16&grid=1
+GET /v1/tactical/cell/894/1174.png?ppsq=16&world_grade=1
+GET /v1/tactical/cell/518/822/tiles/0/0/0.webp?ppsq=16
+GET /v1/tactical/cell/518/822/tiles/1/1/0.webp?ppsq=16
+GET /v1/tactical/cell/518/822/tiles/1/0/1.webp?ppsq=16&grid=1&world_grade=1
+GET /v1/tactical/cell/518/822/tiles/2/0/0.webp?ppsq=16
+GET /v1/tactical/cell/518/822/tiles/1/2/0.webp?ppsq=16
+GET /v1/tactical/cell/518/822/tiles/1/0/2.webp?ppsq=16
+GET /v1/tactical/cell/518/822/tiles/0/0/0.png
+GET /v1/tactical/cell/518/822/tiles/a/0/0.webp
+GET /v1/tactical/cell/732/1081/scene
+GET /v1/tactical/cell/732/1081/scene?time=night
+GET /v1/tactical/cell/518/822/scene?time=day&demo_overlays=1
+GET /v1/tactical/cell/518/822/scene?time=noon
+GET /v1/tactical/cell/518/822/scene?ppsq=5
+GET /v1/tactical/cell/0/0
+GET /v1/tactical/cell/0/0/scene
+GET /v1/tactical/cell/1024/0
+GET /v1/tactical/cell/0/2048.png
+GET /v1/tactical/cell/x/0/scene
+GET /v1/tactical/cell/518/822?ppsq=48
+GET /v1/tactical/cell/518/822?ppsq=x
+GET /v1/tactical/cell/518/822?grid=2
+GET /v1/tactical/cell/518/822?world_grade=2
+GET /v1/tactical/cell/518/822?demo_overlays=2
+GET /v1/tactical/cell/518/822?demo_at=5
+GET /v1/tactical/cell/518/822?demo_at=a,1
+
+# windows: battle maps of any part of the world
+GET /v1/tactical/window?gx0=518&gy0=822&w=2&h=1
+GET /v1/tactical/window?gx0=518&gy0=822&w=1&h=1&ppsq=16&demo_overlays=1
+GET /v1/tactical/window?gx0=0&gy0=0&w=3&h=3&ppsq=16
+GET /v1/tactical/window?gsx=33200&gsy=52656&w=32&h=32
+GET /v1/tactical/window?gsx=65344&gsy=130880&w=192&h=192
+GET /v1/tactical/window?gsx=65345&gsy=130880&w=192&h=192
+GET /v1/tactical/window?gsx=65344&gsy=130881&w=192&h=192
+GET /v1/tactical/window?gsx=0&gsy=0&w=193&h=1
+GET /v1/tactical/window?gsx=0&gsy=0&w=1&h=193
+GET /v1/tactical/window?gsx=0&gsy=0&w=0&h=1
+GET /v1/tactical/window?gsx=0&gsy=0&w=1&h=0
+GET /v1/tactical/window?gsx=0&w=1&h=1
+GET /v1/tactical/window?gsy=0&w=1&h=1
+GET /v1/tactical/window?gx0=0&gy0=0&w=4&h=1
+GET /v1/tactical/window?gx0=0&gy0=0&w=1&h=4
+GET /v1/tactical/window?gx0=0&gy0=0&w=0&h=1
+GET /v1/tactical/window?gx0=0&gy0=0&w=1&h=0
+GET /v1/tactical/window?gx0=0&gy0=0&w=1
+GET /v1/tactical/window?gx0=1022&gy0=0&w=3&h=1
+GET /v1/tactical/window.png?gsx=33200&gsy=52656&w=32&h=32
+GET /v1/tactical/window.png?gsx=33200&gsy=52656&w=32&h=32&ppsq=16&grid=1&world_grade=1
+GET /v1/tactical/window.png?gx0=9&gy0=9&w=5&h=1
+GET /v1/tactical/window/tiles/1/0/0.webp?gsx=33200&gsy=52656&w=32&h=32
+GET /v1/tactical/window/tiles/2/0/0.webp?gsx=33200&gsy=52656&w=32&h=32
+GET /v1/tactical/window/tiles/0/0/0.png?gsx=33200&gsy=52656&w=32&h=32
+GET /v1/tactical/window/tiles/0/0/0.webp?gx0=1
+
+# dungeons: levels drawn from a seed or a cell
+GET /v1/tactical/dungeon?seed=9&w=32&h=24
+GET /v1/tactical/dungeon?seed=9&w=16&h=16&kind=cave
+GET /v1/tactical/dungeon?gx=3&gy=4&w=24&h=24
+GET /v1/tactical/dungeon?gx=3&gy=4&w=24&h=24&kind=cave
+GET /v1/tactical/dungeon
+GET /v1/tactical/dungeon?seed=1&gx=1&gy=1
+GET /v1/tactical/dungeon?gx=1
+GET /v1/tactical/dungeon?gx=1024&gy=0
+GET /v1/tactical/dungeon?seed=x
+GET /v1/tactical/dungeon?seed=1&kind=maze
+GET /v1/tactical/dungeon?seed=1&w=15
+GET /v1/tactical/dungeon?seed=1&h=161
+GET /v1/tactical/dungeon?seed=1&w=x
+GET /v1/tactical/dungeon.png?seed=9&w=16&h=16&ppsq=64
+GET /v1/tactical/dungeon.png?seed=9&w=16&h=16&ppsq=64&grid=1&kind=cave
+GET /v1/tactical/dungeon.png?seed=9&w=160&h=160
+GET /v1/tactical/dungeon.png?seed=9&ppsq=16
+GET /v1/tactical/dungeon.png?ppsq=64
+GET /v1/tactical/dungeon/scene?seed=9
+GET /v1/tactical/dungeon/scene?seed=1&w=8
+
+# layouts: the samples, posted ones and the library's art
+GET /v1/tactical/layouts
+GET /v1/tactical/layout/timber_house
+GET /v1/tactical/layout/castle
+GET /v1/tactical/layout/castle.png
+GET /v1/tactical/layout/wall_junctions.png?ppsq=64
+GET /v1/tactical/layout/wall_junctions.png?ppsq=64&grid=1
+GET /v1/tactical/layout/wall_junctions.png?ppsq=32
+GET /v1/tactical/layout/wall_junctions.png?origin=0,0
+GET /v1/tactical/layout/wall_junctions.png?origin=0
+GET /v1/tactical/layout/riverside/tiles/0/0/0.webp?ppsq=64
+GET /v1/tactical/layout/riverside/tiles/2/3/2.webp?ppsq=64
+GET /v1/tactical/layout/riverside/tiles/1/1/1.webp?ppsq=64&grid=1
+GET /v1/tactical/layout/riverside/tiles/3/0/0.webp?ppsq=64
+GET /v1/tactical/layout/riverside/tiles/2/4/0.webp?ppsq=64
+GET /v1/tactical/layout/riverside/tiles/2/0/3.webp?ppsq=64
+GET /v1/tactical/layout/riverside/tiles/0/0/0.png
+GET /v1/tactical/layout/castle/tiles/0/0/0.webp
+POST /v1/tactical/render?ppsq=64 @riverside
+POST /v1/tactical/render?ppsq=64&grid=1&origin=640,%20128 @riverside
+POST /v1/tactical/render?origin=a,1 @riverside
+POST /v1/tactical/render?origin=1 @riverside
+POST /v1/tactical/render?ppsq=100 @riverside
+POST /v1/tactical/render?ppsq=128 @grass*128
+POST /v1/tactical/render?ppsq=64 @grass*3 /squares/4/ground "lava"
+POST /v1/tactical/render?ppsq=64 @grass*3 /width 4
+POST /v1/tactical/render {not json
+POST /v1/tactical/render {"name":"x","width":1,"height":1,"squares":[{"ground":"grass"}],"roof":1}
+GET /v1/tactical/library
+GET /v1/tactical/library/asset/effect.fire.1.png
+GET /v1/tactical/library/asset/ground.grass.0.png
+GET /v1/tactical/library/asset/effect.nothing.0.png
+GET /v1/tactical/library/asset/effect.frost.0
+GET /v1/tactical/library/asset/Effect.frost.png
+GET /v1/tactical/library/asset/a..b.png
+GET /v1/tactical/library/asset/..%2F..%2Fcatalog.png
+GET /v1/tactical/library/asset/a%20b.png
+GET /v1/tactical/library/asset/.png
+GET /v1/tactical/library/asset/%C3%A9.png
+
+# edits: bakes of what is no whole cell, and neighbours that cannot be warmed
+POST /v1/tactical/bake @cell /format_version 2
+POST /v1/tactical/bake @cell /ppsq 16
+POST /v1/tactical/bake @cell /colour "red"
+POST /v1/tactical/bake @cell /gx 1024
+POST /v1/tactical/bake @cell /gy 2048
+POST /v1/tactical/bake @cell /gx 1023
+POST /v1/tactical/bake @cell /gy 2047
+POST /v1/tactical/bake @cell /layout/origin [0,0]
+POST /v1/tactical/bake @cell /gx 0 /gy 0 /layout/origin [0,0]
+POST /v1/tactical/bake @cell /layout/width 63
+POST /v1/tactical/bake @cell /layout/height 63
+POST /v1/tactical/bake @cell /layout/placements [{"asset":{"id":"prop.none"},"x":1.5,"y":1.5}]
+POST /v1/tactical/prefetch {"gx":0,"gy":0,"radius":0}
+POST /v1/tactical/prefetch {"gx":0,"gy":0,"radius":3}
+POST /v1/tactical/prefetch {"gx":0,"gy":0,"ppsq":50}
+POST /v1/tactical/prefetch {"gx":0,"gy":0,"colour":1}
+POST /v1/tactical/prefetch {"gx":1024,"gy":0}
+POST /v1/tactical/prefetch {"gx":0,"gy":2048}
+
+# plain: the same routes on a world nobody has settled
+GET /v1/world
+GET /v1/cell/530/1063
+GET /v1/overview.png?quality=512&style=classic
+GET /v1/overview.png?quality=512&overlay=society
+GET /v1/overview.png?quality=512&labels=1
+GET /v1/overview.png?quality=4096&labels=1
+GET /v1/tiles/relief/7/33/40.webp
+GET /v1/gazetteer
+GET /v1/realms
+GET /v1/realms/1
+GET /v1/settlements
+GET /v1/settlements/1
+GET /v1/settlements/1/plan
+GET /v1/settlements/1/npcs
+GET /v1/npc/1.1.0
+GET /v1/npcs
+POST /v1/npc/generate {"settlement_id":"1"}
+GET /v1/sites
+GET /v1/tactical/cell/764/1150?ppsq=16
+GET /v1/tactical/cell/764/1150/scene
+
+# mapped: every reply that holds a person, under a sheet mapping
+GET /v1/npc/46.24.5
+GET /v1/npcs?settlement=638&limit=3
+GET /v1/buildings/638.3/residents
+GET /v1/settlements/638/npcs
+GET /v1/settlements/638
+GET /v1/npc/demo
+POST /v1/npc/generate {"job":"priest"}
+POST /v1/npc/population @market-town

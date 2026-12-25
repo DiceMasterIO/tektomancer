@@ -119,51 +119,63 @@ pub enum MixKey {
     Unknown,
 }
 
+impl From<BuildingFunction> for arda_ids::BuildingFunction {
+    /// The shared function of the same name; it has a few outdoor ones more.
+    fn from(f: BuildingFunction) -> Self {
+        match f {
+            BuildingFunction::House => Self::House,
+            BuildingFunction::Farmhouse => Self::Farmhouse,
+            BuildingFunction::Cottage => Self::Cottage,
+            BuildingFunction::Manor => Self::Manor,
+            BuildingFunction::Inn => Self::Inn,
+            BuildingFunction::Tavern => Self::Tavern,
+            BuildingFunction::Bakery => Self::Bakery,
+            BuildingFunction::Brewery => Self::Brewery,
+            BuildingFunction::Mill => Self::Mill,
+            BuildingFunction::Smithy => Self::Smithy,
+            BuildingFunction::Workshop => Self::Workshop,
+            BuildingFunction::Tannery => Self::Tannery,
+            BuildingFunction::Apothecary => Self::Apothecary,
+            BuildingFunction::Temple => Self::Temple,
+            BuildingFunction::Shrine => Self::Shrine,
+            BuildingFunction::Library => Self::Library,
+            BuildingFunction::School => Self::School,
+            BuildingFunction::Warehouse => Self::Warehouse,
+            BuildingFunction::MarketHall => Self::MarketHall,
+            BuildingFunction::Stall => Self::Stall,
+            BuildingFunction::Dock => Self::Dock,
+            BuildingFunction::Boathouse => Self::Boathouse,
+            BuildingFunction::Keep => Self::Keep,
+            BuildingFunction::Barracks => Self::Barracks,
+            BuildingFunction::Guardhouse => Self::Guardhouse,
+            BuildingFunction::Stable => Self::Stable,
+            BuildingFunction::Barn => Self::Barn,
+            BuildingFunction::Mine => Self::Mine,
+            BuildingFunction::LumberCamp => Self::LumberCamp,
+        }
+    }
+}
+
 impl BuildingFunction {
     /// The vocabulary key.
     #[must_use]
     pub fn key(self) -> &'static str {
-        use BuildingFunction as F;
-        match self {
-            F::House => "house",
-            F::Farmhouse => "farmhouse",
-            F::Cottage => "cottage",
-            F::Manor => "manor",
-            F::Inn => "inn",
-            F::Tavern => "tavern",
-            F::Bakery => "bakery",
-            F::Brewery => "brewery",
-            F::Mill => "mill",
-            F::Smithy => "smithy",
-            F::Workshop => "workshop",
-            F::Tannery => "tannery",
-            F::Apothecary => "apothecary",
-            F::Temple => "temple",
-            F::Shrine => "shrine",
-            F::Library => "library",
-            F::School => "school",
-            F::Warehouse => "warehouse",
-            F::MarketHall => "market_hall",
-            F::Stall => "stall",
-            F::Dock => "dock",
-            F::Boathouse => "boathouse",
-            F::Keep => "keep",
-            F::Barracks => "barracks",
-            F::Guardhouse => "guardhouse",
-            F::Stable => "stable",
-            F::Barn => "barn",
-            F::Mine => "mine",
-            F::LumberCamp => "lumber_camp",
-        }
+        arda_ids::BuildingFunction::from(self).key()
+    }
+
+    /// The function with a vocabulary key.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        ALL.into_iter().find(|f| f.key() == key)
     }
 
     /// Maps a building-mix key; `market` is an alias of `market_hall`.
     #[must_use]
     pub fn parse_mix(key: &str) -> MixKey {
         let key = if key == "market" { "market_hall" } else { key };
-        match ALL.iter().find(|f| f.key() == key) {
-            Some(&f) if matches!(f, Self::Mine | Self::LumberCamp) => MixKey::OffPlan(f),
-            Some(&f) => MixKey::Building(f),
+        match Self::from_key(key) {
+            Some(f @ (Self::Mine | Self::LumberCamp)) => MixKey::OffPlan(f),
+            Some(f) => MixKey::Building(f),
             None => MixKey::Unknown,
         }
     }
@@ -204,13 +216,6 @@ impl BuildingFunction {
         }
     }
 
-    /// How many standard plots the building needs side by side.
-    #[must_use]
-    pub fn plots_needed(self, plot_w: i32) -> i32 {
-        let ((w0, _), _) = self.size(Tier::Town);
-        ((w0 + plot_w - 1) / plot_w.max(1)).max(1)
-    }
-
     /// Storeys by tier and wealth (0–255).
     #[must_use]
     pub fn storeys(self, tier: Tier, wealth: u8) -> u8 {
@@ -229,18 +234,6 @@ impl BuildingFunction {
             F::Mine | F::LumberCamp => 1,
             _ => base + u8::from(wealth > 200 && base > 1),
         }
-    }
-
-    /// Buildings that stand in the market square rather than on plots.
-    #[must_use]
-    pub fn in_square(self) -> bool {
-        matches!(self, Self::Stall | Self::MarketHall)
-    }
-
-    /// Buildings that stand on the shore rather than on plots.
-    #[must_use]
-    pub fn on_shore(self) -> bool {
-        matches!(self, Self::Dock)
     }
 
     /// Buildings drawn with a wall shell (stalls and docks are open).

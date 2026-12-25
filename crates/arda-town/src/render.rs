@@ -31,6 +31,10 @@ fn mixc(a: Rgb, b: Rgb, t: f64) -> Rgb {
     ]
 }
 
+fn opaque(c: Rgb) -> [u8; 4] {
+    [round_u8(c[0]), round_u8(c[1]), round_u8(c[2]), 255]
+}
+
 fn roof(b: &Building) -> Rgb {
     match b.function {
         F::Temple | F::Shrine | F::Library => hex(0x6d6b78),
@@ -253,11 +257,7 @@ pub fn plan_png(plan: &TownPlan, px: u32) -> Rgba {
             if here != 0 && bid(i, j) == 0 && fence {
                 c = scale(c, 0.72);
             }
-            img.set(
-                pxx,
-                py,
-                [round_u8(c[0]), round_u8(c[1]), round_u8(c[2]), 255],
-            );
+            img.set(pxx, py, opaque(c));
         }
     }
     for b in &plan.buildings {
@@ -322,11 +322,7 @@ fn draw_roof(img: &mut Rgba, g: &PlanGrid, b: &Building, p: i64, (ci, cj): (i64,
             let c = roof_pixel(b, base, t, stripe, ridge_w);
             let border = x == x0 || y == y0 || x == x1 - 1 || y == y1 - 1;
             let c = if border { scale(c, 0.55) } else { c };
-            img.set(
-                ux,
-                uy,
-                [round_u8(c[0]), round_u8(c[1]), round_u8(c[2]), 255],
-            );
+            img.set(ux, uy, opaque(c));
         }
     }
 }

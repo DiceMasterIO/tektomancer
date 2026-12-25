@@ -2,7 +2,7 @@
 //! comes from the person's own seed key (or their household's), so the
 //! result does not depend on which other people were expanded.
 
-use crate::data::content::JobData;
+use crate::data::content::{CraftData, JobData};
 use crate::error::NpcError;
 use crate::input::label;
 use crate::npc::{Job, JobCategory, Lifestyle, Name, Npc, RelationKind, SocialRank};
@@ -59,15 +59,18 @@ impl Plan<'_> {
         })
     }
 
+    /// The craft practised where `person` works, if it is a workshop.
+    fn craft_of(&self, person: usize) -> Option<&'static CraftData> {
+        let craft = self.crafts[self.people[person].workplace?]?;
+        self.data.occupations.crafts.get(craft.key())
+    }
+
     /// Display title of a job at a workplace ("Master Weaver", "Priestess").
     /// "Master" belongs to the master rank: a village smith below it is
     /// plain "Smith" (logic/13 §npc-ranks).
     fn job_title(&self, person: usize, job: &JobData) -> String {
         let p = &self.people[person];
-        let craft = p
-            .workplace
-            .and_then(|b| self.crafts[b])
-            .and_then(|c| self.data.occupations.crafts.get(c.key()));
+        let craft = self.craft_of(person);
         let title = match (p.job, craft) {
             ("craft_master", Some(c)) => format!("Master {}", c.noun),
             ("journeyman", Some(c)) => format!("Journeyman {}", c.noun),
@@ -123,11 +126,7 @@ impl Plan<'_> {
         let p = &self.people[person];
         let race = self.race(person);
         let key = self.person_key(person);
-        let craft_tool = p
-            .workplace
-            .and_then(|b| self.crafts[b])
-            .and_then(|c| self.data.occupations.crafts.get(c.key()))
-            .map(|c| c.tool.as_str());
+        let craft_tool = self.craft_of(person).map(|c| c.tool.as_str());
         let items = crate::sheet::equipment_for(job, craft_tool, lifestyle);
         let coins = crate::sheet::purse(lifestyle, &mut key.rng("coins"));
         let mut rng = key.rng("sheet");

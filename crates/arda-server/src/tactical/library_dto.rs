@@ -1,11 +1,11 @@
 //! `GET /v1/tactical/library`: what the loaded catalogue offers, for the
 //! viewer's layout editor (ground keys, wall kits and placeable assets).
 
-use arda_tactical::catalog::EFFECT_DECAL_TAG;
+use arda_tactical::catalog::{AssetClass, EFFECT_DECAL_TAG};
 use arda_tactical::Library;
 use schemars::JsonSchema;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
 /// The loaded asset library, summarised.
@@ -110,6 +110,7 @@ fn tag_list(t: &arda_tactical::catalog::Tags) -> Vec<String> {
     tags
 }
 
+/// The name a catalogue enum's value has in `catalog.json`.
 fn word<T: Serialize>(v: &T) -> String {
     serde_json::to_value(v)
         .ok()
@@ -122,11 +123,10 @@ fn word<T: Serialize>(v: &T) -> String {
 pub fn summarise(lib: &Library) -> TacticalLibraryDto {
     let c = &lib.catalog;
     let mut grounds: BTreeMap<String, (u32, bool)> = BTreeMap::new();
-    let mut kits: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut kits: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
     let mut assets = Vec::new();
     let mut effects: BTreeMap<String, EffectDto> = BTreeMap::new();
     for a in &c.assets {
-        let class = word(&a.class);
         if a.class.is_effect() {
             let id = arda_tactical::library::effect_base(&a.id).to_string();
             let decal = a.tags.free.iter().any(|t| t == EFFECT_DECAL_TAG);
@@ -144,20 +144,19 @@ pub fn summarise(lib: &Library) -> TacticalLibraryDto {
         if let Some(key) = &a.ground {
             let e = grounds.entry(key.clone()).or_insert((0, false));
             e.0 += 1;
-            e.1 |= class == "water";
+            e.1 |= a.class == AssetClass::Water;
         }
         if let Some(w) = &a.wall {
-            kits.entry(w.kit.clone()).or_default().push(word(&w.role));
+            kits.entry(w.kit.clone()).or_default().insert(w.role.name());
         }
-        if class == "prop" || class == "vegetation" {
-            let tags = tag_list(&a.tags);
+        if matches!(a.class, AssetClass::Prop | AssetClass::Vegetation) {
             assets.push(LibraryAssetDto {
                 id: a.id.clone(),
-                class,
+                class: word(&a.class),
                 layer: word(&a.layer),
                 footprint: [a.footprint.w, a.footprint.h],
                 rotations: a.rotations.clone(),
-                tags,
+                tags: tag_list(&a.tags),
                 cover: word(&a.cover),
                 blocks_sight: a.blocks_sight,
                 blocks_movement: a.blocks_movement,
@@ -180,10 +179,9 @@ pub fn summarise(lib: &Library) -> TacticalLibraryDto {
             .collect(),
         wall_kits: kits
             .into_iter()
-            .map(|(kit, mut roles)| {
-                roles.sort();
-                roles.dedup();
-                WallKitDto { kit, roles }
+            .map(|(kit, roles)| WallKitDto {
+                kit,
+                roles: roles.into_iter().map(str::to_owned).collect(),
             })
             .collect(),
         assets,

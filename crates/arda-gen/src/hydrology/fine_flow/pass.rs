@@ -11,8 +11,6 @@ pub(super) struct Pass<'a, R: RoutingStore, F: FlowStore, E> {
     pub(super) routing: &'a mut R,
     pub(super) store: &'a mut F,
     pub(super) extent: Extent,
-    pub(super) max_x: u32,
-    pub(super) max_y: u32,
     pub(super) limits: FlowLimits,
     pub(super) work: FlowWork,
     pub(super) marker: std::marker::PhantomData<fn() -> E>,
@@ -56,23 +54,8 @@ impl<R: RoutingStore, F: FlowStore, E> Pass<'_, R, F, E> {
             .get(Tape::Frontier, position)
             .map_err(FlowError::Routing)
     }
-    pub(super) fn point(&self, at: CellIndex) -> GlobalCell {
-        let (x, y) = self.extent.coordinates(at);
-        GlobalCell { x, y }
-    }
-    pub(super) fn rim(&self, at: CellIndex) -> bool {
-        let (x, y) = self.extent.coordinates(at);
-        x == 0 || y == 0 || x == self.max_x || y == self.max_y
-    }
-    pub(super) fn neighbor(&self, at: CellIndex, direction: usize) -> Option<CellIndex> {
-        let (x, y) = self.extent.coordinates(at);
-        let (dx, dy) = DIRECTIONS[direction];
-        let x = u32::try_from(i64::from(x) + i64::from(dx)).ok()?;
-        let y = u32::try_from(i64::from(y) + i64::from(dy)).ok()?;
-        if x > self.max_x || y > self.max_y {
-            return None;
-        }
-        CellIndex::new(y * (self.max_x + 1) + x, self.extent)
+    fn rim(&self, at: CellIndex) -> bool {
+        self.extent.on_rim(self.extent.cell(at))
     }
     pub(super) fn direction(
         &mut self,
@@ -81,7 +64,7 @@ impl<R: RoutingStore, F: FlowStore, E> Pass<'_, R, F, E> {
     ) -> Result<usize, R::Error, F::Error, E> {
         for direction in 0..8 {
             self.tick()?;
-            if self.neighbor(from, direction) == Some(to) {
+            if self.extent.neighbor(from, direction) == Some(to) {
                 return Ok(direction);
             }
         }
@@ -117,7 +100,7 @@ impl<R: RoutingStore, F: FlowStore, E> Pass<'_, R, F, E> {
         for (direction, edge) in edges.iter_mut().enumerate() {
             self.tick()?;
             let selected = row.selected & (1 << direction) != 0;
-            let Some(to) = self.neighbor(at, direction) else {
+            let Some(to) = self.extent.neighbor(at, direction) else {
                 if selected {
                     return Err(FlowError::Invalid("selected edge outside domain"));
                 }
@@ -130,7 +113,7 @@ impl<R: RoutingStore, F: FlowStore, E> Pass<'_, R, F, E> {
                     if selected && forward || boundary.is_some() {
                         return Err(FlowError::Invalid("duplicate exterior connection"));
                     }
-                    boundary = Some(FlowTarget::Sea(self.point(to)));
+                    boundary = Some(FlowTarget::Sea(self.extent.cell(to)));
                 }
             } else {
                 let other = self.read(to)?;
@@ -171,7 +154,10 @@ impl<R: RoutingStore, F: FlowStore, E> Pass<'_, R, F, E> {
         };
         match to {
             FlowTarget::Cell(at) => {
-                let target = self.ordinal(at)?;
+                let target = self
+                    .extent
+                    .index(at)
+                    .ok_or(FlowError::Invalid("coordinate extent"))?;
                 let target_row = self.read(target)?;
                 let target_bed = self.terrain(target)?.height();
                 if source.lake.is_some() && source.lake == target_row.lake {
@@ -202,28 +188,10 @@ impl<R: RoutingStore, F: FlowStore, E> Pass<'_, R, F, E> {
         }
         self.tick()?;
         output(DirectedFlow {
-            from: self.point(from),
+            from: self.extent.cell(from),
             to,
             annual: Litres(amount),
         })
-        .map_err(FlowError::Stream)?;
-        self.work.emitted += 1;
-        Ok(())
+        .map_err(FlowError::Stream)
     }
-    pub(super) fn ordinal(&self, at: GlobalCell) -> Result<CellIndex, R::Error, F::Error, E> {
-        if at.x > self.max_x || at.y > self.max_y {
-            return Err(FlowError::Invalid("coordinate extent"));
-        }
-        CellIndex::new(at.y * (self.max_x + 1) + at.x, self.extent)
-            .ok_or(FlowError::Invalid("ordinal extent"))
-    }
-}
-pub(super) fn edge_key(extent: Extent, e: Saddle) -> (i32, u64, u64, u64, u64) {
-    let node = |n| match n {
-        Node::Closed(at) => extent.anchor_key(at),
-        Node::Exterior => u64::MAX,
-    };
-    let a = extent.anchor_key(e.from);
-    let b = e.to.map_or(u64::MAX, |at| extent.anchor_key(at));
-    (e.sill_mm, node(e.left), node(e.right), a.min(b), a.max(b))
 }

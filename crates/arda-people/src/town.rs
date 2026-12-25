@@ -11,6 +11,7 @@ use arda_town::geom::{v2, Vec2};
 use arda_town::plan::grid::SQUARE_M;
 use arda_town::site::EnteringRoad;
 use arda_town::{TerrainInput, TownPlan, TownSite};
+use serde::Deserialize;
 use std::sync::Arc;
 
 /// Radius of terrain a plan sees, metres, by tier: a city spans about
@@ -68,19 +69,8 @@ pub fn usable(plan: &TownPlan, population: u32) -> bool {
 /// # Errors
 /// [`PeopleError::Format`] when the record does not fit.
 pub fn site(record: &serde_json::Value) -> Result<TownSite, PeopleError> {
-    serde_json::from_value(record.clone())
+    TownSite::deserialize(record)
         .map_err(|e| PeopleError::format(std::path::Path::new("settlements.json"), e))
-}
-
-fn town_class(c: arda_ids::RoadClass) -> arda_town::site::RoadClass {
-    use arda_town::site::RoadClass as T;
-    match c {
-        arda_ids::RoadClass::None => T::None,
-        arda_ids::RoadClass::Track => T::Track,
-        arda_ids::RoadClass::Road => T::Road,
-        arda_ids::RoadClass::Highway => T::Highway,
-        arda_ids::RoadClass::Footpath => T::Footpath,
-    }
 }
 
 #[allow(clippy::cast_precision_loss)] // world metres are far below 2^52
@@ -108,7 +98,7 @@ pub fn roads_near(roads: &[Road], centre: Vec2, radius_m: f64) -> Vec<EnteringRo
                     run.push(vec(p));
                 } else if run.len() >= 2 {
                     out.push(EnteringRoad {
-                        class: town_class(r.class),
+                        class: r.class,
                         points: std::mem::take(&mut run),
                     });
                 } else {
@@ -117,7 +107,7 @@ pub fn roads_near(roads: &[Road], centre: Vec2, radius_m: f64) -> Vec<EnteringRo
             }
             if run.len() >= 2 {
                 out.push(EnteringRoad {
-                    class: town_class(r.class),
+                    class: r.class,
                     points: run,
                 });
             }
@@ -234,10 +224,6 @@ pub fn read_history(plan: &mut TownPlan, society: &arda_society::Society) {
         });
 }
 
-fn function(f: arda_town::BuildingFunction) -> Option<BuildingFunction> {
-    BuildingFunction::from_key(f.key())
-}
-
 /// The plan's buildings as `arda-npc` specs (adapter A4: capacity and
 /// workplace slots from the plan, logic/10 §town-capacity). A partial plan
 /// that houses fewer than `population` people gets outlying cottages after
@@ -261,7 +247,7 @@ pub fn fingerprint(specs: &[arda_npc::BuildingSpec]) -> String {
 }
 
 fn pad_housing(out: &mut Vec<arda_npc::BuildingSpec>, population: u32, site: u64, wealth: u8) {
-    let capacity = arda_town::plan::spec::capacity(arda_town::BuildingFunction::Cottage);
+    let capacity = BuildingFunction::Cottage.residents();
     let mut housed: u64 = out.iter().map(|b| u64::from(b.capacity)).sum();
     let mut next = out.iter().map(|b| b.id.0).max().unwrap_or(0) + 1;
     while housed < u64::from(population) {
@@ -282,16 +268,14 @@ fn pad_housing(out: &mut Vec<arda_npc::BuildingSpec>, population: u32, site: u64
 fn plan_buildings(plan: &TownPlan) -> Vec<arda_npc::BuildingSpec> {
     arda_town::plan::spec::specs(plan)
         .into_iter()
-        .filter_map(|b| {
-            Some(arda_npc::BuildingSpec {
-                id: arda_npc::BuildingId(b.id.0),
-                settlement_id: arda_npc::SettlementId(b.settlement_id.0),
-                function: function(b.function)?,
-                tags: b.tags,
-                capacity: b.capacity,
-                workplace_slots: b.workplace_slots,
-                wealth: b.wealth,
-            })
+        .map(|b| arda_npc::BuildingSpec {
+            id: arda_npc::BuildingId(b.id.0),
+            settlement_id: arda_npc::SettlementId(b.settlement_id.0),
+            function: b.function.into(),
+            tags: b.tags,
+            capacity: b.capacity,
+            workplace_slots: b.workplace_slots,
+            wealth: b.wealth,
         })
         .collect()
 }
@@ -312,7 +296,7 @@ pub fn society_buildings(plan: &TownPlan) -> Vec<arda_society::input::BuildingSp
 }
 
 /// Buildings derived from the settlement's building mix, with the ids
-/// `arda-society` gave them, sized by `arda-town`'s capacity table; when
+/// `arda-society` gave them, sized by the shared capacity table; when
 /// the mix houses too few people, cottages are added after the last id
 /// (logic/10 §town-capacity: a settlement always houses its population).
 #[must_use]
@@ -321,24 +305,14 @@ pub fn mix_specs(
     refs: &[arda_society::buildings::BuildingRef],
 ) -> Vec<arda_npc::BuildingSpec> {
     let sid = arda_npc::SettlementId(settlement.id.get());
-    let spec = |id: u64, f: BuildingFunction, tags: Vec<String>| {
-        let town: Option<arda_town::BuildingFunction> =
-            serde_json::from_value(serde_json::Value::from(f.key())).ok();
-        let (capacity, slots) = town.map_or((0, 0), |t| {
-            (
-                arda_town::plan::spec::capacity(t),
-                arda_town::plan::spec::workplace_slots(t),
-            )
-        });
-        arda_npc::BuildingSpec {
-            id: arda_npc::BuildingId(id),
-            settlement_id: sid,
-            function: f,
-            tags,
-            capacity,
-            workplace_slots: slots,
-            wealth: settlement.wealth,
-        }
+    let spec = |id: u64, f: BuildingFunction, tags: Vec<String>| arda_npc::BuildingSpec {
+        id: arda_npc::BuildingId(id),
+        settlement_id: sid,
+        function: f,
+        tags,
+        capacity: f.residents(),
+        workplace_slots: f.workplaces(),
+        wealth: settlement.wealth,
     };
     let mut out: Vec<arda_npc::BuildingSpec> = refs
         .iter()

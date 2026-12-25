@@ -1,6 +1,6 @@
 // Plain-language formatting of CellSample fields, with units.
 
-import type { CellSample, CoverDto, TerrainKindDto, TerminusDto } from "@arda";
+import type { CellSample, CoverDto, TerrainKindDto } from "@arda";
 
 export function metres(v: number, digits = 1): string {
   if (Math.abs(v) >= 1000) return `${(v / 1000).toFixed(2)} km`;
@@ -23,24 +23,8 @@ const COVER: Record<CoverDto, string> = {
   ice: "Permanent ice",
 };
 
-export const TERMINUS: Record<TerminusDto, string> = {
-  junction: "joins another river",
-  sea: "reaches the sea",
-  lake: "enters a lake",
-  off_tile: "leaves the area",
-  basin: "ends in a closed basin",
-  divergence: "splits off",
-};
-
-export function terrainLabel(t: TerrainKindDto): string {
-  return TERRAIN[t];
-}
-
-export function coverLabel(c: CoverDto): string {
-  return COVER[c];
-}
-
-const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
+/** The eight directions, clockwise from north, as the scene numbers them. */
+export const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
 
 /** Downslope compass bearing in words; "flat" when there's no slope. */
 export function aspectLabel(aspectDeg: number, slopeDeg: number): string {
@@ -85,8 +69,8 @@ export function describeCell(c: CellSample): Section[] {
   s.push({
     title: "Terrain and cover",
     rows: [
-      { label: "Terrain", value: terrainLabel(c.terrain) },
-      { label: "Cover", value: coverLabel(c.cover) },
+      { label: "Terrain", value: TERRAIN[c.terrain] },
+      { label: "Cover", value: COVER[c.cover] },
       { label: "Forest density", value: `${pct(c.forest_density)} canopy closure` },
       { label: "Road", value: c.road === "none" ? "none" : c.road },
       { label: "Settlement", value: c.built_by === null ? "none" : `#${c.built_by}` },

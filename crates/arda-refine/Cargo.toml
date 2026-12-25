@@ -14,6 +14,7 @@ path = "src/bin/arda-refine.rs"
 [dependencies]
 arda.workspace = true
 arda-core.workspace = true
+arda-ids.workspace = true
 arda-wfc.workspace = true
 arda-scene.workspace = true
 arda-tactical.workspace = true
@@ -22,6 +23,9 @@ png.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
 
 [lints]
 workspace = true

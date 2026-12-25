@@ -3,39 +3,11 @@
 
 use super::fine::{self, FineAtlas};
 use super::validate_kernel;
-use super::{axis_kernel, invalid, modulate, sample_index, AtlasTerrain, AxisKernel, AREA};
+use super::{invalid, modulate, sample_index, AtlasTerrain, AxisKernel, AREA};
 use crate::RenderError;
 use arda_core::{AreaCoord, CellCoord, TerrainKind};
 
 impl AtlasTerrain {
-    /// Returns the derived color at one saved cell center.
-    #[must_use]
-    pub fn colour(&self, at: CellCoord) -> [u8; 3] {
-        let x = match axis_kernel(u32::from(at.x()), 512) {
-            Ok(kernel) => kernel,
-            Err(_) => {
-                unreachable!("bounds-checked CellCoord yields an exact-center x kernel at T=512")
-            }
-        };
-        let y = match axis_kernel(u32::from(at.y()), 512) {
-            Ok(kernel) => kernel,
-            Err(_) => {
-                unreachable!("bounds-checked CellCoord yields an exact-center y kernel at T=512")
-            }
-        };
-        let index = match sample_index(
-            i16::try_from(at.x()).unwrap_or_else(|_| unreachable!("CellCoord x fits i16")),
-            i16::try_from(at.y()).unwrap_or_else(|_| unreachable!("CellCoord y fits i16")),
-        ) {
-            Ok(index) => index,
-            Err(_) => unreachable!("bounds-checked CellCoord lies inside atlas sample grid"),
-        };
-        match self.sample(x, y, self.classes[index]) {
-            Ok(rgb) => rgb,
-            Err(_) => unreachable!("exact-center kernel retains the center's stored terrain class"),
-        }
-    }
-
     /// Whether recipe-5 formed shading and thalweg rivers apply.
     pub(crate) fn is_formed(&self) -> bool {
         self.fine.as_ref().is_some_and(FineAtlas::is_formed)

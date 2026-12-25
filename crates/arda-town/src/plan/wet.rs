@@ -111,24 +111,15 @@ pub fn dry(
         .map(|(i, n)| i > 0 && n.is_some_and(|n| n.bank < clear))
         .collect();
     let mut out = pts.clone();
-    let mut i = 0;
-    while i < pts.len() {
-        if !wet[i] {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < pts.len() && wet[i] {
-            i += 1;
-        }
+    for span in geom::runs(&wet) {
         let run = Run {
-            pts: &pts[start..i],
-            near: &near[start..i],
+            pts: &pts[span.clone()],
+            near: &near[span.clone()],
             clear,
             rivers,
             water,
         };
-        run.settle(&mut out[start..i]);
+        run.settle(&mut out[span]);
     }
     out
 }

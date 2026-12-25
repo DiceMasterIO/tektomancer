@@ -6,7 +6,7 @@ use super::{
     PALE_WOOD, SOUTH, WOOD,
 };
 use crate::noise::{hash2, unit};
-use crate::placeholders::material::{cloth, metal, solid, wood, Rng};
+use crate::placeholders::material::{cloth, end_grain, metal, solid, wood, Rng};
 use crate::placeholders::paint::{blob, capsule, mix, tone};
 use crate::placeholders::relief::{bevel, dome, Bounds, Relief, INK, SOFT_INK};
 
@@ -329,10 +329,7 @@ pub fn woodpile(r: &mut Relief, seed: u64, s: f32) {
                 INK,
             );
             let end = tone([200, 164, 112], rng.range(0.9, 1.05));
-            let rings = move |px: f32, py: f32, _d: f32| {
-                let d = ((px - x) * (px - x) + (py - y) * (py - y)).sqrt();
-                tone(end, if (d / 2.2).fract() < 0.3 { 0.86 } else { 1.0 })
-            };
+            let rings = end_grain((x, y), end, 2.2, 0.3, 0.86);
             puck(r, (x, y), s * 0.066, rings, z + 5.0, SOFT_INK);
         }
     }

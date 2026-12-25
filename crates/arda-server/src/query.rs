@@ -3,7 +3,7 @@
 //! Every sample for an area goes through the same cached area, derived layer
 //! and fine window, so `/cell`, `/area/.../cells` and `/point` always agree.
 
-use crate::cache::ByteLru;
+use crate::cache::{cached, ByteLru};
 use crate::contract::convert::{self, CellPlace, Derived};
 use crate::contract::{CellSample, HeightSource, PointSample, CELL_M, CONTRACT_VERSION};
 use crate::derived::{self, AreaDerived, Neighbourhood};
@@ -145,12 +145,6 @@ impl WorldQuery {
         self.society.as_ref()
     }
 
-    /// Whether the world has canonical fine terrain.
-    #[must_use]
-    pub const fn has_fine(&self) -> bool {
-        self.fine.is_some()
-    }
-
     /// Validates a global cell and names its area and local coordinates.
     ///
     /// # Errors
@@ -178,13 +172,9 @@ impl WorldQuery {
     /// # Errors
     /// Out-of-world coordinates or layer read failures.
     pub fn area(&self, ax: i32, ay: i32) -> ServerResult<Arc<Area>> {
-        let at = AreaCoord::new(ax, ay);
-        if let Some(hit) = lock(&self.areas)?.get(&at) {
-            return Ok(hit);
-        }
-        let area = Arc::new(self.world.read_area(ax, ay)?);
-        let bytes = area_bytes(&area);
-        Ok(lock(&self.areas)?.insert(at, area, bytes))
+        cached(&self.areas, AreaCoord::new(ax, ay), area_bytes, || {
+            Ok(self.world.read_area(ax, ay)?)
+        })
     }
 
     fn inside(&self, ax: i32, ay: i32) -> bool {
@@ -197,28 +187,23 @@ impl WorldQuery {
     /// # Errors
     /// Layer read failures.
     pub fn derived(&self, ax: i32, ay: i32) -> ServerResult<Arc<AreaDerived>> {
-        let at = AreaCoord::new(ax, ay);
-        if let Some(hit) = lock(&self.derived)?.get(&at) {
-            return Ok(hit);
-        }
-        let mut hood: Neighbourhood = Default::default();
-        for (dy, row) in hood.iter_mut().enumerate() {
-            for (dx, slot) in row.iter_mut().enumerate() {
-                let (nx, ny) = (
-                    ax + i32::try_from(dx).unwrap_or(1) - 1,
-                    ay + i32::try_from(dy).unwrap_or(1) - 1,
-                );
-                if self.inside(nx, ny) {
-                    *slot = Some(self.area(nx, ny)?);
+        cached(
+            &self.derived,
+            AreaCoord::new(ax, ay),
+            AreaDerived::bytes,
+            || {
+                let mut hood: Neighbourhood = Default::default();
+                for (row, ny) in hood.iter_mut().zip(ay - 1..) {
+                    for (slot, nx) in row.iter_mut().zip(ax - 1..) {
+                        if self.inside(nx, ny) {
+                            *slot = Some(self.area(nx, ny)?);
+                        }
+                    }
                 }
-            }
-        }
-        let centre = hood[1][1].clone().ok_or_else(|| {
-            ServerError::OutOfRange(format!("area {ax},{ay} is outside the world"))
-        })?;
-        let layer = Arc::new(derived::derive(&hood, &centre));
-        let bytes = layer.bytes();
-        Ok(lock(&self.derived)?.insert(at, layer, bytes))
+                let centre = hood[1][1].as_ref().ok_or_else(|| outside_area(ax, ay))?;
+                Ok(derived::derive(&hood, centre))
+            },
+        )
     }
 
     /// The cached fine window of an area; `None` for worlds without fine terrain.
@@ -229,13 +214,13 @@ impl WorldQuery {
         let Some(reader) = &self.fine else {
             return Ok(None);
         };
-        let at = AreaCoord::new(ax, ay);
-        if let Some(hit) = lock(&self.windows)?.get(&at) {
-            return Ok(Some(hit));
-        }
-        let field = Arc::new(fine::read_window(&mut *lock(reader)?, at)?);
-        let bytes = fine::window_bytes(&field);
-        Ok(Some(lock(&self.windows)?.insert(at, field, bytes)))
+        cached(
+            &self.windows,
+            AreaCoord::new(ax, ay),
+            fine::window_bytes,
+            || fine::read_window(&mut *lock(reader)?, AreaCoord::new(ax, ay)),
+        )
+        .map(Some)
     }
 
     fn assemble(
@@ -292,9 +277,7 @@ impl WorldQuery {
     /// Out-of-world coordinates, layer failures or allocation refusal.
     pub fn area_samples(&self, ax: i32, ay: i32) -> ServerResult<Vec<CellSample>> {
         if !self.inside(ax, ay) {
-            return Err(ServerError::OutOfRange(format!(
-                "area {ax},{ay} is outside the world"
-            )));
+            return Err(outside_area(ax, ay));
         }
         let area = self.area(ax, ay)?;
         let layer = self.derived(ax, ay)?;
@@ -393,6 +376,11 @@ impl WorldQuery {
     }
 }
 
+/// The out-of-world error for area `(ax, ay)`.
+pub(crate) fn outside_area(ax: i32, ay: i32) -> ServerError {
+    ServerError::OutOfRange(format!("area {ax},{ay} is outside the world"))
+}
+
 /// The out-of-world error for cell `(gx, gy)` of a `w × h` grid; never
 /// underflows, even for an empty grid (review round 1 #17).
 fn outside(gx: u32, gy: u32, w: u32, h: u32) -> ServerError {
@@ -410,22 +398,5 @@ impl std::fmt::Debug for WorldQuery {
             .field("world", &self.world)
             .field("fine", &self.fine.is_some())
             .finish_non_exhaustive()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_out_of_world_message_survives_an_empty_grid() {
-        let e = outside(5, 1, 0, 0).to_string();
-        assert!(e.contains("no cells"), "{e}");
-        let e = outside(5000, 1, 1024, 2048).to_string();
-        assert_eq!(
-            e,
-            "cell 5000,1 is outside the world (1023,2047 is the last)"
-        );
-        assert!(outside(0, 0, 3, 0).to_string().contains("no cells"));
     }
 }

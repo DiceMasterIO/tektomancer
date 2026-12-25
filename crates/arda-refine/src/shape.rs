@@ -88,44 +88,5 @@ pub fn shape_at(phys: &Grid<Phys>, x: i64, y: i64) -> Shape {
 /// Shapes over the square window `[x0, x0 + side)²`.
 #[must_use]
 pub fn shapes(phys: &Grid<Phys>, x0: i64, y0: i64, side: usize) -> Grid<Shape> {
-    let mut g = Grid::new(x0, y0, side, side, Shape::default());
-    for (i, (x, y)) in g.coords().collect::<Vec<_>>().into_iter().enumerate() {
-        g.data[i] = shape_at(phys, x, y);
-    }
-    g
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn bowl_grid(sign: f64) -> Grid<Phys> {
-        let mut g = Grid::new(-10, -10, 21, 21, Phys::default());
-        for (i, (x, y)) in g.coords().collect::<Vec<_>>().into_iter().enumerate() {
-            let r2 = (x * x + y * y) as f64;
-            g.data[i].land_m = sign * 0.05 * r2;
-        }
-        g
-    }
-
-    #[test]
-    fn a_bowl_is_a_hollow_and_a_dome_a_ridge() {
-        assert!(shape_at(&bowl_grid(1.0), 0, 0).hollow > 0.5);
-        assert!(shape_at(&bowl_grid(-1.0), 0, 0).hollow < -0.5);
-        let flat = Grid::new(-10, -10, 21, 21, Phys::default());
-        assert!(shape_at(&flat, 0, 0).hollow.abs() < 1e-9);
-    }
-
-    #[test]
-    fn the_foot_of_a_crag_is_talus() {
-        let mut g = Grid::new(-10, -10, 21, 21, Phys::default());
-        for (i, (x, _)) in g.coords().collect::<Vec<_>>().into_iter().enumerate() {
-            if x > 1 {
-                g.data[i].land_m = 10.0;
-                g.data[i].slope_deg = 60.0;
-            }
-        }
-        assert!(shape_at(&g, 0, 0).talus > 0.9);
-        assert!(shape_at(&g, -8, 0).talus < 1e-9);
-    }
+    Grid::from_fn(x0, y0, side, side, |x, y| shape_at(phys, x, y))
 }

@@ -1,7 +1,9 @@
 //! Exact saved edge authorities and disjoint area channel-cell ownership.
 use super::fine_flow::{FlowRecord, FlowStore};
 use super::flow_adjacency::{self, MetricEdge};
+use super::flow_metrics::CHANNEL_ANNUAL;
 use super::routing::{CellIndex, CellRecord, OutletKind, Receiver, RoutingStore};
+use arda_core::formats::hydrology::ANNUAL_SECONDS;
 use arda_core::hydrology::{
     self, BasinId, CatchmentId, ChannelEdge, CrossingId, GlobalReach, JunctionId, Litres, ReachId,
     ReceivingAccount, SharedCrossing,
@@ -11,8 +13,7 @@ use arda_core::{DischargeMilli, GlobalCell};
 /// Conservative per-cell logical work reservation, including every fixed-degree destination query.
 pub const MAX_CELL_WORK: u64 = 640;
 
-const YEAR: u128 = 31_536_000;
-const INITIATION: u128 = 40 * YEAR;
+const INITIATION: u128 = CHANNEL_ANNUAL as u128;
 /// Local ending is resolved after the bounded area's owned cells are numbered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellEnd {
@@ -124,8 +125,7 @@ impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
         flow_adjacency::incident(self.routing, self.flow, at).map_err(ExtractError::Adjacency)
     }
     fn point(&self, at: CellIndex) -> GlobalCell {
-        let (x, y) = self.routing.extent().coordinates(at);
-        GlobalCell { x, y }
+        self.routing.extent().cell(at)
     }
     fn destination(
         &mut self,
@@ -174,13 +174,34 @@ impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
 }
 fn mean<R, F>(annual: u128) -> Result<DischargeMilli, R, F> {
     Ok(DischargeMilli::new(
-        u64::try_from(annual / YEAR).map_err(|_| ExtractError::Limit)?,
+        u64::try_from(annual / ANNUAL_SECONDS).map_err(|_| ExtractError::Limit)?,
     ))
 }
-fn width<R, F>(q: DischargeMilli) -> Result<u32, R, F> {
-    hydrology::channel_width_dm(q)
-        .filter(|v| *v > 0)
-        .ok_or(ExtractError::Limit)
+fn width(q: DischargeMilli) -> Option<u32> {
+    hydrology::channel_width_dm(q).filter(|v| *v > 0)
+}
+/// The drawn channel of one saved step, or `None` if `q` has no physical width.
+pub(crate) fn channel_edge(
+    from: GlobalCell,
+    to: GlobalCell,
+    q: DischargeMilli,
+) -> Option<ChannelEdge> {
+    let width = width(q)?;
+    Some(ChannelEdge {
+        from,
+        to,
+        from_width_dm: width,
+        to_width_dm: width,
+        discharge: q,
+    })
+}
+/// Undirected identity of a step between two areas; `None` inside one area.
+pub(crate) fn crossing_id(from: GlobalCell, to: GlobalCell) -> Option<CrossingId> {
+    let area = |c: GlobalCell| (c.x / 512, c.y / 512);
+    (area(from) != area(to)).then(|| CrossingId {
+        low: from.min(to),
+        high: from.max(to),
+    })
 }
 fn append<T, const N: usize, R, F>(rows: &mut [Option<T>; N], value: T) -> Result<(), R, F> {
     let slot = rows
@@ -199,14 +220,13 @@ fn append<T, const N: usize, R, F>(rows: &mut [Option<T>; N], value: T) -> Resul
 ///
 /// # Errors
 /// Returns typed read, geometry, metric, numeric, degree or operation-budget failures.
-#[allow(clippy::too_many_lines)]
 pub fn cell<R: RoutingStore, F: FlowStore>(
     routing: &mut R,
     flow: &mut F,
     at: CellIndex,
     budget: &mut ExtractionBudget,
 ) -> Result<CellBatch, R::Error, F::Error> {
-    if routing.extent() != flow.extent() || CellIndex::new(at.raw(), routing.extent()) != Some(at) {
+    if routing.extent() != flow.extent() || !routing.extent().holds(at) {
         return Err(ExtractError::Invalid("extent"));
     }
     let mut p = Pass {
@@ -280,15 +300,12 @@ pub fn cell<R: RoutingStore, F: FlowStore>(
             mean_discharge: q,
         };
         if edge.to.is_some() {
-            if from.x / 512 != to.x / 512 || from.y / 512 != to.y / 512 {
+            if let Some(crossing) = crossing_id(from, to) {
                 p.charge(8)?;
                 append(
                     &mut batch.crossings,
                     SharedCrossing {
-                        id: CrossingId {
-                            low: from.min(to),
-                            high: from.max(to),
-                        },
+                        id: crossing,
                         from,
                         to,
                         reach: id,
@@ -301,18 +318,9 @@ pub fn cell<R: RoutingStore, F: FlowStore>(
                 )?;
             }
             if edge.annual.0 >= INITIATION {
-                let width = width(q)?;
+                let channel = channel_edge(from, to, q).ok_or(ExtractError::Limit)?;
                 p.charge(8)?;
-                append(
-                    &mut batch.channels,
-                    ChannelEdge {
-                        from,
-                        to,
-                        from_width_dm: width,
-                        to_width_dm: width,
-                        discharge: q,
-                    },
-                )?;
+                append(&mut batch.channels, channel)?;
             }
         }
         p.charge(9)?;
@@ -321,7 +329,7 @@ pub fn cell<R: RoutingStore, F: FlowStore>(
     if row.lake.is_none() && u128::from(row.metrics.scalar_annual) >= INITIATION {
         let scalar = u128::from(row.metrics.scalar_annual);
         let q = mean(scalar)?;
-        let width = width(q)?;
+        let width_dm = width(q).ok_or(ExtractError::Limit)?;
         if row.metrics.order == 0 || row.metrics.drainage_cells == 0 {
             return Err(ExtractError::Invalid("initiated cell lacks final metrics"));
         }
@@ -367,7 +375,7 @@ pub fn cell<R: RoutingStore, F: FlowStore>(
             to,
             order: row.metrics.order,
             discharge: q,
-            width_dm: width,
+            width_dm,
             end,
         });
     }

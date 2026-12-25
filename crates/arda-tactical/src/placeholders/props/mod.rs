@@ -205,6 +205,18 @@ pub fn stone_rect(r: &mut Relief, seed: u64, c: (f32, f32), h: (f32, f32), base:
     rect(r, c, h, 3.0, stone(seed, base), z0, 6.0, INK);
 }
 
+/// A broken stone of radius `rad` at `c`, domed up from height `z0`. Its
+/// outline and grain come from two streams of `seed`.
+pub fn rubble_chunk(r: &mut Relief, seed: u64, i: u64, c: (f32, f32), rad: f32, col: Rgb, z0: f32) {
+    r.part(
+        Bounds::around(c.0, c.1, rad * 1.4),
+        super::paint::blob(seed ^ i, c.0, c.1, rad, 0.35),
+        stone(seed ^ (i * 7), col),
+        dome(z0, rad * 0.8, rad),
+        INK,
+    );
+}
+
 /// A small flame or glowing coal: bright and unshaded (flat height).
 pub fn glow(r: &mut Relief, seed: u64, c: (f32, f32), rad: f32, z0: f32) {
     r.part(

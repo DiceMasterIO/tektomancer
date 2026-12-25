@@ -9,7 +9,8 @@ This folder holds a prompt pack for Arda's tactical art library, and a script th
 | `prompts.json` | one entry per asset id: its keyword values, the full prompt, the frame, the tier and the catalogue metadata (footprint, layer, height, cover, blocking, tags). Generated; don't edit it by hand. |
 | `build-prompts.mjs` | writes `prompts.json` from the checklist, `expansion.mjs` and the descriptions in the script. Edit the first 225's descriptions here. |
 | `plan.md` | the batching plan: tiers, times and the exact commands. |
-| `generate.mjs` | the driver: selects assets, sends Slopify batches, waits, downloads, and writes `import.toml`. |
+| `generate.mjs` | the driver: selects assets, sends Slopify batches, waits, downloads, and writes `import.toml`. Its parts are in `options.mjs` (command line), `batches.mjs` (which assets, and the request bodies), `submit.mjs` (submitting and collecting), `slopify.mjs` (the HTTP client) and `manifest.mjs` (the state file and `import.toml`). |
+| `safety.mjs` | the spend and image caps, and matching a lost reply to the project it created. |
 | `test/` | `node --test tools/art-gen/test/` |
 
 Everything uses Node 26 and its standard library. There's nothing to install.

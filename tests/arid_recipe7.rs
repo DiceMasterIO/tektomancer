@@ -1,87 +1,89 @@
-//! Recipe 7 arid basins end to end (goal 12; logic/02 §world-water arid
-//! basins): MICRO seed 74 has an audited rift basin. In the subtropical
-//! belt (15-35°) its lake is terminal and saline and stands on a salt pan;
-//! at the default 35-55° the same basin fills and spills, so no lake is
-//! terminal there.
-#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
-
+//! An arid basin from the world to the battle map: in the subtropics the rift
+//! basin of MICRO seed 74 holds a terminal salt lake on a pan of crust and
+//! mudflat (recipe 7, logic/02 §world-water arid basins).
+use crate::{golden, temp};
 use arda::{FineDeliveryLimits, GenerateConfig, LatitudeBand, World};
 use arda_core::water::{LakeOrigin, PanKind};
-use std::path::PathBuf;
+use arda_midzoom::{water_mask, Pyramid, ReliefWorld};
+use arda_refine::{refine_block, CellKey};
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("arda-arid-{}-{tag}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&p);
-        Self(p)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// `(arid terminal lakes, other terminal lakes, crust cells, mudflat cells)`
-/// over every area of MICRO seed 74 at `band`, recipe 7.
-fn survey(band: LatitudeBand, tag: &str) -> (usize, usize, usize, usize) {
-    let tmp = TempDir::new(tag);
-    let dir = tmp.0.join("world");
-    let config = GenerateConfig::new(GenerateConfig::MICRO.size_km(), band, 15).unwrap();
-    arda::generate_from_fine_recipe(74, config, &dir, FineDeliveryLimits::default(), 7)
-        .expect("generation");
-    let world = World::load(&dir).expect("load");
-    let m = world.manifest();
-    let (mut arid, mut other, mut crust, mut mud) = (0, 0, 0, 0);
-    for ay in 0..m.areas_high {
-        for ax in 0..m.areas_wide {
-            let area = world.read_area(ax, ay).unwrap();
-            let water = area.water().expect("recipe 7 stores water forms");
-            for (form, lake) in water.lakes.iter().zip(area.lakes()) {
-                assert_eq!(form.saline, form.terminal, "every terminal lake is saline");
-                match (form.origin, form.terminal) {
-                    (LakeOrigin::AridTerminal, true) => arid += lake.cells.len(),
-                    (LakeOrigin::AridTerminal, false) => panic!("an open arid lake"),
-                    (LakeOrigin::Tectonic, true) => other += lake.cells.len(),
-                    _ => {}
-                }
-            }
-            for run in &water.pans {
-                let c = arda_core::CellCoord::new(run.x0, run.y).unwrap();
-                assert_eq!(
-                    area.cells().get(c).terrain,
-                    arda::TerrainKind::Land,
-                    "a pan is dry land"
-                );
-                match run.kind {
-                    PanKind::SaltCrust => crust += usize::from(run.len),
-                    PanKind::Mudflat => mud += usize::from(run.len),
-                }
+#[test]
+fn a_subtropical_rift_holds_a_salt_lake_on_a_pan() {
+    let dir = temp::Temp::new();
+    let at = dir.join("world");
+    let size = GenerateConfig::MICRO.size_km();
+    let config = GenerateConfig::new(size, LatitudeBand::new(15, 35), 15).unwrap();
+    let limits = FineDeliveryLimits::default();
+    arda::generate_from_fine_recipe(74, config, &at, limits, 7).unwrap();
+    let world = Arc::new(World::load(&at).unwrap());
+    let (mut lake, mut crust, mut mud) = (BTreeSet::new(), Vec::new(), Vec::new());
+    for (ax, ay) in world.area_coords() {
+        let area = world.read_area(ax, ay).unwrap();
+        let cell = |x: u16, y: u16| {
+            let at = |area: i32, v: u16| i64::from(area) * 512 + i64::from(v);
+            CellKey::new(at(ax, x), at(ay, y))
+        };
+        let water = area.water().unwrap();
+        for (form, body) in water.lakes.iter().zip(area.lakes()) {
+            assert_eq!(form.saline, form.terminal);
+            assert_eq!(form.origin == LakeOrigin::AridTerminal, form.terminal);
+            if form.saline {
+                lake.extend(body.cells.iter().map(|c| cell(c.x(), c.y())));
             }
         }
+        for run in &water.pans {
+            let pan = match run.kind {
+                PanKind::SaltCrust => &mut crust,
+                PanKind::Mudflat => &mut mud,
+            };
+            pan.extend((run.x0..run.x0 + run.len).map(|x| cell(x, run.y)));
+        }
     }
-    (arid, other, crust, mud)
-}
-
-#[test]
-fn a_subtropical_rift_basin_holds_a_terminal_salt_lake_on_a_pan() {
-    let (arid, other, crust, mud) = survey(LatitudeBand::new(15, 35), "dry");
+    // At least 10 km² of lake and of crust.
+    let cells = (lake.len(), crust.len(), mud.len());
     assert!(
-        arid >= 1_000,
-        "an arid terminal lake of at least 10 km²: {arid}"
+        cells.0 >= 1_000 && cells.1 >= 1_000 && cells.2 >= 200,
+        "{cells:?}"
     );
-    assert_eq!(other, 0, "the rift lake is the arid terminal one");
-    assert!(
-        crust >= 1_000 && mud >= 200,
-        "salt pan {crust} crust, {mud} mudflat"
-    );
-}
 
-#[test]
-fn the_same_basin_at_temperate_latitudes_spills() {
-    let (arid, other, crust, mud) = survey(LatitudeBand::new(35, 55), "wet");
-    assert_eq!((arid, other, crust, mud), (0, 0, 0, 0));
+    // Relief and battle map draw the same shore, and the pan is dry ground.
+    let beside = |c: &CellKey| [(1, 0), (0, 1)].map(|(dx, dy)| c.offset(dx, dy));
+    let shore: Vec<_> = lake
+        .iter()
+        .filter(|c| !beside(c).iter().all(|n| lake.contains(n)))
+        .collect();
+    let picks = [
+        ("shore", *shore[shore.len() / 3]),
+        ("shore", *shore[shore.len() / 2]),
+        ("salt_crust", crust[crust.len() / 2]),
+        ("mudflat", mud[mud.len() / 2]),
+    ];
+    let relief = ReliefWorld::new(Arc::clone(&world)).unwrap();
+    let pyramid = Pyramid {
+        max_zoom: 4,
+        areas_wide: 2,
+        areas_high: 4,
+    };
+    let mut cases = Vec::new();
+    for (ground, cell) in picks {
+        let map = refine_block(relief.water_source(), cell).unwrap();
+        let wet: Vec<_> = map
+            .layout
+            .squares
+            .iter()
+            .map(|s| s.water_depth_ft > 0)
+            .collect();
+        let corner = (cell.x * 64, cell.y * 64);
+        let mask = water_mask(&relief, &pyramid, 9, corner, (64, 64)).unwrap();
+        assert!(mask == wet, "{cell:?}");
+        let mut squares = map.layout.squares.iter();
+        let found = squares.any(|s| s.ground == ground && s.water_depth_ft == 0);
+        assert_eq!(found, ground != "shore", "{cell:?}");
+        assert!(ground != "shore" || wet.contains(&true), "{cell:?}");
+        let json = serde_json::to_vec(&(&map.layout, &map.rules)).unwrap();
+        cases.push((format!("{ground} {},{}", cell.x, cell.y), json));
+    }
+    golden::check("arid", cases);
 }

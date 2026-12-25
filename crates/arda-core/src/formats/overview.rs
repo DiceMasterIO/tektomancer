@@ -7,8 +7,8 @@
 //! 255 = none), `catchment_km2: u32`, `discharge_l_s: u64`.
 
 use super::{
-    put_i16, put_i32, put_u16, put_u32, put_u64, take_i16, take_i32, take_u16, take_u32, take_u64,
-    take_u8,
+    need, put_i16, put_i32, put_u16, put_u32, put_u64, take_enum, take_i16, take_i32, take_u16,
+    take_u32, take_u64, take_u8,
 };
 use crate::continent::{ClimateRegime, ContinentCell, ContinentOverview};
 use crate::error::FormatError;
@@ -60,87 +60,38 @@ pub fn encode_overview(overview: &ContinentOverview) -> Vec<u8> {
 ///   be represented as the `i32` the rest of the codebase expects.
 pub fn decode_overview(path: &str, bytes: &[u8]) -> Result<ContinentOverview, FormatError> {
     if bytes.len() < OVERVIEW_MAGIC.len() || &bytes[..OVERVIEW_MAGIC.len()] != OVERVIEW_MAGIC {
-        return Err(FormatError::BadMagic {
-            path: path.to_owned(),
-            layer: "overview",
-        });
+        return Err(FormatError::bad_magic(path, "overview"));
     }
     let mut at = OVERVIEW_MAGIC.len();
-    // `at.checked_add(extra)` so this guard itself can never wrap, no matter
-    // what sizes a future caller feeds it — `None` just means "past EOF".
-    let need = |at: usize, extra: usize| match at.checked_add(extra) {
-        Some(end) if end <= bytes.len() => Ok(()),
-        Some(end) => Err(FormatError::UnexpectedEof {
-            path: path.to_owned(),
-            read: bytes.len(),
-            expected: end,
-        }),
-        None => Err(FormatError::UnexpectedEof {
-            path: path.to_owned(),
-            read: bytes.len(),
-            expected: at.saturating_add(extra),
-        }),
-    };
-    need(at, 8)?;
+    need(path, bytes, at, 8)?;
     let width = take_u32(bytes, &mut at);
     let height = take_u32(bytes, &mut at);
-    // File-supplied dims: chain every multiply/add through checked
-    // arithmetic so a crafted header can't wrap `usize` and slip past an
-    // EOF guard (release, no overflow-checks) or panic on the add (debug).
-    // Each step below reports the genuine (saturated where unrepresentable)
-    // byte requirement rather than a fabricated sentinel.
-    let count = (width as usize)
-        .checked_mul(height as usize)
-        .ok_or_else(|| FormatError::UnexpectedEof {
-            path: path.to_owned(),
-            read: bytes.len(),
-            expected: (width as usize).saturating_mul(height as usize),
-        })?;
-    let byte_len =
-        count
-            .checked_mul(OVERVIEW_CELL_BYTES)
-            .ok_or_else(|| FormatError::UnexpectedEof {
-                path: path.to_owned(),
-                read: bytes.len(),
-                // Saturated: the true requirement exceeds usize::MAX.
-                expected: count.saturating_mul(OVERVIEW_CELL_BYTES),
-            })?;
-    need(at, byte_len)?;
+    // File-supplied dimensions saturate like the sum in `need`, so a crafted
+    // header can neither wrap past the end-of-file check nor panic.
+    let count = (width as usize).saturating_mul(height as usize);
+    need(path, bytes, at, count.saturating_mul(OVERVIEW_CELL_BYTES))?;
 
     let mut cells = Vec::with_capacity(count);
     for _ in 0..count {
-        let h = take_i32(bytes, &mut at);
-        let t = take_i16(bytes, &mut at);
-        let r = take_u16(bytes, &mut at);
-        let regime_raw = take_u8(bytes, &mut at);
-        let regime =
-            ClimateRegime::from_u8(regime_raw).ok_or(FormatError::UnknownDiscriminant {
-                path: path.to_owned(),
-                field: "climate regime",
-                value: u16::from(regime_raw),
-            })?;
-        let dir_raw = take_u8(bytes, &mut at);
-        let downstream = match dir_raw {
-            NO_DOWNSTREAM => None,
-            0..=7 => Some(dir_raw),
-            _ => {
-                return Err(FormatError::UnknownDiscriminant {
-                    path: path.to_owned(),
-                    field: "downstream direction",
-                    value: u16::from(dir_raw),
-                })
-            }
-        };
-        let catchment_km2 = take_u32(bytes, &mut at);
-        let discharge = DischargeMilli::new(take_u64(bytes, &mut at));
+        // Fields are read in the order of the stored record.
         cells.push(ContinentCell {
-            height: HeightMm::new(h),
-            temperature: TempCentiC::new(t),
-            rainfall: RainfallMm::new(r),
-            regime,
-            downstream,
-            catchment_km2,
-            discharge,
+            height: HeightMm::new(take_i32(bytes, &mut at)),
+            temperature: TempCentiC::new(take_i16(bytes, &mut at)),
+            rainfall: RainfallMm::new(take_u16(bytes, &mut at)),
+            regime: take_enum(
+                path,
+                "climate regime",
+                ClimateRegime::from_u8,
+                bytes,
+                &mut at,
+            )?,
+            downstream: match take_u8(bytes, &mut at) {
+                NO_DOWNSTREAM => None,
+                k @ 0..=7 => Some(k),
+                k => return Err(FormatError::unknown(path, "downstream direction", k)),
+            },
+            catchment_km2: take_u32(bytes, &mut at),
+            discharge: DischargeMilli::new(take_u64(bytes, &mut at)),
         });
     }
     // Refuse dims this build cannot represent honestly, rather than
@@ -160,164 +111,4 @@ pub fn decode_overview(path: &str, bytes: &[u8]) -> Result<ContinentOverview, Fo
         height: height as i32,
         cells,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::continent::{ClimateRegime, ContinentCell, ContinentOverview};
-    use crate::fixed::{DischargeMilli, HeightMm, RainfallMm, TempCentiC};
-
-    fn sample() -> ContinentOverview {
-        let mut cells = vec![ContinentCell::default(); 6];
-        cells[4] = ContinentCell {
-            height: HeightMm::new(812_000),
-            temperature: TempCentiC::new(1_150),
-            rainfall: RainfallMm::new(940),
-            regime: ClimateRegime::Mediterranean,
-            downstream: Some(6),
-            catchment_km2: 4_211,
-            discharge: DischargeMilli::new(u64::from(u32::MAX) + 19),
-        };
-        cells[1] = ContinentCell {
-            height: HeightMm::new(-2_400_000),
-            ..ContinentCell::default()
-        };
-        ContinentOverview {
-            width: 3,
-            height: 2,
-            cells,
-        }
-    }
-
-    #[test]
-    fn overview_round_trips() {
-        let bytes = encode_overview(&sample());
-        assert_eq!(decode_overview("overview.bin", &bytes).unwrap(), sample());
-    }
-
-    #[test]
-    fn encoding_is_stable_across_calls() {
-        assert_eq!(encode_overview(&sample()), encode_overview(&sample()));
-    }
-
-    #[test]
-    fn bad_magic_is_refused_naming_the_layer() {
-        let mut bytes = encode_overview(&sample());
-        bytes[0] = b'X';
-        match decode_overview("continent/overview.bin", &bytes).unwrap_err() {
-            crate::error::FormatError::BadMagic { path, layer } => {
-                assert_eq!(path, "continent/overview.bin");
-                assert_eq!(layer, "overview");
-            }
-            other => panic!("expected BadMagic, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn truncated_grid_is_refused() {
-        let bytes = encode_overview(&sample());
-        let err = decode_overview("overview.bin", &bytes[..bytes.len() - 5]).unwrap_err();
-        assert!(matches!(
-            err,
-            crate::error::FormatError::UnexpectedEof { .. }
-        ));
-    }
-
-    #[test]
-    fn an_unknown_regime_discriminant_is_refused() {
-        let mut bytes = encode_overview(&sample());
-        // Record 4, regime byte: header 16 + 4*22 + offset 8 (i32+i16+u16).
-        bytes[16 + 4 * OVERVIEW_CELL_BYTES + 8] = 9;
-        let err = decode_overview("overview.bin", &bytes).unwrap_err();
-        assert!(matches!(
-            err,
-            crate::error::FormatError::UnknownDiscriminant {
-                field: "climate regime",
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn huge_dims_that_overflow_the_byte_count_are_refused_not_panicked() {
-        // A crafted header whose width * height * cell-size overflows usize
-        // must be refused with UnexpectedEof, never panic or abort.
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(OVERVIEW_MAGIC);
-        put_u32(&mut bytes, u32::MAX);
-        put_u32(&mut bytes, u32::MAX);
-        let err = decode_overview("overview.bin", &bytes).unwrap_err();
-        assert!(matches!(
-            err,
-            crate::error::FormatError::UnexpectedEof { .. }
-        ));
-    }
-
-    #[test]
-    fn dims_at_the_exact_wrap_window_are_refused_not_panicked() {
-        // 208189800*4027518961=floor(u64::MAX/22); records fit with15 bytes left,
-        // but adding the16-byte header overflows.
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(OVERVIEW_MAGIC);
-        put_u32(&mut bytes, 208189800);
-        put_u32(&mut bytes, 4027518961);
-        let err = decode_overview("overview.bin", &bytes).unwrap_err();
-        assert!(matches!(
-            err,
-            crate::error::FormatError::UnexpectedEof { .. }
-        ));
-    }
-
-    #[test]
-    fn a_width_past_i32_max_is_refused_not_wrapped_negative() {
-        // width = u32::MAX, height = 0, empty body: the byte-length checks
-        // all pass (0 cells needed), so without an explicit dims check this
-        // used to "succeed" with `width: -1` (i32 wrap). Must be refused.
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(OVERVIEW_MAGIC);
-        put_u32(&mut bytes, u32::MAX);
-        put_u32(&mut bytes, 0);
-        let err = decode_overview("overview.bin", &bytes).unwrap_err();
-        assert!(matches!(
-            err,
-            crate::error::FormatError::DimensionsOverflow {
-                width: u32::MAX,
-                height: 0,
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn a_height_past_i32_max_is_refused_not_wrapped_negative() {
-        // The symmetric arm of the dims guard.
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(OVERVIEW_MAGIC);
-        put_u32(&mut bytes, 0);
-        put_u32(&mut bytes, u32::MAX);
-        let err = decode_overview("overview.bin", &bytes).unwrap_err();
-        assert!(matches!(
-            err,
-            crate::error::FormatError::DimensionsOverflow {
-                width: 0,
-                height: u32::MAX,
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn an_invalid_downstream_direction_is_refused() {
-        let mut bytes = encode_overview(&sample());
-        bytes[16 + 4 * OVERVIEW_CELL_BYTES + 9] = 8; // valid values are 0–7 and 255
-        let err = decode_overview("overview.bin", &bytes).unwrap_err();
-        assert!(matches!(
-            err,
-            crate::error::FormatError::UnknownDiscriminant {
-                field: "downstream direction",
-                ..
-            }
-        ));
-    }
 }

@@ -11,7 +11,7 @@ use crate::rules::{
 };
 use crate::sheet::equipment::{add_item, Wealth};
 use crate::sheet::spells::choose_spells;
-use crate::sheet::stat_block::{resistances, weapon_range};
+use crate::sheet::stat_block::{learn_standard, resistances, senses, weapon_range};
 use crate::sheet::{
     Attack, AttackKind, Background, Coins, Item, SaveBonus, Sheet, SheetKind, SkillBonus,
     Spellcasting,
@@ -399,27 +399,12 @@ pub(crate) fn build_class_sheet(
         }
     }
     let mut languages = req.race.languages.clone();
-    let mut pool: Vec<&String> = data
-        .srd
-        .languages
-        .standard
-        .iter()
-        .filter(|l| !languages.contains(l))
-        .collect();
-    rng.shuffle(&mut pool);
-    languages.extend(
-        pool.into_iter()
-            .take(usize::from(req.race.extra_languages))
-            .cloned(),
-    );
+    let extra = usize::from(req.race.extra_languages);
+    learn_standard(data, &mut languages, extra, rng);
     match class.key.as_str() {
         "rogue" => languages.push("Thieves' Cant".to_string()),
         "druid" => languages.push("Druidic".to_string()),
         _ => {}
-    }
-    let mut senses = Vec::new();
-    if req.race.darkvision > 0 {
-        senses.push(format!("darkvision {} ft.", req.race.darkvision));
     }
     let wis = modifiers[Ability::Wis.index()];
     Ok(Sheet {
@@ -445,7 +430,7 @@ pub(crate) fn build_class_sheet(
         armor_class,
         armor,
         speed,
-        senses,
+        senses: senses(req.race),
         languages,
         damage_resistances: resistances(&[], req.race, rng),
         attacks: attacks(data, class, level, modifiers, prof),

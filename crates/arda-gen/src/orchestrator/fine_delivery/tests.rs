@@ -1,99 +1,72 @@
 use super::*;
-use arda_core::{LatitudeBand, SizeKm};
+use crate::orchestrator::tests::fixtures::{refusal, world};
+use crate::{golden, temp::Temp};
 
+/// The default limits admit the default world with its staged files, and the
+/// 194,453 closed basins counted in seed 42's.
 #[test]
-fn full_fine_world_admits_observed_closed_leaves_with_complete_resource_envelope() {
-    let config =
-        GenerateConfig::new(SizeKm::new(500, 1000), LatitudeBand::new(35, 55), 15).unwrap();
+fn the_default_world_fits_the_default_limits() {
+    let config = GenerateConfig::default();
     let limits = FineDeliveryLimits::default();
-    let observed = 194_453;
-    assert!(HydrologyLimits::default().max_closed_leaves < observed);
-    assert!(limits.world.max_closed_leaves >= observed);
-    let source = fine_source::admit(config, limits.source).unwrap();
-    let source_bytes = u64::try_from(source.file_bytes).unwrap();
-    let staged_peak = source_bytes * 2;
-    let mut world_limits = limits.world;
-    world_limits.combined_scratch_bytes -= staged_peak;
-    let fine = fine_world::admit_bytes(source_bytes, config, world_limits).unwrap();
-    let admission = generation_limits::admit(
-        config,
-        Path::new("/tmp/arda-fine-500x1000-admission/.arda-hydrology-scratch"),
-        fine.remaining,
-    )
-    .unwrap();
-    let r = admission.reservations;
-    assert_eq!(
-        admission.shared.mst.max_leaves,
-        limits.world.max_closed_leaves
-    );
-    assert!(r.ram_bytes <= fine.remaining.ram_bytes);
-    assert!(r.spatial_scratch_bytes <= fine.remaining.spatial_scratch_bytes);
-    assert!(r.scratch_bytes + staged_peak <= limits.world.combined_scratch_bytes);
-    assert!(r.io_bytes <= fine.remaining.global_io_bytes);
-    assert!(r.io_operations <= fine.remaining.global_io_operations);
-    assert!(r.logical_operations <= fine.remaining.global_event_operations);
-    eprintln!(
-        "fine500x1000: source_bytes={source_bytes} leaves={} mst_scratch={} ram={} scratch_with_source={} io_bytes={} io_calls={} work={}",
-        admission.shared.mst.max_leaves,
-        admission.shared.mst.scratch_bytes,
-        r.ram_bytes,
-        r.scratch_bytes + staged_peak,
-        r.io_bytes,
-        r.io_operations,
-        r.logical_operations,
-    );
+    assert!(limits.world.max_closed_leaves >= 194_453);
+    let file = fine_source::admit(config, limits.source)
+        .unwrap()
+        .file_bytes;
+    let file = u64::try_from(file).unwrap();
+    let mut world = limits.world;
+    world.combined_scratch_bytes -= 2 * file;
+    let left = fine_world::admit_bytes(file, config, world).ok().unwrap();
+    let scratch = Path::new("/worlds/one/.arda-hydrology-scratch");
+    generation_limits::admit(config, scratch, left.remaining).unwrap();
 }
 
 #[test]
-fn source_admission_refuses_before_touching_world_or_stage() {
-    let parent = std::env::temp_dir().join(format!("arda-fine-admit-{}", std::process::id()));
-    fs::create_dir_all(&parent).unwrap();
-    let out = parent.join("world");
-    let mut limits = FineDeliveryLimits::default();
-    limits.source.max_ram_bytes = 0;
-    assert!(generate_world_with_fine_source(42, GenerateConfig::MICRO, &out, limits).is_err());
-    assert!(!out.exists());
-    assert_eq!(fs::read_dir(&parent).unwrap().count(), 0);
-    fs::remove_dir(&parent).unwrap();
+fn a_stage_removes_itself_alone() {
+    let dir = Temp::new();
+    fs::write(dir.join("mine"), "kept").unwrap();
+    for remove in [true, false] {
+        let stage = SourceStage::create(&dir.join("world")).unwrap();
+        fs::write(stage.source(), "candidate").unwrap();
+        assert_eq!(fs::read_dir(&*dir).unwrap().count(), 2);
+        match remove {
+            true => stage.remove().unwrap(),
+            false => drop(stage),
+        }
+        assert_eq!(fs::read_dir(&*dir).unwrap().count(), 1);
+        assert_eq!(fs::read(dir.join("mine")).unwrap(), b"kept");
+    }
 }
 
+/// No whole world of recipe 4 is pinned elsewhere: its climate, drainage and
+/// relief all come from this file. Valleys lower land, never to the sea, and
+/// leave the sea bed alone.
 #[test]
-fn world_admission_and_occupied_output_refuse_before_staging() {
-    let parent = std::env::temp_dir().join(format!("arda-fine-refuse-{}", std::process::id()));
-    fs::create_dir_all(&parent).unwrap();
-    let out = parent.join("world");
-    let mut limits = FineDeliveryLimits::default();
-    limits.world.ram_bytes = 0;
-    assert!(generate_world_with_fine_source(42, GenerateConfig::MICRO, &out, limits).is_err());
-    assert!(!out.exists());
-    fs::create_dir(&out).unwrap();
-    fs::write(out.join("keep"), b"user data").unwrap();
-    assert!(matches!(
-        generate_world_with_fine_source(
-            42,
-            GenerateConfig::MICRO,
-            &out,
-            FineDeliveryLimits::default(),
-        ),
-        Err(GenError::OutputNotEmpty { .. })
-    ));
-    assert_eq!(fs::read(out.join("keep")).unwrap(), b"user data");
-    assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
-    fs::remove_dir_all(parent).unwrap();
-}
-
-#[test]
-fn private_stage_cleanup_does_not_remove_unrelated_sibling() {
-    let parent = std::env::temp_dir().join(format!("arda-fine-stage-{}", std::process::id()));
-    fs::create_dir_all(&parent).unwrap();
-    let keep = parent.join("keep");
-    fs::write(&keep, b"user data").unwrap();
-    let stage = SourceStage::create(&parent.join("world")).unwrap();
-    let staged = stage.source();
-    fs::write(&staged, b"candidate").unwrap();
-    stage.remove().unwrap();
-    assert!(!staged.exists());
-    assert_eq!(fs::read(&keep).unwrap(), b"user data");
-    fs::remove_file(keep).unwrap();
-    fs::remove_dir(parent).unwrap();
+fn the_recipe_4_terrain_is_pinned() {
+    let (dir, config) = (Temp::new(), world(64, 64));
+    let limits = FineDeliveryLimits::default().source;
+    let stage = SourceStage::create(&dir.join("world")).unwrap();
+    let grid = generate_continent_attempt_fine(12, config, 0);
+    fine_source::generate(12, 0, config, &grid, &stage.source(), limits).unwrap();
+    let raw = fs::read(stage.source()).unwrap();
+    carve_valleys(&stage, 12, config, 1 << 20).unwrap();
+    assert!(!stage.valleys().exists());
+    let carved = fs::read(stage.source()).unwrap();
+    let heights = |file: &[u8]| {
+        let nodes = file[88..].as_chunks::<4>().0.iter();
+        nodes.map(|mm| i32::from_le_bytes(*mm)).collect::<Vec<_>>()
+    };
+    for (before, after) in heights(&raw).into_iter().zip(heights(&carved)) {
+        assert!(after == before || (1..before).contains(&after));
+    }
+    let files = [("raw".into(), raw), ("carved".into(), carved)];
+    golden::check("orch_recipe4", files);
+    let mut reader = fine_input::open(&stage.source()).unwrap();
+    let mut read = |bytes| fine_input::continent(&mut reader, config, bytes);
+    assert!(refusal(read(4 * 64 * 64 - 1)).contains("needs 16384 bytes"));
+    let candidate = read(4 * 64 * 64).unwrap();
+    preflight(&candidate, config, FineRecipe::Valleys).unwrap();
+    // The macro grid must be the world's.
+    let other = generate_continent_attempt_fine(12, world(65, 64), 0);
+    let refused = fine_source::generate(12, 0, config, &other, &dir.join("x"), limits);
+    assert!(refusal(refused).contains("macro grid dimensions"));
 }

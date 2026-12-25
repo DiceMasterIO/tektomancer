@@ -2,11 +2,10 @@
 //! only through the public `arda` APIs, so the layer composes with any world
 //! that stores a recipe-5 fine field.
 
+use crate::cache::Cache;
 use crate::MidzoomError;
 use arda::World;
-use arda_core::hydrology::ChannelEdge;
 use arda_core::{Cover, TerrainFileReader, TerrainKind, TerrainPoint, AREA_CELLS};
-use std::collections::HashMap;
 use std::fs::File;
 use std::sync::{Arc, Mutex};
 
@@ -30,8 +29,6 @@ pub struct CellInfo {
 pub trait Terrain: Sync {
     /// World seed (detail phases derive from it).
     fn seed(&self) -> u64;
-    /// Stored lattice size in nodes `(wide, high)`.
-    fn nodes(&self) -> (i64, i64);
     /// Stored heights (mm) of nodes `[kx0, kx0 + w) × [ky0, ky0 + h)`,
     /// row-major; nodes outside the lattice repeat its nearest edge node.
     ///
@@ -45,21 +42,9 @@ pub trait Terrain: Sync {
     fn cell(&self, gx: i64, gy: i64) -> Result<CellInfo, MidzoomError>;
 }
 
-type ChunkCache = HashMap<(i64, i64), Arc<Vec<i32>>>;
-type AreaCache = HashMap<(i32, i32), Arc<AreaFacts>>;
-
 const CHUNK: i64 = 128;
 const MAX_CHUNKS: usize = 512;
 const MAX_AREAS: usize = 16;
-
-/// The saved facts of one area that refinement and rivers read (≈ 2 MB).
-#[derive(Debug, Clone)]
-pub struct AreaFacts {
-    /// Cells, row-major, 512 × 512.
-    pub cells: Vec<CellInfo>,
-    /// Saved channel centreline edges touching the area.
-    pub edges: Vec<ChannelEdge>,
-}
 
 /// A stored [`World`] as a [`Terrain`]: the verified fine layer read in
 /// 128-node chunks and cached (pure reads only, so caching never changes
@@ -69,8 +54,9 @@ pub struct WorldTerrain {
     reader: Mutex<TerrainFileReader<File>>,
     wide: i64,
     high: i64,
-    chunks: Mutex<ChunkCache>,
-    areas: Mutex<AreaCache>,
+    chunks: Cache<(i64, i64), Vec<i32>>,
+    /// Cells per area, row-major, 512 × 512 (≈ 2 MB each).
+    areas: Cache<(i32, i32), Vec<CellInfo>>,
 }
 
 impl std::fmt::Debug for WorldTerrain {
@@ -96,8 +82,8 @@ impl WorldTerrain {
             reader: Mutex::new(reader),
             wide,
             high,
-            chunks: Mutex::new(HashMap::new()),
-            areas: Mutex::new(HashMap::new()),
+            chunks: Cache::new(MAX_CHUNKS),
+            areas: Cache::new(MAX_AREAS),
         })
     }
 
@@ -107,18 +93,13 @@ impl WorldTerrain {
         &self.world
     }
 
-    /// The saved facts of area `(ax, ay)`, read once into a bounded cache.
+    /// The cells of area `(ax, ay)`, read once into a bounded cache.
     ///
     /// # Errors
     /// The area is outside the world or failed to read.
-    pub fn area(&self, ax: i32, ay: i32) -> Result<Arc<AreaFacts>, MidzoomError> {
-        if let Some(a) = self
-            .areas
-            .lock()
-            .map_err(|_| MidzoomError::Poisoned)?
-            .get(&(ax, ay))
-        {
-            return Ok(Arc::clone(a));
+    fn area(&self, ax: i32, ay: i32) -> Result<Arc<Vec<CellInfo>>, MidzoomError> {
+        if let Some(a) = self.areas.get(&(ax, ay))? {
+            return Ok(a);
         }
         let area = self.world.read_area(ax, ay)?;
         let n = AREA_CELLS;
@@ -136,26 +117,12 @@ impl WorldTerrain {
                 });
             }
         }
-        let facts = Arc::new(AreaFacts {
-            cells,
-            edges: area.channel_edges().to_vec(),
-        });
-        let mut cache = self.areas.lock().map_err(|_| MidzoomError::Poisoned)?;
-        if cache.len() >= MAX_AREAS {
-            cache.clear();
-        }
-        cache.insert((ax, ay), Arc::clone(&facts));
-        Ok(facts)
+        self.areas.put((ax, ay), cells)
     }
 
     fn chunk(&self, cx: i64, cy: i64) -> Result<Arc<Vec<i32>>, MidzoomError> {
-        if let Some(c) = self
-            .chunks
-            .lock()
-            .map_err(|_| MidzoomError::Poisoned)?
-            .get(&(cx, cy))
-        {
-            return Ok(Arc::clone(c));
+        if let Some(c) = self.chunks.get(&(cx, cy))? {
+            return Ok(c);
         }
         let mut data = Vec::new();
         data.try_reserve_exact(usize::try_from(CHUNK * CHUNK).unwrap_or(0))
@@ -173,23 +140,13 @@ impl WorldTerrain {
                 }
             }
         }
-        let chunk = Arc::new(data);
-        let mut cache = self.chunks.lock().map_err(|_| MidzoomError::Poisoned)?;
-        if cache.len() >= MAX_CHUNKS {
-            cache.clear();
-        }
-        cache.insert((cx, cy), Arc::clone(&chunk));
-        Ok(chunk)
+        self.chunks.put((cx, cy), data)
     }
 }
 
 impl Terrain for WorldTerrain {
     fn seed(&self) -> u64 {
         self.world.seed()
-    }
-
-    fn nodes(&self) -> (i64, i64) {
-        (self.wide, self.high)
     }
 
     fn read_nodes(&self, kx0: i64, ky0: i64, w: usize, h: usize) -> Result<Vec<i32>, MidzoomError> {
@@ -247,8 +204,7 @@ impl Terrain for WorldTerrain {
             i32::try_from(gy / n).unwrap_or(0),
         )?;
         let at = usize::try_from((gy % n) * n + gx % n).unwrap_or(0);
-        area.cells
-            .get(at)
+        area.get(at)
             .copied()
             .ok_or_else(|| MidzoomError::Window("cell outside area".into()))
     }
@@ -295,10 +251,6 @@ impl GridTerrain {
 impl Terrain for GridTerrain {
     fn seed(&self) -> u64 {
         self.seed
-    }
-
-    fn nodes(&self) -> (i64, i64) {
-        (self.wide, self.high)
     }
 
     fn read_nodes(&self, kx0: i64, ky0: i64, w: usize, h: usize) -> Result<Vec<i32>, MidzoomError> {

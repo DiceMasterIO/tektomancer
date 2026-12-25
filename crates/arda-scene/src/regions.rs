@@ -114,32 +114,3 @@ fn simplify(ring: &[V]) -> Vec<[u32; 2]> {
         .map(|i| [ring[i].0, ring[i].1])
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_block_is_one_rectangle() {
-        let mask = [true, true, false, true, true, false];
-        assert_eq!(
-            trace(&mask, 3, 2),
-            vec![vec![[0, 0], [2, 0], [2, 2], [0, 2]]]
-        );
-    }
-
-    #[test]
-    fn diagonal_neighbours_stay_apart() {
-        let mask = [true, false, false, true];
-        assert_eq!(trace(&mask, 2, 2).len(), 2);
-    }
-
-    #[test]
-    fn a_ring_with_a_hole_has_two_loops() {
-        let mut mask = [true; 9];
-        mask[4] = false;
-        let rings = trace(&mask, 3, 3);
-        assert_eq!(rings.len(), 2);
-        assert_eq!(rings[1], vec![[1, 1], [1, 2], [2, 2], [2, 1]]);
-    }
-}

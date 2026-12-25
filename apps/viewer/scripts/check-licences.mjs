@@ -12,12 +12,14 @@ export function packageName(path) {
   return i < 0 ? path : path.slice(i + "node_modules/".length);
 }
 
+const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
 /** Lockfile packages that reach the built bundle: not dev, not devOptional. */
 export function runtimePackages(lock) {
   return Object.entries(lock.packages ?? {})
     .filter(([path, p]) => path !== "" && !p.link && !p.dev && !p.devOptional)
     .map(([path, p]) => ({ path, name: packageName(path), version: p.version ?? "", license: p.license }))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    .sort(byPath);
 }
 
 function tokenise(expr) {
@@ -115,7 +117,7 @@ export function checkLockfile(lock, policy) {
     }
     if (problem) out.push({ path, name, version: p.version ?? "", scope, license: license || "-", problem });
   }
-  return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return out.sort(byPath);
 }
 
 function main() {

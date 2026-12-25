@@ -626,8 +626,8 @@ the `--library` catalogue, with lighting on.
   plus an **apron of 6 squares** from the neighbouring blocks on every side (clipped at the
   world edge), then cropped (logic/11 §seam-art 2). The pixels of an independently rendered
   cell equal the same pixels of any window render that contains it, plain and with the world
-  grade (logic/16 Invariant 5, `tests/world_api/seams.rs` on cells 529,812, 518,822 and
-  530,1063 of the recipe-9 MICRO seed 42 world).
+  grade (logic/16 Invariant 5, `tests/it/rules.rs` on cells 529,812 and 530,812 of the MICRO
+  seed 42 world).
 - **One composition per apron window.** A cell's or window's JSON body and its `/scene` are
   cut from the same composed apron block its image is drawn from (review 3.5-8), so body,
   scene and image never disagree and a cell is composed once. Every composition is itself
@@ -652,8 +652,7 @@ the `--library` catalogue, with lighting on.
   not held behind abandoned ones. A stage already running finishes and caches its result.
 - **Goal 67 check.** The key carries the world seed (`world_seed`), the coordinates (the
   `Origin` anchor, in world squares, and the `crop`) and the catalogue version
-  (`library_version`); `tests/world_api/prefetch.rs` asserts all three for two neighbouring
-  cells. JSON bodies are keyed by `(window, demo anchor, ppsq)` inside one server, which
+  (`library_version`). JSON bodies are keyed by `(window, demo anchor, ppsq)` inside one server, which
   serves one world and one library.
 - **Headers.** Every image and body carries a strong request-keyed `ETag` (see Caching; a
   built-in layout's image and a posted copy of it share theirs, keyed on the render key);
@@ -1235,15 +1234,14 @@ curl -s "$B/sites/$ID/levels/1.png?ppsq=64" -o level.png
 | overview tile, 256 px | - | ~0.2 ms |
 | `AppState::open` (society fixture) | ~1.2 s | - |
 
-The rows after the WebP tile are the 1.0 task 09 gates (`crates/arda-server/tests/world_api/gates.rs`, run by `tools/release-gates.sh`), measured 2026-10-13 on the same machine at a load average of 12 to 14, so an idle machine is faster. Budgets: cached tile < 20 ms, cell JSON plus scene < 500 ms, 128 ppsq window < 1 s, area JSON < 500 ms, bin < 250 ms, open < 2 s.
+The rows after the WebP tile are the 1.0 task 09 gates (`crates/arda-server/tests/it/gates.rs`, run by `tools/release-gates.sh`), measured 2026-10-13 on the same machine at a load average of 12 to 14, so an idle machine is faster. Budgets: cached tile < 20 ms, cell JSON plus scene < 500 ms, 128 ppsq window < 1 s, area JSON < 500 ms, bin < 250 ms, open < 2 s.
 
 A block image composes its window with a 6-square apron (up to 9 refined cells, cached), runs
 the ways, fields and town overlays at once, renders only the block's own pixels of the
 76 × 76-square layout (the apron still shapes them: heights, sprites, shadows and blurs;
 ~200 ms), and encodes the PNG in parallel strips (~35 ms; RGB when opaque). At startup the
 server scales the ground textures for every ppsq and draws the town and city plans (about
-0.5 s on MICRO), so no request waits for them. `cargo run --release -p arda-server --example
-tactical_timing -- <world> <gx> <gy>` prints the stages; the release gate
+0.5 s on MICRO), so no request waits for them. The release gate
 `tests/e2e_village.rs` holds the cold block under 500 ms and the quarter window under 250 ms
 (best of three fresh servers).
 
@@ -1450,9 +1448,9 @@ bodies (`TacticalLayoutDto`, `BakeRequest`, `PrefetchRequest`, `GenerateNpcReque
 
 The files are committed in `bindings/schema/` and the server serves them byte for byte.
 `cargo test -p arda-server schema` fails when they are stale, and `ARDA_BLESS_BINDINGS=1`
-rewrites them together with the TypeScript bindings. The world tests
-(`tests/world_api/schemas.rs`) validate real MICRO seed-42 responses of every route against
-the served schemas with the `jsonschema` crate. The freeze guard compares them with the
+rewrites them together with the TypeScript bindings. The world test
+(`tests/it/schemas.rs`) validates a real MICRO seed-42 body of every published schema against
+it with the `jsonschema` crate. The freeze guard compares them with the
 committed baseline `bindings/schema-baseline/v1/` and fails on a breaking change no family bump
 excuses (versioning.md § Freeze guard; re-baseline with `ARDA_BLESS_SCHEMA_BASELINE=1`).
 

@@ -8,15 +8,17 @@ import L from "leaflet";
  * LatLng is (lat = y units, lng = x units).
  */
 export function pyramidCrs(maxZoom: number): L.CRS {
-  const s = 1 / 2 ** maxZoom;
-  return L.Util.extend({}, L.CRS.Simple, {
-    transformation: new L.Transformation(s, 0, s, 0),
-  });
+  return squareCrs(1 / 2 ** maxZoom);
 }
 
 /** Leaflet LatLng for a (x, y) position in CRS units. */
 export function unitsToLatLng(x: number, y: number): L.LatLng {
   return L.latLng(y, x);
+}
+
+/** The Leaflet bounds of the CRS-unit box from (x0, y0) to (x1, y1). */
+export function unitBounds(x0: number, y0: number, x1: number, y1: number): L.LatLngBounds {
+  return L.latLngBounds(unitsToLatLng(x0, y0), unitsToLatLng(x1, y1));
 }
 
 /**

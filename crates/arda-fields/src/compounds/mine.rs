@@ -60,7 +60,7 @@ fn on_road(net: &RoadNet, s: Sq) -> bool {
 ///
 /// Roads win (review round 2 #37: compounds are laid over every cover, so a
 /// pit or spoil heap cut a road that arda-ways still painted): the mine
-/// moves to the first of [`SHIFTS`] whose squares are all off the road
+/// moves to the first of `SHIFTS` whose squares are all off the road
 /// net, and if none is, keeps its site and gives up the squares and props
 /// on the road.
 #[must_use]

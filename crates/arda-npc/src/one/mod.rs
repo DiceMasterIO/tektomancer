@@ -41,8 +41,6 @@ const WORKPLACE_COPIES: usize = 2;
 const DEFAULT_WEALTH: u8 = 120;
 /// Residents of one synthetic dwelling (a sample `house`).
 const HOUSE_CAPACITY: u16 = 6;
-/// Tiers, smallest first.
-const TIERS: [Tier; 4] = [Tier::Hamlet, Tier::Village, Tier::Town, Tier::City];
 
 /// What a caller asks of [`generate_one`]. Every field is optional; an
 /// empty request is a working adult of a village.
@@ -99,12 +97,12 @@ pub fn generate_one(world_seed: u64, request: &OneRequest) -> Result<Npc, NpcErr
     let job = request
         .job
         .as_deref()
-        .map(|k| known_job(data, k))
+        .map(|k| known(&data.occupations.jobs, "job", k))
         .transpose()?;
     let office = request
         .office
         .as_deref()
-        .map(|k| known_office(data, k))
+        .map(|k| known(&data.occupations.offices, "office", k))
         .transpose()?;
     let profile = profile(data, request)?;
     let tier = tier(data, request, job)?;
@@ -241,20 +239,16 @@ fn unknown<'k>(what: &'static str, key: &str, valid: impl Iterator<Item = &'k St
     }
 }
 
-fn known_job(data: &'static Data, key: &str) -> Result<&'static str, NpcError> {
-    data.occupations
-        .jobs
+/// `key` as the bundled table `entries` spells it.
+fn known<T>(
+    entries: &'static BTreeMap<String, T>,
+    what: &'static str,
+    key: &str,
+) -> Result<&'static str, NpcError> {
+    entries
         .get_key_value(key)
         .map(|(k, _)| k.as_str())
-        .ok_or_else(|| unknown("job", key, data.occupations.jobs.keys()))
-}
-
-fn known_office(data: &'static Data, key: &str) -> Result<&'static str, NpcError> {
-    data.occupations
-        .offices
-        .get_key_value(key)
-        .map(|(k, _)| k.as_str())
-        .ok_or_else(|| unknown("office", key, data.occupations.offices.keys()))
+        .ok_or_else(|| unknown(what, key, entries.keys()))
 }
 
 /// The tier: the request's, the borrowed settlement's, else village when
@@ -266,7 +260,7 @@ fn tier(data: &'static Data, request: &OneRequest, job: Option<&str>) -> Result<
     let Some(job) = job else {
         return Ok(fixed.unwrap_or(Tier::Village));
     };
-    let tiers: Vec<Tier> = TIERS
+    let tiers: Vec<Tier> = Tier::ALL
         .into_iter()
         .filter(|&t| reachable(data, job, t))
         .collect();

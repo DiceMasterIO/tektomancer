@@ -6,8 +6,9 @@ use crate::meaning::{Class, Meaning, ALL};
 use crate::ortho::{capitalise, Ortho};
 use crate::phoneme::Ph;
 use crate::phonology::{alternatives, Phonology};
-use crate::preset::{Preset, FAMILY_STYLES};
-use crate::rng::{hash_str, Rng};
+use crate::preset::Preset;
+use crate::rng::Rng;
+use arda_ids::tag;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -59,7 +60,7 @@ pub struct Language {
     /// Preset it was built from.
     pub preset: Preset,
     /// Seed it was built from.
-    #[serde(with = "crate::ids")]
+    #[serde(with = "arda_ids::u64_str")]
     pub seed: u64,
     /// Sounds and phonotactics.
     pub phonology: Phonology,
@@ -105,7 +106,7 @@ impl Language {
 
     fn bare(seed: u64, preset: Preset, blocklist: Blocklist) -> Self {
         let spec = preset.spec();
-        let mut rng = Rng::new(seed, &[hash_str(spec.name)]);
+        let mut rng = Rng::new(seed, &[tag(spec.name)]);
         let phonology = Phonology::from_spec(spec, &mut rng);
         let head_first = rng.chance(spec.head_first);
         let grammar = Grammar {
@@ -235,14 +236,5 @@ impl Language {
         let mut d = self.clone();
         d.changes.extend_from_slice(changes);
         d
-    }
-
-    /// Family-style weights in [`FAMILY_STYLES`] order, zipped.
-    pub(crate) fn family_weights(&self) -> Vec<(crate::preset::FamilyStyle, u32)> {
-        FAMILY_STYLES
-            .iter()
-            .copied()
-            .zip(self.grammar.family)
-            .collect()
     }
 }

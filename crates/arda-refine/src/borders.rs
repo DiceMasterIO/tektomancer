@@ -197,7 +197,7 @@ pub fn corner_star(centre: StarCorner, arms: [StarCorner; 4], diagonals: [Mask; 
 ///
 /// A Viterbi pass over the border corners that carries, for each state, the
 /// inner corners on both sides that its best path can still complete
-/// ([`inner_step`]): consecutive squares share an inner corner, so checking
+/// (`inner_step`): consecutive squares share an inner corner, so checking
 /// each square alone (as before) let a frame through that the WFC could
 /// never fill, on every retry (review 3.4-5). The first and last corners'
 /// side masks are their stars' arms, fixed by the caller.
@@ -307,97 +307,4 @@ fn viterbi(line: &[LineCorner], start: Class, end: Class, bend: bool) -> (Vec<Cl
     }
     out[0] = start;
     (out, true)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::classes::LAND_MASK;
-
-    fn flat(mask: Mask, cheap: Class) -> LineCorner {
-        let mut cost = [5.0; COUNT];
-        cost[cheap.index()] = 0.0;
-        LineCorner {
-            mask,
-            side_a: LAND_MASK,
-            side_b: LAND_MASK,
-            cost,
-        }
-    }
-
-    #[test]
-    fn a_line_follows_the_cheapest_legal_classes() {
-        let mut line = vec![flat(LAND_MASK, Class::Grass); 10];
-        for c in line.iter_mut().skip(5) {
-            *c = flat(LAND_MASK, Class::ForestFloor);
-        }
-        let (out, ok) = solve_line(&line, Class::Grass, Class::ForestFloor);
-        assert!(ok);
-        assert_eq!(out[1], Class::Grass);
-        assert_eq!(out[8], Class::ForestFloor);
-        for w in out.windows(2) {
-            assert!(crate::classes::may_meet(w[0], w[1]));
-        }
-    }
-
-    fn star_corner(mask: Mask, cheap: Class) -> StarCorner {
-        let mut cost = [5.0; COUNT];
-        cost[cheap.index()] = 0.0;
-        StarCorner { mask, cost }
-    }
-
-    #[test]
-    fn a_corner_star_never_leaves_its_squares_unfinishable() {
-        // Review 3.4-5: the east arm wants water, the south arm snow, which
-        // may not meet; chosen one edge at a time they made the corner
-        // square impossible.
-        assert!(!crate::classes::may_meet(Class::Water, Class::Snow));
-        let star = corner_star(
-            star_corner(LAND_MASK | Class::Water.bit(), Class::Grass),
-            [
-                star_corner(LAND_MASK, Class::Grass),
-                star_corner(LAND_MASK | Class::Water.bit(), Class::Water),
-                star_corner(LAND_MASK, Class::Snow),
-                star_corner(LAND_MASK, Class::Grass),
-            ],
-            [LAND_MASK; 4],
-        );
-        let c = star.centre;
-        for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
-            let used = c.bit() | star.arms[a].bit() | star.arms[b].bit();
-            assert!(square_fits(used, LAND_MASK), "{star:?}");
-        }
-    }
-
-    #[test]
-    fn a_line_keeps_its_shared_inner_corners_completable() {
-        // Inner side B allows only snow or water at corner 2; a border of
-        // grass then water there would leave square 1-2 needing snow and
-        // square 2-3 needing water at that one inner corner (review 3.4-5).
-        let mut line = vec![flat(LAND_MASK | Class::Water.bit(), Class::Grass); 5];
-        line[2].side_b = Class::Snow.bit() | Class::Water.bit();
-        line[3].cost[Class::Water.index()] = -10.0;
-        let (out, ok) = solve_line(&line, Class::Grass, Class::Grass);
-        assert!(ok);
-        // Every pair of squares along side B shares a feasible inner corner.
-        for i in 1..4 {
-            let used = out[i - 1].bit() | out[i].bit();
-            assert!(square_fits(used, line[i].side_b), "{out:?}");
-        }
-    }
-
-    #[test]
-    fn an_impossible_line_is_bent_into_a_legal_one() {
-        // Snow-only corners between water ends: no sequence within the
-        // masks (water and snow may not meet), so the strict pass reports
-        // it and the bent pass gives the corners classes that tile.
-        let line = vec![flat(Class::Snow.bit(), Class::Snow); 4];
-        let (_, strict) = viterbi(&line, Class::Water, Class::Water, false);
-        assert!(!strict);
-        let (out, ok) = solve_line(&line, Class::Water, Class::Water);
-        assert!(ok);
-        for w in out.windows(2) {
-            assert!(crate::classes::may_meet(w[0], w[1]), "{out:?}");
-        }
-    }
 }

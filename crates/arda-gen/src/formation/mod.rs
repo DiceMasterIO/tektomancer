@@ -31,11 +31,12 @@
     clippy::cast_sign_loss
 )]
 // Index casts in this module are bounded by the admitted lattice size,
-// which [`plan`] limits to fewer than 2^31 cells per level.
+// which [`plan_recipe`] limits to fewer than 2^31 cells per level.
 
 pub mod arid;
 pub mod basins;
 pub mod bathymetry;
+mod buckets;
 pub mod canyon;
 pub mod coast;
 pub mod coastal;
@@ -122,6 +123,9 @@ pub const RELIEF_FULL_M: i64 = 400;
 /// Macro relief below which a setting counts as full lowland.
 pub const LOWLAND_RELIEF_M: i64 = 250;
 
+/// Whether a point, in micrometres, lies in a protected closed-basin sink.
+type SinkTest<'a> = &'a (dyn Fn(i64, i64) -> bool + Sync);
+
 /// Formation failure.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum FormationError {
@@ -150,19 +154,8 @@ pub struct FormationPlan {
     pub peak_bytes: u128,
 }
 
-/// Plans all levels for a fine lattice of `fine_width x fine_height` nodes.
-///
-/// # Errors
-/// Overflow, or a peak beyond `max_ram_bytes`.
-pub fn plan(
-    fine_width: u32,
-    fine_height: u32,
-    max_ram_bytes: u128,
-) -> Result<FormationPlan, FormationError> {
-    plan_recipe(fine_width, fine_height, max_ram_bytes, Recipe::V6)
-}
-
-/// [`plan`] for `recipe`: recipe 7 also holds a runoff weight per node.
+/// Plans all levels for a fine lattice of `fine_width x fine_height` nodes;
+/// from recipe 7 a runoff weight per node is charged too.
 ///
 /// # Errors
 /// Overflow, or a peak beyond `max_ram_bytes`.
@@ -235,12 +228,6 @@ pub enum Recipe {
 }
 
 impl Recipe {
-    /// The recipe new worlds use: recipe 9.
-    pub const DEFAULT: Self = Self::V9;
-
-    /// The newest recipe this build forms.
-    pub const LATEST: Self = Self::V9;
-
     /// The manifest `recipe_version` of this recipe.
     #[must_use]
     pub const fn version(self) -> u16 {
@@ -252,49 +239,10 @@ impl Recipe {
             Self::V9 => 9,
         }
     }
-
-    /// The formation recipe with manifest number `version`, if any.
-    #[must_use]
-    pub const fn from_version(version: u16) -> Option<Self> {
-        match version {
-            5 => Some(Self::V5),
-            6 => Some(Self::V6),
-            7 => Some(Self::V7),
-            8 => Some(Self::V8),
-            9 => Some(Self::V9),
-            _ => None,
-        }
-    }
 }
 
-/// Forms the default-recipe fine surface for one world seed and attempt.
-/// Returns the finest lattice, `fine_width x fine_height` nodes at
-/// [`FINE_SPACING_UM`], heights in millimetres.
-///
-/// # Errors
-/// Admission or allocation failure.
-pub fn form(
-    seed: u64,
-    attempt: u8,
-    grid: &ContinentGrid,
-    fine_width: u32,
-    fine_height: u32,
-    max_ram_bytes: u128,
-) -> Result<Lattice, FormationError> {
-    form_world(
-        seed,
-        attempt,
-        grid,
-        (fine_width, fine_height),
-        max_ram_bytes,
-        Recipe::DEFAULT,
-        arda_core::GenerateConfig::MICRO.latitude_band(),
-    )
-    .map(|f| f.lattice)
-}
-
-/// [`form`], also returning the rivers and lakes formation shaped
-/// (logic/02 §world-water): protected sinks by origin, braided belts,
+/// Forms the recipe-6 fine surface and returns it with the rivers and lakes
+/// formation shaped (logic/02 §world-water): protected sinks by origin, braided belts,
 /// deltas and dolines.
 ///
 /// # Errors
@@ -340,7 +288,7 @@ pub struct Formed {
 /// the coast (infill, terraces, shelf, shore rework, littoral, canyons);
 /// then water (deltas, channels, basins); drainage guarantees; the shore
 /// survey last, so it describes the published surface. Recipe 5 runs the
-/// v0.1 stages ([`recipe5`]). Recipe 7 reads the climate of `band`
+/// v0.1 stages (`recipe5`). Recipe 7 reads the climate of `band`
 /// ([`arid`]); earlier recipes ignore it.
 ///
 /// # Errors
@@ -382,7 +330,7 @@ pub fn form_world(
             recipe,
         };
         let sinks = macro_basins(&view, base.0, base.1, base.2)?;
-        let is_basin = |x_um: i64, y_um: i64| in_sink(&sinks, x_um, y_um);
+        let is_basin = |x_um: i64, y_um: i64| in_discs(&sinks, SINK_RADIUS_UM, x_um, y_um);
         let g = levels::run(&plan, &view, base_seed, &is_basin)?;
         let lattice = recipe5::finish(g, &view, base_seed, &is_basin)?;
         return Ok(Formed {
@@ -426,10 +374,10 @@ pub fn form_world(
     let ocean = basins::lowstand_ocean(&macro_mm.z, macro_mm.width, macro_mm.height, LOWSTAND_MM)?;
     // logic/02 §fine-formation climate runoff (recipe 7): the continent's
     // annual water balance drives channels, incision and basin lakes.
-    let water = match recipe {
-        Recipe::V7 | Recipe::V8 => Some(arid::macro_water(grid, band)?),
-        Recipe::V9 => Some(arid::macro_water_recipe(grid, band, true)?),
-        _ => None,
+    let water = if recipe >= Recipe::V7 {
+        Some(arid::macro_water(grid, band, recipe >= Recipe::V9)?)
+    } else {
+        None
     };
     let view = MacroView {
         height: &macro_mm,
@@ -444,7 +392,7 @@ pub fn form_world(
     };
     let sinks = macro_basins(&view, base.0, base.1, base.2)?;
     let arid_basins = arid::classify(&view, base, &sinks)?;
-    let is_basin = |x_um: i64, y_um: i64| in_sink(&sinks, x_um, y_um);
+    let is_basin = |x_um: i64, y_um: i64| in_discs(&sinks, SINK_RADIUS_UM, x_um, y_um);
     let g = levels::run(&plan, &view, base_seed, &is_basin)?;
     finish::run(
         g,
@@ -462,25 +410,18 @@ pub fn form_world(
     )
 }
 
-/// logic/02 §fine-formation basins: endorheic sinks. Only a 1.5 km disc at
-/// each basin's deepest point is fixed at the macro floor; the rest of the
-/// basin forms normally and drains to it, and the annual water balance sets
-/// the lake (or playa) around the sink.
-fn in_sink(sinks: &[(i64, i64)], x_um: i64, y_um: i64) -> bool {
-    sinks.iter().any(|&(sx, sy)| {
-        let (dx, dy) = (i128::from(x_um - sx), i128::from(y_um - sy));
-        dx * dx + dy * dy <= SINK_RADIUS_UM * SINK_RADIUS_UM
+/// Whether a point lies in a disc of `radius_um` around any of `centres`.
+///
+/// logic/02 §fine-formation basins: of an endorheic basin only the
+/// [`SINK_RADIUS_UM`] disc at its deepest point is fixed at the macro floor;
+/// the rest forms normally and drains to it, and the annual water balance
+/// sets the lake (or playa) around the sink.
+fn in_discs(centres: &[(i64, i64)], radius_um: i128, x_um: i64, y_um: i64) -> bool {
+    centres.iter().any(|&(cx, cy)| {
+        let (dx, dy) = (i128::from(x_um - cx), i128::from(y_um - cy));
+        dx * dx + dy * dy <= radius_um * radius_um
     })
 }
 
 #[cfg(test)]
-mod band_tests;
-
-#[cfg(test)]
-mod form_tests;
-
-#[cfg(test)]
-mod mountain_tests;
-
-#[cfg(test)]
-mod recipe_tests;
+pub(crate) mod tests;

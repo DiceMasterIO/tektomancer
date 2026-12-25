@@ -1,85 +1,15 @@
-//! Settlement records. Field names and enum values mirror `arda-npc`'s
-//! `SettlementProfile`, `Tier` and `SettlementFunction`, so a record
-//! deserialises into a profile 1:1 (the extra fields are ignored there).
+//! Settlement records. Field names mirror `arda-npc`'s `SettlementProfile`
+//! and the enums are the shared ones of `arda-ids`, so a record deserialises
+//! into a profile 1:1 (the extra fields are ignored there).
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Settlement size class (`arda-npc` `Tier`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum Tier {
-    /// A handful of farms, 12–80 people.
-    Hamlet,
-    /// A village of a few hundred.
-    Village,
-    /// A town, 1,000–8,000 people.
-    Town,
-    /// A city, 8,000 people or more.
-    City,
-}
+pub use arda_ids::settlement::{SettlementFunction as Function, Tier, CITY_MIN};
+pub use arda_ids::{Biome, BuildingFunction, RealmId, SettlementId};
 
-impl Tier {
-    /// Tier for a population (towns and cities come from the rank-size list).
-    #[must_use]
-    pub const fn of_town(population: u32) -> Self {
-        if population >= CITY_MIN {
-            Self::City
-        } else {
-            Self::Town
-        }
-    }
-
-    /// Whether this is a town or a city.
-    #[must_use]
-    pub const fn is_urban(self) -> bool {
-        matches!(self, Self::Town | Self::City)
-    }
-}
-
-/// Smallest city population (`arda-npc` tier ranges).
-pub const CITY_MIN: u32 = 8000;
 /// Smallest town population.
 pub const TOWN_MIN: u32 = 1000;
-
-/// What a settlement lives on (`arda-npc` `SettlementFunction`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum Function {
-    /// Arable fields.
-    Farming,
-    /// Herds and flocks.
-    Pastoral,
-    /// Inshore or river fishing.
-    Fishing,
-    /// A harbour with sea or river trade.
-    Port,
-    /// A regular market.
-    Market,
-    /// Mines or quarries.
-    Mining,
-    /// Forestry and charcoal.
-    Logging,
-    /// Workshops and guilds.
-    Crafting,
-    /// A garrison or castle.
-    Fortress,
-    /// A religious house.
-    Abbey,
-    /// A ford, bridge or ferry.
-    Crossing,
-    /// The seat of a realm.
-    Capital,
-}
-
-/// The closed biome list a settlement reports (serialised snake_case),
-/// shared through `arda-ids` (I22).
-pub use arda_ids::Biome;
-/// Building functions of the building mix, shared through `arda-ids` (I6).
-pub use arda_ids::BuildingFunction;
-pub use arda_ids::{RealmId, SettlementId};
 
 /// One settlement, as written to `society/settlements.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

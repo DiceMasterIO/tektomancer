@@ -56,14 +56,7 @@ impl RoomStats {
 #[must_use]
 pub fn rooms(p: &Plan<'_>) -> Vec<RoomStats> {
     let (v, f) = &p.furnished;
-    let w = p
-        .layout
-        .rooms
-        .iter()
-        .map(|r| r.rect[2])
-        .max()
-        .unwrap_or(1)
-        .max(1);
+    let w = p.layout.width();
     p.layout
         .rooms
         .iter()

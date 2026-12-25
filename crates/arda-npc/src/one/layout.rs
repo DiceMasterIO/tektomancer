@@ -7,6 +7,7 @@ use crate::input::{
     BuildingFunction as F, BuildingId, BuildingSpec, NotableSlot, SettlementProfile, Tier,
 };
 use crate::npc::Sex;
+use arda_names::ortho::capitalise_first;
 
 use super::{HOUSE_CAPACITY, PEOPLE, SYNTHETIC_SETTLEMENT, WORKPLACE_COPIES};
 
@@ -130,12 +131,7 @@ pub(super) fn office_slot(
     let title = data.occupations.jobs.get(kind).map_or_else(
         || {
             kind.split('_')
-                .map(|w| {
-                    let mut c = w.chars();
-                    c.next().map_or_else(String::new, |f| {
-                        f.to_uppercase().chain(c).collect::<String>()
-                    })
-                })
+                .map(capitalise_first)
                 .collect::<Vec<_>>()
                 .join(" ")
         },
@@ -189,7 +185,7 @@ pub(super) fn buildings(
             .map_or(0, |w| w.workers.len());
         let slots = u16::try_from(workers + 1).unwrap_or(u16::MAX);
         for _ in 0..WORKPLACE_COPIES {
-            push(&mut out, f, crate::sample::capacity(f), slots);
+            push(&mut out, f, f.residents(), slots);
         }
     }
     let mut room: u32 = out.iter().map(|b| u32::from(b.capacity)).sum();

@@ -246,138 +246,93 @@ pub fn cell_sample(cell: &Cell, at: CellPlace, derived: Derived) -> CellSample {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use arda_core::{DischargeMilli, RainfallMm, TempCentiC};
+    use serde_json::json;
 
-    fn place() -> CellPlace {
-        CellPlace {
+    /// Cell 3,3 of area 1,0 with what is derived for it.
+    pub(crate) fn sample(cell: &Cell, derived: Derived) -> CellSample {
+        let at = CellPlace {
             gx: 515,
             gy: 3,
             ax: 1,
             ay: 0,
             cx: 3,
             cy: 3,
-        }
+        };
+        cell_sample(cell, at, derived)
     }
 
+    /// Fields the fixture worlds leave empty, in the units of `CellSample`.
     #[test]
-    fn every_stored_field_converts_to_its_documented_unit() {
+    fn stored_fields_convert_to_plain_units() {
         let cell = Cell {
-            height: HeightMm::new(1_234_567),
+            height: HeightMm::new(-2_000_500),
             terrain: TerrainKind::Land,
-            cover: Cover::Forest,
+            cover: Cover::Ice,
             slope_milli_deg: 12_500,
-            aspect_deg: 270,
+            aspect_deg: 360,
             temperature: TempCentiC::new(-325),
             rainfall: RainfallMm::new(840),
             moisture: 255,
             forest_density: 51,
+            wetness: 0,
             drainage_area_cells: 250,
             discharge: DischargeMilli::new(12_345),
             watercourse_order: 3,
             watercourse_width_dm: 45,
             height_above_river_dm: 123,
-            wetness: 0,
             road: RoadClass::Track,
-            built_by: 0,
-        };
-        let s = cell_sample(&cell, place(), Derived::default());
-        assert_eq!(s.contract_version, CONTRACT_VERSION);
-        assert_eq!((s.x_m, s.y_m), (51_500.0, 300.0));
-        assert_eq!((s.centre_x_m, s.centre_y_m), (51_550.0, 350.0));
-        assert!((s.height_m - 1234.567).abs() < 1e-9);
-        assert_eq!(s.terrain, TerrainKindDto::Land);
-        assert_eq!(s.cover, CoverDto::Forest);
-        assert!((s.slope_deg - 12.5).abs() < 1e-12);
-        assert!((s.aspect_deg - 270.0).abs() < 1e-12);
-        assert!((s.temperature_c + 3.25).abs() < 1e-12);
-        assert!((s.rainfall_mm - 840.0).abs() < 1e-12);
-        assert!((s.moisture - 1.0).abs() < 1e-12);
-        assert!((s.forest_density - 0.2).abs() < 1e-12);
-        assert!(s.wetness.abs() < 1e-12);
-        assert!((s.drainage_area_km2 - 2.5).abs() < 1e-12);
-        assert!((s.discharge_m3s - 12.345).abs() < 1e-12);
-        assert_eq!(s.watercourse_order, 3);
-        assert!((s.watercourse_width_m - 4.5).abs() < 1e-12);
-        assert!((s.height_above_river_m - 12.3).abs() < 1e-12);
-        assert_eq!(s.road, RoadDto::Track);
-        assert_eq!(s.built_by, None);
-        assert!(s.fine.is_none() && s.river.is_none() && s.lake.is_none());
-    }
-
-    #[test]
-    fn negative_heights_and_settlements_survive() {
-        let cell = Cell {
-            height: HeightMm::new(-2_000_500),
             built_by: 7,
-            ..Cell::default()
         };
-        let s = cell_sample(&cell, place(), Derived::default());
-        assert!((s.height_m + 2000.5).abs() < 1e-9);
-        assert_eq!(s.built_by.as_deref(), Some("7"));
-        assert_eq!(s.terrain, TerrainKindDto::Sea);
-        assert_eq!((s.land_use, s.realm_id), (None, None));
+        let mut sample = json!(sample(&cell, Derived::default()));
+        sample.as_object_mut().unwrap().remove("snow");
+        let expected = json!({
+            "contract_version": 3, "gx": 515, "gy": 3, "ax": 1, "ay": 0, "cx": 3, "cy": 3,
+            "x_m": 51_500.0, "y_m": 300.0, "centre_x_m": 51_550.0, "centre_y_m": 350.0,
+            "height_m": -2000.5, "terrain": "land", "cover": "ice", "slope_deg": 12.5,
+            // Recipe 9 stores north as 360.
+            "aspect_deg": 0.0, "temperature_c": -3.25, "rainfall_mm": 840.0, "moisture": 1.0,
+            "wetness": 0.0, "forest_density": 0.2, "drainage_area_km2": 2.5,
+            "discharge_m3s": 12.345, "watercourse_order": 3, "watercourse_width_m": 4.5,
+            "height_above_river_m": 12.3, "road": "track", "built_by": "7", "land_use": null,
+            "realm_id": null, "coast": { "is_coast": false, "distance_m": null },
+            "river": null, "lake": null, "fine": null,
+        });
+        assert_eq!(sample, expected);
     }
 
+    /// logic/16 §api-cell-society: the society's rasters replace the stored
+    /// road and owner, but for a road map older than `roads.bin`.
     #[test]
-    fn society_rasters_override_the_stored_road_and_owner() {
-        let cell = Cell {
-            road: RoadClass::Highway,
-            built_by: 7,
-            ..Cell::default()
+    fn society_rasters_replace_stored_fields() {
+        let mut cell = Cell::default();
+        (cell.road, cell.built_by) = (RoadClass::Highway, 7);
+        let fields = |land_use, owner, realm, road| {
+            let mut society = SocietyCell::default();
+            (society.land_use, society.owner) = (land_use, owner);
+            (society.realm, society.road) = (realm, road);
+            json!(society_fields(&cell, Some(society)))
         };
-        let society = |road| Derived {
-            society: Some(SocietyCell {
-                land_use: 9,
-                owner: 70_000,
-                realm: 2,
-                road,
-            }),
-            ..Derived::default()
-        };
-        let s = cell_sample(&cell, place(), society(Some(4)));
-        assert_eq!(s.road, RoadDto::Footpath);
-        assert_eq!(s.built_by.as_deref(), Some("70000"));
-        assert_eq!(s.land_use, Some(LandUseDto::Fallow));
-        assert_eq!(s.realm_id.as_deref(), Some("2"));
-        // A society written before roads.bin keeps the stored road.
-        assert_eq!(
-            cell_sample(&cell, place(), society(None)).road,
-            RoadDto::Highway
-        );
-        // Unowned society cells are null, not the stored owner.
-        let wild = Derived {
-            society: Some(SocietyCell {
-                road: Some(0),
-                ..SocietyCell::default()
-            }),
-            ..Derived::default()
-        };
-        let w = cell_sample(&cell, place(), wild);
-        assert_eq!((w.built_by, w.realm_id), (None, None));
-        assert_eq!(w.land_use, Some(LandUseDto::None));
-        assert_eq!(w.road, RoadDto::None);
-    }
-
-    #[test]
-    fn every_society_code_has_its_contract_name() {
+        let fallow = json!(["footpath", "70000", "fallow", "2"]);
+        assert_eq!(fields(9, 70_000, 2, Some(4)), fallow);
+        let wild = json!(["none", null, "none", null]);
+        assert_eq!(fields(0, 0, 0, Some(0)), wild);
+        let unknown = json!(["highway", "1", "none", "1"]);
+        assert_eq!(fields(200, 1, 1, None), unknown);
         for class in arda_ids::LandUse::ALL {
-            let json = serde_json::to_value(land_use(class.code())).unwrap();
-            assert_eq!(json, serde_json::to_value(class).unwrap());
+            assert_eq!(json!(land_use(class.code())), json!(class));
         }
-        for code in 0..=4 {
-            let class = arda_ids::RoadClass::from_code(code).unwrap();
-            let json = serde_json::to_value(society_road(code)).unwrap();
-            assert_eq!(json, serde_json::to_value(class).unwrap());
+        for code in 0..5 {
+            let class = arda_ids::RoadClass::from_code(code);
+            assert_eq!(json!(society_road(code)), json!(class));
         }
-        assert_eq!(land_use(200), LandUseDto::None);
-        assert_eq!(society_road(200), RoadDto::None);
     }
 
     #[test]
-    fn lake_depth_is_surface_minus_ground_and_never_negative() {
-        let lake_record = Lake {
+    fn a_lake_is_never_below_dry_ground() {
+        let record = Lake {
             global_id: arda_core::BasinId(u64::MAX),
             id: 2,
             surface: HeightMm::new(10_000),
@@ -385,9 +340,7 @@ mod tests {
             outlet: None,
             cells: Vec::new(),
         };
-        let wet = lake(&lake_record, HeightMm::new(7_500));
-        assert!((wet.depth_m - 2.5).abs() < 1e-12);
-        assert_eq!(wet.global_basin_id, u64::MAX.to_string());
-        assert!(lake(&lake_record, HeightMm::new(12_000)).depth_m.abs() < 1e-12);
+        let depth = |ground| lake(&record, HeightMm::new(ground)).depth_m;
+        assert_eq!((depth(7_500), depth(12_000)), (2.5, 0.0));
     }
 }

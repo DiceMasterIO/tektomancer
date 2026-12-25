@@ -13,57 +13,38 @@ pub mod shore;
 pub mod terrain;
 pub mod water;
 
+use crate::error::FormatError;
+
 /// The world-format major. Bumped only by a breaking layout change; loaders
 /// refuse any other major with the regenerate remedy (`logic/05`).
 /// 4: shared hydrology plus widened area records and discharge.
 pub const FORMAT_VERSION: u32 = 4;
 
-/// Writes a little-endian `u16` into `out`.
-pub(crate) fn put_u16(out: &mut Vec<u8>, v: u16) {
-    out.extend_from_slice(&v.to_le_bytes());
-}
+/// The writer and the cursor reader of each stored number type.
+macro_rules! little_endian {
+    ($($put:ident, $take:ident: $ty:ty;)+) => {$(
+        /// Appends a little-endian number to `out`.
+        pub(crate) fn $put(out: &mut Vec<u8>, v: $ty) {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
 
-/// Writes a little-endian `u32` into `out`.
-pub(crate) fn put_u32(out: &mut Vec<u8>, v: u32) {
-    out.extend_from_slice(&v.to_le_bytes());
+        /// Reads the little-endian number at `at`, advancing the cursor. The
+        /// caller has checked that its bytes are there.
+        pub(crate) fn $take(src: &[u8], at: &mut usize) -> $ty {
+            let mut bytes = [0; size_of::<$ty>()];
+            bytes.copy_from_slice(&src[*at..*at + size_of::<$ty>()]);
+            *at += size_of::<$ty>();
+            <$ty>::from_le_bytes(bytes)
+        }
+    )+};
 }
-
-/// Writes a little-endian `i32` into `out`.
-pub(crate) fn put_i32(out: &mut Vec<u8>, v: i32) {
-    out.extend_from_slice(&v.to_le_bytes());
-}
-
-/// Writes a little-endian `i16` into `out`.
-pub(crate) fn put_i16(out: &mut Vec<u8>, v: i16) {
-    out.extend_from_slice(&v.to_le_bytes());
-}
-
-/// Reads a little-endian `u16` at `at`, advancing the cursor.
-pub(crate) fn take_u16(src: &[u8], at: &mut usize) -> u16 {
-    let v = u16::from_le_bytes([src[*at], src[*at + 1]]);
-    *at += 2;
-    v
-}
-
-/// Reads a little-endian `u32` at `at`, advancing the cursor.
-pub(crate) fn take_u32(src: &[u8], at: &mut usize) -> u32 {
-    let v = u32::from_le_bytes([src[*at], src[*at + 1], src[*at + 2], src[*at + 3]]);
-    *at += 4;
-    v
-}
-
-/// Reads a little-endian `i32` at `at`, advancing the cursor.
-pub(crate) fn take_i32(src: &[u8], at: &mut usize) -> i32 {
-    let v = i32::from_le_bytes([src[*at], src[*at + 1], src[*at + 2], src[*at + 3]]);
-    *at += 4;
-    v
-}
-
-/// Reads a little-endian `i16` at `at`, advancing the cursor.
-pub(crate) fn take_i16(src: &[u8], at: &mut usize) -> i16 {
-    let v = i16::from_le_bytes([src[*at], src[*at + 1]]);
-    *at += 2;
-    v
+little_endian! {
+    put_u16, take_u16: u16;
+    put_u32, take_u32: u32;
+    put_u64, take_u64: u64;
+    put_i16, take_i16: i16;
+    put_i32, take_i32: i32;
+    put_i64, take_i64: i64;
 }
 
 /// Reads one byte at `at`, advancing the cursor.
@@ -73,52 +54,44 @@ pub(crate) fn take_u8(src: &[u8], at: &mut usize) -> u8 {
     v
 }
 
-/// A self-deleting temporary directory for format round-trip tests.
-///
-/// `code-prefs.md` §Q6 bans mocks; temp dirs are the sanctioned substitute,
-/// and hand-rolling this avoids a dev-dependency for ten lines.
-#[cfg(test)]
-pub(crate) struct TempDir(std::path::PathBuf);
-
-#[cfg(test)]
-impl TempDir {
-    pub(crate) fn new() -> Self {
-        use std::sync::atomic::{AtomicU32, Ordering};
-        static COUNTER: AtomicU32 = AtomicU32::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let path = std::env::temp_dir().join(format!("arda-test-{}-{n}", std::process::id()));
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-
-    pub(crate) fn path(&self) -> &std::path::Path {
-        &self.0
-    }
+/// Reads the stored enum byte `field` at `at`, advancing the cursor.
+pub(crate) fn take_enum<T>(
+    path: &str,
+    field: &'static str,
+    decode: impl Fn(u8) -> Option<T>,
+    src: &[u8],
+    at: &mut usize,
+) -> Result<T, FormatError> {
+    let raw = take_u8(src, at);
+    decode(raw).ok_or_else(|| FormatError::unknown(path, field, raw))
 }
 
-#[cfg(test)]
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+/// Checks that `extra` bytes follow `at`. The sum saturates, so a crafted
+/// length reads as past the end of the file instead of wrapping around the
+/// check, and the error names the length the layout asked for.
+pub(crate) fn need(path: &str, src: &[u8], at: usize, extra: usize) -> Result<(), FormatError> {
+    let end = at.saturating_add(extra);
+    if end <= src.len() {
+        Ok(())
+    } else {
+        Err(FormatError::eof(path, src.len(), end))
     }
 }
 
-/// Writes a little-endian u64.
-pub(crate) fn put_u64(out: &mut Vec<u8>, v: u64) {
-    out.extend_from_slice(&v.to_le_bytes());
+/// Implements `from_u8` for a stored enum from its own discriminants, the
+/// ones the encoders write with `as u8`.
+macro_rules! from_u8 {
+    ($ty:ident: $($variant:ident),+) => {
+        impl $ty {
+            /// Decodes a stored discriminant.
+            #[must_use]
+            pub const fn from_u8(v: u8) -> Option<Self> {
+                match v {
+                    $(x if x == Self::$variant as u8 => Some(Self::$variant),)+
+                    _ => None,
+                }
+            }
+        }
+    };
 }
-/// Reads a little-endian u64 after the caller checks its record length.
-pub(crate) fn take_u64(src: &[u8], at: &mut usize) -> u64 {
-    let v = u64::from_le_bytes([
-        src[*at],
-        src[*at + 1],
-        src[*at + 2],
-        src[*at + 3],
-        src[*at + 4],
-        src[*at + 5],
-        src[*at + 6],
-        src[*at + 7],
-    ]);
-    *at += 8;
-    v
-}
+pub(crate) use from_u8;

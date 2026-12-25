@@ -1,9 +1,10 @@
 //! Continent climate (`logic/01` step 5, feature 02 §Q3–§Q5).
 //!
-//! Temperature and regime here; rainfall lands in this module at the
-//! next task. Everything is integer arithmetic — no libm, no RNG.
+//! Every recipe's climate is assembled here from two rules of its own: how
+//! distance from the sea cools a cell, and how rain falls. Everything is
+//! integer arithmetic — no libm, no RNG.
 
-use super::ContinentGrid;
+use super::{box_blur, ContinentGrid};
 use arda_core::{ClimateRegime, LatitudeBand};
 use std::collections::VecDeque;
 
@@ -16,8 +17,6 @@ pub struct ContinentClimate {
     pub rainfall: Vec<u16>,
     /// Climate regime.
     pub regime: Vec<ClimateRegime>,
-    /// Final advection moisture store, 0..=M_SAT (feature 03 §Q6).
-    pub moisture: Vec<u16>,
     /// D8 component of nonpositive coarse cells connected to the domain rim.
     pub ocean: Vec<bool>,
     /// Cardinal distance to that ocean, capped at the 300 km climate limit.
@@ -28,9 +27,6 @@ pub struct ContinentClimate {
 /// (feature 02 §Q5).
 pub(super) const CONTINENTALITY_CAP_KM: u32 = 300;
 
-/// Km distance to the nearest sea cell; 4-connected BFS from every
-/// sea cell. Deterministic: BFS level order fixes each cell's value
-/// regardless of intra-level ordering.
 /// Latitude of a row in millidegrees; row 0 is the band's north edge.
 pub(super) fn latitude_millideg(band: LatitudeBand, y: i32, height: i32) -> i64 {
     let north = i64::from(band.north_deg) * 1_000;
@@ -41,7 +37,7 @@ pub(super) fn latitude_millideg(band: LatitudeBand, y: i32, height: i32) -> i64 
 
 /// Sea-level mean annual temperature, centi-°C: 18 °C at 35°N to
 /// 6 °C at 55°N, linear, extrapolated outside (feature 02 §Q5).
-pub(super) fn sea_level_centi(lat_mdeg: i64) -> i64 {
+fn sea_level_centi(lat_mdeg: i64) -> i64 {
     let a = lat_mdeg.abs();
     if a <= 35_000 {
         1800 + (35_000 - a) * 979 / 35_000
@@ -80,8 +76,11 @@ pub(crate) fn ocean_mask(grid: &ContinentGrid) -> Vec<bool> {
     ocean
 }
 
+/// Km distance to the nearest sea cell; 4-connected BFS from every
+/// sea cell. Deterministic: BFS level order fixes each cell's value
+/// regardless of intra-level ordering.
 #[allow(clippy::cast_sign_loss)] // Same validated grid dimensions as ocean_mask.
-pub(super) fn distance_to_sea_km(grid: &ContinentGrid, ocean: &[bool]) -> Vec<u32> {
+fn distance_to_sea_km(grid: &ContinentGrid, ocean: &[bool]) -> Vec<u32> {
     let w = grid.width as usize;
     let h = grid.height as usize;
     let mut dist = vec![u32::MAX; grid.height_mm.len()];
@@ -112,7 +111,7 @@ pub(super) fn distance_to_sea_km(grid: &ContinentGrid, ocean: &[bool]) -> Vec<u3
     dist
 }
 
-pub(super) fn exchange(m: u64, climb_mm: u64, ocean: bool) -> (u64, u64, u64) {
+fn exchange(m: u64, climb_mm: u64, ocean: bool) -> (u64, u64, u64) {
     exchange_capped(m, climb_mm, ocean, F_MAX)
 }
 
@@ -157,8 +156,7 @@ pub(super) const C_NORM: u64 = 153;
 /// One pass advects due west→east by one cell, diffuses, then
 /// exchanges with the surface (feature 02 §Q4). Pass count is fixed at
 /// 1.5 × width — never a convergence test, so determinism holds.
-/// Returns (rainfall, moisture).
-fn rainfall_field(grid: &ContinentGrid, ocean: &[bool]) -> (Vec<u16>, Vec<u16>) {
+fn rainfall_field(grid: &ContinentGrid, ocean: &[bool]) -> Vec<u16> {
     let (w, h) = (grid.width(), grid.height());
     let count = usize::try_from(w * h).unwrap_or(0);
     let idx = |x: i32, y: i32| usize::try_from(y * w + x).unwrap_or(0);
@@ -206,92 +204,79 @@ fn rainfall_field(grid: &ContinentGrid, ocean: &[bool]) -> (Vec<u16>, Vec<u16>) 
     }
 
     let p = u64::try_from(passes).unwrap_or(1).max(1);
-    let rainfall = accum
+    accum
         .into_iter()
         .map(|r| u16::try_from(((r / p) * C_NORM) >> 4).unwrap_or(u16::MAX))
-        .collect();
-    let moisture = m
-        .into_iter()
-        .map(|v| u16::try_from(v).unwrap_or(u16::MAX))
-        .collect();
-    (rainfall, moisture)
-}
-
-#[allow(clippy::cast_possible_truncation)]
-pub(super) fn capped_distance(d: u32) -> u16 {
-    d.min(300) as u16
+        .collect()
 }
 
 /// Computes temperature and regime; rainfall is computed via advection-diffusion.
 #[must_use]
 pub fn climate(grid: &ContinentGrid, band: LatitudeBand) -> ContinentClimate {
-    climate_with_rain_relief(grid, band, grid)
+    climate_with(grid, band, capped_cooling_centi, |ocean| {
+        rainfall_field(grid, ocean)
+    })
 }
 
 /// Recipe-5 climate (logic/02 §fine-formation climate relief): orographic
-/// rainfall reads `rain_relief`, a smoothed copy of the formed terrain,
+/// rainfall reads a smoothed copy of the formed terrain,
 /// because precipitation responds to topography at ~10 km and above;
 /// 1 km ridges of eroded terrain would otherwise make per-cell rain spikes.
 /// Temperature, regime and ocean masks still use the true grid.
 #[must_use]
 pub fn climate_smoothed_rain(grid: &ContinentGrid, band: LatitudeBand) -> ContinentClimate {
-    let smooth = smoothed_land(grid, 5, 2);
-    climate_with_rain_relief(grid, band, &smooth)
+    climate_with(grid, band, capped_cooling_centi, |ocean| {
+        rainfall_field(&smoothed_land(grid), ocean)
+    })
 }
 
-/// Box-blurs land heights (radius `r` cells, `passes` times); sea cells
-/// keep their height so the ocean mask and coastline are unchanged.
-pub(super) fn smoothed_land(grid: &ContinentGrid, r: i32, passes: u32) -> ContinentGrid {
-    let (w, h) = (grid.width(), grid.height());
-    let n = usize::try_from(w * h).unwrap_or(0);
-    let idx = |x: i32, y: i32| usize::try_from(y * w + x).unwrap_or(0);
-    let mut cur: Vec<i64> = (0..n)
-        .map(|i| {
-            let (x, y) = (
-                i32::try_from(i).unwrap_or(0) % w,
-                i32::try_from(i).unwrap_or(0) / w,
-            );
-            i64::from(grid.get(x, y).raw().max(0))
-        })
+/// Continentality cooling before recipe 9: 1 centi-°C per km from the sea,
+/// up to the cap.
+fn capped_cooling_centi(km: u32) -> i64 {
+    i64::from(km.min(CONTINENTALITY_CAP_KM))
+}
+
+/// Land heights box-blurred over 5 km twice, with the sea counted as sea
+/// level: the relief that rainfall climbs.
+pub(super) fn blurred_land(grid: &ContinentGrid) -> Vec<i64> {
+    let mut land: Vec<i64> = grid
+        .height_mm
+        .iter()
+        .map(|&mm| i64::from(mm.max(0)))
         .collect();
-    let mut next = cur.clone();
-    for _ in 0..passes {
-        for y in 0..h {
-            for x in 0..w {
-                let s: i64 = (-r..=r).map(|d| cur[idx((x + d).clamp(0, w - 1), y)]).sum();
-                next[idx(x, y)] = s / i64::from(2 * r + 1);
-            }
+    box_blur(&mut land, grid.width, grid.height, 5, 2);
+    land
+}
+
+/// [`blurred_land`] on land; sea cells keep their height so the ocean mask
+/// and coastline are unchanged.
+fn smoothed_land(grid: &ContinentGrid) -> ContinentGrid {
+    let smoothed = |(&raw, smooth): (&i32, i64)| {
+        if raw <= 0 {
+            raw
+        } else {
+            i32::try_from(smooth.max(1)).unwrap_or(raw)
         }
-        for y in 0..h {
-            for x in 0..w {
-                let s: i64 = (-r..=r)
-                    .map(|d| next[idx(x, (y + d).clamp(0, h - 1))])
-                    .sum();
-                cur[idx(x, y)] = s / i64::from(2 * r + 1);
-            }
-        }
+    };
+    ContinentGrid {
+        height_mm: grid
+            .height_mm
+            .iter()
+            .zip(blurred_land(grid))
+            .map(smoothed)
+            .collect(),
+        ..*grid
     }
-    let heights = (0..n)
-        .map(|i| {
-            let (x, y) = (
-                i32::try_from(i).unwrap_or(0) % w,
-                i32::try_from(i).unwrap_or(0) / w,
-            );
-            let raw = grid.get(x, y).raw();
-            if raw <= 0 {
-                raw
-            } else {
-                i32::try_from(cur[i].max(1)).unwrap_or(raw)
-            }
-        })
-        .collect();
-    ContinentGrid::from_heights(w, h, heights).unwrap_or_else(|_| grid.clone())
 }
 
-fn climate_with_rain_relief(
+/// The climate of `grid`: temperature from latitude, elevation and the
+/// `cooling_centi(km)` of distance from the sea, the regime from both, and
+/// the rainfall `rain(ocean)`.
+pub(super) fn climate_with(
     grid: &ContinentGrid,
     band: LatitudeBand,
-    rain_relief: &ContinentGrid,
+    cooling_centi: fn(u32) -> i64,
+    rain: impl FnOnce(&[bool]) -> Vec<u16>,
 ) -> ContinentClimate {
     let (w, h) = (grid.width(), grid.height());
     let count = usize::try_from(w * h).unwrap_or(0);
@@ -311,9 +296,7 @@ fn climate_with_rain_relief(
             };
 
             // logic/01 §Q6: latitude + 6.5 °C/km lapse + continentality.
-            let t = sea_level_centi(lat)
-                - elev * 650 / 1_000_000
-                - i64::from(dist[i].min(CONTINENTALITY_CAP_KM));
+            let t = sea_level_centi(lat) - elev * 650 / 1_000_000 - cooling_centi(dist[i]);
             let t = i16::try_from(t.clamp(-30_000, 30_000)).unwrap_or(0);
             temperature.push(t);
             // Feature 02 §Q5: band position and elevation, in order.
@@ -328,13 +311,15 @@ fn climate_with_rain_relief(
             });
         }
     }
-    let (rainfall, moisture) = rainfall_field(rain_relief, &ocean);
-    let ocean_distance_km = dist.into_iter().map(capped_distance).collect();
+    let rainfall = rain(&ocean);
+    let ocean_distance_km = dist
+        .into_iter()
+        .map(|km| u16::try_from(km.min(CONTINENTALITY_CAP_KM)).unwrap_or(u16::MAX))
+        .collect();
     ContinentClimate {
         temperature,
         rainfall,
         regime,
-        moisture,
         ocean,
         ocean_distance_km,
     }

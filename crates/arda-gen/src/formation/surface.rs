@@ -10,7 +10,9 @@ use rayon::prelude::*;
 
 use super::drainage::{self, FIXED};
 use super::lattice::{alloc, Lattice};
-use super::FormationError;
+use super::level_noise::{turned, TURN_23_BACK, TURN_37};
+use super::water::geom::length;
+use super::{FormationError, SinkTest};
 use crate::noise::value_noise;
 
 /// logic/02 §fine-formation roughness: multi-scale (600-75 m) rugged
@@ -40,14 +42,7 @@ pub(super) fn roughen(
             }
             let gx = i64::from(z[i + 1]) - i64::from(z[i - 1]);
             let gy = i64::from(z[i + w]) - i64::from(z[i - w]);
-            let slope_q12 = i64::try_from(
-                (i128::from(gx) * i128::from(gx) + i128::from(gy) * i128::from(gy))
-                    .unsigned_abs()
-                    .isqrt(),
-            )
-            .unwrap_or(0)
-                * 4_096
-                / (2 * d_mm).max(1);
+            let slope_q12 = length(gx, gy) * 4_096 / (2 * d_mm).max(1);
             // 0.25 at flat ground to 1 at slope >= 0.6.
             let steep = 1_024 + 3_072 * slope_q12.min(2_458) / 2_458;
             let rel = 64 + i64::from(relief[i]) * 192 / 255;
@@ -63,22 +58,16 @@ pub(super) fn roughen(
             }
             let xm = x as i64 * g.spacing_um / 1_000_000;
             let ym = y as i64 * g.spacing_um / 1_000_000;
-            let (ax, ay) = (
-                (xm * 3_271 - ym * 2_465) / 4_096,
-                (xm * 2_465 + ym * 3_271) / 4_096,
-            );
-            let (bx, by) = (
-                (xm * 3_770 + ym * 1_600) / 4_096,
-                (-xm * 1_600 + ym * 3_770) / 4_096,
-            );
+            let (ax, ay) = turned(xm, ym, TURN_37);
+            let (bx, by) = turned(xm, ym, TURN_23_BACK);
             // Octaves no finer than ~5 cells (finer ones alias against the
             // 39 m lattice); each is the mean of two rotated domains so no
             // lattice direction survives.
             let mut sum = 0_i64;
             for (k, (period, weight)) in [(800, 4), (400, 2), (200, 1)].into_iter().enumerate() {
                 let salt = seed ^ ((k as u64 + 1) << 48);
-                let va = i64::from(value_noise(salt, ax as i32, ay as i32, period));
-                let vb = i64::from(value_noise(salt ^ 0x5A5A, bx as i32, by as i32, period));
+                let va = i64::from(value_noise(salt, ax, ay, period));
+                let vb = i64::from(value_noise(salt ^ 0x5A5A, bx, by, period));
                 sum += weight * (va + vb);
             }
             // sum within about ±14 * 32768; two-domain mean halves variance,
@@ -132,11 +121,18 @@ pub(super) fn smooth_seams(
     Ok(())
 }
 
+/// Drains the lattice to the open sea and the protected sinks of `is_sink`:
+/// every closed depression fills to its spill, 1 mm per cell toward it.
+pub(super) fn drain(g: &mut Lattice, is_sink: SinkTest<'_>) -> Result<(), FormationError> {
+    let flags = sea_and_sinks(g, is_sink)?;
+    let (w, h, n) = (g.width, g.height, g.z.len());
+    let mut next: Vec<u32> = alloc(n)?;
+    let mut closed: Vec<u8> = alloc(n)?;
+    drainage::fill(&mut g.z, w, h, &flags, 1, &mut next, &mut closed)
+}
+
 /// Fixed flags for the final fills: the open sea and protected sinks.
-pub(super) fn sea_and_sinks(
-    g: &Lattice,
-    is_sink: &(dyn Fn(i64, i64) -> bool + Sync),
-) -> Result<Vec<u8>, FormationError> {
+pub(super) fn sea_and_sinks(g: &Lattice, is_sink: SinkTest<'_>) -> Result<Vec<u8>, FormationError> {
     let (w, h) = (g.width, g.height);
     let mut flags: Vec<u8> = alloc(w * h)?;
     drainage::open_sea_flags(&g.z, w, h, &mut flags);

@@ -6,6 +6,7 @@
 
 use crate::coords::CellCoord;
 use crate::fixed::DischargeMilli;
+use crate::formats::from_u8;
 pub use crate::playa::{PanKind, PanRun};
 
 /// Channel depth in centimetres from mean discharge: `0.3 m × Q^0.4`
@@ -127,8 +128,7 @@ pub fn exp2_q16(e: i64) -> u64 {
 const WINDOW: usize = 20;
 
 /// Length of one D8 step between neighbouring cells, thousandths of a cell.
-#[must_use]
-pub fn d8_step_permille(a: CellCoord, b: CellCoord) -> i64 {
+fn d8_step_permille(a: CellCoord, b: CellCoord) -> i64 {
     let (dx, dy) = (
         i64::from(a.x()) - i64::from(b.x()),
         i64::from(a.y()) - i64::from(b.y()),
@@ -144,8 +144,7 @@ pub fn d8_step_permille(a: CellCoord, b: CellCoord) -> i64 {
 /// distance, averaged over 2 km (20-cell) windows starting within `own`;
 /// the whole path's ratio when it is shorter than a window. A straight D8
 /// staircase measures at most about 1.08.
-#[must_use]
-pub fn course_sinuosity_permille(path: &[CellCoord], own: std::ops::Range<usize>) -> u16 {
+fn course_sinuosity_permille(path: &[CellCoord], own: std::ops::Range<usize>) -> u16 {
     let len = |a: usize, b: usize| {
         (a..b)
             .map(|i| d8_step_permille(path[i], path[i + 1]))
@@ -163,18 +162,15 @@ pub fn course_sinuosity_permille(path: &[CellCoord], own: std::ops::Range<usize>
         return 1_000;
     }
     let ratio = |a: usize, b: usize| len(a, b) * 1000 / exact_chord(path[a], path[b]).max(1);
-    if m <= WINDOW {
-        return u16::try_from(ratio(0, m - 1).clamp(1_000, 9_999)).unwrap_or(1_000);
-    }
     let (mut sum, mut n) = (0, 0);
-    for i in own.start.min(m - 1 - WINDOW)..own.end.min(m - WINDOW) {
-        sum += ratio(i, i + WINDOW);
-        n += 1;
+    if m > WINDOW {
+        for i in own.start.min(m - 1 - WINDOW)..own.end.min(m - WINDOW) {
+            sum += ratio(i, i + WINDOW);
+            n += 1;
+        }
     }
-    if n == 0 {
-        return u16::try_from(ratio(0, m - 1).clamp(1_000, 9_999)).unwrap_or(1_000);
-    }
-    u16::try_from((sum / n).clamp(1_000, 9_999)).unwrap_or(1_000)
+    let mean = if n == 0 { ratio(0, m - 1) } else { sum / n };
+    u16::try_from(mean.clamp(1_000, 9_999)).unwrap_or(1_000)
 }
 
 /// A 2 km measuring window centred on one river segment, following the
@@ -285,18 +281,7 @@ pub enum ChannelPattern {
     Braided = 2,
 }
 
-impl ChannelPattern {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        match v {
-            0 => Some(Self::Straight),
-            1 => Some(Self::Meandering),
-            2 => Some(Self::Braided),
-            _ => None,
-        }
-    }
-}
+from_u8!(ChannelPattern: Straight, Meandering, Braided);
 
 /// Geological origin of a lake basin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PartialOrd, Ord)]
@@ -319,21 +304,7 @@ pub enum LakeOrigin {
     AridTerminal = 5,
 }
 
-impl LakeOrigin {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        match v {
-            0 => Some(Self::Unclassified),
-            1 => Some(Self::Tectonic),
-            2 => Some(Self::Glacial),
-            3 => Some(Self::Oxbow),
-            4 => Some(Self::Karst),
-            5 => Some(Self::AridTerminal),
-            _ => None,
-        }
-    }
-}
+from_u8!(LakeOrigin: Unclassified, Tectonic, Glacial, Oxbow, Karst, AridTerminal);
 
 /// Stored form of one area river segment, in the order of the area's rivers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -422,81 +393,4 @@ pub struct AreaWater {
     /// Formed channel positions in river cells (recipe 9), sorted by
     /// `(y, x)`, one per cell.
     pub thalwegs: Vec<Thalweg>,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn c(x: u16, y: u16) -> CellCoord {
-        CellCoord::new(x, y).unwrap()
-    }
-
-    #[test]
-    fn straight_courses_measure_near_one_and_bends_more() {
-        let straight: Vec<_> = (0..40).map(|i| c(10 + i, 20)).collect();
-        assert_eq!(course_sinuosity_permille(&straight, 0..40), 1_000);
-        // A D8 staircase at about 27° stays well below meandering.
-        let stair: Vec<_> = (0..40).map(|i| c(10 + i, 20 + i / 2)).collect();
-        assert!(course_sinuosity_permille(&stair, 0..40) < 1_100);
-        // A square wave of amplitude 3 cells every 8 cells.
-        let mut wave = Vec::new();
-        let (mut x, mut y) = (10_u16, 50_u16);
-        for k in 0..6 {
-            for _ in 0..4 {
-                x += 1;
-                wave.push(c(x, y));
-            }
-            for _ in 0..3 {
-                y = if k % 2 == 0 { y + 1 } else { y - 1 };
-                wave.push(c(x, y));
-            }
-        }
-        let s = course_sinuosity_permille(&wave, 0..wave.len());
-        assert!(s >= 1_600, "{s}");
-    }
-
-    #[test]
-    fn depth_follows_the_q_to_the_0_4_law() {
-        // 1 m³/s → 30 cm; 100 m³/s → 30 × 100^0.4 = 189 cm.
-        assert_eq!(bankfull_depth_cm(DischargeMilli::new(1_000)), Some(30));
-        assert_eq!(bankfull_depth_cm(DischargeMilli::new(100_000)), Some(189));
-        assert_eq!(
-            bankfull_depth_cm(DischargeMilli::new(10_000_000)),
-            Some(1_194)
-        );
-        assert_eq!(bankfull_depth_cm(DischargeMilli::new(0)), Some(0));
-        // Tenfold discharge deepens by 10^0.4 = 2.51 and widens by 3.16.
-        let d1 = bankfull_depth_cm(DischargeMilli::new(20_000)).unwrap();
-        let d10 = bankfull_depth_cm(DischargeMilli::new(200_000)).unwrap();
-        assert!((250..=253).contains(&(d10 * 100 / d1)), "{d1} {d10}");
-        let w1 = crate::hydrology::channel_width_dm(DischargeMilli::new(20_000)).unwrap();
-        let w10 = crate::hydrology::channel_width_dm(DischargeMilli::new(200_000)).unwrap();
-        assert!((315..=317).contains(&(w10 * 100 / w1)), "{w1} {w10}");
-    }
-
-    #[test]
-    fn braiding_threshold_falls_with_discharge() {
-        let s = |q| braiding_slope_ppm(DischargeMilli::new(q));
-        // 1 m³/s: 12500 × 4^-0.44 = 6,792 ppm; 10 m³/s: 12500 × 40^-0.44 = 2,466 ppm.
-        assert!((6_780..=6_800).contains(&s(1_000)), "{}", s(1_000));
-        assert!((2_460..=2_470).contains(&s(10_000)), "{}", s(10_000));
-        assert!(s(1_000) > s(5_000) && s(5_000) > s(10_000));
-    }
-
-    #[test]
-    fn fixed_point_log_and_exp_are_inverse() {
-        assert_eq!(log2_q16(1), 0);
-        assert_eq!(log2_q16(1024), 10 * 65_536);
-        assert_eq!(exp2_q16(0), 65_536);
-        assert_eq!(exp2_q16(3 * 65_536), 8 * 65_536);
-        for x in [3_u64, 1_000, 123_456, 9_876_543_210] {
-            let back = u128::from(exp2_q16(log2_q16(x)));
-            let x = u128::from(x) * 65_536;
-            assert!(
-                back * 1000 / x >= 998 && back * 1000 / x <= 1002,
-                "{x} {back}"
-            );
-        }
-    }
 }

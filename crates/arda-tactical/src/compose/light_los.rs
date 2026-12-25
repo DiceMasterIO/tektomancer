@@ -13,9 +13,8 @@
 //!   light, closed doors, gates and secret doors and every other wall block.
 //!   Sidecar edge overrides are scene-only and do not reach the picture.
 //! - A sample is lit when the segment from the light to the sample crosses
-//!   no blocking edge. A segment through a grid vertex is blocked only when
-//!   blocking arms lie on both sides of it (the scene's vertex house rule,
-//!   `arda-scene` `los.rs`).
+//!   no blocking edge. A segment through a grid vertex is blocked by the
+//!   corner rule of [`crate::sight::Corner`], as the scene's sight lines are.
 //! - A light exactly on a grid line (or vertex) belongs to the square to
 //!   its east and south: it is moved one sixteenth of a square that way.
 //! - Only walls occlude; props, trees and canopies do not.
@@ -34,6 +33,7 @@ use super::lighting::Pool;
 use crate::catalog::WallRole;
 use crate::layout::{EdgeAxis, TacticalLayout, WallSegment};
 use crate::library::Library;
+use crate::sight::{crossings, Corner, Crossing};
 use rayon::prelude::*;
 
 /// Mask samples per square along each axis.
@@ -121,66 +121,19 @@ impl LightWalls {
     /// Whether the light at `p` reaches `q` (both in 1/16 squares, neither
     /// on a grid line): no blocking edge is crossed.
     fn sees(&self, p: (i64, i64), q: (i64, i64)) -> bool {
-        let (dx, dy) = (q.0 - p.0, q.1 - p.1);
-        if dx != 0 {
-            let (lo, hi) = (p.0.min(q.0), p.0.max(q.0));
-            let mut k = lo.div_euclid(U) + 1;
-            while k * U < hi {
-                let (mut n, mut d) = (p.1 * dx + (k * U - p.0) * dy, dx);
-                if d < 0 {
-                    (n, d) = (-n, -d);
-                }
-                let hit = if n.rem_euclid(U * d) == 0 {
-                    self.vertex_blocks(k, n / (U * d), dx, dy)
-                } else {
-                    self.blocked(EdgeAxis::Vertical, k, n.div_euclid(U * d))
-                };
-                if hit {
-                    return false;
-                }
-                k += 1;
+        let d = (q.0 - p.0, q.1 - p.1);
+        let across = |c: Crossing| {
+            if c.vertex {
+                let mut corner = Corner::default();
+                corner.mark_arms((c.line, c.at), d, |axis, x, y| self.blocked(axis, x, y));
+                corner.blocks()
+            } else {
+                self.blocked(EdgeAxis::Vertical, c.line, c.at)
             }
-        }
-        if dy != 0 {
-            let (lo, hi) = (p.1.min(q.1), p.1.max(q.1));
-            let mut j = lo.div_euclid(U) + 1;
-            while j * U < hi {
-                let (mut n, mut d) = (p.0 * dy + (j * U - p.1) * dx, dy);
-                if d < 0 {
-                    (n, d) = (-n, -d);
-                }
-                // Vertices were handled on the vertical lines.
-                if n.rem_euclid(U * d) != 0
-                    && self.blocked(EdgeAxis::Horizontal, n.div_euclid(U * d), j)
-                {
-                    return false;
-                }
-                j += 1;
-            }
-        }
-        true
-    }
-
-    /// A line of direction `(dx, dy)` through vertex `(vx, vy)` is blocked
-    /// only when blocking arms lie on both sides of it.
-    fn vertex_blocks(&self, vx: i64, vy: i64, dx: i64, dy: i64) -> bool {
-        let mut sides = [false; 2];
-        let arms = [
-            (EdgeAxis::Vertical, vx, vy - 1, -dx),
-            (EdgeAxis::Vertical, vx, vy, dx),
-            (EdgeAxis::Horizontal, vx, vy, -dy),
-            (EdgeAxis::Horizontal, vx - 1, vy, dy),
-        ];
-        for (axis, x, y, side) in arms {
-            if self.blocked(axis, x, y) {
-                if side > 0 {
-                    sides[0] = true;
-                } else if side < 0 {
-                    sides[1] = true;
-                }
-            }
-        }
-        sides[0] && sides[1]
+        };
+        // The vertices are met on the vertical lines.
+        let down = |c: Crossing| !c.vertex && self.blocked(EdgeAxis::Horizontal, c.at, c.line);
+        !crossings(p, d, U).any(across) && !crossings((p.1, p.0), (d.1, d.0), U).any(down)
     }
 }
 

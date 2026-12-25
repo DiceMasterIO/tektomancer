@@ -9,15 +9,16 @@
 //! Each request logs one timing line.
 
 use super::bake::{job_id, BakeRequest, BakeState};
-use super::routes::log;
+use super::routes::{json_body, log};
 use super::Hit;
 use crate::error::{ServerError, ServerResult};
-use crate::routes::{blocking, parse, segments, Segments};
+use crate::etag::{not_modified, tagged};
+use crate::routes::{blocking, segments, webp_tile, Segments};
 use crate::AppState;
-use axum::body::{Body, Bytes};
+use axum::body::Bytes;
 use axum::extract::rejection::BytesRejection;
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH, LOCATION};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -41,35 +42,14 @@ pub fn routes(max_body_bytes: usize) -> Router<Arc<AppState>> {
         .route("/bake/{id}/tiles/{z}/{x}/{y}", get(tile))
 }
 
-/// Whether the request declares a JSON body (a CORS-preflight guard, as
-/// on `POST /render`).
-fn is_json(headers: &HeaderMap) -> bool {
-    headers
-        .get(CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(';').next())
-        .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json"))
-}
-
 async fn submit(
     State(state): Shared,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> ServerResult<Response> {
     let start = Instant::now();
-    let limit = state.tactical.limits().max_body_bytes;
-    let body = body.map_err(|e| {
-        if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            ServerError::PayloadTooLarge(format!("request body exceeds {limit} bytes"))
-        } else {
-            ServerError::BadRequest(e.body_text())
-        }
-    })?;
-    if !is_json(&headers) {
-        return Err(ServerError::UnsupportedMediaType(
-            "POST /bake takes a BakeRequest as application/json".into(),
-        ));
-    }
+    let wanted = "POST /bake takes a BakeRequest as application/json";
+    let body = json_body(&state, &headers, body, wanted)?;
     let request: BakeRequest =
         serde_json::from_slice(&body).map_err(|e| ServerError::BadRequest(e.to_string()))?;
     let n = body.len();
@@ -119,36 +99,13 @@ async fn delete(State(state): Shared, path: Segments) -> ServerResult<Response> 
 async fn tile(State(state): Shared, headers: HeaderMap, path: Segments) -> ServerResult<Response> {
     let start = Instant::now();
     let p = segments(path, 4)?;
-    let y_text = p[3]
-        .strip_suffix(".webp")
-        .ok_or_else(|| ServerError::NotFound("baked tiles are served as {y}.webp".into()))?;
-    let zxy = (
-        parse::<u32>("z", &p[1])?,
-        parse::<u32>("x", &p[2])?,
-        parse::<u32>("y", y_text)?,
-    );
+    let zxy = webp_tile("baked", &p[1], &p[2], &p[3])?;
     let encoded = state.bake.tile(&p[0], zxy)?;
     let detail = format!("{} tile {}/{}/{}", p[0], zxy.0, zxy.1, zxy.2);
     log("bake.tile", &detail, Hit::Miss, encoded.bytes.len(), start);
-    let fresh = headers
-        .get(IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| {
-            v.split(',')
-                .any(|t| t.trim() == encoded.etag || t.trim() == "*")
-        });
-    let etag = HeaderValue::from_str(&encoded.etag)
-        .map_err(|e| ServerError::Internal(format!("etag: {e}")))?;
-    let mut response = if fresh {
-        (StatusCode::NOT_MODIFIED, Body::empty()).into_response()
-    } else {
-        let mut r = (StatusCode::OK, Body::from(encoded.bytes.clone())).into_response();
-        r.headers_mut()
-            .insert(CONTENT_TYPE, HeaderValue::from_static("image/webp"));
-        r
-    };
-    let h = response.headers_mut();
-    h.insert(ETAG, etag);
-    h.insert(CACHE_CONTROL, HeaderValue::from_static(BAKE_CACHE_CONTROL));
-    Ok(response)
+    if let Some(r) = not_modified(&headers, &encoded.etag, BAKE_CACHE_CONTROL) {
+        return Ok(r);
+    }
+    let webp = ([(CONTENT_TYPE, "image/webp")], encoded.bytes.clone());
+    Ok(tagged(webp, &encoded.etag, BAKE_CACHE_CONTROL))
 }

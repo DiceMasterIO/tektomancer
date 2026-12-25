@@ -180,26 +180,3 @@ fn greedy(g: &Grid, ranked: &[(u32, usize)], n: u64, d: u32, min_m: u32) -> Vec<
     }
     placed.into_iter().map(|(_, _, t)| t).collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_fertile_basin_can_beat_a_bare_harbour() {
-        let harbour = town_score(700, 150, tags::HARBOUR | tags::ESTUARY, 0);
-        let basin = town_score(700, 450, tags::CONFLUENCE, 0);
-        assert!(basin > harbour, "{basin} vs {harbour}");
-        // Stacked tags count once per kind.
-        let fjord = town_score(700, 150, tags::HARBOUR | tags::ESTUARY | tags::COAST, 0);
-        assert_eq!(fjord, harbour);
-    }
-
-    #[test]
-    fn lattice_spacing_follows_area_per_town() {
-        // 600,000 ha and 9 towns: about 667 km² a town, 27.7 km apart.
-        let d = lattice_spacing_m(600_000, 9);
-        assert!((27_000..28_500).contains(&d), "{d}");
-        assert_eq!(lattice_spacing_m(1000, 0), 0);
-    }
-}

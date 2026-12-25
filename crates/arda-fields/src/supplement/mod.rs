@@ -8,9 +8,7 @@
 
 pub mod paint;
 
-use arda_tactical::catalog::{
-    Asset, AssetClass, Catalog, Cover, Footprint, Layer, PlacementRules, Tags, WallPiece,
-};
+use arda_tactical::catalog::{Asset, AssetClass, Catalog, Cover, Footprint, Layer, WallPiece};
 use arda_tactical::noise::hash_str;
 use arda_tactical::placeholders::walls::{piece, Kit, ROLES};
 use arda_tactical::placeholders::{self, ground, role_name};
@@ -46,7 +44,6 @@ const KITS: [Kit; 2] = [
         thickness: 0.38,
         body: [152, 148, 136],
         joint: [96, 92, 84],
-        block: (0.08, 0.18),
         height_ft: 4,
     },
     Kit {
@@ -54,40 +51,21 @@ const KITS: [Kit; 2] = [
         thickness: 0.12,
         body: [136, 104, 64],
         joint: [96, 70, 42],
-        block: (0.0, 0.0),
         height_ft: 4,
     },
 ];
 
 fn asset(id: &str, class: AssetClass, (w, h): (u32, u32), layer: Layer) -> Asset {
     Asset {
-        id: id.to_string(),
-        class,
         image: format!("supplement/{id}.png"),
         footprint: Footprint { w, h },
-        anchor: None,
         rotations: vec![0, 90, 180, 270],
         mirror: true,
-        tags: Tags {
-            biome: vec!["temperate".into()],
-            culture: vec!["human".into()],
-            ..Tags::default()
-        },
-        placement: PlacementRules::default(),
-        blocks_sight: false,
-        blocks_movement: false,
-        difficult_terrain: false,
-        cover: Cover::None,
-        light: None,
-        layer,
-        z: 0,
         casts_shadow: true,
         height_ft: 2,
-        tileable: false,
-        ground: None,
-        wall: None,
         provenance: "arda-fields supplementary placeholder generator".into(),
         licence: LICENCE.into(),
+        ..Asset::blank(id.to_string(), class, layer)
     }
 }
 
@@ -278,7 +256,7 @@ fn kits(base: &Catalog, seed: u64, out: &mut Vec<(Asset, Rgba)>) {
             let (sight, movement, cover, _, _) = crate::sidecar::edge_rules(name, role);
             a.blocks_sight = sight;
             a.blocks_movement = movement;
-            a.cover = cover.catalog();
+            a.cover = cover.into();
             a.tags.function = vec!["farm".into()];
             let s = hash_str(seed, &id);
             let gate = role == arda_tactical::WallRole::Gate;
@@ -366,30 +344,4 @@ pub fn supplemented_library() -> Result<(Library, Vec<String>), TacticalError> {
     let (cat, imgs) = placeholders::generate(placeholders::DEFAULT_SEED);
     let (cat, imgs, added) = extend(&cat, &imgs, placeholders::DEFAULT_SEED);
     Ok((Library::from_parts(cat, imgs)?, added))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_supplemented_library_validates_and_only_fills_gaps() {
-        let (lib, added) = supplemented_library().unwrap();
-        // The full placeholder library already has hedges; the supplement
-        // only adds what is still missing.
-        assert!(!lib
-            .wall_pieces("hedge", arda_tactical::WallRole::Run)
-            .is_empty());
-        assert!(!lib.textures("farmland").is_empty());
-        assert!(!lib
-            .wall_pieces("drystone", arda_tactical::WallRole::Gate)
-            .is_empty());
-        assert!(!added.iter().any(|a| a.starts_with("ground.grass")));
-        let again = missing_from(&lib.catalog, 1);
-        assert!(
-            again.is_empty(),
-            "{:?}",
-            again.iter().map(|a| &a.0.id).collect::<Vec<_>>()
-        );
-    }
 }

@@ -172,28 +172,3 @@ fn crown(seed: u64, x: i64, y: i64) -> i64 {
 fn clamp_u8(v: i64) -> u8 {
     u8::try_from(v.clamp(0, 255)).unwrap_or(255)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tints_take_the_reference_to_their_target() {
-        for tone in [Tone::Ploughed, Tone::Grazed, Tone::Woodland] {
-            let r = REFERENCE.map(|c| u8::try_from(c).unwrap());
-            let out = tint(r, tone.multiplier());
-            for (o, t) in out.iter().zip(tone.target()) {
-                assert!((i64::from(*o) - t).abs() <= 1, "{tone:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn canopy_is_neutral_without_trees_and_bounded_with_them() {
-        assert_eq!(canopy(1, 5, 5, 1_500_000, 0), ONE);
-        for i in 0..200 {
-            let m = canopy(1, i * 777_777, i * 333_331, 1_500_000, ONE);
-            assert!((ONE * 6 / 10..=ONE * 14 / 10).contains(&m), "{m}");
-        }
-    }
-}

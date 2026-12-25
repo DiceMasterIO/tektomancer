@@ -117,12 +117,6 @@ impl Store {
         self.budget
     }
 
-    /// Bytes the finished results hold.
-    #[must_use]
-    pub const fn used(&self) -> u64 {
-        self.used
-    }
-
     /// Adds a queued job.
     pub fn queue(&mut self, id: String, entry: Entry) {
         self.forget(&id);
@@ -188,94 +182,60 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use super::super::bake_dto::tests::request;
     use super::*;
+    use BakeState::{Failed, Queued, Running};
 
-    fn err() -> ApiErrorBody {
-        ApiErrorBody {
-            code: "resource_limit".into(),
-            status: 500,
-            message: "too big".into(),
-        }
-    }
-
-    fn entry() -> Entry {
-        let req = Arc::new(BakeRequestParsed {
-            gx: 1,
-            gy: 2,
-            ppsq: 64,
-            world_grade: false,
-            layout: arda_tactical::TacticalLayout::new("c", 64, 64, "grass"),
-            ignored: super::super::bake_dto::BakeIgnored::default(),
-        });
+    fn queued() -> Entry {
+        let request = request(|_| ());
         Entry {
-            gx: 1,
-            gy: 2,
-            ppsq: 64,
+            gx: request.gx,
+            gy: request.gy,
+            ppsq: request.ppsq,
             world_grade: false,
-            ignored: super::super::bake_dto::BakeIgnored::default(),
-            slot: Slot::Queued(req),
+            ignored: request.ignored,
+            slot: Slot::Queued(Arc::new(request)),
         }
     }
 
-    fn done(bytes: u64) -> Slot {
-        Slot::Done(Arc::new(BakeResult {
+    /// Ends a started job with `bytes` of tiles; the ids evicted for it.
+    fn finish(s: &mut Store, id: &str, bytes: u64) -> String {
+        let done = BakeResult {
             tiles: super::super::tiles_dto_sized(64, 64, 64),
             encoded: BTreeMap::new(),
             bytes,
-        }))
+        };
+        let too_big = crate::ServerError::ResourceLimit("tiles".into());
+        let too_big = too_big.body().error;
+        s.finish(id, Slot::Done(Arc::new(done)), too_big).concat()
     }
 
-    fn run(s: &mut Store, id: &str, outcome: Slot) -> Vec<String> {
-        s.queue(id.into(), entry());
-        assert!(s.start(id));
-        s.finish(id, outcome, err())
-    }
-
+    /// Finished sets leave oldest first, only as many as a new one needs;
+    /// jobs still to do cost nothing and stay.
     #[test]
-    fn the_oldest_finished_results_are_evicted_first() {
+    fn finished_sets_share_a_budget() {
         let mut s = Store::new(10_000);
-        assert!(run(&mut s, "a", done(4_000)).is_empty());
-        assert!(run(&mut s, "b", done(4_000)).is_empty());
-        assert_eq!(s.used(), 8_000);
-        // c needs 3,000: evicting a (the oldest) is enough.
-        assert_eq!(run(&mut s, "c", done(3_000)), vec!["a".to_owned()]);
-        assert!(s.get("a").is_none());
-        assert_eq!(s.used(), 7_000);
-        // d needs 9,000: b and c both go, oldest first.
-        assert_eq!(
-            run(&mut s, "d", done(9_000)),
-            vec!["b".to_owned(), "c".to_owned()]
-        );
-        assert_eq!(s.used(), 9_000);
-        assert_eq!(s.get("d").unwrap().slot.state(), BakeState::Done);
-    }
-
-    #[test]
-    fn queued_and_running_jobs_are_never_evicted_and_cost_nothing() {
-        let mut s = Store::new(10_000);
-        s.queue("q".into(), entry());
-        s.queue("r".into(), entry());
-        assert!(s.start("r"));
-        assert!(run(&mut s, "a", done(10_000)).is_empty());
-        assert_eq!(run(&mut s, "b", done(6_000)), vec!["a".to_owned()]);
-        assert_eq!(s.get("q").unwrap().slot.state(), BakeState::Queued);
-        assert_eq!(s.get("r").unwrap().slot.state(), BakeState::Running);
-    }
-
-    #[test]
-    fn oversized_results_fail_and_deleted_jobs_stay_deleted() {
-        let mut s = Store::new(10_000);
-        assert!(run(&mut s, "a", done(5_000)).is_empty());
-        assert!(run(&mut s, "big", done(10_001)).is_empty());
-        assert_eq!(s.get("big").unwrap().slot.state(), BakeState::Failed);
-        assert_eq!(s.used(), 5_000 + FAILED_ENTRY_BYTES);
-        // A job deleted while running is not recorded when it finishes.
-        s.queue("gone".into(), entry());
-        assert!(s.start("gone"));
-        assert!(s.forget("gone"));
-        assert!(s.finish("gone", done(1_000), err()).is_empty());
-        assert!(s.get("gone").is_none());
-        assert!(s.forget("a"));
-        assert!(!s.forget("a"));
+        for id in ["waits", "runs", "a", "b", "c", "d", "big", "gone"] {
+            s.queue(id.into(), queued());
+            assert!(id == "waits" || s.start(id) && !s.start(id));
+        }
+        // A set larger than the budget fails, and a failure is charged too.
+        for (id, bytes, evicted, used) in [
+            ("a", 4_000, "", 4_000),
+            ("b", 6_000, "", 10_000),
+            ("c", 3_000, "a", 9_000),
+            ("d", 9_000, "bc", 9_000),
+            ("big", 10_001, "d", FAILED_ENTRY_BYTES),
+        ] {
+            let out = finish(&mut s, id, bytes);
+            assert_eq!((&*out, s.used), (evicted, used), "{id}");
+        }
+        let state = |id| s.get(id).map(|e| e.slot.state());
+        let states = ["waits", "runs", "d", "big"].map(state);
+        assert_eq!(states, [Some(Queued), Some(Running), None, Some(Failed)]);
+        // A job deleted while it ran leaves nothing behind.
+        assert!(s.forget("gone") && !s.forget("gone") && !s.start("gone"));
+        assert!(finish(&mut s, "gone", 1).is_empty() && s.get("gone").is_none());
+        assert!(s.forget("big") && s.used == 0);
     }
 }

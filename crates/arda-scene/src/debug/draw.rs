@@ -22,72 +22,60 @@ impl Pen<'_> {
         )
     }
 
-    /// Blends a filled axis-aligned rectangle.
-    pub fn rect(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, px: [u8; 4]) {
+    /// Blends `px` into every pixel of the box `[x0, y0, x1, y1]` whose
+    /// centre `hit` accepts.
+    fn fill(&mut self, [x0, y0, x1, y1]: [f32; 4], px: [u8; 4], hit: impl Fn(f32, f32) -> bool) {
         let (ax, ay, bx, by) = self.bbox(x0, y0, x1, y1);
         for y in ay..by {
             for x in ax..bx {
-                self.0.blend(x, y, px);
+                if hit(x as f32 + 0.5, y as f32 + 0.5) {
+                    self.0.blend(x, y, px);
+                }
             }
         }
+    }
+
+    /// Blends a filled axis-aligned rectangle.
+    pub fn rect(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, px: [u8; 4]) {
+        self.fill([x0, y0, x1, y1], px, |_, _| true);
     }
 
     /// Blends a line `t` pixels thick with square caps.
     pub fn line(&mut self, a: (f32, f32), b: (f32, f32), t: f32, px: [u8; 4]) {
         let r = t / 2.0;
-        let (ax, ay, bx, by) = self.bbox(
+        let area = [
             a.0.min(b.0) - r,
             a.1.min(b.1) - r,
             a.0.max(b.0) + r,
             a.1.max(b.1) + r,
-        );
+        ];
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
         let len2 = (dx * dx + dy * dy).max(1e-6);
-        for y in ay..by {
-            for x in ax..bx {
-                let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
-                let u = (((cx - a.0) * dx + (cy - a.1) * dy) / len2).clamp(0.0, 1.0);
-                let (qx, qy) = (a.0 + u * dx, a.1 + u * dy);
-                if (cx - qx).abs().max((cy - qy).abs()) <= r {
-                    self.0.blend(x, y, px);
-                }
-            }
-        }
+        self.fill(area, px, |cx, cy| {
+            let u = (((cx - a.0) * dx + (cy - a.1) * dy) / len2).clamp(0.0, 1.0);
+            let (qx, qy) = (a.0 + u * dx, a.1 + u * dy);
+            (cx - qx).abs().max((cy - qy).abs()) <= r
+        });
     }
 
     /// Blends a circle outline; `dash` pixels on, `dash` off when non-zero.
     pub fn circle(&mut self, c: (f32, f32), radius: f32, t: f32, dash: f32, px: [u8; 4]) {
         let r = radius + t;
-        let (ax, ay, bx, by) = self.bbox(c.0 - r, c.1 - r, c.0 + r, c.1 + r);
-        for y in ay..by {
-            for x in ax..bx {
-                let (dx, dy) = (x as f32 + 0.5 - c.0, y as f32 + 0.5 - c.1);
-                let d = (dx * dx + dy * dy).sqrt();
-                if (d - radius).abs() > t / 2.0 {
-                    continue;
-                }
-                if dash > 0.0 {
-                    let arc = dy.atan2(dx) * radius;
-                    if (arc / dash).floor() as i64 % 2 != 0 {
-                        continue;
-                    }
-                }
-                self.0.blend(x, y, px);
-            }
-        }
+        self.fill([c.0 - r, c.1 - r, c.0 + r, c.1 + r], px, |x, y| {
+            let (dx, dy) = (x - c.0, y - c.1);
+            let on_line = ((dx * dx + dy * dy).sqrt() - radius).abs() <= t / 2.0;
+            let in_gap = || (dy.atan2(dx) * radius / dash).floor() as i64 % 2 != 0;
+            on_line && !(dash > 0.0 && in_gap())
+        });
     }
 
     /// Blends a filled disc.
     pub fn disc(&mut self, c: (f32, f32), radius: f32, px: [u8; 4]) {
-        let (ax, ay, bx, by) = self.bbox(c.0 - radius, c.1 - radius, c.0 + radius, c.1 + radius);
-        for y in ay..by {
-            for x in ax..bx {
-                let (dx, dy) = (x as f32 + 0.5 - c.0, y as f32 + 0.5 - c.1);
-                if dx * dx + dy * dy <= radius * radius {
-                    self.0.blend(x, y, px);
-                }
-            }
-        }
+        let r = radius;
+        self.fill([c.0 - r, c.1 - r, c.0 + r, c.1 + r], px, |x, y| {
+            let (dx, dy) = (x - c.0, y - c.1);
+            dx * dx + dy * dy <= r * r
+        });
     }
 
     /// Blends a polygon fill (even-odd) and outline.
@@ -95,18 +83,16 @@ impl Pen<'_> {
         if pts.len() < 3 {
             return;
         }
-        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        let mut area = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
         for p in pts {
-            (x0, y0, x1, y1) = (x0.min(p.0), y0.min(p.1), x1.max(p.0), y1.max(p.1));
+            area = [
+                area[0].min(p.0),
+                area[1].min(p.1),
+                area[2].max(p.0),
+                area[3].max(p.1),
+            ];
         }
-        let (ax, ay, bx, by) = self.bbox(x0, y0, x1, y1);
-        for y in ay..by {
-            for x in ax..bx {
-                if inside(pts, x as f32 + 0.5, y as f32 + 0.5) {
-                    self.0.blend(x, y, fill);
-                }
-            }
-        }
+        self.fill(area, fill, |x, y| inside(pts, x, y));
         for i in 0..pts.len() {
             self.line(pts[i], pts[(i + 1) % pts.len()], t, edge);
         }
@@ -123,20 +109,4 @@ fn inside(pts: &[(f32, f32)], x: f32, y: f32) -> bool {
         }
     }
     c
-}
-
-/// Encodes an image as PNG bytes.
-///
-/// # Errors
-/// Encoder failure, as text.
-pub fn encode_png(img: &Rgba) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    {
-        let mut enc = png::Encoder::new(&mut out, img.width, img.height);
-        enc.set_color(png::ColorType::Rgba);
-        enc.set_depth(png::BitDepth::Eight);
-        let mut w = enc.write_header().map_err(|e| e.to_string())?;
-        w.write_image_data(&img.data).map_err(|e| e.to_string())?;
-    }
-    Ok(out)
 }

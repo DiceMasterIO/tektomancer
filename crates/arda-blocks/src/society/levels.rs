@@ -29,13 +29,6 @@ use arda_town::plan::grid::{Kind, Side};
 use arda_town::plan::{Building, Door};
 use arda_town::{BuildingFunction, TownPlan};
 
-fn err(message: String) -> BlocksError {
-    BlocksError::Overlay {
-        layer: "town",
-        message,
-    }
-}
-
 /// The square just outside the middle of a rectangle's `side`.
 const fn beyond(b: &Building, side: Side) -> (i64, i64) {
     let r = b.rect;
@@ -77,7 +70,7 @@ pub fn state(
     let mut at = |x: i64, y: i64| {
         heights
             .elevation_ft(src, x, y)
-            .map_err(|e| err(e.to_string()))
+            .map_err(|e| BlocksError::overlay("town", e))
     };
     let lin = |gx: i64, gy: i64| -> Option<usize> {
         let (x, y) = (gx - ctx.gsx0, gy - ctx.gsy0);

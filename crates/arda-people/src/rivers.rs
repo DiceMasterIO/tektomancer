@@ -5,7 +5,7 @@
 //! them keeps its plots off the water the tactical map shows and bridges
 //! it where it is, not on settle's straight centre-to-centre lines.
 
-use crate::terrain::CELL_M;
+use crate::terrain::cells_within;
 use crate::PeopleError;
 use arda_refine::rivers::Piece;
 use arda_refine::water::{cell_channels, RiverWater};
@@ -21,20 +21,10 @@ use arda_town::site::RiverLine;
 /// [`PeopleError::World`] when a layer fails to load.
 pub fn pieces_around(
     src: &dyn Source,
-    (x_m, y_m): (f64, f64),
+    at: (f64, f64),
     radius_m: f64,
 ) -> Result<Vec<Piece>, PeopleError> {
-    let (w, h) = src.cells_wide_high();
-    #[allow(clippy::cast_possible_truncation)] // world metres fit i64
-    let cell = |m: f64| (m / CELL_M).floor() as i64;
-    let (x0, x1) = (
-        cell(x_m - radius_m).clamp(0, w - 1),
-        cell(x_m + radius_m).clamp(0, w - 1),
-    );
-    let (y0, y1) = (
-        cell(y_m - radius_m).clamp(0, h - 1),
-        cell(y_m + radius_m).clamp(0, h - 1),
-    );
+    let ((x0, x1), (y0, y1)) = cells_within(src, at, radius_m);
     let mut out = Vec::new();
     for gy in y0..=y1 {
         for gx in x0..=x1 {

@@ -166,15 +166,8 @@ fn banks(ctx: &Ctx, c: CellKey) -> Vec<bool> {
     let (x0, y0) = (c.x * N, c.y * N);
     for p in crate::rivers::cell_pieces(ctx, c) {
         for i in 1..p.pts.len() {
-            let (a, b) = (p.pts[i - 1], p.pts[i]);
-            let r = p.half[i].max(p.half[i - 1]) + 1.5;
-            #[allow(clippy::cast_possible_truncation)]
-            let (ax, bx, ay, by) = (
-                (a.0.min(b.0) - r).floor() as i64,
-                (a.0.max(b.0) + r).ceil() as i64,
-                (a.1.min(b.1) - r).floor() as i64,
-                (a.1.max(b.1) + r).ceil() as i64,
-            );
+            let reach = p.half[i].max(p.half[i - 1]) + 1.5;
+            let (ax, bx, ay, by) = crate::rivers::segment_box(&p, i, reach);
             for y in ay.max(y0)..by.min(y0 + N) {
                 for x in ax.max(x0)..bx.min(x0 + N) {
                     let (d, _) =
@@ -339,21 +332,4 @@ pub fn trails(ctx: &Ctx) -> Trails {
         }
     }
     Trails { grid }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crossings_meet_across_the_edge() {
-        let (a, b) = (CellKey::new(5, 7), CellKey::new(6, 7));
-        let (pa, pb) = (crossing(42, a, b), crossing(42, b, a));
-        assert_eq!(pa.0, N - 1);
-        assert_eq!(pb.0, 0);
-        assert_eq!(pa.1, pb.1);
-        let (c, d) = (CellKey::new(5, 7), CellKey::new(5, 8));
-        let (pc, pd) = (crossing(42, c, d), crossing(42, d, c));
-        assert_eq!((pc.0, pc.1, pd.1), (pd.0, N - 1, 0));
-    }
 }

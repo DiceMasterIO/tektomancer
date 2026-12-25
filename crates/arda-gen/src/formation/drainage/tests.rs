@@ -1,67 +1,65 @@
 use super::*;
+use crate::formation::tests::case;
 
-fn rim(width: usize, height: usize) -> Vec<u8> {
-    (0..width * height)
+const W: usize = 60;
+const H: usize = 45;
+
+fn rim() -> Vec<u8> {
+    (0..W * H)
+        .map(|i| u8::from(i % W == 0 || i / W == 0 || i % W == W - 1 || i / W == H - 1))
+        .collect()
+}
+
+fn pitted() -> Vec<i32> {
+    (0..W * H)
         .map(|i| {
-            let (x, y) = (i % width, i / width);
-            u8::from(x == 0 || y == 0 || x == width - 1 || y == height - 1)
+            let (x, y) = ((i % W) as i32, (i / W) as i32);
+            x * 40 + i32::try_from(hash_2d(3, x, y) % 3000).unwrap()
         })
         .collect()
 }
 
+/// logic/02 lakes: after a fill every cell has a lower neighbour, the order
+/// runs upstream first and no area is lost.
 #[test]
-fn fill_removes_every_closed_pit() {
-    let (w, h) = (40, 30);
-    let mut z: Vec<i32> = (0..w * h)
-        .map(|i| i32::try_from(hash_2d(3, (i % w) as i32, (i / w) as i32) % 5000).unwrap())
-        .collect();
-    let flags = rim(w, h);
-    let mut next = vec![0; w * h];
-    let mut closed = vec![0; w * h];
-    fill(&mut z, w, h, &flags, 1, &mut next, &mut closed).unwrap();
-    for i in 0..w * h {
-        if flags[i] & FIXED != 0 {
-            continue;
-        }
-        let lower = (0..8).any(|k| neighbour(i, w, h, k).is_some_and(|n| z[n] < z[i]));
-        assert!(lower, "cell {i} remains a pit");
+fn fills_leave_no_pit_and_conserve_area() {
+    let flags = rim();
+    let (mut global, mut local) = (pitted(), pitted());
+    let (mut next, mut closed) = (vec![0; W * H], vec![0; W * H]);
+    fill(&mut global, W, H, &flags, 1, &mut next, &mut closed).unwrap();
+    let (mut stamp, mut closed) = (vec![0; W * H], vec![0; W * H]);
+    let scratch = (&mut stamp[..], &mut closed[..]);
+    fill_local(&mut local, W, H, &flags, 1, scratch, true, None).unwrap();
+    for z in [&global, &local] {
+        assert!(pits(z, W, H, &flags).is_empty());
+        assert!(z.iter().zip(pitted()).all(|(&a, b)| a >= b));
     }
-}
 
-#[test]
-fn local_fill_removes_every_closed_pit_like_the_global_fill() {
-    let (w, h) = (60, 45);
-    let mut z: Vec<i32> = (0..w * h)
-        .map(|i| {
-            let (x, y) = ((i % w) as i32, (i / w) as i32);
-            x * 400 + y * 150 + i32::try_from(hash_2d(4, x, y) % 1500).unwrap()
-        })
-        .collect();
-    let flags = rim(w, h);
-    let mut stamp = vec![0; w * h];
-    let mut closed = vec![0; w * h];
-    let before = z.clone();
-    fill_local(
-        &mut z,
-        w,
-        h,
-        &flags,
-        1,
-        (&mut stamp, &mut closed),
-        true,
-        None,
-    )
-    .unwrap();
-    assert!(pits(&z, w, h, &flags).is_empty());
-    assert!(
-        z.iter().zip(&before).all(|(a, b)| a >= b),
-        "fill only raises"
+    let mut rcv = vec![0; W * H];
+    receivers(&global, W, H, &flags, 5, 40_000, &mut rcv);
+    let (mut scratch, mut order) = (vec![0; W * H], vec![0; W * H]);
+    upstream_order(&rcv, W, H, &mut scratch, &mut order);
+    let mut area = vec![0; W * H];
+    let weight = vec![1_u16; W * H];
+    accumulate(&rcv, W, H, &order, 1, Some(&weight), &mut area);
+    let outlets: u64 = (0..W * H)
+        .filter(|&i| receiver_index(i, W, H, rcv[i]) == i)
+        .map(|i| area[i])
+        .sum();
+    assert_eq!(outlets, (W * H) as u64);
+    crate::golden::check(
+        "form_drainage",
+        [
+            case("fill", &global),
+            case("fill_local", &local),
+            case("routing", &(rcv, order, area)),
+        ],
     );
 }
 
 #[test]
-fn enclosed_below_sea_pockets_are_filled_not_kept_as_sea() {
-    // Sea on the west third; an enclosed -2 m pocket inside the land.
+fn an_enclosed_pocket_below_sea_is_not_sea() {
+    // Sea on the west third; a -2 m pocket inside the land.
     let (w, h) = (30, 20);
     let mut z: Vec<i32> = (0..w * h)
         .map(|i| {
@@ -75,45 +73,9 @@ fn enclosed_below_sea_pockets_are_filled_not_kept_as_sea() {
     z[10 * w + 20] = -2_000;
     let mut flags = vec![0; w * h];
     open_sea_flags(&z, w, h, &mut flags);
-    assert_eq!(flags[10 * w + 5] & FIXED, FIXED, "open sea is fixed");
-    assert_eq!(flags[10 * w + 20] & FIXED, 0, "the pocket is not sea");
-    let mut next = vec![0; w * h];
-    let mut closed = vec![0; w * h];
+    let fixed = [10 * w + 5, 10 * w + 20].map(|i| flags[i] & FIXED);
+    assert_eq!(fixed, [FIXED, 0]);
+    let (mut next, mut closed) = (vec![0; w * h], vec![0; w * h]);
     fill(&mut z, w, h, &flags, 1, &mut next, &mut closed).unwrap();
-    assert!(z[10 * w + 20] > 0, "the pocket is lifted to its spill");
-}
-
-#[test]
-fn order_is_upstream_first_and_area_conserves_cells() {
-    let (w, h) = (25, 19);
-    let mut z: Vec<i32> = (0..w * h)
-        .map(|i| i32::try_from(hash_2d(9, (i % w) as i32, (i / w) as i32) % 3000).unwrap())
-        .collect();
-    let flags = rim(w, h);
-    let mut next = vec![0; w * h];
-    let mut scratch = vec![0; w * h];
-    fill(&mut z, w, h, &flags, 1, &mut next, &mut scratch).unwrap();
-    let mut rcv = vec![0; w * h];
-    receivers(&z, w, h, &flags, 5, 40_000, &mut rcv);
-    let mut order = vec![0; w * h];
-    upstream_order(&rcv, w, h, &mut scratch, &mut order);
-    let mut pos = vec![0; w * h];
-    for (p, &i) in order.iter().enumerate() {
-        pos[i as usize] = p;
-    }
-    for i in 0..w * h {
-        let r = receiver_index(i, w, h, rcv[i]);
-        if r != i {
-            assert!(pos[i] < pos[r]);
-            assert!(z[r] < z[i], "receiver must be lower");
-        }
-    }
-    let weight = vec![1_u16; w * h];
-    let mut area = vec![0; w * h];
-    accumulate(&rcv, w, h, &order, 1, Some(&weight), &mut area);
-    let outlets: u64 = (0..w * h)
-        .filter(|&i| receiver_index(i, w, h, rcv[i]) == i)
-        .map(|i| area[i])
-        .sum();
-    assert_eq!(outlets, (w * h) as u64);
+    assert!(z[10 * w + 20] > 0, "lifted to its spill");
 }

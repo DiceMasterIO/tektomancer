@@ -14,18 +14,6 @@ pub enum SceneError {
     /// JSON could not be parsed or written.
     #[error("scene json: {0}")]
     Json(#[from] serde_json::Error),
-    /// A square lies outside the scene.
-    #[error("square ({x}, {y}) is outside the {width}x{height} scene")]
-    OutOfBounds {
-        /// Column.
-        x: u32,
-        /// Row.
-        y: u32,
-        /// Scene width.
-        width: u32,
-        /// Scene height.
-        height: u32,
-    },
     /// A wall index does not exist or names a wall that cannot open.
     #[error("wall {0}: {1}")]
     Wall(usize, String),

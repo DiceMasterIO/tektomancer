@@ -1,7 +1,7 @@
 //! Concrete private annual solve; final area/global publication belongs to the caller.
 #![deny(missing_docs)]
 use super::{
-    annual_source::{self, AnnualSource, CellSourceError, SourceError, SourceLimits, SourceWork},
+    annual_source::{self, AnnualSource, CellSourceError, SourceError, SourceLimits},
     child_links::{self, ChildLimits, DiskChildLinks},
     flow_disk::{self, DiskFlowStore},
     prepared_files::{PreparedError, PreparedReader},
@@ -11,14 +11,14 @@ use crate::continent::{climate::ContinentClimate, ContinentGrid};
 use crate::hydrology::physics::SolvePhysics;
 use crate::hydrology::{
     annual::{self, AnnualInput, AnnualLimits, AnnualNode, AnnualSolution},
-    annual_aggregation::{self, AggregationLimits, Aggregator},
+    annual_aggregation::{self, Aggregation, AggregationLimits, Aggregator},
     annual_records::{self, RecordLimits},
     annual_topology::{self, TopologyLimits},
     annual_transfers::{self, LeafFlow, TransferLimits},
     fine_flow::{self, FlowRecord, FlowTarget},
     flow_metrics,
     handoff::{self, HandoffError},
-    hierarchy::{self},
+    hierarchy,
     hierarchy_disk::{self, DiskHierarchyStore},
     mst::{self, MstLimits, ReadLimits},
     ocean,
@@ -51,9 +51,6 @@ pub struct SharedArtifacts {
     pub flow: DiskFlowStore,
     /// Finalized hierarchy rows and retained child table in the hierarchy directory.
     pub hierarchy: DiskHierarchyStore,
-    /// Actual canonical dry spill junctions.
-    #[allow(dead_code)] // Retained solved topology for diagnostics.
-    pub registry: BreakpointRegistry,
     /// Sorted retained physical nodes for potential-spill/catchment identity lookup.
     pub nodes: Vec<AnnualNode>,
     /// Static representative membership and immutable leaf accounts.
@@ -62,35 +59,6 @@ pub struct SharedArtifacts {
     pub lakes: Vec<GlobalLake>,
     /// Reconciled whole-domain annual water ledger, including direct sea/domain catchments.
     pub balance: AnnualWaterBalance,
-    /// Completed logical stage measurements.
-    #[allow(dead_code)] // Optional caller-facing stage diagnostics.
-    pub work: SharedWork,
-}
-/// Completed logical work; retained disk handles expose their actual I/O counters separately.
-#[derive(Debug)]
-// Stage reports are retained even when the batch caller ignores individual counters.
-#[allow(dead_code)]
-pub struct SharedWork {
-    /// Fine marine flood.
-    pub ocean: ocean::Work,
-    /// Fine receiver ownership.
-    pub routing: routing::Work,
-    /// Accepted physical tree production.
-    pub mst: mst::Work,
-    /// Hierarchy construction.
-    pub hierarchy: hierarchy::Work,
-    /// Actual witness source reads.
-    pub binding_reads: u64,
-    /// Annual and fine-source passes in that order.
-    pub sources: [SourceWork; 2],
-    /// Final physical flow.
-    pub flow: fine_flow::FlowWork,
-    /// Final metric work.
-    pub metrics: flow_metrics::MetricsWork,
-    /// Counted glue payload reads.
-    pub bridge_bytes: u128,
-    /// Counted glue filesystem calls.
-    pub bridge_operations: u64,
 }
 /// Original source or exact outward-ledger failure inside fine-flow callbacks.
 #[derive(Debug, thiserror::Error)]
@@ -234,28 +202,7 @@ fn reserved<T>(count: u64) -> Result<Vec<T>, SharedError> {
 /// and all file writers use fresh-file contracts; an existing stage is never overwritten.
 /// Failed transactions are caller-aborted, never reopened from file existence/length.
 /// On success both mutable stores are flushed before returning extraction handles.
-#[cfg(test)]
-pub fn solve(
-    prepared: &mut PreparedReader,
-    grid: &ContinentGrid,
-    climate: &ContinentClimate,
-    config: GenerateConfig,
-    directory: &Path,
-    limits: SharedLimits,
-) -> Result<SharedArtifacts, SharedError> {
-    solve_with(
-        prepared,
-        grid,
-        climate,
-        config,
-        directory,
-        limits,
-        SolvePhysics::default(),
-    )
-}
-
-/// [`solve`] with the rules of a fine recipe ([`SolvePhysics::for_recipe`]).
-#[allow(clippy::too_many_lines)]
+/// `physics` holds the rules of the terrain recipe ([`SolvePhysics::for_recipe`]).
 pub fn solve_with(
     prepared: &mut PreparedReader,
     grid: &ContinentGrid,
@@ -300,14 +247,12 @@ pub fn solve_with(
         limits.routing_storage,
     )
     .map_err(SharedError::RoutingCreate)?;
-    let ocean_work = ocean::connect(&mut routes, limits.ocean).map_err(SharedError::Ocean)?;
-    let routing_work =
-        routing::route_and_own_with(&mut routes, limits.routing, physics.hashed_flat_ties)
-            .map_err(SharedError::Route)?;
+    ocean::connect(&mut routes, limits.ocean).map_err(SharedError::Ocean)?;
+    routing::route_and_own_with(&mut routes, limits.routing, physics.hashed_flat_ties)
+        .map_err(SharedError::Route)?;
     routes.flush()?;
     let product = mst::produce(&mut routes, &mst_dir, limits.mst).map_err(SharedError::Mst)?;
-    let mst_work = product.work;
-    let leaves = u64::from(mst_work.leaves);
+    let leaves = u64::from(product.work.leaves);
     if leaves > limits.topology.leaves || leaves > limits.flow.accepted_edges {
         return Err(SharedError::Limit("accepted leaves"));
     }
@@ -326,7 +271,7 @@ pub fn solve_with(
         DiskHierarchyStore::new(&hierarchy_dir, extent, limits.hierarchy_storage, children)?;
     let mut registry = BreakpointRegistry::new(limits.binding_records, limits.binding_ram)
         .map_err(SharedError::Binding)?;
-    let (hierarchy_work, binding_reads) = handoff::build_from_mst(
+    let (hierarchy_work, _) = handoff::build_from_mst(
         product,
         &mut routes,
         &mut hierarchy,
@@ -359,22 +304,26 @@ pub fn solve_with(
     .map_err(SharedError::Topology)?;
     let mut aggregator =
         Aggregator::new(extent, topology.nodes, limits.aggregation)?.with_runoff(physics.runoff);
-    let source_work = {
+    {
         let mut source = AnnualSource::new(prepared, grid, climate, config, limits.source)?
             .with_runoff(physics.runoff);
-        for raw in 0..extent.cells() {
-            let at = routing::CellIndex::new(raw, extent)
-                .ok_or(SharedError::Invalid("source ordinal"))?;
+        for at in extent.indices() {
             aggregator.push(&source.cell(&mut routes, at)?)?;
         }
-        source.finish()?
-    };
-    let aggregate = aggregator.finish()?;
+        source.finish()?;
+    }
+    let Aggregation {
+        nodes,
+        bands,
+        sea,
+        domain: direct_domain,
+        ..
+    } = aggregator.finish()?;
     let mut solution = annual::solve_annual(
         AnnualInput {
-            nodes: &aggregate.nodes,
+            nodes: &nodes,
             children: &children,
-            bands: &aggregate.bands,
+            bands: &bands,
             joins: &topology.joins,
         },
         limits.annual,
@@ -393,7 +342,7 @@ pub fn solve_with(
     drop(leaf_flow);
     let lakes = annual_records::lake_records(
         &mut routes,
-        &aggregate.nodes,
+        &nodes,
         &solution,
         &transfers.transfers,
         limits.records,
@@ -402,16 +351,7 @@ pub fn solve_with(
     drop(transfers);
     drop(children);
     drop(topology.joins);
-    let annual_aggregation::Aggregation {
-        nodes,
-        bands,
-        catchment_cells,
-        sea,
-        domain: direct_domain,
-        ..
-    } = aggregate;
     drop(bands);
-    drop(catchment_cells);
     let mut flow = DiskFlowStore::create(
         &directory.join("flow.bin"),
         extent,
@@ -420,7 +360,7 @@ pub fn solve_with(
     )
     .map_err(SharedError::FlowCreate)?;
     let (mut sea_out, mut domain_out) = (0u128, 0u128);
-    let (flow_work, fine_source_work) = {
+    let flow_work = {
         let mut source = AnnualSource::new(prepared, grid, climate, config, limits.source)?
             .with_runoff(physics.runoff);
         let work = fine_flow::run_with_source(
@@ -451,7 +391,8 @@ pub fn solve_with(
             },
         )
         .map_err(SharedError::Flow)?;
-        (work, source.finish()?)
+        source.finish()?;
+        work
     };
     drop(accepted);
     let balance = annual_records::reconcile_balance(
@@ -470,7 +411,7 @@ pub fn solve_with(
         return Err(SharedError::Invalid("fine export callback disagreement"));
     }
     solution.balance = balance;
-    let metrics_work = flow_metrics::run_with(
+    flow_metrics::run_with(
         &mut routes,
         &mut flow,
         &lakes,
@@ -484,22 +425,12 @@ pub fn solve_with(
         routing: routes,
         flow,
         hierarchy,
-        registry,
         nodes,
         solution,
         lakes,
         balance,
-        work: SharedWork {
-            ocean: ocean_work,
-            routing: routing_work,
-            mst: mst_work,
-            hierarchy: hierarchy_work,
-            binding_reads,
-            sources: [source_work, fine_source_work],
-            flow: flow_work,
-            metrics: metrics_work,
-            bridge_bytes: bridge.bytes,
-            bridge_operations: bridge.operations,
-        },
     })
 }
+
+#[cfg(test)]
+mod tests;

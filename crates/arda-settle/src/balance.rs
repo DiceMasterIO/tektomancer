@@ -28,6 +28,7 @@ use crate::grid::{filled, Grid, OFFSETS8};
 use crate::landmass;
 use crate::model::Settlement;
 use crate::roads::RoadClass;
+use crate::sets::Sets;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -301,14 +302,7 @@ pub fn partition(
 /// order, ordered by their first slot.
 #[must_use]
 pub fn groups(g: &Grid, map: &[u16], n: usize) -> Vec<Vec<usize>> {
-    let mut parent: Vec<usize> = (0..n).collect();
-    fn root(parent: &mut [usize], mut k: usize) -> usize {
-        while parent[k] != k {
-            parent[k] = parent[parent[k]];
-            k = parent[k];
-        }
-        k
-    }
+    let mut sets = Sets::new(n);
     for i in (0..g.len()).filter(|&i| g.is_land(i)) {
         let (x, y) = g.xy(i);
         for (dx, dy) in [(1_i64, 0_i64), (0, 1)] {
@@ -317,17 +311,14 @@ pub fn groups(g: &Grid, map: &[u16], n: usize) -> Vec<Vec<usize>> {
             };
             let (a, b) = (usize::from(map[i]), usize::from(map[j]));
             if g.is_land(j) && a != b && a > 0 && b > 0 && a <= n && b <= n {
-                let (ra, rb) = (root(&mut parent, a - 1), root(&mut parent, b - 1));
-                if ra != rb {
-                    parent[ra.max(rb)] = ra.min(rb);
-                }
+                sets.join(a - 1, b - 1);
             }
         }
     }
     let mut out: Vec<Vec<usize>> = Vec::new();
     let mut at = vec![usize::MAX; n];
     for k in 0..n {
-        let r = root(&mut parent, k);
+        let r = sets.root(k);
         if at[r] == usize::MAX {
             at[r] = out.len();
             out.push(Vec::new());

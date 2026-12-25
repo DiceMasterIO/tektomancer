@@ -11,7 +11,7 @@
 
 use super::guide::river_distance;
 use super::lattice::{ancient, vnoise};
-use super::poly::{bbox, region_contains, P};
+use super::poly::{bbox, dist, region_contains, P};
 use crate::fields::{kind_of, open_field_radius, Crop, FieldKind};
 use crate::geom::{h2, u01, CELL_SQUARES, SQUARE_M};
 use crate::input::{LandUse, LandUseMap, RiverLine, Settlement, Terrain, Tier};
@@ -96,22 +96,13 @@ pub struct Context {
     pub ancient: f64,
 }
 
-/// People per hectare of a built-up core (as the plan reserves them).
-fn core_radius_m(s: &Settlement) -> f64 {
-    let density = match s.tier {
-        Tier::Hamlet | Tier::Village => 60.0,
-        Tier::Town | Tier::City => 150.0,
-    };
-    (f64::from(s.population) / density * 10_000.0 / std::f64::consts::PI).sqrt()
-}
-
 /// Settlements within [`INFLUENCE_M`] of a point (square units).
 #[must_use]
 pub fn near(settlements: &[Settlement], p: P) -> Vec<Settlement> {
     let m = [p[0] * SQUARE_M, p[1] * SQUARE_M];
     settlements
         .iter()
-        .filter(|s| arda_ids::pmath::hypot(s.x_m - m[0], s.y_m - m[1]) <= INFLUENCE_M)
+        .filter(|s| dist([s.x_m, s.y_m], m) <= INFLUENCE_M)
         .cloned()
         .collect()
 }
@@ -195,11 +186,11 @@ impl Context {
         let mut settle_m = INFLUENCE_M;
         let mut open_field = false;
         for s in g.settlements {
-            let d = arda_ids::pmath::hypot(s.x_m - m[0], s.y_m - m[1]);
+            let d = dist([s.x_m, s.y_m], m);
             if d > INFLUENCE_M {
                 continue;
             }
-            settle_m = settle_m.min((d - core_radius_m(s)).max(0.0));
+            settle_m = settle_m.min((d - s.core_radius_m()).max(0.0));
             let r = open_field_radius(s) * SQUARE_M;
             open_field |= s.tier >= Tier::Village && d <= r;
         }

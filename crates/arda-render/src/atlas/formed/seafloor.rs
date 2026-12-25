@@ -9,8 +9,9 @@
 //! coastal band, so the waterline keeps its bright edge, and relief light fades
 //! to nothing in deep water, where a few metres of channel carry no colour.
 
-use super::{mix, rgb, sea, smooth, soft_q12, ONE};
-use super::{relief_term, shore_share};
+use super::water::{bytes, sea};
+use super::{mix, relief_term, rgb, shore_share, soft_q12};
+use crate::interpolate::{smooth, ONE};
 
 /// Depth (mm) where the smoothed depth starts to replace the raw one.
 const SMOOTH_FROM_MM: i64 = 300;
@@ -60,9 +61,7 @@ pub(in crate::atlas) fn sea_soft(depth_mm: i64, smoothed_mm: i64, broad: (i64, i
     }
     let l = soft_q12(relief_term(broad.0, broad.1, 2_560) * 2);
     let k = ONE + 614 * l / ONE * weight / ONE;
-    std::array::from_fn(|ch| {
-        u8::try_from((i64::from(flat[ch]) * k / ONE).clamp(0, 255)).unwrap_or(255)
-    })
+    bytes(std::array::from_fn(|ch| i64::from(flat[ch]) * k / ONE))
 }
 
 /// Stored shore classes on water, feathered: tidal flats tint water
@@ -73,71 +72,5 @@ pub(in crate::atlas) fn shore_water_soft(c: [u8; 3], depth_mm: i64, w: &[i64; 8]
     let base = c.map(i64::from);
     let shallow = ONE - smooth(500, 4_000, depth_mm);
     let flat = mix(base, rgb(0xa6_a283), shore_share(w[6]) * shallow / ONE);
-    let out = mix(flat, rgb(0x4f_8c86), shore_share(w[7]) * 2 / 3);
-    out.map(|v| u8::try_from(v.clamp(0, 255)).unwrap_or(255))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn spread(a: [u8; 3], b: [u8; 3]) -> i32 {
-        (0..3)
-            .map(|c| (i32::from(a[c]) - i32::from(b[c])).abs())
-            .sum()
-    }
-
-    #[test]
-    fn open_sea_relief_is_gone_so_channels_leave_no_arcs() {
-        for depth in [150_000, 500_000, 2_000_000] {
-            let flat = sea_soft(depth, depth, (0, 0));
-            for broad in [(3_000, -2_500), (-4_000, 1_000), (900, 900)] {
-                assert_eq!(sea_soft(depth, depth, broad), flat, "depth {depth}");
-            }
-        }
-    }
-
-    #[test]
-    fn shelf_relief_still_reads() {
-        let flat = sea_soft(10_000, 10_000, (0, 0));
-        assert!(spread(sea_soft(10_000, 10_000, (3_000, -2_500)), flat) >= 6);
-        assert!(spread(sea_soft(10_000, 10_000, (-3_000, 2_500)), flat) >= 6);
-    }
-
-    #[test]
-    fn a_deep_pit_in_a_shelf_takes_the_shelf_colour_not_a_dark_blob() {
-        let shelf = sea_soft(20_000, 20_000, (0, 0));
-        let pit_raw = sea(61_000, (0, 0));
-        let pit = sea_soft(61_000, 22_000, (0, 0));
-        assert!(spread(pit, shelf) * 3 < spread(pit_raw, shelf), "{pit:?}");
-    }
-
-    #[test]
-    fn the_coastal_strip_keeps_its_raw_depth() {
-        assert_eq!(smoothing_weight(0), 0);
-        assert_eq!(smoothing_weight(300), 0);
-        assert_eq!(sea_soft(200, 40_000, (0, 0)), sea(200, (0, 0)));
-    }
-
-    #[test]
-    fn weights_are_monotone_and_bounded() {
-        let mut last = ONE;
-        for d in (0..400_000).step_by(1_000) {
-            let r = relief_weight(d);
-            assert!((0..=ONE).contains(&r) && r <= last);
-            last = r;
-            assert!((0..=ONE).contains(&smoothing_weight(d)));
-        }
-        assert!(wants_smoothing(20_000) && !wants_smoothing(200) && !wants_smoothing(500_000));
-        assert!(wants_relief(100_000) && !wants_relief(300_000));
-    }
-
-    #[test]
-    fn shore_tint_ramps_instead_of_stepping() {
-        let c = sea(1_000, (0, 0));
-        let half = shore_water_soft(c, 1_000, &[0, 0, 0, 0, 0, 0, ONE / 2, 0]);
-        let full = shore_water_soft(c, 1_000, &[0, 0, 0, 0, 0, 0, ONE, 0]);
-        let none = shore_water_soft(c, 1_000, &[ONE; 8].map(|_| 0));
-        assert!(spread(half, none) > 0 && spread(half, none) < spread(full, none));
-    }
+    bytes(mix(flat, rgb(0x4f_8c86), shore_share(w[7]) * 2 / 3))
 }

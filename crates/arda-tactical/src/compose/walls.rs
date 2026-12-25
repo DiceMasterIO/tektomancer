@@ -8,8 +8,12 @@
 //! joint. Natural rock faces (edges tagged `natural`) are drawn as
 //! smoothed outlines by `super::natural` instead.
 
-use crate::catalog::WallRole;
+use super::sprites::{Pose, Sprites, Thin};
+use super::stamp::Op;
+use crate::catalog::{Asset, WallRole};
 use crate::layout::{EdgeAxis, TacticalLayout, WallSegment};
+use crate::library::Library;
+use crate::noise::hash2;
 use std::collections::BTreeMap;
 
 /// Arm directions in mask order.
@@ -163,132 +167,90 @@ pub fn assemble(layout: &TacticalLayout) -> (Vec<EdgeDraw<'_>>, Vec<JointDraw<'_
     (edge_draws, joints)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// One of a kit role's pieces (its `.alt<N>` takes included), by a hash
+/// of world coordinates `(a, b)` so neighbouring windows agree.
+pub(super) fn pick<'a>(pieces: &[&'a Asset], seed: u64, a: i64, b: i64) -> Option<&'a Asset> {
+    let n = pieces.len() as u64;
+    let i = usize::try_from(hash2(seed ^ 0xA11, a, b) % n.max(1)).ok()?;
+    pieces.get(i).copied()
+}
 
-    const N: bool = true;
-    const O: bool = false;
-
-    #[test]
-    fn every_junction_type_selects_the_right_piece() {
-        // Ends: canonical arm east.
-        assert_eq!(select_joint([O, N, O, O]), Some((WallRole::End, 0)));
-        assert_eq!(select_joint([O, O, N, O]), Some((WallRole::End, 1)));
-        assert_eq!(select_joint([O, O, O, N]), Some((WallRole::End, 2)));
-        assert_eq!(select_joint([N, O, O, O]), Some((WallRole::End, 3)));
-        // Corners: canonical east + south.
-        assert_eq!(select_joint([O, N, N, O]), Some((WallRole::Corner, 0)));
-        assert_eq!(select_joint([O, O, N, N]), Some((WallRole::Corner, 1)));
-        assert_eq!(select_joint([N, O, O, N]), Some((WallRole::Corner, 2)));
-        assert_eq!(select_joint([N, N, O, O]), Some((WallRole::Corner, 3)));
-        // Tees: canonical open to the north.
-        assert_eq!(select_joint([O, N, N, N]), Some((WallRole::Tee, 0)));
-        assert_eq!(select_joint([N, O, N, N]), Some((WallRole::Tee, 1)));
-        assert_eq!(select_joint([N, N, O, N]), Some((WallRole::Tee, 2)));
-        assert_eq!(select_joint([N, N, N, O]), Some((WallRole::Tee, 3)));
-        // Straight runs and crosses.
-        assert_eq!(select_joint([O, N, O, N]), Some((WallRole::Post, 0)));
-        assert_eq!(select_joint([N, O, N, O]), Some((WallRole::Post, 1)));
-        assert_eq!(select_joint([N, N, N, N]), Some((WallRole::Cross, 0)));
-        assert_eq!(select_joint([O, O, O, O]), None);
+/// The pieces of `kit` with `role`: for a partition, the dedicated
+/// `<kit>_partition` pieces when the library has them, else the kit's own
+/// pieces thinned by `fallback`.
+fn kit_pieces<'a>(
+    lib: &'a Library,
+    kit: &str,
+    role: WallRole,
+    partition: bool,
+    fallback: Thin,
+) -> (Vec<&'a Asset>, Thin) {
+    if partition {
+        let own = lib.wall_pieces(&format!("{kit}_partition"), role);
+        if !own.is_empty() {
+            return (own, Thin::No);
+        }
+        return (lib.wall_pieces(kit, role), fallback);
     }
+    (lib.wall_pieces(kit, role), Thin::No)
+}
 
-    #[test]
-    fn all_sixteen_masks_round_trip_through_rotation() {
-        for bits in 1u8..16 {
-            let mask = [bits & 1 != 0, bits & 2 != 0, bits & 4 != 0, bits & 8 != 0];
-            let (role, turns) = select_joint(mask).unwrap();
-            let mut m = canonical_arms(role);
-            for _ in 0..turns {
-                m = rotate_cw(m);
-            }
-            assert_eq!(m, mask, "{role:?} x{turns}");
-        }
-    }
-
-    fn seg(x: u32, y: u32, axis: EdgeAxis, kind: WallRole, kit: &str) -> WallSegment {
-        WallSegment {
-            x,
-            y,
-            axis,
-            kind,
-            kit: kit.into(),
-            tags: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn a_room_with_a_partition_has_corners_tees_and_a_door() {
-        let mut l = TacticalLayout::new("room", 4, 2, "dirt");
-        for x in 0..4 {
-            l.walls
-                .push(seg(x, 0, EdgeAxis::Horizontal, WallRole::Run, "stone"));
-            l.walls
-                .push(seg(x, 2, EdgeAxis::Horizontal, WallRole::Run, "stone"));
-        }
-        for y in 0..2 {
-            l.walls
-                .push(seg(0, y, EdgeAxis::Vertical, WallRole::Run, "stone"));
-            l.walls
-                .push(seg(4, y, EdgeAxis::Vertical, WallRole::Run, "stone"));
-            l.walls
-                .push(seg(2, y, EdgeAxis::Vertical, WallRole::Run, "timber"));
-        }
-        l.walls
-            .push(seg(1, 2, EdgeAxis::Horizontal, WallRole::Door, "stone"));
-        let (edges, joints) = assemble(&l);
-        assert_eq!(edges.len(), 14);
-        assert!(edges
-            .iter()
-            .any(|e| e.segment.kind == WallRole::Door && e.centre2 == (3, 4)));
-        let at = |v| {
-            joints
-                .iter()
-                .find(|j| j.vertex == v)
-                .map(|j| (j.role, j.turns, j.kit))
+/// Queues edge pieces, then joints over their ends. Pieces are picked by
+/// world edge midpoint (in half squares) and world vertex.
+pub(super) fn draw(
+    ops: &mut Vec<Op>,
+    sprites: &mut Sprites<'_>,
+    lib: &Library,
+    seed: u64,
+    layout: &TacticalLayout,
+) {
+    let (edges, joints) = assemble(layout);
+    let p = i64::from(sprites.ppsq);
+    let (ox, oy) = layout.world_origin();
+    for e in &edges {
+        let (pieces, thin) = kit_pieces(
+            lib,
+            &e.segment.kit,
+            e.segment.drawn_role(),
+            e.segment.is_partition(),
+            Thin::Band,
+        );
+        let (wx, wy) = (
+            2 * ox + i64::from(e.centre2.0),
+            2 * oy + i64::from(e.centre2.1),
+        );
+        let Some(a) = pick(&pieces, seed, wx, wy) else {
+            continue;
         };
-        assert_eq!(at((0, 0)), Some((WallRole::Corner, 0, "stone")));
-        assert_eq!(at((4, 0)), Some((WallRole::Corner, 1, "stone")));
-        assert_eq!(at((4, 2)), Some((WallRole::Corner, 2, "stone")));
-        assert_eq!(at((0, 2)), Some((WallRole::Corner, 3, "stone")));
-        assert_eq!(at((2, 0)), Some((WallRole::Tee, 0, "stone")));
-        assert_eq!(at((2, 2)), Some((WallRole::Tee, 2, "timber")));
-        assert_eq!(at((2, 1)), Some((WallRole::Post, 1, "timber")));
-        assert_eq!(at((1, 0)), Some((WallRole::Post, 0, "stone")));
-        assert!(joints.iter().all(|j| !j.thin));
+        let (cx, cy) = (
+            i64::from(e.centre2.0) * p / 2,
+            i64::from(e.centre2.1) * p / 2,
+        );
+        sprites.push(
+            ops,
+            a,
+            Pose {
+                thin,
+                ..Pose::turned(e.turns, false)
+            },
+            (cx - p / 2, cy - p / 2),
+        );
     }
-
-    #[test]
-    fn a_tagged_partition_abuts_the_shell_and_has_thin_joints_of_its_own() {
-        let mut l = TacticalLayout::new("room", 4, 2, "dirt");
-        for x in 0..4 {
-            l.walls
-                .push(seg(x, 0, EdgeAxis::Horizontal, WallRole::Run, "timber"));
-            l.walls
-                .push(seg(x, 2, EdgeAxis::Horizontal, WallRole::Run, "timber"));
-        }
-        for y in 0..2 {
-            l.walls
-                .push(seg(0, y, EdgeAxis::Vertical, WallRole::Run, "timber"));
-            l.walls
-                .push(seg(4, y, EdgeAxis::Vertical, WallRole::Run, "timber"));
-            let mut p = seg(2, y, EdgeAxis::Vertical, WallRole::Run, "timber");
-            p.tags.push(crate::layout::TAG_PARTITION.into());
-            l.walls.push(p);
-        }
-        let (_, joints) = assemble(&l);
-        let at = |v| {
-            joints
-                .iter()
-                .find(|j| j.vertex == v)
-                .map(|j| (j.role, j.turns, j.thin))
+    for j in &joints {
+        let (pieces, thin) = kit_pieces(lib, j.kit, j.role, j.thin, Thin::Joint);
+        let (wx, wy) = (ox + i64::from(j.vertex.0), oy + i64::from(j.vertex.1));
+        let Some(a) = pick(&pieces, seed, wx, wy) else {
+            continue;
         };
-        // Where the partition meets the shell the shell runs on straight.
-        assert_eq!(at((2, 0)), Some((WallRole::Post, 0, false)));
-        assert_eq!(at((2, 2)), Some((WallRole::Post, 0, false)));
-        // Between two partition edges the joint is thin.
-        assert_eq!(at((2, 1)), Some((WallRole::Post, 1, true)));
-        assert_eq!(at((0, 0)), Some((WallRole::Corner, 0, false)));
+        let (cx, cy) = (i64::from(j.vertex.0) * p, i64::from(j.vertex.1) * p);
+        sprites.push(
+            ops,
+            a,
+            Pose {
+                thin,
+                ..Pose::turned(j.turns, false)
+            },
+            (cx - p / 2, cy - p / 2),
+        );
     }
 }

@@ -11,55 +11,18 @@
 
 use super::aridity::subtropical_permille;
 use super::climate::{
-    capped_distance, distance_to_sea_km, exchange_capped, latitude_millideg, ocean_mask,
-    release_factor, sea_level_centi, ContinentClimate, CONTINENTALITY_CAP_KM, C_NORM, DIFFUSE_DIV,
-    M_SAT,
+    blurred_land, climate_with, exchange_capped, latitude_millideg, release_factor,
+    ContinentClimate, CONTINENTALITY_CAP_KM, C_NORM, DIFFUSE_DIV, M_SAT,
 };
 use super::ContinentGrid;
-use arda_core::{ClimateRegime, LatitudeBand};
+use arda_core::LatitudeBand;
 
 /// Recipe-9 climate of `grid` at `band`.
 #[must_use]
 pub fn climate_recipe9(grid: &ContinentGrid, band: LatitudeBand) -> ContinentClimate {
-    let (w, h) = (grid.width(), grid.height());
-    let count = usize::try_from(w * h).unwrap_or(0);
-    let ocean = ocean_mask(grid);
-    let dist = distance_to_sea_km(grid, &ocean);
-    let mut temperature = Vec::with_capacity(count);
-    let mut regime = Vec::with_capacity(count);
-    for y in 0..h {
-        let lat = latitude_millideg(band, y, h);
-        for x in 0..w {
-            let i = usize::try_from(y * w + x).unwrap_or(0);
-            let elev = if ocean[i] {
-                0
-            } else {
-                i64::from(grid.get(x, y).raw())
-            };
-            let t = sea_level_centi(lat) - elev * 650 / 1_000_000 - continentality_centi(dist[i]);
-            let t = i16::try_from(t.clamp(-30_000, 30_000)).unwrap_or(0);
-            temperature.push(t);
-            regime.push(if t < 300 {
-                ClimateRegime::Boreal
-            } else if lat.abs() < 23_500 {
-                ClimateRegime::Tropical
-            } else if lat.abs() < 42_000 && elev < 1_000_000 {
-                ClimateRegime::Mediterranean
-            } else {
-                ClimateRegime::Temperate
-            });
-        }
-    }
-    let relief = rain_relief(grid);
-    let (rainfall, moisture) = steady_rainfall(&relief, &ocean, band);
-    ContinentClimate {
-        temperature,
-        rainfall,
-        regime,
-        moisture,
-        ocean,
-        ocean_distance_km: dist.into_iter().map(capped_distance).collect(),
-    }
+    climate_with(grid, band, continentality_centi, |ocean| {
+        steady_rainfall(&rain_relief(grid), ocean, band)
+    })
 }
 
 /// Release cap of recipe 9 (1/32 of the store per cell): even unsmoothed,
@@ -67,55 +30,28 @@ pub fn climate_recipe9(grid: &ContinentGrid, band: LatitudeBand) -> ContinentCli
 const F_MAX_V9: u64 = 2_048;
 
 /// The relief rainfall climbs (logic/02 §fine-formation climate relief):
-/// land heights box-blurred over 5 km twice, with the sea counted as sea
-/// level, and kept on the sea cells too. Recipe 7 restored the sea's own
-/// heights after blurring, so the first land cell climbed the whole
+/// [`blurred_land`], kept on the sea cells too. Recipe 7 restored the sea's
+/// own heights after blurring, so the first land cell climbed the whole
 /// smoothed coastal height at once: a rain spike on every windward coast
 /// (review 3.2-2). Here the ramp starts offshore.
 fn rain_relief(grid: &ContinentGrid) -> ContinentGrid {
-    let land = ContinentGrid::from_heights(
-        grid.width(),
-        grid.height(),
-        grid.height_mm.iter().map(|&v| v.max(0)).collect(),
-    )
-    .unwrap_or_else(|_| grid.clone());
-    let mut out = land.clone();
-    let (w, h) = (grid.width(), grid.height());
-    let r = 5;
-    let mut col = vec![0_i64; usize::try_from(w * h).unwrap_or(0)];
-    let idx = |x: i32, y: i32| usize::try_from(y * w + x).unwrap_or(0);
-    let mut cur: Vec<i64> = land.height_mm.iter().map(|&v| i64::from(v)).collect();
-    for _ in 0..2 {
-        for y in 0..h {
-            for x in 0..w {
-                let s: i64 = (-r..=r).map(|d| cur[idx((x + d).clamp(0, w - 1), y)]).sum();
-                col[idx(x, y)] = s / i64::from(2 * r + 1);
-            }
-        }
-        for y in 0..h {
-            for x in 0..w {
-                let s: i64 = (-r..=r).map(|d| col[idx(x, (y + d).clamp(0, h - 1))]).sum();
-                cur[idx(x, y)] = s / i64::from(2 * r + 1);
-            }
-        }
+    ContinentGrid {
+        height_mm: blurred_land(grid)
+            .into_iter()
+            .zip(&grid.height_mm)
+            .map(|(mm, &raw)| i32::try_from(mm).unwrap_or(raw))
+            .collect(),
+        ..*grid
     }
-    for (o, &v) in out.height_mm.iter_mut().zip(&cur) {
-        *o = i32::try_from(v).unwrap_or(*o);
-    }
-    out
 }
 
-/// Steady-state rainfall and moisture: one sweep per row in its wind
+/// Steady-state rainfall: one sweep per row in its wind
 /// direction ([`easterly`]), with the recipe-7 exchange and 1/8 mixing with the rows
 /// above and below. The rain released at a cell in the steady state is the
 /// per-pass rain recipe 7's average converges to, so the same conversion
 /// (`× C_NORM / 16`) applies, here to the unfloored release. Rows are scaled by the subtropical-high
 /// factor (logic/01 §Q6).
-fn steady_rainfall(
-    relief: &ContinentGrid,
-    ocean: &[bool],
-    band: LatitudeBand,
-) -> (Vec<u16>, Vec<u16>) {
+fn steady_rainfall(relief: &ContinentGrid, ocean: &[bool], band: LatitudeBand) -> Vec<u16> {
     let (w, h) = (relief.width(), relief.height());
     let (wu, hu) = (
         usize::try_from(w).unwrap_or(0),
@@ -130,7 +66,6 @@ fn steady_rainfall(
         .map(|y| easterly(latitude_millideg(band, y, h)))
         .collect();
     let mut rain = vec![0_u64; wu * hu];
-    let mut moisture = vec![0_u64; wu * hu];
     // The air arriving at each row's current column.
     let mut air = vec![M_SAT; hu];
     let mut mixed = vec![0_u64; hu];
@@ -157,7 +92,6 @@ fn steady_rainfall(
             // The release in Q16, unfloored: recipe 7's per-pass floor
             // averaged out over its passes; a single sweep keeps it exact.
             rain[i] = *m * release_factor(climb, F_MAX_V9);
-            moisture[i] = after;
             air[y] = after;
         }
     }
@@ -171,11 +105,7 @@ fn steady_rainfall(
                 .unwrap_or(u16::MAX);
         }
     }
-    let moisture = moisture
-        .into_iter()
-        .map(|v| u16::try_from(v).unwrap_or(u16::MAX))
-        .collect();
-    (rainfall, moisture)
+    rainfall
 }
 
 /// Continentality cooling of the annual mean, centi-°C, at `km` from the

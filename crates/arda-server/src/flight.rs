@@ -90,18 +90,12 @@ impl Drop for CancelOnDrop {
     }
 }
 
-/// Whether the current request (if any) was abandoned.
-#[must_use]
-pub fn cancelled() -> bool {
-    CURRENT.with(|c| c.borrow().as_ref().is_some_and(Cancel::is_cancelled))
-}
-
-/// Stops the current request's work if its client went away.
+/// Stops the current request's work (if any) when its client went away.
 ///
 /// # Errors
 /// [`ServerError::Busy`] (never sent: the client is gone).
 pub fn check() -> ServerResult<()> {
-    if cancelled() {
+    if CURRENT.with(|c| c.borrow().as_ref().is_some_and(Cancel::is_cancelled)) {
         Err(ServerError::Busy(
             "the request was abandoned before its work ran".into(),
         ))
@@ -167,15 +161,13 @@ impl<K> Default for Flights<K> {
 /// Clears an in-flight key and wakes its waiters, even on a panic.
 struct Landing<'a, K: Ord> {
     flights: &'a Flights<K>,
-    key: Option<K>,
+    key: &'a K,
 }
 
 impl<K: Ord> Drop for Landing<'_, K> {
     fn drop(&mut self) {
-        if let Some(key) = self.key.take() {
-            relock(&self.flights.set).remove(&key);
-            self.flights.done.notify_all();
-        }
+        relock(&self.flights.set).remove(self.key);
+        self.flights.done.notify_all();
     }
 }
 
@@ -200,12 +192,7 @@ impl<K: Ord + Clone> Flights<K> {
             if set.contains(key) {
                 let _parked = Parked::new(&self.parked);
                 while set.contains(key) {
-                    if cancelled() {
-                        drop(set);
-                        check()?;
-                        set = relock(&self.set);
-                        continue;
-                    }
+                    check()?;
                     set = self
                         .done
                         .wait_timeout(set, TICK)
@@ -219,10 +206,7 @@ impl<K: Ord + Clone> Flights<K> {
             check()?;
             set.insert(key.clone());
         }
-        let _landing = Landing {
-            flights: self,
-            key: Some(key.clone()),
-        };
+        let _landing = Landing { flights: self, key };
         build()
     }
 
@@ -277,12 +261,6 @@ impl Gate {
         }
     }
 
-    /// Holders admitted at once.
-    #[must_use]
-    pub const fn capacity(&self) -> usize {
-        self.capacity
-    }
-
     /// Waits for a place. An abandoned request gives up its wait.
     ///
     /// # Errors
@@ -293,12 +271,7 @@ impl Gate {
         if s.hold || s.inside >= self.capacity {
             let _parked = Parked::new(&self.parked);
             while s.hold || s.inside >= self.capacity {
-                if cancelled() {
-                    drop(s);
-                    check()?;
-                    s = relock(&self.state);
-                    continue;
-                }
+                check()?;
                 s = self
                     .free
                     .wait_timeout(s, TICK)
@@ -308,23 +281,6 @@ impl Gate {
         }
         s.inside += 1;
         Ok(Pass(self))
-    }
-
-    /// As [`Self::enter`], for work that is never cancelled (workers).
-    pub fn enter_uncancelled(&self) -> Pass<'_> {
-        let mut s = relock(&self.state);
-        if s.hold || s.inside >= self.capacity {
-            let _parked = Parked::new(&self.parked);
-            while s.hold || s.inside >= self.capacity {
-                s = self
-                    .free
-                    .wait_timeout(s, TICK)
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .0;
-            }
-        }
-        s.inside += 1;
-        Pass(self)
     }
 
     /// Tests: while `on`, nobody new enters.
@@ -340,8 +296,8 @@ impl Gate {
     }
 
     /// Holders inside now.
-    #[must_use]
-    pub fn inside(&self) -> usize {
+    #[cfg(test)]
+    fn inside(&self) -> usize {
         relock(&self.state).inside
     }
 }
@@ -349,71 +305,78 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicU32;
 
-    #[test]
-    fn concurrent_callers_of_one_key_build_once() {
-        let flights = Arc::new(Flights::<u32>::default());
-        let cache = Arc::new(Mutex::new(None::<u32>));
-        let builds = Arc::new(AtomicU32::new(0));
-        let gate = Arc::new(Gate::new(1));
-        gate.hold(true);
-        let threads: Vec<_> = (0..8)
-            .map(|_| {
-                let (f, c, b, g) = (
-                    Arc::clone(&flights),
-                    Arc::clone(&cache),
-                    Arc::clone(&builds),
-                    Arc::clone(&gate),
-                );
-                std::thread::spawn(move || {
-                    f.run(
-                        &7,
-                        || Ok(*c.lock().unwrap()),
-                        || {
-                            let _pass = g.enter()?;
-                            b.fetch_add(1, Ordering::SeqCst);
-                            *c.lock().unwrap() = Some(42);
-                            Ok(42)
-                        },
-                    )
-                })
-            })
-            .collect();
-        while flights.parked() + gate.parked() < 8 {
+    fn wait_for(parked: impl Fn() -> usize, n: usize) {
+        while parked() != n {
             std::thread::yield_now();
         }
-        gate.hold(false);
-        for t in threads {
-            assert_eq!(t.join().unwrap().unwrap(), 42);
-        }
-        assert_eq!(builds.load(Ordering::SeqCst), 1);
     }
 
     #[test]
-    fn an_abandoned_waiter_leaves_and_a_waiter_takes_over_its_build() {
-        let gate = Gate::new(1);
+    fn callers_of_one_key_build_once() {
+        let (flights, gate) = (Flights::<u32>::default(), Gate::default());
+        let built = Mutex::new(None);
+        let cached = || Ok(*built.lock().unwrap());
+        let build = || {
+            let _pass = gate.enter()?;
+            assert_eq!(built.lock().unwrap().replace(42), None, "built twice");
+            Ok(42)
+        };
         gate.hold(true);
-        let flights = Flights::<u32>::default();
-        let cancel = Cancel::default();
         std::thread::scope(|s| {
-            let owner = s.spawn(|| {
-                cancel.scope(|| flights.run(&1, || Ok(None::<u32>), || gate.enter().map(|_| 1)))
-            });
-            let waiter = s.spawn(|| {
-                while flights.parked() + gate.parked() < 1 {
-                    std::thread::yield_now();
-                }
-                flights.run(&1, || Ok(None::<u32>), || gate.enter().map(|_| 2))
-            });
-            while flights.parked() + gate.parked() < 2 {
-                std::thread::yield_now();
-            }
-            cancel.cancel();
+            let run = || flights.run(&7, cached, build).unwrap();
+            let callers = [(); 8].map(|()| s.spawn(run));
+            wait_for(|| flights.parked() + gate.parked(), 8);
+            gate.hold(false);
+            assert_eq!(callers.map(|c| c.join().unwrap()), [42; 8]);
+        });
+    }
+
+    /// An abandoned build leaves the gate, and a caller that waited for it
+    /// builds instead.
+    #[test]
+    fn a_waiter_takes_over_an_abandoned_build() {
+        let (flights, gate) = (Flights::<u32>::default(), Gate::default());
+        let cancel = Cancel::default();
+        let build = |v| flights.run(&1, || Ok(None), || gate.enter().map(|_| v));
+        gate.hold(true);
+        std::thread::scope(|s| {
+            let owner = s.spawn(|| cancel.scope(|| build(1)));
+            wait_for(|| gate.parked(), 1);
+            let waiter = s.spawn(|| build(2));
+            wait_for(|| flights.parked(), 1);
+            drop(cancel.on_drop());
             assert!(matches!(owner.join().unwrap(), Err(ServerError::Busy(_))));
             gate.hold(false);
             assert_eq!(waiter.join().unwrap().unwrap(), 2);
         });
+        assert!(cancel.is_cancelled() && check().is_ok());
+        let served = Cancel::default();
+        served.on_drop().disarm();
+        assert!(!served.is_cancelled());
+    }
+
+    /// Two places, given back also by a holder that panics.
+    #[test]
+    fn a_gate_admits_its_capacity() {
+        let gate = Gate::new(2);
+        let first = gate.enter().unwrap();
+        let broken = isolate("job", || {
+            let _pass = gate.enter()?;
+            assert_eq!(gate.inside(), 3, "a fault");
+            Ok(())
+        });
+        let refusal = broken.unwrap_err().to_string();
+        assert!(refusal.contains("job panicked: assertion"), "{refusal}");
+        let second = gate.enter().unwrap();
+        std::thread::scope(|s| {
+            let third = s.spawn(|| gate.enter().is_ok());
+            wait_for(|| gate.parked(), 1);
+            drop(first);
+            assert!(third.join().unwrap());
+        });
+        assert_eq!((gate.inside(), gate.parked()), (1, 0));
+        drop(second);
         assert_eq!(gate.inside(), 0);
     }
 }

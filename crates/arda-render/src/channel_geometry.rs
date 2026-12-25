@@ -1,6 +1,7 @@
 //! Fixed-point physical channel coverage (`logic/04`, area realism R8–R9).
 
 use crate::RenderError;
+use arda_core::fixed::round_ratio;
 
 mod shapes;
 pub(crate) use shapes::{hull, rectangle, strip, strip_free, terminal_footprint};
@@ -65,15 +66,6 @@ pub(crate) fn area2(poly: &[Point]) -> i128 {
     signed_area(poly).abs()
 }
 
-fn nearest(n: i128, d: i128) -> i128 {
-    let (n, d) = if d < 0 { (-n, -d) } else { (n, d) };
-    if n >= 0 {
-        (n + d / 2) / d
-    } else {
-        -((-n + d / 2) / d)
-    }
-}
-
 fn half_plane(
     poly: &[Point],
     a: Point,
@@ -96,9 +88,9 @@ fn half_plane(
         if (cp >= 0) != (cn >= 0) {
             // Coordinates are bounded by 2^40; this product is below 2^124.
             let den = cp - cn;
-            let dx = i64::try_from(nearest(i128::from(n.0 - p.0) * cp, den))
+            let dx = i64::try_from(round_ratio(i128::from(n.0 - p.0) * cp, den))
                 .map_err(|_| invalid("intersection x exceeds i64"))?;
-            let dy = i64::try_from(nearest(i128::from(n.1 - p.1) * cp, den))
+            let dy = i64::try_from(round_ratio(i128::from(n.1 - p.1) * cp, den))
                 .map_err(|_| invalid("intersection y exceeds i64"))?;
             out.push((p.0 + dx, p.1 + dy));
             *roundings += 1;
@@ -195,54 +187,21 @@ fn coverage_limited<'a>(
     }
     let (x, y) = (i64::from(x), i64::from(y));
     let rect = rectangle(x * Q, y * Q, (x + 1) * Q, (y + 1) * Q);
-    let mut disjoint: Vec<Polygon> = Vec::new();
-    let mut roundings = 0;
-    let mut maximum_discharge = 0;
-    let mut full = false;
-    for (poly, discharge) in polygons {
-        let clipped = intersection(poly, &rect, &mut roundings, work)?;
-        if clipped.is_empty() {
-            continue;
-        }
-        maximum_discharge = maximum_discharge.max(discharge);
-        if full {
-            continue;
-        }
-        work.charge(clipped.len() as u64)?;
-        if area2(&clipped) >= 2 * i128::from(Q) * i128::from(Q) {
-            full = true;
-            disjoint.clear();
-            continue;
-        }
-        let mut parts = vec![clipped];
-        for old in &disjoint {
-            let mut next = Vec::new();
-            for p in &parts {
-                work.charge(1)?;
-                for part in subtract(p, old, &mut roundings, work)? {
-                    if next.len() + disjoint.len() >= limit {
-                        return Err(invalid("channel union exceeds 4096 pieces per pixel"));
-                    }
-                    next.push(part);
-                }
-            }
-            parts = next;
-            if parts.is_empty() {
-                break;
-            }
-        }
-        if disjoint.len() + parts.len() > limit {
-            return Err(invalid("channel union exceeds 4096 pieces per pixel"));
-        }
-        disjoint.extend(parts);
-    }
-    work.charge(disjoint.iter().map(|p| p.len() as u64).sum())?;
+    let ClippedUnion {
+        disjoint,
+        full,
+        roundings,
+        maximum_discharge,
+    } = clipped_union(polygons, &rect, (limit, limit), work)?
+        .ok_or_else(|| invalid("channel union exceeds 4096 pieces per pixel"))?;
     let total: i128 = disjoint.iter().map(|p| area2(p)).sum();
     let alpha = if full {
         u16::MAX
     } else {
-        u16::try_from(nearest(total * 65_535, 2 * i128::from(Q) * i128::from(Q)).clamp(0, 65_535))
-            .map_err(|_| invalid("coverage leaves u16 range"))?
+        u16::try_from(
+            round_ratio(total * 65_535, 2 * i128::from(Q) * i128::from(Q)).clamp(0, 65_535),
+        )
+        .map_err(|_| invalid("coverage leaves u16 range"))?
     };
     Ok(Coverage {
         alpha,
@@ -252,28 +211,30 @@ fn coverage_limited<'a>(
     })
 }
 
-// The opt-in world overview can place many wide saved strips in one fitted
-// pixel. The ordinary exact union above may fragment even 14 overlapping
-// polygons into 64 pieces. Recursively subdividing that pixel
-// keeps the same Q20 clipping/union operation; a finite depth/work refusal
-// remains instead of omitting channels or silently clamping coverage.
-struct RectUnion {
-    area2: i128,
-    maximum_discharge: u64,
+/// The union of polygons clipped to one rectangle, as disjoint pieces.
+struct ClippedUnion {
+    /// The pieces; empty when `full`.
+    disjoint: Vec<Polygon>,
+    /// One polygon covers the whole rectangle.
+    full: bool,
     roundings: u64,
-    pieces: usize,
+    maximum_discharge: u64,
 }
-fn union_rect(
-    polygons: &[(&Polygon, u64)],
+
+/// `None` when splitting one polygon reaches `split_limit` pieces, or the
+/// union would hold more than `piece_limit`.
+fn clipped_union<'a>(
+    polygons: impl IntoIterator<Item = (&'a Polygon, u64)>,
     rect: &Polygon,
+    (split_limit, piece_limit): (usize, usize),
     work: &mut WorkBudget,
-) -> Result<Option<RectUnion>, RenderError> {
+) -> Result<Option<ClippedUnion>, RenderError> {
     let mut disjoint: Vec<Polygon> = Vec::new();
     let mut roundings = 0_u64;
     let mut maximum_discharge = 0_u64;
     let mut full = false;
     let rect_area2 = area2(rect);
-    for &(poly, discharge) in polygons {
+    for (poly, discharge) in polygons {
         let clipped = intersection(poly, rect, &mut roundings, work)?;
         if clipped.is_empty() {
             continue;
@@ -294,7 +255,7 @@ fn union_rect(
             for p in &parts {
                 work.charge(1)?;
                 for part in subtract(p, old, &mut roundings, work)? {
-                    if next.len() + disjoint.len() >= OVERVIEW_SUBDIVIDE_PIECES {
+                    if next.len() + disjoint.len() >= split_limit {
                         return Ok(None);
                     }
                     next.push(part);
@@ -305,21 +266,49 @@ fn union_rect(
                 break;
             }
         }
-        if disjoint.len() + parts.len() >= OVERVIEW_SUBDIVIDE_PIECES {
+        if disjoint.len() + parts.len() > piece_limit {
             return Ok(None);
         }
         disjoint.extend(parts);
     }
     work.charge(disjoint.iter().map(|p| p.len() as u64).sum())?;
-    Ok(Some(RectUnion {
-        area2: if full {
-            rect_area2
-        } else {
-            disjoint.iter().map(|p| area2(p)).sum()
-        },
-        maximum_discharge,
+    Ok(Some(ClippedUnion {
+        disjoint,
+        full,
         roundings,
-        pieces: if full { 1 } else { disjoint.len() },
+        maximum_discharge,
+    }))
+}
+
+// The opt-in world overview can place many wide saved strips in one fitted
+// pixel. The ordinary exact union above may fragment even 14 overlapping
+// polygons into 64 pieces. Recursively subdividing that pixel
+// keeps the same Q20 clipping/union operation; a finite depth/work refusal
+// remains instead of omitting channels or silently clamping coverage.
+struct RectUnion {
+    area2: i128,
+    maximum_discharge: u64,
+    roundings: u64,
+    pieces: usize,
+}
+fn union_rect(
+    polygons: &[(&Polygon, u64)],
+    rect: &Polygon,
+    work: &mut WorkBudget,
+) -> Result<Option<RectUnion>, RenderError> {
+    let limits = (OVERVIEW_SUBDIVIDE_PIECES, OVERVIEW_SUBDIVIDE_PIECES - 1);
+    let Some(union) = clipped_union(polygons.iter().copied(), rect, limits, work)? else {
+        return Ok(None);
+    };
+    Ok(Some(RectUnion {
+        area2: if union.full {
+            area2(rect)
+        } else {
+            union.disjoint.iter().map(|p| area2(p)).sum()
+        },
+        maximum_discharge: union.maximum_discharge,
+        roundings: union.roundings,
+        pieces: if union.full { 1 } else { union.disjoint.len() },
     }))
 }
 fn union_subdivided(
@@ -387,7 +376,7 @@ pub(crate) fn coverage_overview<'a>(
     let y0 = i64::from(y) * Q;
     let result = union_subdivided(&input, [x0, y0, x0 + Q, y0 + Q], 0, work)?;
     let alpha = u16::try_from(
-        nearest(result.area2 * 65_535, 2 * i128::from(Q) * i128::from(Q)).clamp(0, 65_535),
+        round_ratio(result.area2 * 65_535, 2 * i128::from(Q) * i128::from(Q)).clamp(0, 65_535),
     )
     .map_err(|_| invalid("overview channel coverage leaves u16 range"))?;
     Ok(Coverage {
@@ -396,48 +385,6 @@ pub(crate) fn coverage_overview<'a>(
         pieces: result.pieces,
         maximum_discharge: result.maximum_discharge,
     })
-}
-#[cfg(test)]
-mod overview_dense_tests {
-    use super::*;
-    fn check_fixture(raw: &str, expected_alpha: u16, expected_q: u64) {
-        let json: serde_json::Value = serde_json::from_str(raw).unwrap();
-        assert_eq!(json["q"].as_i64(), Some(Q));
-        let x = u32::try_from(json["pixel"][0].as_u64().unwrap()).unwrap();
-        let y = u32::try_from(json["pixel"][1].as_u64().unwrap()).unwrap();
-        let polygons: Vec<(Polygon, u64)> = json["polygons"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|record| {
-                let p = record["polygon"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|point| (point[0].as_i64().unwrap(), point[1].as_i64().unwrap()))
-                    .collect();
-                (p, record["discharge"].as_u64().unwrap())
-            })
-            .collect();
-        let mut work = WorkBudget::new(250_000_000);
-        let result =
-            coverage_overview(polygons.iter().map(|(p, q)| (p, *q)), x, y, &mut work).unwrap();
-        assert!(result.alpha.abs_diff(expected_alpha) <= 2);
-        assert_eq!(result.maximum_discharge, expected_q);
-    }
-    #[test]
-    fn saved_dense_14_polygon_pixels_match_independent_geos_to_q20_tolerance() {
-        check_fixture(
-            include_str!("overview/fixtures/pixel-142-17.json"),
-            2429,
-            166,
-        );
-        check_fixture(
-            include_str!("overview/fixtures/pixel-301-474.json"),
-            43178,
-            88715,
-        );
-    }
 }
 
 #[cfg(test)]

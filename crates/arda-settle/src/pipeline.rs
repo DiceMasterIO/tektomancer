@@ -121,8 +121,7 @@ pub fn run(g: &Grid, params: PlaceParams) -> Result<Society, SettleError> {
         seed,
         &cultures,
         &mut settlements,
-        &mut crossings,
-        &crossing_cells,
+        (&mut crossings, &crossing_cells),
         &mut passes,
         &mut realms.realms,
     )?;

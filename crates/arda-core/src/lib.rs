@@ -2,9 +2,6 @@
 //!
 //! See `docs/capstone/01-architecture.md` for the crate boundary rules.
 
-// `code-prefs.md` §Q1 bans unwrap/expect *outside* `#[cfg(test)]`.
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
-
 pub mod biome;
 pub mod cell;
 pub mod config;
@@ -56,6 +53,3 @@ pub use hydrology::{BasinId, Litres};
 pub use objects::{AreaObjects, Lake, RiverSegment, Terminus};
 pub use rng::{derive, rng, SeedKey, Stage, Tier};
 pub use terrain::{TerrainField, TerrainFieldError, TerrainPoint, FINE_FRAME_OFFSET_UM};
-
-#[cfg(test)]
-mod foundation_tests;

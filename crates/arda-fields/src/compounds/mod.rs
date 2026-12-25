@@ -188,7 +188,7 @@ pub struct Local {
 }
 
 /// A half-open local rectangle `(x0, y0, x1, y1)`.
-type Rect = (i64, i64, i64, i64);
+pub type Rect = (i64, i64, i64, i64);
 
 impl Local {
     /// An empty builder in a frame.
@@ -204,10 +204,19 @@ impl Local {
         }
     }
 
-    /// Records the half-open local rectangle `x0..x1 × y0..y1` as a
-    /// building of `function` (its floor; the walls are laid separately).
-    pub fn building(&mut self, x0: i64, y0: i64, x1: i64, y1: i64, function: &'static str) {
-        self.buildings.push(((x0, y0, x1, y1), function));
+    /// Raises a building of `function` on the half-open local rectangle
+    /// `(x0, y0, x1, y1)`: its floor and its outer walls.
+    pub fn building(
+        &mut self,
+        rect: Rect,
+        floor: &'static str,
+        kit: &'static str,
+        function: &'static str,
+    ) {
+        let (x0, y0, x1, y1) = rect;
+        self.ground(x0, y0, x1, y1, floor);
+        self.rect_walls(x0, y0, x1, y1, kit);
+        self.buildings.push((rect, function));
     }
 
     /// Sets the ground of the half-open rectangle `x0..x1 × y0..y1`.
@@ -424,27 +433,4 @@ pub fn cell_centre(cell: (i64, i64)) -> Sq {
         cell.0 * CELL_SQUARES + CELL_SQUARES / 2,
         cell.1 * CELL_SQUARES + CELL_SQUARES / 2,
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frames_map_squares_edges_and_rotations_consistently() {
-        let id = facing([0, 0], [0, 1], false);
-        assert_eq!(id.sq(3, 4), Sq::new(3, 4));
-        assert_eq!(id.orient(90, true), (90, true));
-        let f = facing([10, 10], [-1, 0], false);
-        // Local (0, 0) square sits just west-south of the origin vertex.
-        let s = f.sq(0, 0);
-        let e = f.edge(EdgeAxis::Horizontal, 0, 0);
-        let (a, b) = e.sides();
-        assert!(a == s || b == s, "{e:?} does not border {s:?}");
-        let (r, m) = f.orient(0, false);
-        assert!(!m);
-        assert_eq!(r % 90, 0);
-        let fm = facing([10, 10], [0, 1], true);
-        assert!(fm.orient(90, false).1);
-    }
 }

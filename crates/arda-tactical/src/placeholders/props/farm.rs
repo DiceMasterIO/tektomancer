@@ -1,7 +1,7 @@
 //! Farm and yard props: hay bales, troughs, millstones, wheelbarrows,
 //! ladders and hay carts.
 
-use super::yard::wheel;
+use super::yard::{running_gear, wheel};
 use super::{plank_rect, pole, rect, DARK_WOOD, EAST, HAY, PALE_WOOD, SOUTH, WOOD};
 use crate::placeholders::material::{solid, stone, straw, wood, Rng};
 use crate::placeholders::paint::{blob, circle, mix, rbox};
@@ -160,12 +160,7 @@ pub fn ladder(r: &mut Relief, seed: u64, s: f32) {
 pub fn haycart(r: &mut Relief, seed: u64, s: f32) {
     let (w, h) = (r.width as f32, r.height as f32);
     let cx = w / 2.0;
-    for x in [cx - s * 0.42, cx + s * 0.42] {
-        wheel(r, seed, (x, h * 0.62), s * 0.3, s * 0.06, 0.0);
-    }
-    for x in [cx - s * 0.18, cx + s * 0.18] {
-        pole(r, seed, (x, s * 0.06), (x, h * 0.4), s * 0.035, WOOD, 4.0);
-    }
+    running_gear(r, seed, s, s * 0.42);
     plank_rect(
         r,
         seed,

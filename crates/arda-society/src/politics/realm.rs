@@ -37,12 +37,20 @@ pub struct Ruler {
     pub since: i32,
 }
 
+impl Ruler {
+    /// Title and regnal style together, as prose addresses the ruler.
+    #[must_use]
+    pub fn styled(&self) -> String {
+        format!("{} {}", self.title, self.regnal)
+    }
+}
+
 /// A vassal lord.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vassal {
     /// Settlement held.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub settlement: u64,
     /// NPC slot of the lord.
@@ -68,7 +76,7 @@ pub struct Vassal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RealmState {
     /// Realm id.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub id: u64,
     /// Realm name.
@@ -82,13 +90,13 @@ pub struct RealmState {
     /// `kingdom`, `duchy` or `county`.
     pub rank: String,
     /// Seat settlement.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub seat: u64,
     /// Year formed.
     pub founded: i32,
     /// Member settlements.
-    #[serde(with = "crate::ids::vec")]
+    #[serde(with = "arda_ids::u64_str::vec")]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     pub members: Vec<u64>,
     /// Total population.
@@ -268,9 +276,7 @@ fn vassals(
                 .find(|b| ctx.present - b.year <= RECENT_CONQUEST);
             if let Some(b) = recent_shift {
                 loyalty -= (40 - i64::from(ctx.present - b.year) / 5).max(10);
-                let former = ctx
-                    .realm_ix(b.from_realm)
-                    .map_or(String::new(), |x| ctx.realms[x].name.clone());
+                let former = ctx.realm_name(b.from_realm);
                 let t = p.grievances.get("conquered").map_or("", String::as_str);
                 grievances.push(
                     sl.clone()

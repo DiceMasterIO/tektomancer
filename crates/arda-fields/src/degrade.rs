@@ -9,6 +9,7 @@
 use arda_tactical::catalog::{Asset, WallRole};
 use arda_tactical::compose::candidates;
 use arda_tactical::layout::{AssetRef, TacticalLayout};
+use arda_tactical::substitute::nearest;
 use arda_tactical::Library;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -92,26 +93,13 @@ pub fn asset_chain(id: &str) -> &'static [&'static str] {
     }
 }
 
-fn has_ground(lib: &Library, k: &str) -> bool {
-    !lib.textures(k).is_empty()
-}
-
 fn resolve_ground(lib: &Library, key: &str) -> Option<String> {
-    if has_ground(lib, key) {
+    let has = |k: &str| !lib.textures(k).is_empty();
+    if has(key) {
         return Some(key.to_string());
     }
-    let mut seen = vec![key.to_string()];
-    let mut queue: Vec<&str> = ground_chain(key).to_vec();
-    while let Some(k) = queue.first().copied() {
-        queue.remove(0);
-        if seen.iter().any(|s| s == k) {
-            continue;
-        }
-        if has_ground(lib, k) {
-            return Some(k.to_string());
-        }
-        seen.push(k.to_string());
-        queue.extend(ground_chain(k));
+    if let Some(k) = nearest(key, ground_chain, has) {
+        return Some(k.to_string());
     }
     lib.catalog
         .assets
@@ -151,22 +139,8 @@ fn resolve_asset(lib: &Library, r: &AssetRef) -> Option<AssetRef> {
         return Some(r.clone());
     }
     match r {
-        AssetRef::Id(id) => {
-            let mut queue: Vec<&str> = asset_chain(id).to_vec();
-            let mut seen: Vec<&str> = vec![];
-            while !queue.is_empty() {
-                let k = queue.remove(0);
-                if seen.contains(&k) {
-                    continue;
-                }
-                if lib.asset(k).is_some() {
-                    return Some(AssetRef::Id(k.to_string()));
-                }
-                seen.push(k);
-                queue.extend(asset_chain(k));
-            }
-            None
-        }
+        AssetRef::Id(id) => nearest(id, asset_chain, |k| lib.asset(k).is_some())
+            .map(|k| AssetRef::Id(k.to_string())),
         AssetRef::Query { class, tags } => (1..tags.len()).rev().find_map(|n| {
             let q = AssetRef::Query {
                 class: *class,

@@ -1,7 +1,7 @@
 //! The gazetteer: the world's large natural features, named, placed and
 //! ranked (`society/gazetteer.json`, logic/15 §name-what-is-named).
 //!
-//! Detection works on a coarse raster of the [`Grid`] ([`coarse`]), so a
+//! Detection works on a coarse raster of the [`Grid`] (`coarse`), so a
 //! 50-million-cell world stays cheap, and uses no randomness at all: the
 //! same grid gives the same features. Names come last, from the same
 //! world-wide scope as every other name, in this fixed order after the
@@ -135,7 +135,7 @@ pub struct Found {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GazetteerFeature {
     /// Stable id, 1-based in file order.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub id: u64,
     /// `sea`, `bay`, `lake`, `island`, `cape`, `forest`, `marsh`,

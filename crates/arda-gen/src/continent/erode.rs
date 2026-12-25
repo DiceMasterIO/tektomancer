@@ -41,20 +41,8 @@ pub fn erode_continent(heights: &mut [i32], w: i32, h: i32) {
                 if here <= 0 {
                     continue; // the sea is the floor
                 }
-                // Hillslope creep, isotropic nine-point Laplacian: the
-                // five-point form is anisotropic and channels flow onto the
-                // grid axes.
                 let stride = usize::try_from(w).unwrap_or(1);
-                let orth = i64::from(heights[i - 1])
-                    + i64::from(heights[i + 1])
-                    + i64::from(heights[i - stride])
-                    + i64::from(heights[i + stride]);
-                let diag = i64::from(heights[i - stride - 1])
-                    + i64::from(heights[i - stride + 1])
-                    + i64::from(heights[i + stride - 1])
-                    + i64::from(heights[i + stride + 1]);
-                let lap = (4 * orth + diag - 20 * i64::from(here)) / 6;
-                let dz = CREEP_NUM * lap / CREEP_DEN;
+                let dz = CREEP_NUM * laplacian(heights, i, stride) / CREEP_DEN;
 
                 next[i] = i32::try_from((i64::from(here) + dz).clamp(1, i64::from(i32::MAX)))
                     .unwrap_or(i32::MAX);
@@ -64,14 +52,45 @@ pub fn erode_continent(heights: &mut [i32], w: i32, h: i32) {
     }
 }
 
-/// Priority-flood to a routing surface. The domain rim is ocean, so seeding
-/// from it needs no bundle.
+/// Isotropic nine-point Laplacian at interior cell `i` of a `stride`-wide
+/// grid, for hillslope creep.
+///
+/// The five-point form uses only orthogonal neighbours, so it smooths along
+/// the axes differently from the diagonals and imprints axis-aligned
+/// structure over a run. Steepest descent then follows it and rivers come
+/// out as straight combs: the diagonal share of flow directions sat at 14%.
+pub(crate) fn laplacian(heights: &[i32], i: usize, stride: usize) -> i64 {
+    let orth = i64::from(heights[i - 1])
+        + i64::from(heights[i + 1])
+        + i64::from(heights[i - stride])
+        + i64::from(heights[i + stride]);
+    let diag = i64::from(heights[i - stride - 1])
+        + i64::from(heights[i - stride + 1])
+        + i64::from(heights[i + stride - 1])
+        + i64::from(heights[i + stride + 1]);
+    (4 * orth + diag - 20 * i64::from(heights[i])) / 6
+}
+
+/// Priority-flood to a routing surface with a strictly downhill path from
+/// every cell to the rim: +1 mm per cell across a filled flat.
 pub(crate) fn fill(heights: &[i32], w: i32, h: i32) -> Vec<i32> {
+    flood(heights, w, h, 1)
+}
+
+/// Priority-flood from the rim, which is never raised: every other cell
+/// rises to at least `step` mm above the neighbour that reached it. A zero
+/// `step` gives the exact physical spill surface.
+///
+/// Determinism: the heap key is `(height, y, x)`. `BinaryHeap` leaves the
+/// order of equal keys unspecified, and a bare height key would give a
+/// different surface between runs — passing locally while breaking the
+/// cross-platform golden gate.
+pub(crate) fn flood(heights: &[i32], w: i32, h: i32, step: i32) -> Vec<i32> {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
-    let count = usize::try_from(w * h).unwrap_or(0);
     let idx = |x: i32, y: i32| usize::try_from(y * w + x).unwrap_or(0);
-    let mut surface = vec![i32::MIN; count];
+    let mut surface = heights.to_vec();
+    let mut seen = vec![false; heights.len()];
     let mut heap: BinaryHeap<Reverse<(i32, i32, i32)>> = BinaryHeap::new();
 
     for y in 0..h {
@@ -80,40 +99,36 @@ pub(crate) fn fill(heights: &[i32], w: i32, h: i32) -> Vec<i32> {
                 continue;
             }
             let i = idx(x, y);
-            surface[i] = heights[i];
+            seen[i] = true;
             heap.push(Reverse((heights[i], y, x)));
         }
     }
-    // Key on (height, y, x): BinaryHeap leaves equal keys unordered.
-    while let Some(Reverse((hh, y, x))) = heap.pop() {
+    while let Some(Reverse((level, y, x))) = heap.pop() {
         for (dx, dy) in NEIGHBOURS {
             let (nx, ny) = (x + dx, y + dy);
             if nx < 0 || ny < 0 || nx >= w || ny >= h {
                 continue;
             }
             let ni = idx(nx, ny);
-            if surface[ni] != i32::MIN {
+            if seen[ni] {
                 continue;
             }
-            let v = heights[ni].max(hh.saturating_add(1));
-            surface[ni] = v;
-            heap.push(Reverse((v, ny, nx)));
+            seen[ni] = true;
+            surface[ni] = heights[ni].max(level.saturating_add(step));
+            heap.push(Reverse((surface[ni], ny, nx)));
         }
     }
     surface
 }
 
-/// Steepest-descent directions and drainage area over a filled surface.
-pub(crate) fn accumulate(filled: &[i32], w: i32, h: i32) -> (Vec<Option<u32>>, Vec<u32>) {
-    let count = usize::try_from(w * h).unwrap_or(0);
+/// The neighbour every cell of a filled surface drains to: steepest
+/// descent, drop over distance by cross multiplication; `None` at a root.
+pub(crate) fn steepest_descent(filled: &[i32], w: i32, h: i32) -> Vec<Option<u32>> {
     let idx = |x: i32, y: i32| usize::try_from(y * w + x).unwrap_or(0);
-    let mut downstream: Vec<Option<u32>> = vec![None; count];
-    let mut order: Vec<(i32, u32)> = Vec::with_capacity(count);
-
+    let mut downstream: Vec<Option<u32>> = Vec::with_capacity(filled.len());
     for y in 0..h {
         for x in 0..w {
-            let i = idx(x, y);
-            order.push((filled[i], u32::try_from(i).unwrap_or(0)));
+            let here = i64::from(filled[idx(x, y)]);
             let mut best: Option<(i64, u32)> = None;
             for (dx, dy) in NEIGHBOURS {
                 let (nx, ny) = (x + dx, y + dy);
@@ -121,124 +136,74 @@ pub(crate) fn accumulate(filled: &[i32], w: i32, h: i32) -> (Vec<Option<u32>>, V
                     continue;
                 }
                 let ni = idx(nx, ny);
-                let drop = i64::from(filled[i] - filled[ni]);
+                let drop = here - i64::from(filled[ni]);
                 if drop <= 0 {
                     continue;
                 }
-                // Steepest descent: drop / distance, by cross multiplication.
-                let inv = if dx != 0 && dy != 0 { 1000 } else { 1414 };
-                let score = drop * inv;
+                let score = drop * if dx != 0 && dy != 0 { 1000 } else { 1414 };
                 if best.is_none_or(|(bs, _)| score > bs) {
                     best = Some((score, u32::try_from(ni).unwrap_or(0)));
                 }
             }
-            downstream[i] = best.map(|(_, n)| n);
+            downstream.push(best.map(|(_, n)| n));
         }
     }
+    downstream
+}
 
-    order.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    let mut area = vec![1u32; count];
-    for &(_, i) in &order {
-        if let Some(d) = downstream[i as usize] {
-            area[d as usize] = area[d as usize].saturating_add(area[i as usize]);
-        }
-    }
-    (downstream, area)
+/// The cells of a surface from high to low, so upstream comes first; ties
+/// by index keep the order total.
+pub(crate) fn high_to_low(surface: &[i32]) -> Vec<u32> {
+    use std::cmp::Reverse;
+    let mut order: Vec<(Reverse<i32>, u32)> =
+        surface.iter().copied().map(Reverse).zip(0..).collect();
+    order.sort_unstable();
+    order.into_iter().map(|(_, i)| i).collect()
 }
 
 #[cfg(test)]
+#[allow(clippy::cast_sign_loss)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
 
-    fn ramp(w: i32, h: i32) -> Vec<i32> {
-        (0..w * h)
+    #[test]
+    fn erosion_is_pinned_and_keeps_the_sea() {
+        let (w, h) = (60_i32, 60_i32);
+        // A dome with a sea pocket in the middle.
+        let base: Vec<i32> = (0..w * h)
             .map(|i| {
-                let y = i / w;
-                // A dome, so there is somewhere for water to go.
-                let dx = (i % w - w / 2).abs();
-                let dy = (y - h / 2).abs();
-                2_000_000 - (dx + dy) * 12_000
+                let (x, y) = (i % w, i / w);
+                if (25..35).contains(&x) && (25..35).contains(&y) {
+                    -12_000
+                } else {
+                    2_000_000 - ((x - w / 2).abs() + (y - h / 2).abs()) * 12_000
+                }
             })
-            .collect()
-    }
-
-    #[test]
-    fn erosion_is_deterministic() {
-        let (w, h) = (60, 60);
-        let mut a = ramp(w, h);
-        let mut b = a.clone();
-        erode_continent(&mut a, w, h);
-        erode_continent(&mut b, w, h);
-        assert_eq!(a, b);
-    }
-
-    #[test]
-    fn the_sea_is_the_floor() {
-        let (w, h) = (60, 60);
-        let mut base = ramp(w, h);
-        for y in 25..35 {
-            for x in 25..35 {
-                base[usize::try_from(y * w + x).unwrap()] = -12_000;
-            }
-        }
-        let mut e = base.clone();
-        erode_continent(&mut e, w, h);
-        let mut sea_cells = 0;
-        for (i, &raw) in base.iter().enumerate() {
-            if raw <= 0 {
-                sea_cells += 1;
-                assert_eq!(e[i], raw, "sea cell {i} moved");
-            }
-        }
-        assert_eq!(sea_cells, 100);
-    }
-
-    #[test]
-    fn filling_leaves_no_interior_pit() {
-        let (w, h) = (60, 60);
-        let mut e = ramp(w, h);
-        erode_continent(&mut e, w, h);
-        let s = fill(&e, w, h);
-        for y in 1..h - 1 {
-            for x in 1..w - 1 {
-                let i = usize::try_from(y * w + x).unwrap_or(0);
-                let lower = NEIGHBOURS.iter().any(|(dx, dy)| {
-                    let (nx, ny) = (x + dx, y + dy);
-                    nx >= 0
-                        && ny >= 0
-                        && nx < w
-                        && ny < h
-                        && s[usize::try_from(ny * w + nx).unwrap_or(0)] < s[i]
-                });
-                assert!(lower, "pit at {x},{y}");
-            }
-        }
-    }
-
-    #[test]
-    fn affine_slope_has_no_coarse_incised_channel() {
-        let (w, h) = (60, 60);
-        let base: Vec<i32> = (0..h)
-            .flat_map(|y| (0..w).map(move |x| 2_000_000 - 12_000 * x - 8_000 * y))
             .collect();
-        let mut e = base.clone();
-        erode_continent(&mut e, w, h);
-        assert_eq!(e, base, "a planar slope has no curvature to diffuse");
-    }
-
-    #[test]
-    fn isolated_peak_diffuses_symmetrically() {
-        let (w, h) = (21, 21);
-        let mut heights = vec![100_000; usize::try_from(w * h).unwrap()];
-        let center = usize::try_from(10 * w + 10).unwrap();
-        heights[center] = 200_000;
-        erode_continent(&mut heights, w, h);
-        assert!(heights[center] < 200_000);
-        assert!(heights[center - 1] > 100_000);
-        assert_eq!(heights[center - 1], heights[center + 1]);
-        assert_eq!(
-            heights[center - 1],
-            heights[center - usize::try_from(w).unwrap()]
+        let mut eroded = base.clone();
+        erode_continent(&mut eroded, w, h);
+        assert!(base.iter().zip(&eroded).all(|(&a, &b)| a > 0 || a == b));
+        let filled = fill(&eroded, w, h);
+        // logic/02 lakes: no interior pit after the fill.
+        for (x, y) in (1..h - 1).flat_map(|y| (1..w - 1).map(move |x| (x, y))) {
+            let here = filled[(y * w + x) as usize];
+            assert!(
+                NEIGHBOURS
+                    .iter()
+                    .any(|(dx, dy)| filled[((y + dy) * w + x + dx) as usize] < here),
+                "pit at {x},{y}"
+            );
+        }
+        let mut plane: Vec<i32> = (0..w * h)
+            .map(|i| 2_000_000 - 12_000 * (i % w) - 8_000 * (i / w))
+            .collect();
+        let flat = plane.clone();
+        erode_continent(&mut plane, w, h);
+        assert_eq!(plane, flat, "a plane has no curvature to diffuse");
+        crate::golden::check(
+            "cont_erode",
+            [case("eroded", &eroded), case("filled", &filled)],
         );
     }
 }

@@ -1,5 +1,6 @@
 //! Land-use codes (`logic/08` §landuse).
 
+use crate::keys::keyed;
 use serde::{Deserialize, Serialize};
 
 /// The canonical land-use class stored in `society/landuse.bin` as a u8.
@@ -40,22 +41,21 @@ pub enum LandUse {
     Farmstead = 10,
 }
 
-impl LandUse {
-    /// Every class, in code order.
-    pub const ALL: [Self; 11] = [
-        Self::None,
-        Self::Built,
-        Self::Field,
-        Self::Pasture,
-        Self::Orchard,
-        Self::Woodland,
-        Self::Mill,
-        Self::Mine,
-        Self::Meadow,
-        Self::Fallow,
-        Self::Farmstead,
-    ];
+keyed!(LandUse {
+    None = "none",
+    Built = "built",
+    Field = "field",
+    Pasture = "pasture",
+    Orchard = "orchard",
+    Woodland = "woodland",
+    Mill = "mill",
+    Mine = "mine",
+    Meadow = "meadow",
+    Fallow = "fallow",
+    Farmstead = "farmstead",
+});
 
+impl LandUse {
     /// The stored code.
     #[must_use]
     pub const fn code(self) -> u8 {
@@ -65,37 +65,11 @@ impl LandUse {
     /// Decodes a stored code.
     #[must_use]
     pub const fn from_code(code: u8) -> Option<Self> {
-        match code {
-            0 => Some(Self::None),
-            1 => Some(Self::Built),
-            2 => Some(Self::Field),
-            3 => Some(Self::Pasture),
-            4 => Some(Self::Orchard),
-            5 => Some(Self::Woodland),
-            6 => Some(Self::Mill),
-            7 => Some(Self::Mine),
-            8 => Some(Self::Meadow),
-            9 => Some(Self::Fallow),
-            10 => Some(Self::Farmstead),
-            _ => None,
-        }
-    }
-
-    /// The serde key.
-    #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Built => "built",
-            Self::Field => "field",
-            Self::Pasture => "pasture",
-            Self::Orchard => "orchard",
-            Self::Woodland => "woodland",
-            Self::Mill => "mill",
-            Self::Mine => "mine",
-            Self::Meadow => "meadow",
-            Self::Fallow => "fallow",
-            Self::Farmstead => "farmstead",
+        // `ALL` lists the values in code order.
+        if (code as usize) < Self::ALL.len() {
+            Some(Self::ALL[code as usize])
+        } else {
+            None
         }
     }
 
@@ -103,23 +77,5 @@ impl LandUse {
     #[must_use]
     pub const fn is_farmland(self) -> bool {
         matches!(self, Self::Field | Self::Orchard | Self::Fallow)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn codes_round_trip() {
-        for (i, class) in LandUse::ALL.iter().enumerate() {
-            assert_eq!(usize::from(class.code()), i);
-            assert_eq!(LandUse::from_code(class.code()), Some(*class));
-        }
-        assert_eq!(LandUse::from_code(11), None);
-        assert_eq!(
-            serde_json::to_string(&LandUse::Pasture).unwrap(),
-            "\"pasture\""
-        );
     }
 }

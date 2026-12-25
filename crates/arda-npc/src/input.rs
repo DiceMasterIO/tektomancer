@@ -1,93 +1,17 @@
 //! Input descriptions of a settlement and its buildings.
 //!
-//! Ids, the biome, building functions and crafts are the shared `arda-ids`
-//! types (integration plan A6), so a settlement record written by
-//! `arda-settle` deserialises straight into [`SettlementProfile`] (extra
-//! record fields are ignored) and every id travels as a JSON string.
+//! Ids, the tier and every closed list are the shared `arda-ids` types
+//! (integration plan A6), so a settlement record written by `arda-settle`
+//! deserialises straight into [`SettlementProfile`] (extra record fields are
+//! ignored) and every id travels as a JSON string.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub use arda_ids::{Biome, BuildingFunction, BuildingId, Craft, RealmId, SettlementId};
-
-/// Settlement size class (`logic/06` step 4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Tier {
-    /// A handful of farms, roughly 20–100 people.
-    Hamlet,
-    /// A village, roughly 100–1,000 people.
-    Village,
-    /// A town, roughly 1,000–8,000 people.
-    Town,
-    /// A city, 8,000 people or more.
-    City,
-}
-
-impl Tier {
-    /// The key used in `data/content/tiers.json`.
-    #[must_use]
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Hamlet => "hamlet",
-            Self::Village => "village",
-            Self::Town => "town",
-            Self::City => "city",
-        }
-    }
-}
-
-/// What a settlement lives on. A settlement usually has several.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SettlementFunction {
-    /// Arable fields.
-    Farming,
-    /// Herds and flocks.
-    Pastoral,
-    /// Inshore or river fishing.
-    Fishing,
-    /// A harbour with sea or river trade.
-    Port,
-    /// A regular market.
-    Market,
-    /// Mines or quarries.
-    Mining,
-    /// Forestry and charcoal.
-    Logging,
-    /// Workshops and guilds.
-    Crafting,
-    /// A garrison or castle.
-    Fortress,
-    /// A religious house.
-    Abbey,
-    /// A ford, bridge or ferry.
-    Crossing,
-    /// The seat of a realm.
-    Capital,
-}
-
-impl SettlementFunction {
-    /// The key used in `data/content/occupations.json`.
-    #[must_use]
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Farming => "farming",
-            Self::Pastoral => "pastoral",
-            Self::Fishing => "fishing",
-            Self::Port => "port",
-            Self::Market => "market",
-            Self::Mining => "mining",
-            Self::Logging => "logging",
-            Self::Crafting => "crafting",
-            Self::Fortress => "fortress",
-            Self::Abbey => "abbey",
-            Self::Crossing => "crossing",
-            Self::Capital => "capital",
-        }
-    }
-}
+pub use arda_ids::{
+    Biome, BuildingFunction, BuildingId, Craft, RealmId, SettlementFunction, SettlementId, Tier,
+};
 
 /// One settlement to populate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

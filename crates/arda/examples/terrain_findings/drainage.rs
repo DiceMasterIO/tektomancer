@@ -59,6 +59,25 @@ fn channel(g: &Grid, i: usize) -> bool {
     g.kind[i] == LAND && g.order[i] > 0
 }
 
+/// The lowest channel neighbour below `(x, y)`, the first in [`N8`] order on
+/// a tie.
+fn descend(g: &Grid, x: isize, y: isize) -> Option<(isize, isize)> {
+    let (w, hh) = (g.w as isize, g.h as isize);
+    let here = g.z[(y * w + x) as usize];
+    let mut best: Option<(i32, isize, isize)> = None;
+    for (dx, dy) in N8 {
+        let (nx, ny) = (x + dx, y + dy);
+        if nx < 0 || ny < 0 || nx >= w || ny >= hh {
+            continue;
+        }
+        let j = (ny * w + nx) as usize;
+        if channel(g, j) && g.z[j] < here && best.is_none_or(|b| g.z[j] < b.0) {
+            best = Some((g.z[j], nx, ny));
+        }
+    }
+    best.map(|(_, nx, ny)| (nx, ny))
+}
+
 /// Directed 24-bin histogram of 1 km downstream chords of channel cells.
 pub fn reach_hist(g: &Grid) -> [u64; 24] {
     let mut h = [0_u64; 24];
@@ -72,25 +91,11 @@ pub fn reach_hist(g: &Grid) -> [u64; 24] {
             let (mut x, mut y) = (x0, y0);
             let mut ok = true;
             for _ in 0..REACH_STEPS {
-                let here = g.z[(y * w + x) as usize];
-                let mut best: Option<(i32, isize, isize)> = None;
-                for (dx, dy) in N8 {
-                    let (nx, ny) = (x + dx, y + dy);
-                    if nx < 0 || ny < 0 || nx >= w || ny >= hh {
-                        continue;
-                    }
-                    let j = (ny * w + nx) as usize;
-                    if channel(g, j) && g.z[j] < here && best.is_none_or(|b| g.z[j] < b.0) {
-                        best = Some((g.z[j], nx, ny));
-                    }
-                }
-                match best {
-                    Some((_, nx, ny)) => (x, y) = (nx, ny),
-                    None => {
-                        ok = false;
-                        break;
-                    }
-                }
+                let Some(next) = descend(g, x, y) else {
+                    ok = false;
+                    break;
+                };
+                (x, y) = next;
             }
             if ok {
                 h[bin24(((y - y0) as f64).atan2((x - x0) as f64).to_degrees())] += 1;
@@ -114,24 +119,10 @@ pub const PROBE_MIN: u64 = 50;
 /// Follows the steepest channel neighbour; returns the end point and the
 /// largest deviation (cells) of the path from the start-end chord.
 fn follow(g: &Grid, x0: isize, y0: isize, steps: usize) -> Option<(isize, isize, f64)> {
-    let (w, hh) = (g.w as isize, g.h as isize);
     let mut path = Vec::with_capacity(steps);
     let (mut x, mut y) = (x0, y0);
     for _ in 0..steps {
-        let here = g.z[(y * w + x) as usize];
-        let mut best: Option<(i32, isize, isize)> = None;
-        for (dx, dy) in N8 {
-            let (nx, ny) = (x + dx, y + dy);
-            if nx < 0 || ny < 0 || nx >= w || ny >= hh {
-                continue;
-            }
-            let j = (ny * w + nx) as usize;
-            if channel(g, j) && g.z[j] < here && best.is_none_or(|b| g.z[j] < b.0) {
-                best = Some((g.z[j], nx, ny));
-            }
-        }
-        let (_, nx, ny) = best?;
-        (x, y) = (nx, ny);
+        (x, y) = descend(g, x, y)?;
         path.push((x, y));
     }
     let (cx, cy) = ((x - x0) as f64, (y - y0) as f64);

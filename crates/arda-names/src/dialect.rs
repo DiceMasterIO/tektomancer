@@ -9,33 +9,15 @@
 use crate::change::SoundChange;
 use crate::language::Language;
 use crate::meaning::ALL;
-use crate::rng::{hash_str, Rng};
+use crate::rng::Rng;
+use arda_ids::plane::COMPASS_16;
+use arda_ids::tag;
 use serde::{Deserialize, Serialize};
 
 /// Most isoglosses drawn for one realm.
 const MAX_ISOGLOSSES: usize = 10;
 /// Lexicon words a change must alter to count as audible.
 const MIN_AFFECTED: usize = 4;
-
-/// Integer unit directions (×1000) for isogloss normals, 16 compass points.
-const DIRS: [(i64, i64); 16] = [
-    (1000, 0),
-    (924, 383),
-    (707, 707),
-    (383, 924),
-    (0, 1000),
-    (-383, 924),
-    (-707, 707),
-    (-924, 383),
-    (-1000, 0),
-    (-924, -383),
-    (-707, -707),
-    (-383, -924),
-    (0, -1000),
-    (383, -924),
-    (707, -707),
-    (924, -383),
-];
 
 /// One sound change and the line it stops at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,7 +56,7 @@ impl DialectMap {
     /// Draws isoglosses for `base` over a `width × height` realm.
     #[must_use]
     pub fn new(base: &Language, seed: u64, width: i64, height: i64) -> Self {
-        let mut rng = Rng::new(seed, &[hash_str("dialect"), base.seed]);
+        let mut rng = Rng::new(seed, &[tag("dialect"), base.seed]);
         let mut candidates: Vec<SoundChange> = SoundChange::GENERAL.to_vec();
         candidates.extend(SoundChange::shifts());
         // Deterministic Fisher-Yates.
@@ -103,7 +85,7 @@ impl DialectMap {
                 i64::try_from(rng.below(usize::try_from(width.max(1)).unwrap_or(1))).unwrap_or(0),
                 i64::try_from(rng.below(usize::try_from(height.max(1)).unwrap_or(1))).unwrap_or(0),
             );
-            let normal = DIRS[rng.below(DIRS.len())];
+            let normal = COMPASS_16[rng.below(COMPASS_16.len())];
             isoglosses.push(Isogloss {
                 change: c,
                 at,

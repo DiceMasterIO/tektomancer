@@ -21,20 +21,9 @@ import type {
   TacticalTilesDto,
   WallSegmentDto,
 } from "@arda";
+import { fail, isIntPair, isRecord, isUint } from "./shape.ts";
 
 export type { CoverLevelDto, NotYetError, RulesCellDto, RulesSidecarDto, TacticalLibraryDto, SquareDto, TacticalBlockDto, TacticalLayoutDto, TacticalLayouts, TacticalLayoutSummary, TacticalTilesDto, WallSegmentDto };
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-function isUint(v: unknown): v is number {
-  return typeof v === "number" && Number.isInteger(v) && v >= 0;
-}
-
-function fail(what: string, why: string): never {
-  throw new Error(`${what}: ${why}`);
-}
 
 function checkTiles(what: string, t: unknown): TacticalTilesDto {
   if (!isRecord(t)) fail(what, "missing tiles");
@@ -103,10 +92,7 @@ export function parseBlock(body: unknown): TacticalBlockDto {
   const what = "tactical block";
   if (!isRecord(body)) fail(what, "body is not an object");
   parseLayout(body["layout"], `${what} layout`);
-  const origin: unknown = body["origin"];
-  if (!Array.isArray(origin) || origin.length !== 2 || !origin.every((v) => Number.isInteger(v))) {
-    fail(what, "origin is not an [x, y] integer pair");
-  }
+  if (!isIntPair(body["origin"])) fail(what, "origin is not an [x, y] integer pair");
   if (!isRecord(body["meta"])) fail(what, "meta is not an object");
   if (!("rules" in body)) fail(what, "rules is missing (null is allowed)");
   if (!isUint(body["tactical_format"])) fail(what, "tactical_format is not an integer");

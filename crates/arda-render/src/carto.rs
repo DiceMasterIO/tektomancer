@@ -1,8 +1,8 @@
 //! Saved-data cartographic palettes and area export.
 
 use crate::channels::{AreaImageScale, ChannelInput};
-pub use crate::overview::render_overview_png;
 use crate::{AtlasTerrain, BandOverlay, RenderError};
+use arda_core::hydrology::{channel_width_dm, CHANNEL_DISCHARGE};
 use arda_core::{AreaCells, AreaObjects, GlobalCell};
 
 /// Hypsometric palette: millimetres of elevation to RGB.
@@ -145,64 +145,24 @@ pub fn render_area_png(
     scale: AreaImageScale,
 ) -> Result<Vec<u8>, RenderError> {
     let mut output = Vec::new();
-    render_area_png_to(cells, objects, origin, scale, &mut output)?;
+    render_area_png_to_with_overlay(cells, objects, origin, scale, (None, None), &mut output)?;
     Ok(output)
 }
 
-/// Streams an area PNG to a writer using one reusable RGB row.
+/// Streams an area PNG to a writer: Atlas with per-pixel saved-terrain
+/// interpolation when `terrain` is given, Classic otherwise. Water geometry
+/// and validated lake depth retain their saved-cell ownership.
 ///
-/// Geometry and candidate limits are independent of the output size, including
-/// 32K images. The caller owns output storage; an encoding or geometry failure
-/// may leave a partial PNG in the supplied writer.
-///
-/// # Errors
-/// Returns typed geometry/resource refusals or PNG encoding failure.
-pub fn render_area_png_to<W: std::io::Write>(
-    cells: &AreaCells,
-    objects: &AreaObjects,
-    origin: GlobalCell,
-    scale: AreaImageScale,
-    writer: W,
-) -> Result<(), RenderError> {
-    render_area_png_to_inner(cells, objects, origin, scale, (None, None), writer)
-}
-
-/// Streams an Atlas area PNG with per-pixel saved-terrain interpolation.
-///
-/// Water geometry and validated lake depth retain their saved-cell ownership.
+/// Without an overlay one RGB row is held; `overlay` paints each group of
+/// [`crate::AREA_OVERLAY_ROWS`] finished rows before they are encoded.
+/// Geometry and candidate limits are independent of the output size,
+/// including 32K images. The caller owns output storage; a failure may leave
+/// a partial PNG in the supplied writer.
 ///
 /// # Errors
-/// Returns typed geometry, atlas-context, resource or PNG failures.
-pub fn render_area_png_to_atlas<W: std::io::Write>(
-    cells: &AreaCells,
-    objects: &AreaObjects,
-    origin: GlobalCell,
-    scale: AreaImageScale,
-    terrain: &AtlasTerrain,
-    writer: W,
-) -> Result<(), RenderError> {
-    render_area_png_to_inner(cells, objects, origin, scale, (Some(terrain), None), writer)
-}
-
-/// Streams an area PNG (Atlas when `terrain` is given) and lets `overlay`
-/// paint each group of [`crate::AREA_OVERLAY_ROWS`] finished rows before
-/// they are encoded. Memory is one row group, whatever the output size;
-/// `None` is exactly [`render_area_png_to`] / [`render_area_png_to_atlas`].
-///
-/// # Errors
-/// As [`render_area_png_to_atlas`], plus the overlay's failures.
+/// Returns typed geometry, atlas-context, resource or PNG failures, and the
+/// overlay's.
 pub fn render_area_png_to_with_overlay<W: std::io::Write>(
-    cells: &AreaCells,
-    objects: &AreaObjects,
-    origin: GlobalCell,
-    scale: AreaImageScale,
-    (terrain, overlay): (Option<&AtlasTerrain>, Option<&dyn BandOverlay>),
-    writer: W,
-) -> Result<(), RenderError> {
-    render_area_png_to_inner(cells, objects, origin, scale, (terrain, overlay), writer)
-}
-
-fn render_area_png_to_inner<W: std::io::Write>(
     cells: &AreaCells,
     objects: &AreaObjects,
     origin: GlobalCell,
@@ -221,18 +181,16 @@ fn render_area_png_to_inner<W: std::io::Write>(
         .global
         .reaches
         .iter()
-        .filter(|r| r.id.is_point() && r.mean_discharge.raw() >= 40)
+        .filter(|r| r.id.is_point() && r.mean_discharge.raw() >= CHANNEL_DISCHARGE)
         .map(|r| {
             if r.from != r.to || r.id.start() != r.from {
                 return Err(RenderError::ChannelGeometry {
                     reason: "invalid saved terminal point",
                 });
             }
-            let width = arda_core::hydrology::channel_width_dm(r.mean_discharge).ok_or(
-                RenderError::ChannelGeometry {
-                    reason: "terminal width overflow",
-                },
-            )?;
+            let width = channel_width_dm(r.mean_discharge).ok_or(RenderError::ChannelGeometry {
+                reason: "terminal width overflow",
+            })?;
             Ok(ChannelInput {
                 from: r.from,
                 to: r.to,
@@ -279,6 +237,3 @@ fn render_area_png_to_inner<W: std::io::Write>(
         Ok(())
     })
 }
-
-#[cfg(test)]
-mod tests;

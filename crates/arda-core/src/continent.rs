@@ -2,6 +2,7 @@
 
 use crate::coords::KmCoord;
 use crate::fixed::{DischargeMilli, HeightMm, RainfallMm, TempCentiC};
+use crate::formats::from_u8;
 
 /// Climate regime of a 1 km cell (`logic/01` §Q6: band position and
 /// elevation).
@@ -19,19 +20,7 @@ pub enum ClimateRegime {
     Tropical = 3,
 }
 
-impl ClimateRegime {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        match v {
-            0 => Some(Self::Temperate),
-            1 => Some(Self::Mediterranean),
-            2 => Some(Self::Boreal),
-            3 => Some(Self::Tropical),
-            _ => None,
-        }
-    }
-}
+from_u8!(ClimateRegime: Temperate, Mediterranean, Boreal, Tropical);
 
 /// One 1 km cell of the persisted continent grid (feature 02 §Q6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -94,23 +83,5 @@ impl ContinentObjects {
     #[must_use]
     pub fn empty() -> Self {
         Self::default()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn regime_discriminants_round_trip() {
-        for r in [
-            ClimateRegime::Temperate,
-            ClimateRegime::Mediterranean,
-            ClimateRegime::Boreal,
-            ClimateRegime::Tropical,
-        ] {
-            assert_eq!(ClimateRegime::from_u8(r as u8), Some(r));
-        }
-        assert_eq!(ClimateRegime::from_u8(4), None);
     }
 }

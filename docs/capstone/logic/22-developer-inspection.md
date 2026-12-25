@@ -8,7 +8,7 @@ paths_covered:
   - ":(top)crates/arda-settle/src/render/**"
   - ":(top)crates/arda-settle/src/output.rs"
   - ":(top)crates/arda-settle/src/error.rs"
-  - ":(top)crates/arda-settle/tests/render.rs"
+  - ":(top)crates/arda-settle/tests/it/**"
   - ":(top)crates/arda-render/src/quality.rs"
   - ":(top)crates/arda-town/src/main.rs"
   - ":(top)crates/arda-town/src/samples.rs"
@@ -19,8 +19,7 @@ paths_covered:
   - ":(top)crates/arda-town/src/plan/check.rs"
   - ":(top)crates/arda-town/src/plan/spec.rs"
   - ":(top)crates/arda-town/src/plan/types.rs"
-  - ":(top)crates/arda-town/tests/plan.rs"
-  - ":(top)crates/arda-town/tests/blocks.rs"
+  - ":(top)crates/arda-town/tests/it/**"
   - ":(top)crates/arda-tactical/src/compose/mod.rs"
   - ":(top)crates/arda-tactical/src/raster.rs"
   - ":(top)crates/arda-tactical/src/library_stack.rs"
@@ -30,9 +29,9 @@ paths_covered:
   - ":(top)crates/arda-server/src/tactical/world_routes.rs"
   - ":(top)crates/arda-server/src/tactical/library_dto.rs"
   - ":(top)crates/arda-server/src/tactical/routes.rs"
-  - ":(top)crates/arda-server/tests/world_api/cells.rs"
+  - ":(top)crates/arda-server/tests/it/**"
   - ":(top)crates/arda-refine/src/coastwet.rs"
-  - ":(top)crates/arda-refine/tests/coastwet*.rs"
+  - ":(top)crates/arda-refine/tests/it/**"
   - ":(top)crates/arda-tactical/src/compose/light_los.rs"
 ---
 
@@ -46,7 +45,7 @@ Rule names below are descriptive labels for observed behavior; code may cite the
 
 | Entry point | Defined at | Arguments (default) | Reads | Writes |
 |---|---|---|---|---|
-| `arda-settle render --world <dir> --out <png> [--quality N] [--full-frame]` | `crates/arda-settle/src/main.rs:26-39`, handler `crates/arda-settle/src/render/mod.rs:147` | `quality` 2048 (`main.rs:34`), `full_frame` false (`main.rs:37-38`) | world via `arda::World::load` (`render/mod.rs:148`); `society/landuse.bin`, `realms.bin`, `settlements.json`, `roads.json`, `realms.json`, `names.json`, and `gazetteer.json` when the file exists (`render/mod.rs:114-138`, gazetteer `:129-133`) | one RGB PNG at `--out`; a scratch directory under the system temp dir, removed (`render/mod.rs:150-154`) |
+| `arda-settle render --world <dir> --out <png> [--quality N] [--full-frame]` | `crates/arda-settle/src/main.rs:26-39`, handler `crates/arda-settle/src/render/mod.rs:148` | `quality` 2048 (`main.rs:34`), `full_frame` false (`main.rs:37-38`) | world via `arda::World::load` (`render/mod.rs:148`); `society/landuse.bin`, `realms.bin`, `settlements.json`, `roads.json`, `realms.json`, `names.json`, and `gazetteer.json` when the file exists (`render/mod.rs:114-138`, gazetteer `:129-133`) | one RGB PNG at `--out`; a scratch directory under the system temp dir, removed (`render/mod.rs:150-154`) |
 | `arda-town render --site <name> --out <png> [--seed N] [--px N]` | `crates/arda-town/src/main.rs:23-36`, handler `main.rs:163-184` | `seed` 42, `px` 0 = auto (`main.rs:31-35`) | built-in sample site (`main.rs:96-99`) | plan overview PNG |
 | `arda-town block --site <name> [--window x,y,w,h] [--focus what] [--size N] --out <png> [--library spec] [--seed N] [--ppsq N] [--grid] [--json path]` | `main.rs:38-72`, handler `main.rs:185-235` | `size` 64, `library` `assets/tactical/placeholder`, `seed` 42, `ppsq` 48, `grid` false (`main.rs:50-68`) | sample site; tactical library or `top:…:bottom` stack (`main.rs:204`) | tactical block PNG; optional canonical block JSON (`main.rs:231-233`) |
 | `arda-town info --site <name> [--seed N]` | `main.rs:74-81`, handler `main.rs:236-248` | `seed` 42 | sample site | stdout only |
@@ -54,7 +53,7 @@ Rule names below are descriptive labels for observed behavior; code may cite the
 | `arda-refine stats --world <dir> --cell gx,gy` | `crates/arda-refine/src/bin/arda-refine.rs:43-50`, handler `arda-refine.rs:143-195` | none | world via `arda::World::load` and `WorldSource::new` (`arda-refine.rs:144-145`) | stdout only |
 | `arda-refine coastwet --world <dir> [--stride N]` | `crates/arda-refine/src/bin/arda-refine.rs:51-59`, handler `arda-refine.rs:196-201` | `stride` 16 (`arda-refine.rs:56-57`) | world via `arda::World::load` and `WorldSource::new` (`arda-refine.rs:197-198`) | stdout only (pretty JSON) |
 | `arda-refine survey --world <dir>` | `arda-refine.rs:61-65`, handler `arda-refine.rs:202-206`, `arda_refine_survey` `arda-refine.rs:211-292` | none | world | stdout only |
-| `GET /v1/tactical/library` | route `crates/arda-server/src/tactical/routes.rs:58`, handler `crates/arda-server/src/tactical/world_routes.rs:371-376` | none (no query parameters read) | the `Library` loaded at server start (`crates/arda-server/src/tactical/mod.rs:196`, accessor `mod.rs:255`) | JSON response; one stderr log line |
+| `GET /v1/tactical/library` | route `crates/arda-server/src/tactical/routes.rs:53`, handler `crates/arda-server/src/tactical/world_routes.rs:297-302` | none (no query parameters read) | the `Library` loaded at server start (`crates/arda-server/src/tactical/mod.rs:200`, accessor `mod.rs:255`) | JSON response; one stderr log line |
 
 Not claimed here: `arda-settle generate` (08), `arda-refine render` (09 names it as its debug tool, `09-tactical-refinement.md:214`).
 
@@ -75,7 +74,7 @@ Not claimed here: `arda-settle generate` (08), `arda-refine render` (09 names it
 - `draw` runs `guard::check` first (`render/mod.rs:207`), then crops to the page unless `--full-frame` (`render/mod.rs:210-225`), then paints the layers in a fixed order: land use, realm tints, realm borders, roads (`layers::roads`, re-exported from `roadlayer.rs`, `render/mod.rs:241`), page furniture placement, settlements, features, labels, natural-feature labels from `gazetteer.json` (`text::features`, `render/mod.rs:253`; absent file: nothing painted), title furniture (`render/mod.rs:237-255`). `text::features` lays out every gazetteer item that is neither a river nor a settlement with `tilelabels::Labeler` around the boxes the earlier labels took, and paints halo then text (`crates/arda-settle/src/render/text.rs:185-224`).
 - Scale: `s = (fw / 2048).clamp(0.4, 8.0)` where `fw` is the full overview width (`render/mod.rs:235`). Metres map to page pixels by `m · fw / (gw · 100) − ox` (`render/mod.rs:67-72`); a 100 m cell is the unit (`gw`, `gh` in cells).
 - Page crop (`page`, `render/mod.rs:166-197`): the bounding box of cells with `realm_map != 0`, plus a margin of `60 · s` px, widened by `470 · s` px toward the side with more sea for the legend (`render/mod.rs:181-188`). No realm cell → the whole overview (`render/mod.rs:175-177`).
-- Title: subtitle from realm names ("An unclaimed land", "The realm of X", "The realms of A, B and C"), a note with the seed, the size in km and settlement counts by tier (`crates/arda-settle/src/render/text.rs:227-247`).
+- Title: subtitle from realm names ("An unclaimed land", "The realm of X", "The realms of A, B and C"), a note with the seed, the size in km and settlement counts by tier (`crates/arda-settle/src/render/text.rs:230-247`).
 - Shallow: the drawing internals of `layers.rs` (land-use tones in `land_tone`, `layers.rs:45`), `roadlayer.rs` (road styles and painting, split out of `layers.rs`), `labels.rs` (greedy label placer), `furniture.rs`, `font.rs`, `mask.rs` and `text.rs` beyond `title` and `features` are not inventoried. `band.rs` (`SocietyBandOverlay`, strip-wise painting for the exports) and `tilelabels.rs` (label layout shared with the tile pyramid, also used by `text::features`) serve the exports and the server; their rules are logic/17; their behavior is summarised only by the module doc `render/mod.rs:1-12`.
 
 ### §insp-settle-guard
@@ -88,7 +87,7 @@ Inputs `draw` would index or scale are refused before drawing (`crates/arda-sett
 | grid empty, or `codes`/`realm_map` length ≠ `gw · gh` | `rasters are empty or of different sizes` (`guard.rs:26-28`) |
 | any settlement position, road segment point, crossing or pass outside `[0, gw·100] × [0, gh·100]` metres | `a position lies off the world` (`guard.rs:29-48`) |
 
-`Society::read` separately refuses a `realms.bin` whose size differs from `landuse.bin` (`render/mod.rs:118-123`). Rasters are bounded to `MAX_RASTER_CELLS = 2^28` cells and checked for magic, `FORMAT_VERSION` 1 and exact payload length (`crates/arda-settle/src/output.rs:186-225`). JSON files are deserialised by serde only (`output.rs:154-160`): their `format_version` field is read but not compared. No check compares the society grid size with the loaded world's dimensions (`render/mod.rs:147-162`).
+`Society::read` separately refuses a `realms.bin` whose size differs from `landuse.bin` (`render/mod.rs:118-123`). Rasters are bounded to `MAX_RASTER_CELLS = 2^28` cells and checked for magic, `FORMAT_VERSION` 1 and exact payload length (`crates/arda-settle/src/output.rs:185-224`). JSON files are deserialised by serde only (`output.rs:154-160`): their `format_version` field is read but not compared. No check compares the society grid size with the loaded world's dimensions (`render/mod.rs:147-162`).
 
 The scratch directory is `arda-settle-render-<pid>-<k>` for `k` in `0..64`, created with `create_dir` so an existing path or planted symlink is skipped (`guard.rs:58-75`).
 
@@ -104,7 +103,7 @@ The scratch directory is `arda-settle-render-<pid>-<k>` for `k` in `0..64`, crea
 
 `arda-town block` picks the window in this precedence (`main.rs:198-202`):
 
-1. `--window x,y,w,h` (plan-relative squares) wins whenever present, `--focus` is then ignored. Parsing splits on `,`, trims, and silently drops components that fail to parse as `i64` (`main.rs:115`); exactly four surviving numbers are required, else `TownError::Window("`…` is not x,y,w,h")` (`main.rs:116-118`). The plan origin is added to `x`, `y` (`main.rs:119-125`, origin `crates/arda-town/src/plan/types.rs:408-410`).
+1. `--window x,y,w,h` (plan-relative squares) wins whenever present, `--focus` is then ignored. Parsing splits on `,`, trims, and silently drops components that fail to parse as `i64` (`main.rs:115`); exactly four surviving numbers are required, else `TownError::Window("`…` is not x,y,w,h")` (`main.rs:116-118`). The plan origin is added to `x`, `y` (`main.rs:119-125`, origin `crates/arda-town/src/plan/types.rs:426-428`).
 2. `--focus` centres a `size × size` window (`x − size/2`, integer division) on a point of interest (`main.rs:129-159`):
 
 | `--focus` | Point |
@@ -120,17 +119,17 @@ The scratch directory is `arda-settle-render-<pid>-<k>` for `k` in `0..64`, crea
 
 3. Neither flag → `focus market` (`main.rs:201`).
 
-`block::generate` refuses `w` or `h` outside `1..=MAX_WINDOW` (1024) (`crates/arda-town/src/block/mod.rs:39`, `block/mod.rs:198-203`); so `--size` ≤ 0 or > 1024 fails there. The window's position is not checked against the plan extent in `main.rs` or `generate_with` (`block/mod.rs:197-203`).
+`block::generate` refuses `w` or `h` outside `1..=MAX_WINDOW` (1024) (`crates/arda-town/src/block/mod.rs:138`, `block/mod.rs:198-203`); so `--size` ≤ 0 or > 1024 fails there. The window's position is not checked against the plan extent in `main.rs` or `generate_with` (`block/mod.rs:197-203`).
 
 ### §insp-town-block-render
 
-After the window: `block::generate` (10) (`main.rs:203`) → `Library::load_stack(--library)` (`main.rs:204`) → `fallback::resolve(&blk, &lib, plan.seed)` replaces every ground key, wall kit, prop and tag query the library lacks by its nearest relative and records each substitution, sorted (`crates/arda-town/src/block/fallback.rs:1-9`, `fallback.rs:148-153`, `fallback.rs:178`) → `arda_tactical::render` with `lighting: true` and the plan seed (`main.rs:206-211`; composition is 11's). `render` refuses `ppsq` outside `8..=1024` (`crates/arda-tactical/src/compose/mod.rs:331-335`) and canvases over the memory ceiling (`compose/mod.rs:457-469`).
+After the window: `block::generate` (10) (`main.rs:203`) → `Library::load_stack(--library)` (`main.rs:204`) → `fallback::resolve(&blk, &lib, plan.seed)` replaces every ground key, wall kit, prop and tag query the library lacks by its nearest relative and records each substitution, sorted (`crates/arda-town/src/block/fallback.rs:1-9`, `fallback.rs:148-153`, `fallback.rs:178`) → `arda_tactical::render` with `lighting: true` and the plan seed (`main.rs:206-211`; composition is 11's). `render` refuses `ppsq` outside `8..=1024` (`crates/arda-tactical/src/compose/mod.rs:186-190`) and canvases over the memory ceiling (`compose/mod.rs:457-469`).
 
 Printed (`main.rs:220-230`): `block X,Y WxH (plan-relative x,y): B buildings, W walls, P props, L lights`, counted on the canonical block before fallback; then one `fallback <kind> <wanted> -> <used> ×<count>` line per substitution. `--json` writes `blk.to_json()`, the canonical block and sidecar before fallback, not the resolved layout that was rendered (`main.rs:231-233`, `block/mod.rs:537-539`).
 
 ### §insp-town-overview
 
-`arda-town render` prints `check::summary` (`main.rs:170`), then draws `render::plan_png(&plan, px)` (`main.rs:182`). `px = 0` selects `auto_px(&plan, 1600)`: `ceil(1600 / long edge of the built extent with a 48-square margin)`, clamped to `2..=12` (`crates/arda-town/src/render.rs:197-201`). An explicit `--px` has no upper bound; `plan_png` uses `px.max(1)` (`render.rs:208`) and allocates `w · h · 4` bytes through `Rgba::new` without a ceiling (`render.rs:210-211`, `crates/arda-tactical/src/raster.rs:48-53`). Shallow: the colouring inside `plan_png` (`render.rs:206` onward) is not inventoried.
+`arda-town render` prints `check::summary` (`main.rs:170`), then draws `render::plan_png(&plan, px)` (`main.rs:182`). `px = 0` selects `auto_px(&plan, 1600)`: `ceil(1600 / long edge of the built extent with a 48-square margin)`, clamped to `2..=12` (`crates/arda-town/src/render.rs:201-205`). An explicit `--px` has no upper bound; `plan_png` uses `px.max(1)` (`render.rs:208`) and allocates `w · h · 4` bytes through `Rgba::new` without a ceiling (`render.rs:210-211`, `crates/arda-tactical/src/raster.rs:55-60`). Shallow: the colouring inside `plan_png` (`render.rs:206` onward) is not inventoried.
 
 ### §insp-town-summary
 
@@ -140,7 +139,7 @@ Printed (`main.rs:220-230`): `block X,Y WxH (plan-relative x,y): B buildings, W 
 
 ### §insp-town-export
 
-`arda-town export` writes `<out>/<site>-plan.json` from `TownPlan::to_json` (pretty JSON, grid excluded per its doc, `types.rs:385-391`), then `<out>/<site>-buildings.json` from `spec::specs` (`crates/arda-town/src/plan/spec.rs:77`; field mapping is 10 §town-building-spec). `<site>` in the file name is always one of the four sample names (§insp-town-sites). Writes create parent directories and use plain `std::fs::write` (`main.rs:101-112`).
+`arda-town export` writes `<out>/<site>-plan.json` from `TownPlan::to_json` (pretty JSON, grid excluded per its doc, `types.rs:385-391`), then `<out>/<site>-buildings.json` from `spec::specs` (`crates/arda-town/src/plan/spec.rs:34`; field mapping is 10 §town-building-spec). `<site>` in the file name is always one of the four sample names (§insp-town-sites). Writes create parent directories and use plain `std::fs::write` (`main.rs:101-112`).
 
 ### §insp-refine-stats
 
@@ -157,7 +156,7 @@ Printed (`main.rs:220-230`): `block X,Y WxH (plan-relative x,y): B buildings, W 
 - Land sampling: one cell in every `stride` columns and rows, land cells only (`coastwet.rs:286-313`). Each cell counts into `all`, one climate band by mean annual temperature (`cold` < 5 °C, `cool` < 11 °C, `warm`) and `temperate_lowland` (5–18 °C and height under 300 m) (`coastwet.rs:28-34,189-201`). Per group: share with `marshy`, coast strip, `arid`, `alpine` above 0.5, share at or above each wetness level 0.5–0.9, the strongest prior ground, and the mean share of the prior's weight per ground (`Group`, `coastwet.rs:37-58`).
 - Pools: on cells where `(x / stride + y / stride)` is even, the block's pool sites and `pools::pool` probes on an 8-square lattice (`POOL_STEP`) are tallied (`sample_block`, `coastwet.rs:203-242`); reported as pools per km² of wet cells and the share of probes inside a pool for wet cells and for cells that are not marsh (`PoolStats`, `coastwet.rs:60-74`).
 - Coast cells: a sea-touching land cell is sampled when `hash2(seed, 0xC0A5, x, y)` is a multiple of `stride` (about one in `stride`), classed by the saved shore class (`none`, `sand_beach`, `shingle_beach`, `cliff`, `rocky_shore`, `salt_marsh`, `tidal_flat`, `estuary`) or `unclassified` when the world has no shore layer (`class_name`, `coastwet.rs:175-186`; loop `coastwet.rs:319-362`). `strip` gives per class the cell count, mean strip width in cells (walk inland up to `WALK_MAX` = 8 while the coast strip stays above 0.5 and the class stays the same, `strip_width`, `coastwet.rs:244-280`), the width histogram and the share whose strongest prior ground is sand.
-- Determinism: a fixed stride over cell coordinates and a seed-keyed hash, no clock; one world and one stride give the same bytes (module doc `coastwet.rs:7-8`). Percentages are rounded to three decimals (`pct`, `coastwet.rs:126-132`). Asserted by `crates/arda-refine/tests/coastwet.rs` and `coastwet_world.rs` (not read in detail here).
+- Determinism: a fixed stride over cell coordinates and a seed-keyed hash, no clock; one world and one stride give the same bytes (module doc `coastwet.rs:7-8`). Percentages are rounded to three decimals (`pct`, `coastwet.rs:126-132`). The statistics are pinned as digests (`crates/arda-refine/tests/it/pinned.rs`).
 
 ### §insp-refine-survey
 
@@ -210,7 +209,7 @@ Enum fields (`class`, `layer`, `cover`, wall `role`) are rendered through `word`
 
 `arda-refine coastwet`: load world → `WorldSource::new` → `coastwet::measure` → print JSON (§insp-refine-coastwet; `arda-refine.rs:196-201`).
 
-`GET /v1/tactical/library`: route match → `summarise` on the async handler (not through `blocking`) → `log("library", "-", Hit::Hit, 0, start)` writes `arda-server tactical library - cache=hit bytes=0 <ms> ms` to stderr (`world_routes.rs:374`, `crates/arda-server/src/tactical/routes.rs:137-145`) → `Json(body).into_response()` (`world_routes.rs:375`).
+`GET /v1/tactical/library`: route match → `summarise` on the async handler (not through `blocking`) → `log("library", "-", Hit::Hit, 0, start)` writes `arda-server tactical library - cache=hit bytes=0 <ms> ms` to stderr (`world_routes.rs:374`, `crates/arda-server/src/tactical/routes.rs:147-155`) → `Json(body).into_response()` (`world_routes.rs:375`).
 
 ## Branches
 
@@ -220,7 +219,7 @@ Enum fields (`class`, `layer`, `cover`, wall `role`) are rendered through `word`
 - `arda-town block --grid`: draws the square grid through `RenderOptions.grid` (`main.rs:206-210`).
 - `arda-town block --json`: writes the JSON after the PNG (`main.rs:218,231-233`).
 - `arda-town render --px 0` vs explicit: §insp-town-overview.
-- `arda-refine stats|survey`: out-of-world coordinates are not a branch; `Source::clamp` clamps cell reads to `[0, w−1] × [0, h−1]` (`crates/arda-refine/src/source.rs:140-143`, used by `split` `world_source.rs:112-126`), so an off-world `--cell` refines from edge-cell data without an error.
+- `arda-refine stats|survey`: out-of-world coordinates are not a branch; `Source::clamp` clamps cell reads to `[0, w−1] × [0, h−1]` (`crates/arda-refine/src/source.rs:164-167`, used by `split` `world_source.rs:112-126`), so an off-world `--cell` refines from edge-cell data without an error.
 - `arda-refine survey` on a world with fewer than 5 cells on a side: the scan ranges are empty (`i64` arithmetic, `world_source.rs:87-90,186-188`) and every type prints an empty list.
 - D6 limits at the boundary: `--quality 512` and `32768` accepted, 511 and 32769 refused (`quality.rs:22`); `arda-town block` window edge 1 and 1024 accepted, 0 and 1025 refused (`block/mod.rs:198`); `--ppsq 8` and `1024` accepted (`compose/mod.rs:331`); survey keeps the 40th candidate and drops the 41st (`arda-refine.rs:271`).
 
@@ -262,12 +261,12 @@ No persistent entity changes state. Every CLI entry point writes only the output
 ## Invariants
 
 1. Read-only inputs: no entry point here writes into `--world`, `society/`, or `--library` (writes only at `render/mod.rs:158-161`, `main.rs:101-112,182,218`; `arda-refine` stats and survey write nothing; the route returns a body only).
-2. Determinism of the drawing: `render::draw` produces identical RGB for the same society, seed and canvas (`crates/arda-settle/tests/render.rs:9-44`, which also checks the crop stays within the canvas). The overview export and PNG encoding are not covered by that test.
-3. Determinism of town output: plans for every sample site are identical for the same seed (`crates/arda-town/tests/plan.rs:17-26`); blocks for the same window are identical (`crates/arda-town/tests/blocks.rs:63-69`). Fallback resolution hashes the placement's world square, so a tag query picks the same asset in every block (`fallback.rs:7-9`). No test invokes the `arda-town` binary.
+2. Determinism of the drawing: `render::draw` produces identical RGB for the same society, seed and canvas (overlay pages are pinned in `crates/arda-settle/tests/it/pinned.rs`). The overview export and PNG encoding are not covered by that test.
+3. Determinism of town output: plans for every sample site are identical for the same seed and blocks for the same window are identical (both pinned in `crates/arda-town/tests/it/pinned.rs`). Fallback resolution hashes the placement's world square, so a tag query picks the same asset in every block (`fallback.rs:7-9`). No test invokes the `arda-town` binary.
 4. Non-determinism by design: `arda-refine stats` prints wall-clock timings (`arda-refine.rs:147-158`); its counts and histogram depend only on refinement output (09 §hash). `arda-refine render` (09) also prints a timing (`arda-refine.rs:115-117`).
-5. Library summary ordering: grounds and kits in `BTreeMap` key order, roles sorted and de-duplicated, assets sorted by id, tags sorted (`library_dto.rs:108,123,128-143`); the body is fixed for the server's lifetime because the library is loaded once (`tactical/mod.rs:196`). Tested for content, not bytes (`crates/arda-server/tests/world_api/cells.rs:195-211`).
+5. Library summary ordering: grounds and kits in `BTreeMap` key order, roles sorted and de-duplicated, assets sorted by id, tags sorted (`library_dto.rs:108,123,128-143`); the body is fixed for the server's lifetime because the library is loaded once (`tactical/mod.rs:196`). The reply is pinned (`crates/arda-server/tests/it/table.rs`).
 6. Off-world positions never reach the overlay arithmetic (`guard.rs:29-48`).
-7. No test invokes the `arda-settle`, `arda-town` or `arda-refine` binaries: no `CARGO_BIN_EXE` use in those crates.
+7. No test invokes the `arda-settle` or `arda-town` binaries; `arda-refine render` is run by `crates/arda-refine/tests/it/stored.rs`.
 
 ## Outcomes & side effects
 

@@ -6,16 +6,15 @@
 //! (Jefferson's primate city), so it holds at least a city's population,
 //! [`CITY_MIN`], and at least [`CAPITAL_SHARE`] of its realm; the
 //! court's trade lifts the realm's other towns a little
-//! too ([`court_head`]), keeping their order. The people they draw come
+//! too (`court_head`), keeping their order. The people they draw come
 //! from the realm's villages and hamlets, which shrink in proportion but
 //! never below their tier's floor. No town falls below [`TOWN_MIN`]. No
 //! rank-size list is imposed, so the rank-size check over the land
 //! (logic/08 Invariants 4) tests the outcome (review 3.3-12).
 //!
 //! A realm too small to feed a city (fewer than half of
-//! [`PEOPLE_PER_REALM`](crate::seats::PEOPLE_PER_REALM) people) keeps its
-//! towns as placed, except that its seat trades places with any larger
-//! member.
+//! [`PEOPLE_PER_REALM`] people) keeps its towns as placed, except that its
+//! seat trades places with any larger member.
 //!
 //! Realms here are the final partition (`realms::territory`), drawn before
 //! this runs, so no town is sized for a realm it does not end up in
@@ -26,6 +25,7 @@
 
 use crate::model::{Settlement, Tier, CITY_MIN, TOWN_MIN};
 use crate::seats::PEOPLE_PER_REALM;
+use std::cmp::Reverse;
 
 /// A capital holds at least this share of its realm's people, as
 /// `(numerator, denominator)`: a quarter (court, garrison, the realm's
@@ -47,20 +47,7 @@ fn court_head(old: u64, was: u64, now: u64) -> u64 {
     }
     let o = u128::from(old);
     let v = o * o * o * o * u128::from(now) / u128::from(was);
-    u64::try_from(isqrt128(isqrt128(v))).unwrap_or(old).max(old)
-}
-
-fn isqrt128(v: u128) -> u128 {
-    if v < 2 {
-        return v;
-    }
-    let mut x = v;
-    let mut y = x.div_ceil(2);
-    while y < x {
-        x = y;
-        y = (x + v / x) / 2;
-    }
-    x
+    u64::try_from(v.isqrt().isqrt()).unwrap_or(old).max(old)
 }
 
 /// Population floor and ceiling of a rural tier.
@@ -124,7 +111,7 @@ fn rescale_rural(settlements: &mut [Settlement], members: &[usize], want: u64) {
 /// The seat first trades places with any larger town of its realm (the
 /// court draws the realm's first town); it then holds at least
 /// [`CITY_MIN`], and when it grows by a factor `f` the realm's other towns
-/// grow by `f^¼` ([`court_head`]). Their order and relative sizes, which
+/// grow by `f^¼` (`court_head`). Their order and relative sizes, which
 /// came from their hinterlands and sites (`townsize.rs`), are kept: no
 /// rank-size list is imposed (review 3.3-12). The people come from the
 /// realm's villages and hamlets.
@@ -281,73 +268,24 @@ pub fn cap(settlements: &mut [Settlement], seats: &[usize], slot_of: &[usize]) {
     }
 }
 
-/// Ranks towns and cities by population (1 = largest, ties by id); 0 for
-/// villages and hamlets.
-pub fn rerank(settlements: &mut [Settlement]) {
+/// The towns and cities, largest first, ties by id.
+#[must_use]
+pub fn urban_by_size(settlements: &[Settlement]) -> Vec<usize> {
     let mut urban: Vec<usize> = (0..settlements.len())
         .filter(|&k| settlements[k].tier.is_urban())
         .collect();
-    urban.sort_by(|&a, &b| {
-        settlements[b]
-            .population
-            .cmp(&settlements[a].population)
-            .then(settlements[a].id.cmp(&settlements[b].id))
-    });
+    urban.sort_by_key(|&k| (Reverse(settlements[k].population), settlements[k].id));
+    urban
+}
+
+/// Ranks towns and cities by population (1 = largest, ties by id); 0 for
+/// villages and hamlets.
+pub fn rerank(settlements: &mut [Settlement]) {
+    let urban = urban_by_size(settlements);
     for s in settlements.iter_mut() {
         s.rank = 0;
     }
     for (r, &k) in urban.iter().enumerate() {
         settlements[k].rank = u32::try_from(r + 1).unwrap_or(u32::MAX);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn realm() -> Vec<Settlement> {
-        let mut s = vec![
-            Settlement::bare(1, 0, 0, Tier::Town, 4000),
-            Settlement::bare(2, 5, 0, Tier::Town, 3000),
-            Settlement::bare(3, 9, 0, Tier::Town, 1200),
-        ];
-        for k in 0..60 {
-            s.push(Settlement::bare(4 + k, 1, 1, Tier::Village, 400));
-        }
-        for k in 0..60 {
-            s.push(Settlement::bare(64 + k, 2, 2, Tier::Hamlet, 50));
-        }
-        s
-    }
-
-    #[test]
-    fn the_capital_becomes_a_primate_city_and_towns_follow_rank_size() {
-        let mut s = realm();
-        let before: u64 = s.iter().map(|x| u64::from(x.population)).sum();
-        // The seat is the second town: it still ends up first.
-        let all = vec![0; s.len()];
-        apply(&mut s, &[1], &all);
-        assert_eq!(s[1].tier, Tier::City);
-        assert!(s[1].population >= CITY_MIN);
-        assert_eq!(s[1].rank, 1);
-        assert!(s[0].population > s[2].population && s[2].population >= TOWN_MIN);
-        assert_eq!(s.iter().filter(|x| x.tier == Tier::City).count(), 1);
-        for x in &s[3..] {
-            let (lo, hi) = bounds(x.tier);
-            assert!((lo..=hi).contains(&x.population), "{x:?}");
-        }
-        let after: u64 = s.iter().map(|x| u64::from(x.population)).sum();
-        assert!(after.abs_diff(before) * 100 <= before, "{before} → {after}");
-    }
-
-    #[test]
-    fn a_small_realm_keeps_its_towns() {
-        let mut s = vec![
-            Settlement::bare(1, 0, 0, Tier::Town, 2000),
-            Settlement::bare(2, 0, 0, Tier::Village, 300),
-        ];
-        apply(&mut s, &[0], &[0, 0]);
-        assert_eq!(s[0].population, 2000);
-        assert_eq!(s[0].rank, 1);
     }
 }

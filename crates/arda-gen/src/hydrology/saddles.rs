@@ -1,6 +1,8 @@
 //! Stream real physical saddle candidates between final receiver owners.
 
-use super::routing::{CellIndex, CellRecord, Extent, OutletKind, Receiver, RoutingStore};
+use super::routing::{
+    adjacent, CellIndex, CellRecord, Extent, OutletKind, Receiver, RoutingStore, DIRECTIONS,
+};
 
 /// A contracted topology node; Exterior is never a spatial endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -27,21 +29,6 @@ pub struct Saddle {
 }
 
 impl Saddle {
-    /// Pair-reduction order: owner pair, physical sill, then canonical real witnesses.
-    /// Keep the first record per owner pair after sorting by this key.
-    #[must_use]
-    pub fn key(self) -> (Node, Node, i32, u32, u32) {
-        let from = self.from.raw();
-        let to = self.to.map_or(u32::MAX, CellIndex::raw);
-        (
-            self.left,
-            self.right,
-            self.sill_mm,
-            from.min(to),
-            from.max(to),
-        )
-    }
-
     /// Fixed 24-byte private row; owner ordinals are scoped by the file's extent.
     #[must_use]
     pub fn encode(self) -> [u8; 24] {
@@ -58,8 +45,7 @@ impl Saddle {
         row
     }
 
-    /// Validates canonical nodes, endpoint adjacency and the absent-endpoint rim rule.
-    /// Source ownership and sill height are checked when generating the stream.
+    /// Decodes a row that is canonical in `extent`; see [`Self::is_canonical`].
     #[must_use]
     pub fn decode(row: [u8; 24], extent: Extent) -> Option<Self> {
         let raw = |i| u32::from_le_bytes([row[i], row[i + 1], row[i + 2], row[i + 3]]);
@@ -70,39 +56,57 @@ impl Saddle {
                 CellIndex::new(v, extent).map(Node::Closed)
             }
         };
-        let left = node(raw(0))?;
-        let right = node(raw(4))?;
-        let from = CellIndex::new(raw(12), extent)?;
-        let to = if raw(16) == u32::MAX {
-            None
-        } else {
-            Some(CellIndex::new(raw(16), extent)?)
-        };
-        if left >= right || row[20..] != [0; 4] {
-            return None;
-        }
-        let (x, y) = extent.coordinates(from);
-        match to {
-            Some(to) => {
-                let (a, b) = extent.coordinates(to);
-                if from == to || x.abs_diff(a) > 1 || y.abs_diff(b) > 1 {
-                    return None;
-                }
-            }
-            None => {
-                if right != Node::Exterior || !on_rim(extent, from)? {
-                    return None;
-                }
-            }
-        }
-        Some(Self {
-            left,
-            right,
+        let saddle = Self {
+            left: node(raw(0))?,
+            right: node(raw(4))?,
             sill_mm: i32::from_le_bytes([row[8], row[9], row[10], row[11]]),
-            from,
-            to,
-        })
+            from: CellIndex::new(raw(12), extent)?,
+            to: match raw(16) {
+                u32::MAX => None,
+                to => Some(CellIndex::new(to, extent)?),
+            },
+        };
+        (row[20..] == [0; 4] && saddle.is_canonical(extent)).then_some(saddle)
     }
+
+    /// Whether the nodes are modeled and ordered, the endpoints adjacent, and an
+    /// absent endpoint leaves through the rim. Source ownership and sill height
+    /// are checked when generating the stream.
+    #[must_use]
+    pub fn is_canonical(self, extent: Extent) -> bool {
+        let node = |n| match n {
+            Node::Closed(at) => extent.holds(at),
+            Node::Exterior => true,
+        };
+        let from = extent.cell(self.from);
+        self.left < self.right
+            && node(self.left)
+            && node(self.right)
+            && extent.holds(self.from)
+            && match self.to {
+                Some(to) => extent.holds(to) && adjacent(from, extent.cell(to)),
+                None => self.right == Node::Exterior && extent.on_rim(from),
+            }
+    }
+}
+
+/// Unique canonical order of the accepted witnesses: physical sill, packed
+/// owners, then packed endpoints; the exterior and an absent endpoint are last.
+#[must_use]
+pub fn edge_key(extent: Extent, edge: Saddle) -> (i32, u64, u64, u64, u64) {
+    let node = |n| match n {
+        Node::Closed(at) => extent.anchor_key(at),
+        Node::Exterior => u64::MAX,
+    };
+    let from = extent.anchor_key(edge.from);
+    let to = edge.to.map_or(u64::MAX, |at| extent.anchor_key(at));
+    (
+        edge.sill_mm,
+        node(edge.left),
+        node(edge.right),
+        from.min(to),
+        from.max(to),
+    )
 }
 
 /// Logical scan ceilings; disk reads and output bytes have independent stage limits.
@@ -112,17 +116,6 @@ pub struct Limits {
     pub reads: u64,
     /// Candidates submitted to the caller's bounded sink.
     pub candidates: u64,
-}
-impl Limits {
-    /// Conservative linear bounds without a full-grid label allocation.
-    #[must_use]
-    pub fn for_extent(extent: Extent) -> Self {
-        let n = u64::from(extent.cells());
-        Self {
-            reads: 10 * n,
-            candidates: 5 * n,
-        }
-    }
 }
 
 /// Completed logical work; failed sink/read operations are not a successful scan.
@@ -149,13 +142,6 @@ pub enum ScanError<Storage, Output> {
     /// The previously resolved owner is absent or is not a terminal.
     #[error("saddle scan found invalid resolved ownership")]
     InvalidOwnership,
-}
-
-fn on_rim(extent: Extent, at: CellIndex) -> Option<bool> {
-    let (x, y) = extent.coordinates(at);
-    let last = CellIndex::new(extent.cells() - 1, extent)?;
-    let (last_x, last_y) = extent.coordinates(last);
-    Some(x == 0 || y == 0 || x == last_x || y == last_y)
 }
 
 struct Pass<'a, S: RoutingStore> {
@@ -230,16 +216,10 @@ pub fn scan<S: RoutingStore, E>(
         limits,
         work: Work::default(),
     };
-    let last = CellIndex::new(extent.cells() - 1, extent).ok_or(ScanError::InvalidOwnership)?;
-    let (last_x, last_y) = extent.coordinates(last);
-    let width = last_x + 1;
-    for raw in 0..extent.cells() {
-        let at = CellIndex::new(raw, extent).ok_or(ScanError::InvalidOwnership)?;
+    for at in extent.indices() {
         let record = pass.read(at)?;
         let node = pass.node(at, record)?;
-        if matches!(node, Node::Closed(_))
-            && on_rim(extent, at).ok_or(ScanError::InvalidOwnership)?
-        {
+        if matches!(node, Node::Closed(_)) && extent.on_rim(extent.cell(at)) {
             pass.emit(
                 &mut sink,
                 Saddle {
@@ -251,18 +231,13 @@ pub fn scan<S: RoutingStore, E>(
                 },
             )?;
         }
-        let (x, y) = extent.coordinates(at);
-        for (dx, dy) in [(1_i64, 0_i64), (-1, 1), (0, 1), (1, 1)] {
-            let a = i64::from(x) + dx;
-            let b = i64::from(y) + dy;
-            if a < 0 || b < 0 || a > i64::from(last_x) || b > i64::from(last_y) {
+        // The later half of the directions visits each undirected adjacency once.
+        for direction in DIRECTIONS.len() / 2..DIRECTIONS.len() {
+            let Some(other) = extent.neighbor(at, direction) else {
                 continue;
-            }
-            let a = u32::try_from(a).map_err(|_| ScanError::InvalidOwnership)?;
-            let b = u32::try_from(b).map_err(|_| ScanError::InvalidOwnership)?;
-            let other = CellIndex::new(b * width + a, extent).ok_or(ScanError::InvalidOwnership)?;
-            let adjacent = pass.read(other)?;
-            let other_node = pass.node(other, adjacent)?;
+            };
+            let other_record = pass.read(other)?;
+            let other_node = pass.node(other, other_record)?;
             if node == other_node {
                 continue;
             }
@@ -276,7 +251,7 @@ pub fn scan<S: RoutingStore, E>(
                 Saddle {
                     left,
                     right,
-                    sill_mm: record.height().max(adjacent.height()),
+                    sill_mm: record.height().max(other_record.height()),
                     from,
                     to: Some(to),
                 },
@@ -284,154 +259,4 @@ pub fn scan<S: RoutingStore, E>(
         }
     }
     Ok(pass.work)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::routing::{self, MemoryPages};
-    use super::*;
-    use std::{collections::BTreeMap, convert::Infallible};
-
-    fn routed(w: u32, h: u32, heights: &[i32], marine: &[bool]) -> MemoryPages {
-        let extent = Extent::new(w, h).unwrap();
-        let mut pages = MemoryPages::new(extent, heights, marine, 64 * 1024 * 1024).unwrap();
-        routing::route_and_own(&mut pages, routing::Limits::for_extent(extent)).unwrap();
-        pages
-    }
-    fn edges(pages: &mut MemoryPages) -> Vec<Saddle> {
-        let mut result = Vec::new();
-        scan(pages, Limits::for_extent(pages.extent()), |e| {
-            result.push(e);
-            Ok::<_, Infallible>(())
-        })
-        .unwrap();
-        result
-    }
-    fn reduced(rows: &[Saddle]) -> BTreeMap<(Node, Node), Saddle> {
-        let mut out = BTreeMap::new();
-        for &row in rows {
-            out.entry((row.left, row.right))
-                .and_modify(|prior: &mut Saddle| {
-                    if row.key() < prior.key() {
-                        *prior = row;
-                    }
-                })
-                .or_insert(row);
-        }
-        out
-    }
-
-    #[test]
-    fn inward_rim_bowl_retains_its_actual_world_exit() {
-        let mut pages = routed(3, 3, &[5, 4, 5, 4, -2, 4, 5, 4, 5], &[false; 9]);
-        let extent = pages.extent();
-        let rows = edges(&mut pages);
-        assert_eq!(rows.len(), 8);
-        assert!(rows.iter().all(|row| row.to.is_none()));
-        let minimum = *reduced(&rows).values().next().unwrap();
-        assert_eq!(minimum.sill_mm, 4);
-        assert_eq!(minimum.from.raw(), 1);
-        assert_eq!(
-            minimum.left,
-            Node::Closed(CellIndex::new(4, extent).unwrap())
-        );
-        assert_eq!(minimum.right, Node::Exterior);
-    }
-
-    #[test]
-    fn equal_sill_pair_reduction_keeps_actual_canonical_witness() {
-        let heights = [8, 8, 8, 8, 8, 8, 0, 3, 1, 8, 8, 8, 8, 8, 8];
-        let mut pages = routed(5, 3, &heights, &[false; 15]);
-        let rows = edges(&mut pages);
-        let mut reverse = rows.clone();
-        reverse.reverse();
-        assert_eq!(reduced(&rows), reduced(&reverse));
-        let closed: Vec<_> = reduced(&rows)
-            .into_values()
-            .filter(|r| matches!(r.right, Node::Closed(_)))
-            .collect();
-        assert_eq!(closed.len(), 1);
-        assert_eq!(closed[0].sill_mm, 3);
-        assert_eq!((closed[0].from.raw(), closed[0].to.unwrap().raw()), (7, 8));
-        for row in rows {
-            assert_eq!(Saddle::decode(row.encode(), pages.extent()), Some(row));
-        }
-    }
-
-    #[test]
-    fn no_fake_exterior_coordinate_and_corrupt_rows_are_refused() {
-        let mut pages = routed(3, 3, &[5, 4, 5, 4, -2, 4, 5, 4, 5], &[false; 9]);
-        let extent = pages.extent();
-        let row = edges(&mut pages)[0];
-        let mut bytes = row.encode();
-        bytes[12..16].copy_from_slice(&4_u32.to_le_bytes());
-        assert!(Saddle::decode(bytes, extent).is_none());
-        let mut bytes = row.encode();
-        bytes[20] = 1;
-        assert!(Saddle::decode(bytes, extent).is_none());
-        let mut bytes = row.encode();
-        bytes[16..20].copy_from_slice(&99_u32.to_le_bytes());
-        assert!(Saddle::decode(bytes, extent).is_none());
-    }
-
-    #[test]
-    fn open_ocean_owners_collapse_without_losing_real_land_witnesses() {
-        let mut pages = routed(
-            5,
-            3,
-            &[0, 8, 8, 8, 8, 0, 3, 1, 2, 8, 0, 8, 8, 8, 8],
-            &[
-                true, false, false, false, false, true, false, false, false, false, true, false,
-                false, false, false,
-            ],
-        );
-        let rows = edges(&mut pages);
-        assert!(rows.iter().all(|r| matches!(r.left, Node::Closed(_))));
-        assert!(rows
-            .iter()
-            .any(|r| r.to.is_some() && r.right == Node::Exterior));
-        assert!(reduced(&rows).values().any(|r| r.sill_mm == 3));
-    }
-
-    #[test]
-    fn incomplete_owners_and_limits_abort_before_output() {
-        let extent = Extent::new(3, 3).unwrap();
-        let mut unowned = MemoryPages::new(extent, &[1; 9], &[false; 9], 64 * 1024).unwrap();
-        assert!(matches!(
-            scan(&mut unowned, Limits::for_extent(extent), |_| Ok::<
-                _,
-                Infallible,
-            >(
-                ()
-            )),
-            Err(ScanError::InvalidOwnership)
-        ));
-        let mut pages = routed(3, 3, &[5, 4, 5, 4, -2, 4, 5, 4, 5], &[false; 9]);
-        assert!(matches!(
-            scan(
-                &mut pages,
-                Limits {
-                    reads: 0,
-                    candidates: 100
-                },
-                |_| Ok::<_, Infallible>(())
-            ),
-            Err(ScanError::WorkLimit)
-        ));
-        assert!(matches!(
-            scan(
-                &mut pages,
-                Limits {
-                    reads: 100,
-                    candidates: 0
-                },
-                |_| Ok::<_, Infallible>(())
-            ),
-            Err(ScanError::WorkLimit)
-        ));
-        assert!(matches!(
-            scan(&mut pages, Limits::for_extent(extent), |_| Err("full sink")),
-            Err(ScanError::Output("full sink"))
-        ));
-    }
 }

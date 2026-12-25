@@ -88,18 +88,6 @@ impl RiverWater {
         Self { pieces, tiles }
     }
 
-    /// Every piece of the channel cells of `cells`.
-    ///
-    /// # Errors
-    /// A world layer failed to read.
-    pub fn of_cells(src: &dyn Source, cells: &[CellKey]) -> Result<Self, RefineError> {
-        let mut all = Vec::new();
-        for &c in cells {
-            all.extend(cell_channels(src, c)?);
-        }
-        Ok(Self::new(all))
-    }
-
     /// The pieces.
     pub fn pieces(&self) -> impl Iterator<Item = &Piece> {
         self.pieces.iter().map(|(p, _)| p)
@@ -128,37 +116,5 @@ impl RiverWater {
                     }
                 })
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::block::refine;
-    use crate::context::N;
-    use crate::synthetic::{world, RIVER_CELL};
-
-    #[test]
-    fn river_water_matches_the_refined_blocks() {
-        let src = world(7);
-        let mut checked = 0;
-        for c in [RIVER_CELL, RIVER_CELL.offset(0, -1), CellKey::new(10, 5)] {
-            let cells: Vec<CellKey> = (-1..=1)
-                .flat_map(|dy| (-1..=1).map(move |dx| c.offset(dx, dy)))
-                .collect();
-            let water = RiverWater::of_cells(&src, &cells).unwrap();
-            let block = refine(&src, c).unwrap();
-            for y in 0..N {
-                for x in 0..N {
-                    let (gx, gy) = (c.x * N + x, c.y * N + y);
-                    if water.is_water(gx, gy) {
-                        checked += 1;
-                        let k = usize::try_from(y * N + x).unwrap();
-                        assert!(block.depth_ft[k] > 0, "square {gx},{gy} is river water");
-                    }
-                }
-            }
-        }
-        assert!(checked > 0, "the synthetic world has rivers");
     }
 }

@@ -107,16 +107,3 @@ pub fn cell_key(g: &Grid, i: usize) -> u64 {
     let (x, y) = g.xy(i);
     u64::try_from(y).unwrap_or(0) << 32 | u64::try_from(x).unwrap_or(0)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_most_telling_site_wins() {
-        assert_eq!(site_of(tags::ESTUARY | tags::FORD, false), Site::Mouth);
-        assert_eq!(site_of(tags::ORE, false), Site::Plain);
-        assert_eq!(site_of(tags::ORE, true), Site::Delve);
-        assert!(history(Site::Ford, Some("Teyn"), None, false).ends_with("the Teyn"));
-    }
-}

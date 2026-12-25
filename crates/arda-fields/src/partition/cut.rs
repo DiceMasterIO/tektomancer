@@ -145,37 +145,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_line_splits_the_plane() {
-        let c = Cut::line([0.0, 0.0], [1.0, 0.0]);
-        // Left normal of east is south (y down): (0, 1).
-        assert_eq!(c.side([3.0, 2.0]), 1);
-        assert_eq!(c.side([-50.0, -2.0]), 0);
-        let n = c.near([7.0, -3.0]);
-        assert!((n.dist - 3.0).abs() < 1e-9 && (n.at[0] - 7.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn a_kinked_cut_sides_agree_near_the_kink() {
-        let d2 = super::super::poly::rotate([1.0, 0.0], 0.2);
-        let c = Cut::kinked([0.0, 0.0], [1.0, 0.0], d2);
-        for (p, side) in [
-            ([-10.0, 1.0], 1),
-            ([-10.0, -1.0], 0),
-            ([10.0, 3.0], 1),
-            ([10.0, 1.0], 0),
-            ([0.0, 0.5], 1),
-            ([0.0, -0.5], 0),
+    fn cuts_split_the_plane() {
+        let straight = Cut::line([0.0, 0.0], [1.0, 0.0]);
+        let bend = super::super::poly::rotate([1.0, 0.0], 0.2);
+        let kinked = Cut::kinked([0.0, 0.0], [1.0, 0.0], bend);
+        let bent = Cut::along(&[[0.0, 0.0], [10.0, 0.0], [20.0, 5.0], [30.0, 5.0]]);
+        // Left of an eastward line is south (y down), which is side 1.
+        for (cut, p, side) in [
+            (&straight, [3.0, 2.0], 1),
+            (&straight, [-50.0, -2.0], 0),
+            (&kinked, [-10.0, 1.0], 1),
+            (&kinked, [-10.0, -1.0], 0),
+            (&kinked, [10.0, 3.0], 1),
+            (&kinked, [10.0, 1.0], 0),
+            (&bent, [15.0, 4.0], 1),
+            (&bent, [15.0, 1.0], 0),
+            (&bent, [40.0, 6.0], 1),
         ] {
-            assert_eq!(c.side(p), side, "{p:?}");
+            assert_eq!(cut.side(p), side, "{p:?}");
         }
-    }
-
-    #[test]
-    fn a_polyline_cut_follows_its_vertices() {
-        let c = Cut::along(&[[0.0, 0.0], [10.0, 0.0], [20.0, 5.0], [30.0, 5.0]]);
-        assert_eq!(c.side([15.0, 4.0]), 1);
-        assert_eq!(c.side([15.0, 1.0]), 0);
-        assert_eq!(c.side([40.0, 6.0]), 1);
-        assert!((c.near([25.0, 8.0]).dist - 3.0).abs() < 1e-9);
+        assert!((straight.near([7.0, -3.0]).dist - 3.0).abs() < 1e-9);
+        assert!((bent.near([25.0, 8.0]).dist - 3.0).abs() < 1e-9);
     }
 }

@@ -2,16 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { describeError, type ArdaClient, type ImageMeta } from "../api/client.ts";
 import { groundKeys, squareAt, withGround, type TacticalLayoutDto, type TacticalLayouts } from "../api/tactical.ts";
 import { CacheCorner } from "../components/CacheCorner.tsx";
+import { Checkbox } from "../components/Checkbox.tsx";
+import { PpsqSelect } from "../components/PpsqSelect.tsx";
 import { useImageLog } from "../imageLog.ts";
 import { SquareInfo, SquareReadout } from "../components/SquareInfo.tsx";
 import { TacticalMap, type SquareRef } from "../components/TacticalMap.tsx";
 import { squareLabel } from "../geo/coords.ts";
 import { tacticalPyramid } from "../geo/tacticalTiles.ts";
+import { hashQuery } from "../hash.ts";
 import { useAsync, whileLive } from "../hooks.ts";
 import { editMarks, pointerMarks } from "../render/tacticalOverlay.ts";
 
 function layoutFromHash(): string | null {
-  return new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("layout");
+  return hashQuery().get("layout");
 }
 
 interface Loaded {
@@ -172,32 +175,17 @@ function Editor({
               ))}
             </select>
           </label>
-          <label>
-            px/square{" "}
-            <select
-              value={ppsq}
-              onChange={(e) => {
-                setResult({ state: "busy" });
-                setPpsq(Number(e.target.value));
-              }}
-            >
-              {listing.ppsq_options.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={grid}
-              onChange={(e) => {
-                setGrid(e.target.checked);
-              }}
-            />{" "}
+          <PpsqSelect
+            value={ppsq}
+            options={listing.ppsq_options}
+            onChange={(p) => {
+              setResult({ state: "busy" });
+              setPpsq(p);
+            }}
+          />
+          <Checkbox checked={grid} onChange={setGrid}>
             5-ft grid
-          </label>
+          </Checkbox>
           <span className="muted">
             {result.state === "busy" && "rendering…"}
             {result.state === "ok" &&

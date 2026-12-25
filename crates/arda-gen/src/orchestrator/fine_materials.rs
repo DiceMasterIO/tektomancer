@@ -9,6 +9,10 @@ use crate::noise::value_noise;
 use arda_core::biome::{climate, ground};
 use arda_core::{AreaCells, AreaCoord, Cell, CellCoord, Cover, TerrainKind, AREA_CELLS};
 
+/// Seeds of the broad and local waves of soil patchiness, for every recipe.
+pub(super) const SEED_BROAD: u64 = 0x6c41_1f7e_8bce_029d;
+pub(super) const SEED_LOCAL: u64 = 0xc193_4af2_119b_6e7d;
+
 /// Populate material fields (moisture, wetness, canopy, cover) for legacy
 /// terrain and fine recipe >= 4. Recipe 9 and later use the shared
 /// climate-to-biome rules at the world's latitude ([`super::ecology9`]);
@@ -61,8 +65,8 @@ fn derive(cell: &mut Cell, seed: u64, gx: i32, gy: i32) {
     // Keep those measurements in the saved cell, but do not paint them across
     // the vegetation map. Slowly varying soil patchiness is independent of
     // routing and remains continuous at area boundaries.
-    let broad = value_noise(seed ^ 0x6c41_1f7e_8bce_029d, gx, gy, 128);
-    let local = value_noise(seed ^ 0xc193_4af2_119b_6e7d, gx, gy, 40);
+    let broad = value_noise(seed ^ SEED_BROAD, gx, gy, 128);
+    let local = value_noise(seed ^ SEED_LOCAL, gx, gy, 40);
     let soil_variation = broad * 18 / 32_768 + local * 8 / 32_768;
     // Zero marks older cells without ecology. An arid recipe-4 land cell uses
     // one so Atlas still displays dry ground rather than its old green tint.
@@ -95,144 +99,47 @@ fn derive(cell: &mut Cell, seed: u64, gx: i32, gy: i32) {
     };
     let canopy = (potential + patch * temperature_limit * water_limit / (255 * 255) + shade_bonus)
         .clamp(0, 255);
-    cell.forest_density = u8::try_from(canopy).unwrap_or(u8::MAX);
 
     let height_m = cell.height.raw() / 1_000;
-    cell.cover =
+    let barren =
         if height_m > ground::ICE_V8_HEIGHT_M && cell.temperature.raw() < ground::ICE_V8_CENTI {
-            Cover::Ice
+            Some(Cover::Ice)
         } else if cell.slope_milli_deg > ground::ROCK_V8_MILLI
             || (cell.slope_milli_deg > ground::COLD_ROCK_V8_MILLI
                 && cell.temperature.raw() < ground::COLD_ROCK_V8_CENTI)
         {
-            Cover::Rock
-        } else if cell.cover == Cover::Marsh && cell.moisture >= ground::MARSH_MOISTURE {
-            Cover::Marsh
-        } else if moisture_index_q8 < ground::BARE_BELOW_Q8 {
-            Cover::Bare
-        } else if canopy >= ground::FOREST_CANOPY {
-            Cover::Forest
-        } else if moisture_index_q8 < ground::SCRUB_BELOW_Q8
-            && cell.temperature.raw() > ground::SCRUB_ABOVE_CENTI
-        {
-            Cover::Scrub
+            Some(Cover::Rock)
         } else {
-            Cover::Grass
+            None
         };
+    settle(cell, barren, moisture_index_q8, canopy);
+}
+
+/// Stores the canopy and cover of a land cell: `barren` ice or rock, which
+/// keeps no canopy, or else what the climate grows there.
+pub(super) fn settle(cell: &mut Cell, barren: Option<Cover>, moisture_index_q8: i32, canopy: i32) {
+    if let Some(cover) = barren {
+        cell.cover = cover;
+        cell.forest_density = 0;
+        return;
+    }
     // Floodplain marsh keeps its canopy: riparian ground is among the greenest
     // on a plain, and marsh ownership steps with D8 height above the river.
-    if matches!(cell.cover, Cover::Ice | Cover::Rock) {
-        cell.forest_density = 0;
-    }
+    cell.forest_density = u8::try_from(canopy.clamp(0, 255)).unwrap_or(u8::MAX);
+    cell.cover = if cell.cover == Cover::Marsh && cell.moisture >= ground::MARSH_MOISTURE {
+        Cover::Marsh
+    } else if moisture_index_q8 < ground::BARE_BELOW_Q8 {
+        Cover::Bare
+    } else if canopy >= ground::FOREST_CANOPY {
+        Cover::Forest
+    } else if moisture_index_q8 < ground::SCRUB_BELOW_Q8
+        && cell.temperature.raw() > ground::SCRUB_ABOVE_CENTI
+    {
+        Cover::Scrub
+    } else {
+        Cover::Grass
+    };
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use arda_core::{HeightMm, RainfallMm, TempCentiC};
-
-    fn plain(rainfall: u16) -> Cell {
-        Cell {
-            terrain: TerrainKind::Land,
-            height: HeightMm::new(250_000),
-            slope_milli_deg: 120,
-            temperature: TempCentiC::new(1_000),
-            rainfall: RainfallMm::new(rainfall),
-            drainage_area_cells: 4,
-            height_above_river_dm: 200,
-            ..Cell::default()
-        }
-    }
-
-    #[test]
-    fn fine_plain_wetness_has_headroom() {
-        let mut c = plain(600);
-        derive(&mut c, 42, 100, 200);
-        assert!((80..220).contains(&c.wetness));
-        assert!(c.moisture > 0);
-    }
-
-    #[test]
-    fn rainfall_changes_plant_water_and_cover() {
-        let mut dry = plain(260);
-        let mut wet = plain(950);
-        derive(&mut dry, 42, 100, 200);
-        derive(&mut wet, 42, 100, 200);
-        assert!(wet.moisture > dry.moisture);
-        assert!(wet.forest_density > dry.forest_density);
-    }
-
-    #[test]
-    fn routing_ownership_does_not_make_polygonal_ecology_on_flat_ground() {
-        let mut headwater = plain(600);
-        let mut trunk = headwater;
-        trunk.drainage_area_cells = 65_536;
-        trunk.height_above_river_dm = 0;
-        derive(&mut headwater, 42, 100, 200);
-        derive(&mut trunk, 42, 100, 200);
-        assert_ne!(headwater.wetness, trunk.wetness);
-        assert_eq!(headwater.moisture, trunk.moisture);
-        assert_eq!(headwater.forest_density, trunk.forest_density);
-        assert_eq!(headwater.cover, trunk.cover);
-    }
-
-    #[test]
-    fn floodplain_marsh_keeps_the_surrounding_canopy() {
-        // Marsh ownership follows per-cell D8 height above the river. Removing
-        // canopy there painted pale stair-stepped strips along plain rivers.
-        let mut dry = plain(600);
-        let mut marsh = dry;
-        marsh.cover = Cover::Marsh;
-        derive(&mut dry, 42, 100, 200);
-        derive(&mut marsh, 42, 100, 200);
-        assert_eq!(marsh.cover, Cover::Marsh);
-        assert!(marsh.forest_density > 0);
-        assert_eq!(marsh.forest_density, dry.forest_density);
-    }
-
-    #[test]
-    fn crossing_whole_degree_does_not_create_an_ecology_edge() {
-        let mut below = plain(600);
-        let mut above = below;
-        below.temperature = TempCentiC::new(999);
-        above.temperature = TempCentiC::new(1_000);
-        derive(&mut below, 42, 100, 200);
-        derive(&mut above, 42, 100, 200);
-        assert!(below.moisture.abs_diff(above.moisture) <= 1);
-        assert!(below.forest_density.abs_diff(above.forest_density) <= 1);
-    }
-
-    #[test]
-    fn arid_plain_is_bare_before_scrub_is_considered() {
-        let mut arid = plain(100);
-        derive(&mut arid, 42, 100, 200);
-        assert_eq!(arid.cover, Cover::Bare);
-    }
-
-    #[test]
-    fn absolute_patch_coordinates_are_repeatable() {
-        let mut first = plain(650);
-        let mut second = first;
-        derive(&mut first, 42, 511, 912);
-        derive(&mut second, 42, 511, 912);
-        assert_eq!(first, second);
-    }
-
-    #[test]
-    fn moderate_climate_forms_forest_and_clearings_at_map_scale() {
-        let mut forest = 0;
-        let mut low = u8::MAX;
-        let mut high = 0;
-        for y in (0..512).step_by(4) {
-            for x in (0..512).step_by(4) {
-                let mut c = plain(600);
-                derive(&mut c, 42, x, y);
-                forest += usize::from(c.cover == Cover::Forest);
-                low = low.min(c.forest_density);
-                high = high.max(c.forest_density);
-            }
-        }
-        assert!(forest > 1_638 && forest < 14_746, "forest cells: {forest}");
-        assert!(high - low > 75, "canopy range: {low}..{high}");
-    }
-}
+mod tests;

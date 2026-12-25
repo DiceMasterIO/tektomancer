@@ -15,105 +15,96 @@ Headings. A type name that occurs in more than one crate is written bare for one
 
 ## Entities
 
-Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is in the ts-rs export list (`crates/arda-server/src/bindings.rs:99`) and has a committed generated TypeScript file; `society/...` paths are under a world directory; "read view" means a crate-local deserialisation of another crate's file.
+Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is in the ts-rs export list (`crates/arda-server/src/bindings.rs:87`) and has a committed generated TypeScript file; `society/...` paths are under a world directory; "read view" means a crate-local deserialisation of another crate's file.
 
 | Name | Definition site | Storage | Purpose |
 |---|---|---|---|
-| TerrainKind | `crates/arda-core/src/cell.rs:11` | `areas/AX_AY/cells.bin` (u8 code) | Whether a cell is sea, dry land, or lake surface. |
-| Cover | `crates/arda-core/src/cell.rs:37` | `areas/AX_AY/cells.bin` (u8 code) | Dominant ground cover (`logic/02` vegetation). |
-| RoadClass | `crates/arda-core/src/cell.rs:75` | `areas/AX_AY/cells.bin` (u8 code) | Road class crossing a cell (`logic/02` roads). |
-| Cell | `crates/arda-core/src/cell.rs:103` | areas/*/cells.bin | Everything the finished map knows about one 100 m cell. |
+| TerrainKind | `crates/arda-core/src/cell.rs:12` | `areas/AX_AY/cells.bin` (u8 code) | Whether a cell is sea, dry land, or lake surface. |
+| Cover | `crates/arda-core/src/cell.rs:27` | `areas/AX_AY/cells.bin` (u8 code) | Dominant ground cover (`logic/02` vegetation). |
+| RoadClass | `crates/arda-core/src/cell.rs:50` | `areas/AX_AY/cells.bin` (u8 code) | Road class crossing a cell (`logic/02` roads). |
+| Cell | `crates/arda-core/src/cell.rs:66` | areas/*/cells.bin | Everything the finished map knows about one 100 m cell. |
 | SizeKm | `crates/arda-core/src/config.rs:17` | `world.json` | Continent extent in kilometres (`mockup/01` `--size`). |
 | LatitudeBand | `crates/arda-core/src/config.rs:34` | `world.json` | The latitude belt the continent sits in (`logic/01` §Q6). |
 | GenerateConfig | `crates/arda-core/src/config.rs:54` | `world.json` | A validated generation request. |
-| ClimateRegime | `crates/arda-core/src/continent.rs:10` | `continent/overview.bin` | Climate regime of a 1 km cell (`logic/01` §Q6: band position and elevation). |
-| ContinentCell | `crates/arda-core/src/continent.rs:38` | continent/overview.bin | One 1 km cell of the persisted continent grid (feature 02 §Q6). |
-| ContinentOverview | `crates/arda-core/src/continent.rs:58` | continent/overview.bin | The whole persisted 1 km grid, row-major. |
-| ContinentRiver | `crates/arda-core/src/continent.rs:70` | continent/objects.bin | A continent-scale river (`logic/01` §Q7): catchment above the feature-02 threshold, whole course at 1 km resolution. |
-| ContinentObjects | `crates/arda-core/src/continent.rs:87` | continent/objects.bin | Every object stored in `continent/objects.bin`. |
+| ClimateRegime | `crates/arda-core/src/continent.rs:11` | `continent/overview.bin` | Climate regime of a 1 km cell (`logic/01` §Q6: band position and elevation). |
+| ContinentCell | `crates/arda-core/src/continent.rs:27` | continent/overview.bin | One 1 km cell of the persisted continent grid (feature 02 §Q6). |
+| ContinentOverview | `crates/arda-core/src/continent.rs:47` | continent/overview.bin | The whole persisted 1 km grid, row-major. |
+| ContinentRiver | `crates/arda-core/src/continent.rs:59` | continent/objects.bin | A continent-scale river (`logic/01` §Q7): catchment above the feature-02 threshold, whole course at 1 km resolution. |
+| ContinentObjects | `crates/arda-core/src/continent.rs:76` | continent/objects.bin | Every object stored in `continent/objects.bin`. |
 | AreaCoord | `crates/arda-core/src/coords.rs:23` | in-memory | Index of a 51.2 km area tile within the continent. |
 | CellCoord | `crates/arda-core/src/coords.rs:46` | in-memory | Index of a 100 m cell within one area tile. |
 | KmCoord | `crates/arda-core/src/coords.rs:88` | in-memory | Index of a 1 km cell within the continent working grid. |
-| GlobalCell | `crates/arda-core/src/coords.rs:135` | global hydrology and area geometry | Absolute coordinate on the shared 100 m terrain grid. |
-| HeightMm | `crates/arda-core/src/fixed.rs:9` | in-memory | Elevation in millimetres above sea level; negative below. |
-| TempCentiC | `crates/arda-core/src/fixed.rs:36` | in-memory | Temperature in hundredths of a degree Celsius. |
-| RainfallMm | `crates/arda-core/src/fixed.rs:60` | in-memory | Annual rainfall in millimetres. |
-| DischargeMilli | `crates/arda-core/src/fixed.rs:78` | in-memory | River discharge in thousandths of a cubic metre per second. |
+| GlobalCell | `crates/arda-core/src/coords.rs:108` | global hydrology and area geometry | Absolute coordinate on the shared 100 m terrain grid. |
+| HeightMm | `crates/arda-core/src/fixed.rs:26` | in-memory | Elevation in millimetres above sea level; negative below. |
+| TempCentiC | `crates/arda-core/src/fixed.rs:47` | in-memory | Temperature in hundredths of a degree Celsius. |
+| RainfallMm | `crates/arda-core/src/fixed.rs:65` | in-memory | Annual rainfall in millimetres. |
+| DischargeMilli | `crates/arda-core/src/fixed.rs:83` | in-memory | River discharge in thousandths of a cubic metre per second. |
 | AreaCells (arda-core) | `crates/arda-core/src/formats/cells.rs:24` | areas/*/cells.bin | One area tile's full cell grid, row-major. |
-| TableSpan | `crates/arda-core/src/formats/hydrology.rs:350` | hydrology/basins.bin | Range measured in records, not byte offsets. |
-| BasinNodeRow | `crates/arda-core/src/formats/hydrology.rs:372` | hydrology/basins.bin | Fixed basin row; its children remain in a separately streamed ID table. |
+| TableSpan | `crates/arda-core/src/formats/hydrology.rs:349` | hydrology/basins.bin | Range measured in records, not byte offsets. |
+| BasinNodeRow | `crates/arda-core/src/formats/hydrology.rs:371` | hydrology/basins.bin | Fixed basin row; its children remain in a separately streamed ID table. |
 | TableKind | `crates/arda-core/src/formats/hydrology/table.rs:10` | each `hydrology/*.bin` header | Stable format-4 table tags. |
 | TableHeader | `crates/arda-core/src/formats/hydrology/table.rs:127` | each hydrology/*.bin table | The explicit 32-byte global table header. |
 | ValidationStats | `crates/arda-core/src/formats/manifest.rs:16` | `world.json` | Plausibility statistics printed by `generate` and stored for `load` (`logic/01` step 9, `mockup/01` validation footer). |
 | FineTerrainDescriptor | `crates/arda-core/src/formats/manifest.rs:35` | `world.json` | Identity of an optional canonical fine terrain layer. |
 | Manifest | `crates/arda-core/src/formats/manifest.rs:67` | `world.json` | Everything needed to identify, verify, or regenerate a world. |
-| ShoreClass | `crates/arda-core/src/formats/shore.rs:29` | `terrain/shore.bin` | The kind of shore a 100 m cell belongs to (goals 15 and 16). |
-| IslandCause | `crates/arda-core/src/formats/shore.rs:76` | `terrain/shore.bin` | Why an island exists (goal 17). |
-| LandformKind | `crates/arda-core/src/formats/shore.rs:104` | `terrain/shore.bin` | A closed basin, a plateau or a glacial trough of the landform audit. |
-| LandformCause | `crates/arda-core/src/formats/shore.rs:129` | `terrain/shore.bin` | The geological reason for a landform (goal 6). |
-| Landform | `crates/arda-core/src/formats/shore.rs:165` | `terrain/shore.bin` | One audited landform. |
-| Island | `crates/arda-core/src/formats/shore.rs:182` | `terrain/shore.bin` | One island of the census. |
-| ShoreLayer | `crates/arda-core/src/formats/shore.rs:197` | `terrain/shore.bin` | Shore classes on a regular grid plus the island census. |
-| TerminalId | `crates/arda-core/src/hydrology.rs:20` | typed in-memory identity | Stable identity of a physical routing terminal. |
-| BasinId | `crates/arda-core/src/hydrology.rs:24` | global/area records and child table | Stable identity of a coalesced physical basin node. |
-| ReachId | `crates/arda-core/src/hydrology.rs:28` | global/area records | Directed reach identity, with bit 63 reserved for physical terminals without a step. |
-| JunctionId | `crates/arda-core/src/hydrology.rs:32` | receiving-account records | Physical dry junction identity: packed global (y,x), without a separate table. |
-| CatchmentId | `crates/arda-core/src/hydrology.rs:103` | global/area records | Stable identity of an immutable contributing catchment. |
-| Litres | `crates/arda-core/src/hydrology.rs:109` | annual hydrology records | Exact nonnegative water volume; one millimetre over one 100 m cell is 10,000 L. |
-| HydrologyDomain | `crates/arda-core/src/hydrology.rs:130` | hydrology/metadata.bin; World | Domain union includes requested fringe and any existing exported overshoot. |
-| CrossingId | `crates/arda-core/src/hydrology.rs:144` | global/area crossing records | Canonical crossing pair uses GlobalCell derived Ord (x, then y). |
-| ReceivingAccount | `crates/arda-core/src/hydrology.rs:153` | global/area water records | Immediate downstream destination of a directed water transfer. |
-| SpillConnection | `crates/arda-core/src/hydrology.rs:168` | basin/lake/catchment records | Actual D8 neighboring cells witnessing a physical spill, oriented from the spilling source. |
-| BasinNode | `crates/arda-core/src/hydrology.rs:184` | bounded in-memory API view | Zero-capacity equal-height join chains have already been coalesced. |
-| AnnualWaterBalance | `crates/arda-core/src/hydrology.rs:202` | hydrology/metadata.bin | Whole-domain annual balance after every internal transfer cancels. |
-| GlobalLake | `crates/arda-core/src/hydrology.rs:221` | hydrology/lakes.bin; area context | One actual connected positive-depth component in the annual representative. |
-| AnnualCatchment | `crates/arda-core/src/hydrology.rs:240` | hydrology/catchments.bin; area context | Compact immutable contributing-owner identity, with no simulated reservoir state. |
-| GlobalReach | `crates/arda-core/src/hydrology.rs:259` | hydrology/reaches.bin; area context | One annual discharge authority shared by every fragment of a course. |
-| SharedCrossing | `crates/arda-core/src/hydrology.rs:281` | hydrology/crossings.bin; area context | Both neighboring areas reference/copy this canonical directed record. |
-| ChannelEdge | `crates/arda-core/src/hydrology.rs:305` | area objects channel section | Saved render geometry derived exclusively from solved global courses. |
-| AreaHydrologyReferences | `crates/arda-core/src/hydrology.rs:320` | bounded in-memory API view | Per-area lookup table, with full records stored once in global tables. |
-| AreaHydrologyContext | `crates/arda-core/src/hydrology.rs:333` | area objects global section | Exact relevant copies let an area explain saved water without neighbor reads. |
-| HydrologyMetadata | `crates/arda-core/src/hydrology.rs:359` | hydrology/metadata.bin | Persisted root metadata; large tables stream in separate checked sections. |
-| Terminus | `crates/arda-core/src/objects.rs:14` | `areas/AX_AY/objects.bin` | How a river segment stops. |
-| RiverSegment | `crates/arda-core/src/objects.rs:49` | areas/*/objects.bin | One watercourse reach: source or junction, downstream to the next junction, the sea, a lake, or the tile edge (artifact, Water). |
-| Lake | `crates/arda-core/src/objects.rs:70` | areas/*/objects.bin | A body of inland standing water (artifact, Relief and Water). |
-| AreaObjects | `crates/arda-core/src/objects.rs:90` | areas/*/objects.bin | Every object stored alongside one area's cells. |
+| ShoreClass | `crates/arda-core/src/formats/shore.rs:32` | `terrain/shore.bin` | The kind of shore a 100 m cell belongs to (goals 15 and 16). |
+| IslandCause | `crates/arda-core/src/formats/shore.rs:57` | `terrain/shore.bin` | Why an island exists (goal 17). |
+| LandformKind | `crates/arda-core/src/formats/shore.rs:73` | `terrain/shore.bin` | A closed basin, a plateau or a glacial trough of the landform audit. |
+| LandformCause | `crates/arda-core/src/formats/shore.rs:87` | `terrain/shore.bin` | The geological reason for a landform (goal 6). |
+| Landform | `crates/arda-core/src/formats/shore.rs:108` | `terrain/shore.bin` | One audited landform. |
+| Island | `crates/arda-core/src/formats/shore.rs:125` | `terrain/shore.bin` | One island of the census. |
+| ShoreLayer | `crates/arda-core/src/formats/shore.rs:140` | `terrain/shore.bin` | Shore classes on a regular grid plus the island census. |
+| TerminalId | `crates/arda-core/src/hydrology.rs:9` | typed in-memory identity | Stable identity of a physical routing terminal. |
+| BasinId | `crates/arda-core/src/hydrology.rs:20` | global/area records and child table | Stable identity of a coalesced physical basin node. |
+| ReachId | `crates/arda-core/src/hydrology.rs:24` | global/area records | Directed reach identity, with bit 63 reserved for physical terminals without a step. |
+| JunctionId | `crates/arda-core/src/hydrology.rs:28` | receiving-account records | Physical dry junction identity: packed global (y,x), without a separate table. |
+| CatchmentId | `crates/arda-core/src/hydrology.rs:99` | global/area records | Stable identity of an immutable contributing catchment. |
+| Litres | `crates/arda-core/src/hydrology.rs:105` | annual hydrology records | Exact nonnegative water volume; one millimetre over one 100 m cell is 10,000 L. |
+| HydrologyDomain | `crates/arda-core/src/hydrology.rs:126` | hydrology/metadata.bin; World | Domain union includes requested fringe and any existing exported overshoot. |
+| CrossingId | `crates/arda-core/src/hydrology.rs:140` | global/area crossing records | Canonical crossing pair uses GlobalCell derived Ord (x, then y). |
+| ReceivingAccount | `crates/arda-core/src/hydrology.rs:149` | global/area water records | Immediate downstream destination of a directed water transfer. |
+| SpillConnection | `crates/arda-core/src/hydrology.rs:164` | basin/lake/catchment records | Actual D8 neighboring cells witnessing a physical spill, oriented from the spilling source. |
+| AnnualWaterBalance | `crates/arda-core/src/hydrology.rs:178` | hydrology/metadata.bin | Whole-domain annual balance after every internal transfer cancels. |
+| GlobalLake | `crates/arda-core/src/hydrology.rs:197` | hydrology/lakes.bin; area context | One actual connected positive-depth component in the annual representative. |
+| AnnualCatchment | `crates/arda-core/src/hydrology.rs:216` | hydrology/catchments.bin; area context | Compact immutable contributing-owner identity, with no simulated reservoir state. |
+| GlobalReach | `crates/arda-core/src/hydrology.rs:235` | hydrology/reaches.bin; area context | One annual discharge authority shared by every fragment of a course. |
+| SharedCrossing | `crates/arda-core/src/hydrology.rs:257` | hydrology/crossings.bin; area context | Both neighboring areas reference/copy this canonical directed record. |
+| ChannelEdge | `crates/arda-core/src/hydrology.rs:281` | area objects channel section | Saved render geometry derived exclusively from solved global courses. |
+| AreaHydrologyContext | `crates/arda-core/src/hydrology.rs:296` | area objects global section | Exact relevant copies let an area explain saved water without neighbor reads. |
+| HydrologyMetadata | `crates/arda-core/src/hydrology.rs:322` | hydrology/metadata.bin | Persisted root metadata; large tables stream in separate checked sections. |
+| Terminus | `crates/arda-core/src/objects.rs:15` | `areas/AX_AY/objects.bin` | How a river segment stops. |
+| RiverSegment | `crates/arda-core/src/objects.rs:36` | areas/*/objects.bin | One watercourse reach: source or junction, downstream to the next junction, the sea, a lake, or the tile edge (artifact, Water). |
+| Lake | `crates/arda-core/src/objects.rs:57` | areas/*/objects.bin | A body of inland standing water (artifact, Relief and Water). |
+| AreaObjects | `crates/arda-core/src/objects.rs:77` | areas/*/objects.bin | Every object stored alongside one area's cells. |
 | PanKind | `crates/arda-core/src/playa.rs:11` | `areas/AX_AY/water.bin` | Surface of a dry arid-basin floor (recipe 7, logic/02 §world-water arid basins): the playa around a terminal lake, or the whole floor of a basin whose lake has dried. |
-| PanRun | `crates/arda-core/src/playa.rs:33` | `areas/AX_AY/water.bin` | A run of playa cells along one area row: cells `x0..x0 + len` of row `y`. |
+| PanRun | `crates/arda-core/src/playa.rs:23` | `areas/AX_AY/water.bin` | A run of playa cells along one area row: cells `x0..x0 + len` of row `y`. |
 | SeedKey | `crates/arda-core/src/rng.rs:50` | in-memory | The full key for one random stream. |
-| TerrainPoint | `crates/arda-core/src/terrain.rs:11` | in-memory; canonical fine-field diagnostic | A physical position in absolute micrometres. |
-| TerrainField | `crates/arda-core/src/terrain.rs:73` | in-memory; canonical fine-field diagnostic | Owned lattice heights with closed first-to-last coverage on each axis. |
-| ChannelPattern | `crates/arda-core/src/water.rs:278` | `areas/AX_AY/water.bin` | Planform of a river segment. |
-| LakeOrigin | `crates/arda-core/src/water.rs:304` | `areas/AX_AY/water.bin` | Geological origin of a lake basin. |
-| SegmentForm | `crates/arda-core/src/water.rs:340` | `areas/AX_AY/water.bin` | Stored form of one area river segment, in the order of the area's rivers. |
-| LakeForm | `crates/arda-core/src/water.rs:359` | `areas/AX_AY/water.bin` | Stored form of one area lake fragment, in the order of the area's lakes. |
-| DeltaForm | `crates/arda-core/src/water.rs:372` | `areas/AX_AY/water.bin` | A river-mouth delta whose apex lies in this area. |
-| Doline | `crates/arda-core/src/water.rs:383` | `areas/AX_AY/water.bin` | A karst doline (closed solution hollow) below the 100 m cell scale. |
-| AreaWater | `crates/arda-core/src/water.rs:411` | `areas/AX_AY/water.bin` | Every stored water form of one area (`areas/<ax>_<ay>/water.bin`). |
-| Hand | `crates/arda-gen/src/area/fields.rs:78` | in-memory; local diagnostic path | Height above the nearest downstream watercourse, plus how much water that watercourse carries. |
-| Basin | `crates/arda-gen/src/area/fill.rs:16` | in-memory; local diagnostic path | A filled depression: the cells under water and how deep. |
-| Filled | `crates/arda-gen/src/area/fill.rs:27` | in-memory; local diagnostic helper | The routing surface plus the basins that produced it. |
-| SharedTerrain | `crates/arda-gen/src/area/prepare.rs:12` | private in-memory preparation owner | Physical heights shared by publication areas and modeled fringe cells. |
-| ReliefGrid | `crates/arda-gen/src/area/relief.rs:12` | in-memory; local diagnostic helper | One tile's elevation field, in millimetres. |
-| SolvedCell | `crates/arda-gen/src/area/shared_compose.rs:15` | in-memory composition handoff | Immutable final flow/occupancy fields for one 100 m cell. |
-| WaterGrid | `crates/arda-gen/src/area/water.rs:35` | in-memory; local diagnostic path | Drainage directions, accumulation, discharge, and Strahler order for one tile. |
-| EnteringRiver | `crates/arda-gen/src/continent/bundles.rs:116` | in-memory; local diagnostic path | One watercourse crossing into the tile (logic/01 step 10). |
-| TileBundle | `crates/arda-gen/src/continent/bundles.rs:142` | in-memory | One area tile's inputs, computed from coarse data and the seed only. |
-| ContinentClimate | `crates/arda-gen/src/continent/climate.rs:12` | in-memory | Per-cell climate fields, row-major over the 1 km grid. |
-| ContinentHydrology | `crates/arda-gen/src/continent/hydrology.rs:20` | in-memory | The continent drainage tree and its per-cell loads. |
-| ContinentGrid | `crates/arda-gen/src/continent/mod.rs:39` | in-memory | The 1 km continent working grid (`logic/01` step 4). |
-| Continent | `crates/arda-gen/src/continent/mod.rs:120` | in-memory | Everything the continent stage knows, threaded to bundles and areas (feature 03 §Q2 — closes the computes-and-discards seam). |
-| SimExtent | `crates/arda-gen/src/continent/plates.rs:8` | in-memory | The 4 km simulation domain, roughly twice the visible continent. |
-| Plate | `crates/arda-gen/src/continent/plates.rs:31` | in-memory | One tectonic plate. |
+| TerrainPoint | `crates/arda-core/src/terrain.rs:12` | in-memory; canonical fine-field diagnostic | A physical position in absolute micrometres. |
+| TerrainField | `crates/arda-core/src/terrain.rs:133` | in-memory; canonical fine-field diagnostic | Owned lattice heights with closed first-to-last coverage on each axis. |
+| ChannelPattern | `crates/arda-core/src/water.rs:274` | `areas/AX_AY/water.bin` | Planform of a river segment. |
+| LakeOrigin | `crates/arda-core/src/water.rs:289` | `areas/AX_AY/water.bin` | Geological origin of a lake basin. |
+| SegmentForm | `crates/arda-core/src/water.rs:311` | `areas/AX_AY/water.bin` | Stored form of one area river segment, in the order of the area's rivers. |
+| LakeForm | `crates/arda-core/src/water.rs:330` | `areas/AX_AY/water.bin` | Stored form of one area lake fragment, in the order of the area's lakes. |
+| DeltaForm | `crates/arda-core/src/water.rs:343` | `areas/AX_AY/water.bin` | A river-mouth delta whose apex lies in this area. |
+| Doline | `crates/arda-core/src/water.rs:354` | `areas/AX_AY/water.bin` | A karst doline (closed solution hollow) below the 100 m cell scale. |
+| AreaWater | `crates/arda-core/src/water.rs:382` | `areas/AX_AY/water.bin` | Every stored water form of one area (`areas/<ax>_<ay>/water.bin`). |
+| SharedTerrain | `crates/arda-gen/src/area/prepare.rs:13` | private in-memory preparation owner | Physical heights shared by publication areas and modeled fringe cells. |
+| SolvedCell | `crates/arda-gen/src/area/shared_compose.rs:16` | in-memory composition handoff | Immutable final flow/occupancy fields for one 100 m cell. |
+| ContinentClimate | `crates/arda-gen/src/continent/climate.rs:13` | in-memory | Per-cell climate fields, row-major over the 1 km grid. |
+| ContinentHydrology | `crates/arda-gen/src/continent/hydrology.rs:14` | in-memory | The continent drainage tree and its per-cell loads. |
+| ContinentGrid | `crates/arda-gen/src/continent/mod.rs:36` | in-memory | The 1 km continent working grid (`logic/01` step 4). |
+| Continent | `crates/arda-gen/src/continent/mod.rs:144` | in-memory | Everything the continent stage knows, threaded to areas (feature 03 §Q2 — closes the computes-and-discards seam). |
+| SimExtent | `crates/arda-gen/src/continent/plates.rs:10` | in-memory | The 4 km simulation domain, roughly twice the visible continent. |
+| Plate | `crates/arda-gen/src/continent/plates.rs:53` | in-memory | One tectonic plate. |
 | MarineBoundary | `crates/arda-gen/src/hydrology/types.rs:8` | prepared in-memory/private files | Actual domain sides which can seed marine connectivity. |
 | PreparedExtent | `crates/arda-gen/src/hydrology/types.rs:20` | prepared in-memory/private files | Valid rows and columns of one prepared tile. |
 | PreparedTerrain | `crates/arda-gen/src/hydrology/types.rs:31` | in-memory; cropped private prepared files | The pure preparation function retains full 512² canonical arrays; the private writer crops valid rows only, preserving existing terrain on partial fringes. |
-| HydrologyLimits | `crates/arda-gen/src/hydrology/types.rs:84` | in-memory generation API | Every reservation is checked before allocation/writing. |
-| AtlasTerrain | `crates/arda-render/src/atlas.rs:58` | in-memory render scratch | Atlas palette, Q12 light, and terrain ownership for one saved area. |
+| HydrologyLimits | `crates/arda-gen/src/hydrology/types.rs:76` | in-memory generation API | Every reservation is checked before allocation/writing. |
+| AtlasTerrain | `crates/arda-render/src/atlas.rs:76` | in-memory render scratch | Atlas palette, Q12 light, and terrain ownership for one saved area. |
 | AtlasNeighbor | `crates/arda-render/src/atlas/halo.rs:19` | in-memory render context | One of the eight saved areas adjacent to the target area. |
 | AtlasHalo | `crates/arda-render/src/atlas/halo.rs:49` | in-memory render scratch | Nearest two saved-cell rows or columns from each adjacent area. |
-| AreaImageScale | `crates/arda-render/src/channels.rs:18` | in-memory render request | Resolution of an area image; every scale uses the same 100 m terrain. |
-| AreaRaster | `crates/arda-render/src/channels.rs:164` | in-memory streaming renderer | Prepared geometry and a single reusable scanline. |
+| AreaImageScale | `crates/arda-render/src/channels.rs:17` | in-memory render request | Resolution of an area image; every scale uses the same 100 m terrain. |
+| AreaRaster | `crates/arda-render/src/channels.rs:124` | in-memory streaming renderer | Prepared geometry and a single reusable scanline. |
 | AccountOut | `crates/arda-render/src/hydrology_json.rs:7` | export JSON | Tagged immediate receiving account with decimal identity payload |
 | SpillOut | `crates/arda-render/src/hydrology_json.rs:32` | export JSON | Physical spill geometry and receiving account |
 | LakeOut (hydrology_json) | `crates/arda-render/src/hydrology_json.rs:49` | export JSON | Local area lake DTO and module-scoped copied global lake DTO |
@@ -126,67 +117,67 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | LakeOut | `crates/arda-render/src/json.rs:42` | export JSON | Local area lake DTO and module-scoped copied global lake DTO |
 | AreaOut | `crates/arda-render/src/json.rs:63` | export JSON | Versioned area JSON payload |
 | ChannelEdgeOut | `crates/arda-render/src/json.rs:78` | export JSON | Global centerline endpoints, widths and mean discharge |
-| OverviewRaster | `crates/arda-render/src/overview.rs:45` | in-memory buffered renderer | Overview-sized buffer that never retains an area's cell grid. |
-| RasterBand | `crates/arda-render/src/overview/streaming.rs:429` | in-memory streaming helper | 256 output rows plus at most 14 halo rows on each side for RGB and feature classifications |
+| OverviewRaster | `crates/arda-render/src/overview.rs:41` | in-memory buffered renderer | Overview-sized buffer that never retains an area's cell grid. |
+| RasterBand | `crates/arda-render/src/overview/streaming.rs:248` | in-memory streaming helper | 256 output rows plus at most 14 halo rows on each side for RGB and feature classifications |
 | ImageQuality | `crates/arda-render/src/quality.rs:7` | in-memory render request | PNG edge length: an area's side or an overview's longest edge. |
-| OverviewLook | `crates/arda/src/export_quality.rs:147` | in-memory | Opt-in looks of an overview render. |
+| OverviewLook | `crates/arda/src/export_quality.rs:136` | in-memory | Opt-in looks of an overview render. |
 | MapStyle | `crates/arda/src/lib.rs:33` | in-memory render request | Cartographic presentation applied to PNG exports. |
 | ExportFormat | `crates/arda/src/lib.rs:102` | in-memory | Output format for `export` (`mockup/03`). |
 | World | `crates/arda/src/world.rs:19` | in-memory | An immutable stored world; layer caches fill only when queried. |
 | Area | `crates/arda/src/world/area.rs:6` | in-memory | One loaded area tile. |
-| Biome (arda-ids) | `crates/arda-ids/src/biome.rs:14` | wire/file JSON value | The biome a settlement reports, serialised snake_case. |
-| Cover (arda-ids) | `crates/arda-ids/src/cover.rs:12` | wire/file JSON value | SRD 5.1 cover. |
-| BuildingFunction (arda-ids) | `crates/arda-ids/src/function.rs:15` | wire/file JSON value | What a building is for: the vocabulary list plus `market_hall`, `mine`, `lumber_camp` and `school`. |
-| Craft | `crates/arda-ids/src/function.rs:182` | wire/file JSON value | The trade practised in a `BuildingFunction::Workshop`. |
-| SettlementId | `crates/arda-ids/src/ids.rs:94` | wire/file JSON value | A settlement, unique within a world. |
-| RealmId | `crates/arda-ids/src/ids.rs:98` | wire/file JSON value | A realm, unique within a world. |
-| BuildingId | `crates/arda-ids/src/ids.rs:102` | wire/file JSON value | A building, unique within its settlement. |
-| NpcId (arda-ids) | `crates/arda-ids/src/ids.rs:106` | wire/file JSON value | A person, unique within a world. |
-| LandUse | `crates/arda-ids/src/land_use.rs:15` | wire/file JSON value | The canonical land-use class stored in `society/landuse.bin` as a u8. |
-| RoadClass (arda-ids) | `crates/arda-ids/src/road.rs:13` | wire/file JSON value | The canonical road class. |
+| Biome (arda-ids) | `crates/arda-ids/src/biome.rs:15` | wire/file JSON value | The biome a settlement reports, serialised snake_case. |
+| Cover (arda-ids) | `crates/arda-ids/src/cover.rs:13` | wire/file JSON value | SRD 5.1 cover. |
+| BuildingFunction (arda-ids) | `crates/arda-ids/src/function.rs:16` | wire/file JSON value | What a building is for: the vocabulary list plus `market_hall`, `mine`, `lumber_camp` and `school`. |
+| Craft | `crates/arda-ids/src/function.rs:201` | wire/file JSON value | The trade practised in a `BuildingFunction::Workshop`. |
+| SettlementId | `crates/arda-ids/src/ids.rs:92` | wire/file JSON value | A settlement, unique within a world. |
+| RealmId | `crates/arda-ids/src/ids.rs:96` | wire/file JSON value | A realm, unique within a world. |
+| BuildingId | `crates/arda-ids/src/ids.rs:100` | wire/file JSON value | A building, unique within its settlement. |
+| NpcId (arda-ids) | `crates/arda-ids/src/ids.rs:104` | wire/file JSON value | A person, unique within a world. |
+| LandUse | `crates/arda-ids/src/land_use.rs:16` | wire/file JSON value | The canonical land-use class stored in `society/landuse.bin` as a u8. |
+| RoadClass (arda-ids) | `crates/arda-ids/src/road.rs:14` | wire/file JSON value | The canonical road class. |
+| Tier (arda-ids) | `crates/arda-ids/src/settlement.rs:19` | wire/file JSON value | Settlement size class. |
+| SettlementFunction (arda-ids) | `crates/arda-ids/src/settlement.rs:77` | wire/file JSON value | What a settlement lives on. |
+| CrossingKind | `crates/arda-ids/src/road.rs:107` | wire/file JSON value | How a road gets over water. |
 | SoundChange | `crates/arda-names/src/change.rs:13` | in-memory; embedded in records (serde) | One regular sound change. |
-| Isogloss | `crates/arda-names/src/dialect.rs:42` | in-memory; embedded in records (serde) | One sound change and the line it stops at. |
-| DialectMap | `crates/arda-names/src/dialect.rs:66` | in-memory; embedded in records (serde) | A language spread over a realm, with dialect isoglosses. |
+| Isogloss | `crates/arda-names/src/dialect.rs:24` | in-memory; embedded in records (serde) | One sound change and the line it stops at. |
+| DialectMap | `crates/arda-names/src/dialect.rs:48` | in-memory; embedded in records (serde) | A language spread over a realm, with dialect isoglosses. |
 | Blocklist | `crates/arda-names/src/filter.rs:15` | in-memory; embedded in records (serde) | Words and fragments no generated name may use. |
-| Grammar | `crates/arda-names/src/language.rs:30` | in-memory; embedded in records (serde) | Naming customs of a language. |
-| Language | `crates/arda-names/src/language.rs:58` | in-memory; embedded in records (serde) | A complete naming language, deterministic in `(seed, preset)`. |
+| Grammar | `crates/arda-names/src/language.rs:31` | in-memory; embedded in records (serde) | Naming customs of a language. |
+| Language | `crates/arda-names/src/language.rs:59` | in-memory; embedded in records (serde) | A complete naming language, deterministic in `(seed, preset)`. |
 | Class | `crates/arda-names/src/meaning.rs:12` | in-memory; embedded in records (serde) | What a meaning is used for. |
 | Meaning | `crates/arda-names/src/meaning.rs:48` | in-memory; embedded in records (serde) | A meaning with a morpheme in every language. |
 | Ortho | `crates/arda-names/src/ortho.rs:13` | in-memory; embedded in records (serde) | A language's spelling rules. |
-| Sex (arda-names) | `crates/arda-names/src/person.rs:24` | in-memory; embedded in records (serde) | Sex, for given-name endings and patronymics. |
-| FamilyCtx | `crates/arda-names/src/person.rs:34` | in-memory; embedded in records (serde) | What the family and circumstances of a person supply. |
-| PersonName | `crates/arda-names/src/person.rs:67` | in-memory; embedded in records (serde) | A full personal name. |
+| Sex (arda-names) | `crates/arda-names/src/person.rs:25` | in-memory; embedded in records (serde) | Sex, for given-name endings and patronymics. |
+| FamilyCtx | `crates/arda-names/src/person.rs:35` | in-memory; embedded in records (serde) | What the family and circumstances of a person supply. |
+| PersonName | `crates/arda-names/src/person.rs:68` | in-memory; embedded in records (serde) | A full personal name. |
 | Ph | `crates/arda-names/src/phoneme.rs:11` | in-memory; embedded in records (serde) | A phoneme: an index into `TABLE`. |
 | Phonology | `crates/arda-names/src/phonology.rs:26` | in-memory; embedded in records (serde) | Inventory and phonotactic rules. |
 | Stress | `crates/arda-names/src/preset/mod.rs:17` | in-memory; embedded in records (serde) | Where the main stress falls. |
 | FamilyStyle | `crates/arda-names/src/preset/mod.rs:29` | in-memory; embedded in records (serde) | How family names are formed; weights live in `Spec::family`. |
 | Preset | `crates/arda-names/src/preset/mod.rs:156` | in-memory; embedded in records (serde) | A culture or ancestry preset. |
-| NameScope | `crates/arda-names/src/scope.rs:29` | in-memory; embedded in records (serde) | The set of names already used in a scope. |
+| NameScope | `crates/arda-names/src/scope.rs:30` | in-memory; embedded in records (serde) | The set of names already used in a scope. |
 | Tongue (arda-names) | `crates/arda-names/src/tongue.rs:18` | in-memory; embedded in records (serde) | Everything needed to rebuild a place's local language. |
 | PlaceKind | `crates/arda-names/src/types.rs:12` | in-memory; embedded in records (serde) | What kind of place is being named. |
 | SiteTag | `crates/arda-names/src/types.rs:110` | in-memory; embedded in records (serde) | A site tag, as `arda-settle` records them for each settlement. |
 | PlaceSpec | `crates/arda-names/src/types.rs:177` | in-memory; embedded in records (serde) | What to name. |
 | Part | `crates/arda-names/src/types.rs:227` | in-memory; embedded in records (serde) | One morpheme of a name, kept so names can be derived from names. |
 | Name (arda-names) | `crates/arda-names/src/types.rs:238` | in-memory; embedded in records (serde) | A generated name. |
-| CrossingKind | `crates/arda-settle/src/crossings.rs:22` | `society/roads.json` | How a road gets over water. |
-| Crossing | `crates/arda-settle/src/crossings.rs:33` | `society/roads.json` | One crossing object. |
-| Pass | `crates/arda-settle/src/crossings.rs:57` | `society/roads.json` | One pass object. |
-| Tier (arda-settle) | `crates/arda-settle/src/model.rs:12` | `society/settlements.json` | Settlement size class (`arda-npc` `Tier`). |
-| Function | `crates/arda-settle/src/model.rs:50` | `society/settlements.json` | What a settlement lives on (`arda-npc` `SettlementFunction`). |
-| Settlement | `crates/arda-settle/src/model.rs:87` | `society/settlements.json` | One settlement, as written to `society/settlements.json`. |
-| SettlementsFile | `crates/arda-settle/src/output.rs:28` | `society/settlements.json` | `settlements.json`. |
+| Crossing | `crates/arda-settle/src/crossings.rs:23` | `society/roads.json` | One crossing object. |
+| Pass | `crates/arda-settle/src/crossings.rs:47` | `society/roads.json` | One pass object. |
+| Settlement | `crates/arda-settle/src/model.rs:17` | `society/settlements.json` | One settlement, as written to `society/settlements.json`. |
+| SettlementsFile | `crates/arda-settle/src/output.rs:27` | `society/settlements.json` | `settlements.json`. |
 | Stamp | `crates/arda-settle/src/stamp.rs:21` | `society/settlements.json` | The generation stamp in `settlements.json`. |
-| RoadsFile | `crates/arda-settle/src/output.rs:49` | `society/roads.json` | `roads.json`. |
-| RealmsFile | `crates/arda-settle/src/output.rs:62` | `society/realms.json` | `realms.json`. |
-| NamedRiver | `crates/arda-settle/src/output.rs:71` | `society/names.json` | A named river. |
-| NamedPeak | `crates/arda-settle/src/output.rs:91` | `society/names.json` | A named mountain. |
-| NamedRegion | `crates/arda-settle/src/output.rs:104` | `society/names.json` | A named culture region. |
-| NamesFile | `crates/arda-settle/src/output.rs:120` | `society/names.json` | `names.json`. |
+| RoadsFile | `crates/arda-settle/src/output.rs:48` | `society/roads.json` | `roads.json`. |
+| RealmsFile | `crates/arda-settle/src/output.rs:61` | `society/realms.json` | `realms.json`. |
+| NamedRiver | `crates/arda-settle/src/output.rs:70` | `society/names.json` | A named river. |
+| NamedPeak | `crates/arda-settle/src/output.rs:90` | `society/names.json` | A named mountain. |
+| NamedRegion | `crates/arda-settle/src/output.rs:103` | `society/names.json` | A named culture region. |
+| NamesFile | `crates/arda-settle/src/output.rs:119` | `society/names.json` | `names.json`. |
 | GazetteerFeature | `crates/arda-settle/src/gazetteer/mod.rs:136` | `society/gazetteer.json` | A named natural feature with anchor, label path, extent, rank and first zoom. |
 | GazetteerFile | `crates/arda-settle/src/gazetteer/mod.rs:171` | `society/gazetteer.json` | `gazetteer.json`. |
 | GazetteerPoint | `crates/arda-settle/src/gazetteer/list.rs:13` | `GET /v1/gazetteer` | A settlement as a map point (`kind` hamlet to city, `at_m`, `rank` 2 to 5). |
 | GazetteerList | `crates/arda-settle/src/gazetteer/list.rs:88` | `GET /v1/gazetteer` | `{format_version, features: [GazetteerFeature or GazetteerPoint]}`. |
-| Gazetteer | `crates/arda-settle/src/gazetteer/list.rs:88` | HTTP JSON; schema name of `GazetteerList` (`crates/arda-server/src/schema/mod.rs:170`) | `GET /v1/gazetteer`: natural features and settlements together, filtered. |
+| Gazetteer | `crates/arda-settle/src/gazetteer/list.rs:88` | HTTP JSON; schema name of `GazetteerList` (`crates/arda-server/src/schema/mod.rs:163`) | `GET /v1/gazetteer`: natural features and settlements together, filtered. |
 | GazetteerItem | `crates/arda-settle/src/gazetteer/list.rs:40` | `GET /v1/gazetteer` | One list entry: a `GazetteerFeature` or a `GazetteerPoint`, untagged. |
 | RealmStats | `crates/arda-settle/src/realm_stats.rs:15` | `society/stats.json` | The realm summary written into `stats.json`. |
 | Realm | `crates/arda-settle/src/realms.rs:40` | `society/realms.json` | One realm, as written to `society/realms.json`. |
@@ -203,36 +194,33 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | Economy | `crates/arda-society/src/economy/mod.rs:86` | `society/society.json` | World economy. |
 | TradeFlow | `crates/arda-society/src/economy/trade.rs:30` | `society/society.json` | One settlement-to-settlement shipment of one good per year. |
 | Ledger | `crates/arda-society/src/economy/trade.rs:56` | `society/society.json` | Where each load of one settlement went. |
-| HistoryHook | `crates/arda-society/src/history/lore.rs:17` | `society/society.json` | One line of settlement history. |
-| EventKind | `crates/arda-society/src/history/mod.rs:26` | `society/society.json` | What happened. |
-| Event | `crates/arda-society/src/history/mod.rs:58` | `society/society.json` | One timeline entry. |
-| Dynasty | `crates/arda-society/src/history/mod.rs:120` | `society/society.json` | A ruling house. |
-| Reign | `crates/arda-society/src/history/mod.rs:139` | `society/society.json` | One reign. |
-| BorderShift | `crates/arda-society/src/history/mod.rs:164` | `society/society.json` | A settlement's change of realm. |
-| War | `crates/arda-society/src/history/mod.rs:182` | `society/society.json` | A war between two realms. |
-| Ruin | `crates/arda-society/src/history/mod.rs:201` | `society/society.json` | A ruin of an abandoned settlement. |
-| Allegiance | `crates/arda-society/src/history/mod.rs:237` | `society/society.json` | The realm a settlement first belonged to. |
-| History | `crates/arda-society/src/history/mod.rs:248` | `society/society.json` | The whole history. |
+| HistoryHook | `crates/arda-society/src/history/lore.rs:19` | `society/society.json` | One line of settlement history. |
+| EventKind | `crates/arda-society/src/history/mod.rs:29` | `society/society.json` | What happened. |
+| Event | `crates/arda-society/src/history/mod.rs:61` | `society/society.json` | One timeline entry. |
+| Dynasty | `crates/arda-society/src/history/mod.rs:123` | `society/society.json` | A ruling house. |
+| Reign | `crates/arda-society/src/history/mod.rs:142` | `society/society.json` | One reign. |
+| BorderShift | `crates/arda-society/src/history/mod.rs:167` | `society/society.json` | A settlement's change of realm. |
+| War | `crates/arda-society/src/history/mod.rs:185` | `society/society.json` | A war between two realms. |
+| Ruin | `crates/arda-society/src/history/mod.rs:204` | `society/society.json` | A ruin of an abandoned settlement. |
+| Allegiance | `crates/arda-society/src/history/mod.rs:240` | `society/society.json` | The realm a settlement first belonged to. |
+| History | `crates/arda-society/src/history/mod.rs:251` | `society/society.json` | The whole history. |
 | Trend | `crates/arda-society/src/history/prosperity.rs:22` | `society/society.json` | Direction of a settlement's fortunes now. |
 | Prosperity | `crates/arda-society/src/history/prosperity.rs:36` | `society/society.json` | Prosperity history of one settlement. |
 | Hook | `crates/arda-society/src/hooks/mod.rs:32` | `society/society.json` | One plot hook. |
-| Tier (arda-society) | `crates/arda-society/src/input.rs:12` | read view of `society/*.json` | Settlement size class. |
-| Function (arda-society) | `crates/arda-society/src/input.rs:45` | read view of `society/*.json` | What a settlement lives on. |
-| Settlement (arda-society) | `crates/arda-society/src/input.rs:95` | read view of `society/*.json` | One settlement record (`settlements.json`). |
-| RoadClass (arda-society) | `crates/arda-society/src/input.rs:166` | read view of `society/*.json` | Road class (vocabulary.md I3): the world's stored codes with footpath appended. |
-| Road (arda-society) | `crates/arda-society/src/input.rs:207` | read view of `society/*.json` | One road object (`roads.json`). |
-| Realm (arda-society) | `crates/arda-society/src/input.rs:237` | read view of `society/*.json` | One realm (`realms.json`, `logic/06` "State transitions"). |
-| BuildingSpec (arda-society) | `crates/arda-society/src/input.rs:256` | read view of `society/*.json` | An explicit building (vocabulary.md I5–I7): `function` is a plain snake_case key; a workshop's craft is the free tag `craft:<name>`. |
-| WorldSettlements | `crates/arda-society/src/input.rs:272` | read view of `society/*.json` | Everything society is built from. |
-| SettlementSociety | `crates/arda-society/src/lib.rs:62` | `society/society.json` | Society of one settlement. |
-| RealmSociety | `crates/arda-society/src/lib.rs:102` | `society/society.json` | A realm today with its region-level plot hooks. |
-| Society | `crates/arda-society/src/lib.rs:112` | `society/society.json` | The whole society layer of a world. |
-| Faction | `crates/arda-society/src/politics/factions.rs:19` | `society/society.json` | One faction. |
-| FactionStance | `crates/arda-society/src/politics/factions.rs:46` | `society/society.json` | How two factions stand. |
-| FactionRelation | `crates/arda-society/src/politics/factions.rs:73` | `society/society.json` | Stance between factions `a < b` (by id) of one settlement. |
+| Settlement (arda-society) | `crates/arda-society/src/input.rs:13` | read view of `society/*.json` | One settlement record (`settlements.json`). |
+| Road (arda-society) | `crates/arda-society/src/input.rs:82` | read view of `society/*.json` | One road object (`roads.json`). |
+| Realm (arda-society) | `crates/arda-society/src/input.rs:112` | read view of `society/*.json` | One realm (`realms.json`, `logic/06` "State transitions"). |
+| BuildingSpec (arda-society) | `crates/arda-society/src/input.rs:131` | read view of `society/*.json` | An explicit building (vocabulary.md I5–I7): `function` is a plain snake_case key; a workshop's craft is the free tag `craft:<name>`. |
+| WorldSettlements | `crates/arda-society/src/input.rs:147` | read view of `society/*.json` | Everything society is built from. |
+| SettlementSociety | `crates/arda-society/src/lib.rs:61` | `society/society.json` | Society of one settlement. |
+| RealmSociety | `crates/arda-society/src/lib.rs:101` | `society/society.json` | A realm today with its region-level plot hooks. |
+| Society | `crates/arda-society/src/lib.rs:111` | `society/society.json` | The whole society layer of a world. |
+| Faction | `crates/arda-society/src/politics/factions.rs:21` | `society/society.json` | One faction. |
+| FactionStance | `crates/arda-society/src/politics/factions.rs:48` | `society/society.json` | How two factions stand. |
+| FactionRelation | `crates/arda-society/src/politics/factions.rs:75` | `society/society.json` | Stance between factions `a < b` (by id) of one settlement. |
 | Ruler | `crates/arda-society/src/politics/realm.rs:21` | `society/society.json` | The present ruler of a realm. |
-| Vassal | `crates/arda-society/src/politics/realm.rs:43` | `society/society.json` | A vassal lord. |
-| RealmState | `crates/arda-society/src/politics/realm.rs:69` | `society/society.json` | One realm today. |
+| Vassal | `crates/arda-society/src/politics/realm.rs:51` | `society/society.json` | A vassal lord. |
+| RealmState | `crates/arda-society/src/politics/realm.rs:77` | `society/society.json` | One realm today. |
 | Stance | `crates/arda-society/src/politics/relations.rs:17` | `society/society.json` | How two realms stand. |
 | Relation | `crates/arda-society/src/politics/relations.rs:47` | `society/society.json` | Relation between realms `a < b`. |
 | SettlementsFile (arda-society) | `crates/arda-society/src/read.rs:23` | read view of `society/*.json` | — |
@@ -293,12 +281,10 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | WeaponData | `crates/arda-npc/src/data/srd.rs:162` | `crates/arda-npc/data/srd/*.json` (compiled in) | An SRD weapon. |
 | EquipmentData | `crates/arda-npc/src/data/srd.rs:182` | `crates/arda-npc/data/srd/*.json` (compiled in) | SRD equipment lists. |
 | Languages | `crates/arda-npc/src/data/srd.rs:191` | `crates/arda-npc/data/srd/*.json` (compiled in) | SRD languages. |
-| Tier (arda-npc) | `crates/arda-npc/src/input.rs:17` | in-memory input; HTTP request body | Settlement size class (`logic/06` step 4). |
-| SettlementFunction (arda-npc) | `crates/arda-npc/src/input.rs:44` | in-memory input; HTTP request body | What a settlement lives on. |
-| SettlementProfile (arda-npc) | `crates/arda-npc/src/input.rs:94` | in-memory input; HTTP request body | One settlement to populate. |
-| OneRequest | `crates/arda-npc/src/one/mod.rs:48` | in-memory input | What a caller asks of `generate_one`: optional salt, job, office, rank, ancestry, sex, tier, culture, borrowed settlement and notability (logic/13 §npc-generate-one). |
-| NotableSlot | `crates/arda-npc/src/input.rs:133` | in-memory input; HTTP request body | A notable slot fixed by the society layer (`arda-society` `NpcRole`, logic/14 §soc-offices; adapter A14): a role in a building, and the name and sex history gave the holder, if any. |
-| BuildingSpec (arda-npc) | `crates/arda-npc/src/input.rs:168` | in-memory input; HTTP request body | One building of a settlement. |
+| SettlementProfile (arda-npc) | `crates/arda-npc/src/input.rs:18` | in-memory input; HTTP request body | One settlement to populate. |
+| OneRequest | `crates/arda-npc/src/one/mod.rs:46` | in-memory input | What a caller asks of `generate_one`: optional salt, job, office, rank, ancestry, sex, tier, culture, borrowed settlement and notability (logic/13 §npc-generate-one). |
+| NotableSlot | `crates/arda-npc/src/input.rs:57` | in-memory input; HTTP request body | A notable slot fixed by the society layer (`arda-society` `NpcRole`, logic/14 §soc-offices; adapter A14): a role in a building, and the name and sex history gave the holder, if any. |
+| BuildingSpec (arda-npc) | `crates/arda-npc/src/input.rs:92` | in-memory input; HTTP request body | One building of a settlement. |
 | HouseholdId (arda-npc) | `crates/arda-npc/src/npc.rs:16` | `society/notables.json` (notables); regenerated otherwise | Identity of a household: its home building and index inside it. |
 | Sex (arda-npc) | `crates/arda-npc/src/npc.rs:26` | `society/notables.json` (notables); regenerated otherwise | Biological sex, used for names and gendered titles. |
 | Name (arda-npc) | `crates/arda-npc/src/npc.rs:35` | `society/notables.json` (notables); regenerated otherwise | A person's name. |
@@ -328,56 +314,52 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | SpellRef (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:134` | `society/notables.json` (notables); regenerated otherwise | A spell known or prepared. |
 | Spellcasting (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:143` | `society/notables.json` (notables); regenerated otherwise | Spellcasting block. |
 | Sheet (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:160` | `society/notables.json` (notables); regenerated otherwise | A full SRD 5.1 sheet. |
-| BuildReport | `crates/arda-people/src/build.rs:17` | in-memory | What a build produced. |
+| BuildReport | `crates/arda-people/src/build.rs:18` | in-memory | What a build produced. |
 | StoredNotable | `crates/arda-people/src/files.rs:23` | `society/notables.json` | One settlement's stored notables (goal 56: only notables are stored; commoners are regenerated). |
 | NotablesFile | `crates/arda-people/src/notables.rs:49` | `society/notables.json` | `notables.json`. |
 | NotableIndex | `crates/arda-people/src/notables.rs:32` | `society/notables.json` header line | One settlement's entry in the header index. |
 | Notables | `crates/arda-people/src/notables.rs:114` | in-memory over `society/notables.json` | A `notables.json` opened for lazy reading. |
 | SocietyFiles | `crates/arda-people/src/files.rs:40` | in-memory | Everything read from `<world>/society/`. |
-| BuildingSource | `crates/arda-people/src/people.rs:47` | in-memory | Where a settlement's buildings come from. |
-| World (arda-people) | `crates/arda-people/src/people.rs:178` | in-memory | A world with its `society/` directory. |
-| Surroundings | `crates/arda-people/src/terrain.rs:21` | in-memory | World cells around a point, with the river channels among them. |
+| BuildingSource | `crates/arda-people/src/people.rs:31` | in-memory | Where a settlement's buildings come from. |
+| World (arda-people) | `crates/arda-people/src/people.rs:52` | in-memory | A world with its `society/` directory. |
+| Surroundings | `crates/arda-people/src/terrain.rs:22` | in-memory | World cells around a point, with the river channels among them. |
 | FallbackKind | `crates/arda-town/src/block/fallback.rs:23` | in-memory (block JSON when serialised) | What kind of key was replaced. |
 | Fallback | `crates/arda-town/src/block/fallback.rs:36` | in-memory (block JSON when serialised) | One recorded substitution. |
-| Window | `crates/arda-town/src/block/mod.rs:45` | in-memory (block JSON when serialised) | A window of global squares. |
-| BlockBuilding | `crates/arda-town/src/block/mod.rs:58` | in-memory (block JSON when serialised) | A plan building as seen by one block. |
-| SquareRules | `crates/arda-town/src/block/mod.rs:75` | in-memory (block JSON when serialised) | Per-square rules, mirroring `arda-scene` `RulesSidecar` format 2 names. |
-| Cover (arda-town) | `crates/arda-town/src/block/mod.rs:93` | in-memory (block JSON when serialised) | SRD cover levels (I16). |
-| TownBlock | `crates/arda-town/src/block/mod.rs:106` | in-memory (block JSON when serialised) | A tactical block and its sidecar. |
+| Window | `crates/arda-town/src/block/mod.rs:50` | in-memory (block JSON when serialised) | A window of global squares. |
+| BlockBuilding | `crates/arda-town/src/block/mod.rs:63` | in-memory (block JSON when serialised) | A plan building as seen by one block. |
+| SquareRules | `crates/arda-town/src/block/mod.rs:80` | in-memory (block JSON when serialised) | Per-square rules, mirroring `arda-scene` `RulesSidecar` format 2 names. |
+| TownBlock | `crates/arda-town/src/block/mod.rs:97` | in-memory (block JSON when serialised) | A tactical block and its sidecar. |
 | TownFill | `crates/arda-town/src/block/wfc/mod.rs:32` | in-memory (block JSON when serialised) | How the town fabric inside the plan is filled. |
 | Relaxed | `crates/arda-town/src/block/wfc/mod.rs:43` | in-memory (block JSON when serialised) | A problem that fell back to the relaxed fill, for review (goal 47). |
 | Report | `crates/arda-town/src/block/wfc/mod.rs:61` | in-memory (block JSON when serialised) | Counts of WFC problems and relaxed fills, for review and the gates. |
 | BuildingFunction (arda-town) | `crates/arda-town/src/function.rs:14` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A building function key (vocabulary `function:*`). |
 | Vec2 | `crates/arda-town/src/geom.rs:12` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A point or vector in world metres. |
-| Side | `crates/arda-town/src/plan/grid.rs:272` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A side of a rectangle or the direction a front faces. |
-| SquareRect | `crates/arda-town/src/plan/grid.rs:337` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A half-open rectangle of global squares. |
+| Side | `crates/arda-town/src/plan/grid.rs:278` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A side of a rectangle or the direction a front faces. |
+| SquareRect | `crates/arda-town/src/plan/grid.rs:350` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A half-open rectangle of global squares. |
 | BuildingSpec (arda-town) | `crates/arda-town/src/plan/spec.rs:14` | in-memory; `GET /v1/settlements/{id}/plan` JSON | One building as `arda-npc` reads it. |
 | StreetId | `crates/arda-town/src/plan/types.rs:14` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Street index within a plan. |
 | PlotId | `crates/arda-town/src/plan/types.rs:20` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Plot index within a plan. |
 | BuildingId (arda-town) | `crates/arda-town/src/plan/types.rs:28` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Building id, unique within the settlement and 1-based like `arda-npc`'s `BuildingId`; stable for a given seed and site, and the key NPC homes and workplaces refer to (goal 45). |
-| StreetClass | `crates/arda-town/src/plan/types.rs:46` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Street hierarchy. |
-| Street | `crates/arda-town/src/plan/types.rs:60` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A street centreline. |
-| FocalKind | `crates/arda-town/src/plan/types.rs:77` | in-memory; `GET /v1/settlements/{id}/plan` JSON | What the town grew around. |
-| Focal | `crates/arda-town/src/plan/types.rs:93` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The focal point and where the market sits. |
-| MarketSquare | `crates/arda-town/src/plan/types.rs:105` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The market square or village green. |
-| DistrictKind | `crates/arda-town/src/plan/types.rs:116` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Functional districts (goal 36: layout reflects function). |
-| Plot | `crates/arda-town/src/plan/types.rs:138` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A plot of land along a street frontage (burgage or toft). |
-| Gate | `crates/arda-town/src/plan/types.rs:160` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A gate in the town wall. |
-| Bridge | `crates/arda-town/src/plan/types.rs:171` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A bridge deck where a street crosses a river: rows of deck squares, each spanning the water from bank to bank. |
-| TownWall | `crates/arda-town/src/plan/types.rs:184` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The town wall. |
-| CastleWard | `crates/arda-town/src/plan/types.rs:196` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A castle ward with its own curtain wall. |
-| WealthLevel | `crates/arda-town/src/plan/types.rs:207` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Coarse wealth band for kits and dressing (vocabulary `wealth:*`). |
-| Door | `crates/arda-town/src/plan/types.rs:241` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A doorway: on edge `side` of global square `(x, y)` inside the building. |
-| Building | `crates/arda-town/src/plan/types.rs:262` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A building on the plan. |
-| TownPlan | `crates/arda-town/src/plan/types.rs:293` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A complete town plan. |
-| Fabric | `crates/arda-town/src/plan/types.rs:356` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The settlement facts behind its building materials (logic/10 §building-materials): the record's wealth, trade, biome and site, and the society's history (great fires, a long golden age) when it… |
-| SettlementId (arda-town) | `crates/arda-town/src/site.rs:18` | read view of `society/settlements.json` | Settlement id, as in `settlements.json` (1-based). |
-| Tier (arda-town) | `crates/arda-town/src/site.rs:28` | read view of `society/settlements.json` | Settlement size class (`arda-settle` `Tier`). |
-| SettlementFunction (arda-town) | `crates/arda-town/src/site.rs:50` | read view of `society/settlements.json` | What a settlement lives on (`arda-settle` `Function`). |
-| TownSite | `crates/arda-town/src/site.rs:79` | read view of `society/settlements.json` | One settlement record. |
-| RoadClass (arda-town) | `crates/arda-town/src/site.rs:177` | read view of `society/settlements.json` | Road class with the world's stored codes (vocabulary.md I3): `none = 0, track = 1, road = 2, highway = 3, footpath = 4`. |
-| EnteringRoad | `crates/arda-town/src/site.rs:230` | read view of `society/settlements.json` | A road polyline passing through or ending at the settlement. |
-| RiverLine | `crates/arda-town/src/site.rs:239` | read view of `society/settlements.json` | A river centreline in world metres. |
+| StreetClass | `crates/arda-town/src/plan/types.rs:38` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Street hierarchy. |
+| Street | `crates/arda-town/src/plan/types.rs:52` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A street centreline. |
+| FocalKind | `crates/arda-town/src/plan/types.rs:69` | in-memory; `GET /v1/settlements/{id}/plan` JSON | What the town grew around. |
+| Focal | `crates/arda-town/src/plan/types.rs:85` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The focal point and where the market sits. |
+| MarketSquare | `crates/arda-town/src/plan/types.rs:97` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The market square or village green. |
+| DistrictKind | `crates/arda-town/src/plan/types.rs:108` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Functional districts (goal 36: layout reflects function). |
+| Plot | `crates/arda-town/src/plan/types.rs:130` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A plot of land along a street frontage (burgage or toft). |
+| Gate | `crates/arda-town/src/plan/types.rs:152` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A gate in the town wall. |
+| Bridge | `crates/arda-town/src/plan/types.rs:163` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A bridge deck where a street crosses a river: rows of deck squares, each spanning the water from bank to bank. |
+| TownWall | `crates/arda-town/src/plan/types.rs:176` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The town wall. |
+| CastleWard | `crates/arda-town/src/plan/types.rs:188` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A castle ward with its own curtain wall. |
+| WealthLevel | `crates/arda-town/src/plan/types.rs:199` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Coarse wealth band for kits and dressing (vocabulary `wealth:*`). |
+| Door | `crates/arda-town/src/plan/types.rs:233` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A doorway: on edge `side` of global square `(x, y)` inside the building. |
+| Building | `crates/arda-town/src/plan/types.rs:254` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A building on the plan. |
+| TownPlan | `crates/arda-town/src/plan/types.rs:310` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A complete town plan. |
+| Fabric | `crates/arda-town/src/plan/types.rs:374` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The settlement facts behind its building materials (logic/10 §building-materials): the record's wealth, trade, biome and site, and the society's history (great fires, a long golden age) when it… |
+| SettlementId (arda-town) | `crates/arda-town/src/site.rs:20` | read view of `society/settlements.json` | Settlement id, as in `settlements.json` (1-based). |
+| TownSite | `crates/arda-town/src/site.rs:28` | read view of `society/settlements.json` | One settlement record. |
+| EnteringRoad | `crates/arda-town/src/site.rs:124` | read view of `society/settlements.json` | A road polyline passing through or ending at the settlement. |
+| RiverLine | `crates/arda-town/src/site.rs:133` | read view of `society/settlements.json` | A river centreline in world metres. |
 | Dir | `crates/arda-wfc/src/rules.rs:12` | in-memory | A grid direction; y grows south. |
 | Rules | `crates/arda-wfc/src/rules.rs:75` | in-memory | Symmetric adjacency rules over `tiles` tiles and `kinds` edge kinds. |
 | TileSet | `crates/arda-wfc/src/set.rs:10` | in-memory | A set of tile ids `0..MAX_TILES`. |
@@ -386,9 +368,9 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | Problem | `crates/arda-wfc/src/solve.rs:51` | in-memory | One WFC problem over a `w × h` grid. |
 | Solution | `crates/arda-wfc/src/solve.rs:77` | in-memory | A solved grid. |
 | Failure | `crates/arda-wfc/src/solve.rs:86` | in-memory | Every attempt failed; the caller applies its relaxed fill. |
-| Block (arda-refine) | `crates/arda-refine/src/block.rs:35` | in-memory | One refined 64 × 64 block. |
+| Block (arda-refine) | `crates/arda-refine/src/block.rs:36` | in-memory | One refined 64 × 64 block. |
 | Class (arda-refine) | `crates/arda-refine/src/classes.rs:8` | in-memory | A natural ground class, assigned to square corners by the WFC. |
-| Map | `crates/arda-refine/src/output.rs:86` | `layout.json` + `meta.json` (arda-refine CLI) | A layout plus its rules sidecar and metadata. |
+| Map | `crates/arda-refine/src/output.rs:121` | `layout.json` + `meta.json` (arda-refine CLI) | A layout plus its rules sidecar and metadata. |
 | WaterRegion | `crates/arda-refine/src/region.rs:69` | in-memory | Water geometry over a region of global squares. |
 | PlacementMeta | `crates/arda-refine/src/rules.rs:23` | `meta.json` / sidecar JSON | Metadata for one placement, parallel to the layout's placements. |
 | BlockMeta | `crates/arda-refine/src/rules.rs:34` | `meta.json` / sidecar JSON | How one block was generated. |
@@ -408,61 +390,53 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | Report (arda-refine) | `crates/arda-refine/src/coastwet.rs:91` | `arda-refine` coastwet report JSON | The whole coast and wetness report: groups, shore-class shares and strip widths. |
 | FallbackKind (arda-ways) | `crates/arda-ways/src/fallback.rs:14` | in-memory; sidecar JSON when serialised | What kind of key was substituted. |
 | Fallback (arda-ways) | `crates/arda-ways/src/fallback.rs:25` | in-memory; sidecar JSON when serialised | One recorded substitution. |
-| RoadClass (arda-ways) | `crates/arda-ways/src/input.rs:21` | in-memory input | Road class with the canonical stored codes (vocabulary I3): `none = 0, track = 1, road = 2, highway = 3, footpath = 4`. |
-| Raw | `crates/arda-ways/src/input.rs:117` | in-memory input | — |
-| Road (arda-ways) | `crates/arda-ways/src/input.rs:150` | in-memory input | One road object (`arda-settle` `Road`). |
-| CrossingKind (arda-ways) | `crates/arda-ways/src/input.rs:167` | in-memory input | How a road gets over water (`arda-settle` `CrossingKind`). |
-| Crossing (arda-ways) | `crates/arda-ways/src/input.rs:178` | in-memory input | One crossing object (`arda-settle` `Crossing`). |
-| RiverChannel | `crates/arda-ways/src/input.rs:207` | in-memory input | A river channel at 5-ft resolution: centreline, bank-to-bank width and thalweg depth. |
-| CrossingReport | `crates/arda-ways/src/lib.rs:37` | in-memory; sidecar JSON when serialised | A resolved crossing, for reports. |
-| WaysReport | `crates/arda-ways/src/lib.rs:59` | in-memory; sidecar JSON when serialised | What `apply_ways` did, beyond the sidecar. |
-| Feature | `crates/arda-ways/src/sidecar.rs:23` | in-memory; sidecar JSON when serialised | What a square is, as far as ways are concerned. |
-| Cover (arda-ways) | `crates/arda-ways/src/sidecar.rs:60` | in-memory; sidecar JSON when serialised | SRD cover a square grants (vocabulary I16). |
-| SquareRules (arda-ways) | `crates/arda-ways/src/sidecar.rs:78` | in-memory; sidecar JSON when serialised | Per-square rules. |
-| EdgeRole (arda-ways) | `crates/arda-ways/src/sidecar.rs:121` | in-memory; sidecar JSON when serialised | Why an edge exists. |
-| EdgeRule (arda-ways) | `crates/arda-ways/src/sidecar.rs:133` | in-memory; sidecar JSON when serialised | Movement and sight rules for one wall segment of the layout. |
-| Sidecar | `crates/arda-ways/src/sidecar.rs:151` | in-memory; sidecar JSON when serialised | The sidecar document. |
+| Road (arda-ways) | `crates/arda-ways/src/input.rs:65` | in-memory input | One road object (`arda-settle` `Road`). |
+| Crossing (arda-ways) | `crates/arda-ways/src/input.rs:81` | in-memory input | One crossing object (`arda-settle` `Crossing`). |
+| RiverChannel | `crates/arda-ways/src/input.rs:110` | in-memory input | A river channel at 5-ft resolution: centreline, bank-to-bank width and thalweg depth. |
+| CrossingReport | `crates/arda-ways/src/lib.rs:39` | in-memory; sidecar JSON when serialised | A resolved crossing, for reports. |
+| WaysReport | `crates/arda-ways/src/lib.rs:61` | in-memory; sidecar JSON when serialised | What `apply_ways` did, beyond the sidecar. |
+| Feature | `crates/arda-ways/src/sidecar.rs:26` | in-memory; sidecar JSON when serialised | What a square is, as far as ways are concerned. |
+| SquareRules (arda-ways) | `crates/arda-ways/src/sidecar.rs:65` | in-memory; sidecar JSON when serialised | Per-square rules. |
+| EdgeRule (arda-ways) | `crates/arda-ways/src/sidecar.rs:108` | in-memory; sidecar JSON when serialised | Movement and sight rules for one wall segment of the layout. |
+| Sidecar | `crates/arda-ways/src/sidecar.rs:126` | in-memory; sidecar JSON when serialised | The sidecar document. |
 | CompoundKind | `crates/arda-fields/src/compounds/mod.rs:59` | in-memory; sidecar JSON when serialised | What a compound is. |
-| Fallback (arda-fields) | `crates/arda-fields/src/degrade.rs:18` | in-memory; sidecar JSON when serialised | One substitution, counted over the layout. |
+| Fallback (arda-fields) | `crates/arda-fields/src/degrade.rs:19` | in-memory; sidecar JSON when serialised | One substitution, counted over the layout. |
 | FieldKind | `crates/arda-fields/src/fields.rs:15` | in-memory; sidecar JSON when serialised | What a field is used for. |
 | Crop | `crates/arda-fields/src/fields.rs:50` | in-memory; sidecar JSON when serialised | What a field (or strip) looks like this season. |
 | Field | `crates/arda-fields/src/fields.rs:96` | in-memory; sidecar JSON when serialised | One field: a connected parcel of squares with one use. |
-| LandUse (arda-fields) | `crates/arda-fields/src/input.rs:11` | in-memory input | Land use of one 100 m cell (goal 39; `04-settlements-roads.md` step 4), exactly the canonical classes of `vocabulary.md`. |
-| LandUseGrid | `crates/arda-fields/src/input.rs:41` | in-memory input | A dense land-use raster. |
-| Region (arda-fields) | `crates/arda-fields/src/input.rs:137` | in-memory input | The landscape region, which picks the default field boundary. |
-| Tier (arda-fields) | `crates/arda-fields/src/input.rs:149` | in-memory input | Settlement tiers, as in `04-settlements-roads.md` step 3. |
-| Settlement (arda-fields) | `crates/arda-fields/src/input.rs:162` | in-memory input | A neighbouring settlement. |
-| RoadClass (arda-fields) | `crates/arda-fields/src/input.rs:178` | in-memory input | Road classes with the world's stored codes (`vocabulary.md`, I3): `none = 0, track = 1, road = 2, highway = 3, footpath = 4`. |
-| Road (arda-fields) | `crates/arda-fields/src/input.rs:242` | in-memory input | A road polyline in world metres. |
-| RiverLine (arda-fields) | `crates/arda-fields/src/input.rs:252` | in-memory input | A straight river channel piece in world metres (between two cell centres, as the world stores them). |
-| SrdCover | `crates/arda-fields/src/sidecar.rs:19` | in-memory; sidecar JSON when serialised | SRD cover levels in the canonical spelling (`vocabulary.md`, I16). |
-| Sidecar (arda-fields) | `crates/arda-fields/src/sidecar.rs:47` | in-memory; sidecar JSON when serialised | SRD rules and records for one window. |
-| SquareRules (arda-fields) | `crates/arda-fields/src/sidecar.rs:74` | in-memory; sidecar JSON when serialised | Rules of one square, with the `RulesSidecar` field names (I9). |
-| EdgeRules | `crates/arda-fields/src/sidecar.rs:107` | in-memory; sidecar JSON when serialised | Rules of one edge segment. |
-| FieldRecord | `crates/arda-fields/src/sidecar.rs:132` | in-memory; sidecar JSON when serialised | A field record. |
-| CompoundRecord | `crates/arda-fields/src/sidecar.rs:153` | in-memory; sidecar JSON when serialised | A compound record. |
+| LandUse (arda-fields) | `crates/arda-fields/src/input.rs:13` | in-memory input | Land use of one 100 m cell (goal 39; `04-settlements-roads.md` step 4), exactly the canonical classes of `vocabulary.md`. |
+| LandUseGrid | `crates/arda-fields/src/input.rs:43` | in-memory input | A dense land-use raster. |
+| Region (arda-fields) | `crates/arda-fields/src/input.rs:139` | in-memory input | The landscape region, which picks the default field boundary. |
+| Settlement (arda-fields) | `crates/arda-fields/src/input.rs:150` | in-memory input | A neighbouring settlement. |
+| Road (arda-fields) | `crates/arda-fields/src/input.rs:201` | in-memory input | A road polyline in world metres. |
+| RiverLine (arda-fields) | `crates/arda-fields/src/input.rs:211` | in-memory input | A straight river channel piece in world metres (between two cell centres, as the world stores them). |
+| Sidecar (arda-fields) | `crates/arda-fields/src/sidecar.rs:20` | in-memory; sidecar JSON when serialised | SRD rules and records for one window. |
+| SquareRules (arda-fields) | `crates/arda-fields/src/sidecar.rs:47` | in-memory; sidecar JSON when serialised | Rules of one square, with the `RulesSidecar` field names (I9). |
+| EdgeRules | `crates/arda-fields/src/sidecar.rs:80` | in-memory; sidecar JSON when serialised | Rules of one edge segment. |
+| FieldRecord | `crates/arda-fields/src/sidecar.rs:105` | in-memory; sidecar JSON when serialised | A field record. |
+| CompoundRecord | `crates/arda-fields/src/sidecar.rs:126` | in-memory; sidecar JSON when serialised | A compound record. |
 | DemoOverlays | `crates/arda-blocks/src/demo/mod.rs:33` | in-memory | Overlays built from the synthetic samples, anchored at a world cell. |
-| Owner | `crates/arda-blocks/src/overlays.rs:36` | in-memory | Who reserves a square, in rising precedence (logic/09 §reservations: town 1 > ways 2 > water 3 > fields 4 > natural ground). |
-| OverlayCtx | `crates/arda-blocks/src/overlays.rs:107` | in-memory | What an overlay provider sees: the window in world squares, the world seed, the refined base layout and the library the result must resolve against. |
-| OverlayLayer | `crates/arda-blocks/src/overlays.rs:126` | in-memory | One overlay's contribution to a window. |
-| Composed | `crates/arda-blocks/src/pipeline.rs:30` | in-memory | A composed window: what the compositor draws and what the scene reads. |
-| Pipeline | `crates/arda-blocks/src/pipeline.rs:78` | in-memory | Refines and composes tactical windows of one world. |
+| Owner | `crates/arda-blocks/src/overlays.rs:33` | in-memory | Who reserves a square, in rising precedence (logic/09 §reservations: town 1 > ways 2 > water 3 > fields 4 > natural ground). |
+| OverlayCtx | `crates/arda-blocks/src/overlays.rs:109` | in-memory | What an overlay provider sees: the window in world squares, the world seed, the refined base layout and the library the result must resolve against. |
+| OverlayLayer | `crates/arda-blocks/src/overlays.rs:128` | in-memory | One overlay's contribution to a window. |
+| Composed | `crates/arda-blocks/src/pipeline.rs:28` | in-memory | A composed window: what the compositor draws and what the scene reads. |
+| Pipeline | `crates/arda-blocks/src/pipeline.rs:76` | in-memory | Refines and composes tactical windows of one world. |
 | Cut | `crates/arda-blocks/src/crop.rs:27` | in-memory | A sub-window `[x, x + w) × [y, y + h)` in a layout's own squares. |
-| LandUseRaster | `crates/arda-blocks/src/society/layers.rs:89` | in-memory | The world's land-use raster, one code per 100 m cell. |
+| LandUseRaster | `crates/arda-blocks/src/society/layers.rs:91` | in-memory | The world's land-use raster, one code per 100 m cell. |
 | SocietyOverlays | `crates/arda-blocks/src/society/mod.rs:92` | in-memory | The world's society as the three overlay layers. |
 | Catalog | `crates/arda-tactical/src/catalog.rs:15` | library `catalog.json` | A whole asset library: metadata plus every asset record. |
 | TagVocabulary | `crates/arda-tactical/src/catalog.rs:34` | library `catalog.json` | The controlled vocabularies that asset tags are checked against. |
-| Asset | `crates/arda-tactical/src/catalog.rs:52` | library `catalog.json` | One asset record. |
-| AssetClass | `crates/arda-tactical/src/catalog.rs:141` | library `catalog.json` | The asset classes of goal 59. |
-| Footprint | `crates/arda-tactical/src/catalog.rs:184` | library `catalog.json` | Footprint in squares. |
-| Anchor | `crates/arda-tactical/src/catalog.rs:194` | library `catalog.json` | A pivot point, in squares from the image's top-left corner. |
-| Tags | `crates/arda-tactical/src/catalog.rs:205` | library `catalog.json` | Classification tags. |
-| PlacementRules | `crates/arda-tactical/src/catalog.rs:226` | library `catalog.json` | Placement rules for dressing (goal 64 consumes these). |
-| Cover (arda-tactical) | `crates/arda-tactical/src/catalog.rs:247` | library `catalog.json` | SRD cover levels. |
-| Light | `crates/arda-tactical/src/catalog.rs:264` | library `catalog.json` | A light source. |
-| Layer | `crates/arda-tactical/src/catalog.rs:274` | library `catalog.json` | Render layers, drawn in declaration order (goal 62). |
-| WallPiece | `crates/arda-tactical/src/catalog.rs:292` | library `catalog.json` | Membership of a wall kit. |
-| WallRole | `crates/arda-tactical/src/catalog.rs:304` | library `catalog.json` | Wall-kit piece roles. |
+| Asset | `crates/arda-tactical/src/catalog.rs:70` | library `catalog.json` | One asset record. |
+| AssetClass | `crates/arda-tactical/src/catalog.rs:212` | library `catalog.json` | The asset classes of goal 59. |
+| Footprint | `crates/arda-tactical/src/catalog.rs:255` | library `catalog.json` | Footprint in squares. |
+| Anchor | `crates/arda-tactical/src/catalog.rs:265` | library `catalog.json` | A pivot point, in squares from the image's top-left corner. |
+| Tags | `crates/arda-tactical/src/catalog.rs:276` | library `catalog.json` | Classification tags. |
+| PlacementRules | `crates/arda-tactical/src/catalog.rs:297` | library `catalog.json` | Placement rules for dressing (goal 64 consumes these). |
+| Cover (arda-tactical) | `crates/arda-tactical/src/catalog.rs:318` | library `catalog.json` | SRD cover levels. |
+| Light | `crates/arda-tactical/src/catalog.rs:357` | library `catalog.json` | A light source. |
+| Layer | `crates/arda-tactical/src/catalog.rs:367` | library `catalog.json` | Render layers, drawn in declaration order (goal 62). |
+| WallPiece | `crates/arda-tactical/src/catalog.rs:385` | library `catalog.json` | Membership of a wall kit. |
+| WallRole | `crates/arda-tactical/src/catalog.rs:397` | library `catalog.json` | Wall-kit piece roles. |
 | TacticalLayout | `crates/arda-tactical/src/layout.rs:15` | layout JSON (`*.layout.json`, `layout.json`) | A W × H battle map. |
 | Square | `crates/arda-tactical/src/layout.rs:43` | layout JSON (`*.layout.json`, `layout.json`) | One 5-ft square. |
 | EdgeAxis | `crates/arda-tactical/src/layout.rs:69` | layout JSON (`*.layout.json`, `layout.json`) | Which edge of a square a segment lies on. |
@@ -476,42 +450,40 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | RulesCell | `crates/arda-scene/src/sidecar.rs:101` | rules sidecar JSON (format 2) | One square's rules. |
 | Sq | `crates/arda-scene/src/types.rs:16` | scene JSON (format 1) | A square, as `[x, y]` in JSON. |
 | Movement | `crates/arda-scene/src/types.rs:35` | scene JSON (format 1) | How a creature moves through a square (SRD 5.1, "Movement"). |
-| CoverLevel | `crates/arda-scene/src/types.rs:62` | scene JSON (format 1) | SRD 5.1 degrees of cover, ordered from least to most protective. |
-| Obscurement | `crates/arda-scene/src/types.rs:92` | scene JSON (format 1) | SRD 5.1 vision obscurement of a square. |
-| WallKind | `crates/arda-scene/src/types.rs:105` | scene JSON (format 1) | The type of a wall-edge feature. |
-| Wall | `crates/arda-scene/src/types.rs:129` | scene JSON (format 1) | A wall polyline on grid lines. |
-| BlockerKind | `crates/arda-scene/src/types.rs:158` | scene JSON (format 1) | Where a vision blocker comes from. |
-| VisionBlocker | `crates/arda-scene/src/types.rs:168` | scene JSON (format 1) | A polygon that obscures vision. |
-| SceneLight | `crates/arda-scene/src/types.rs:182` | scene JSON (format 1) | A light source with SRD bright and dim radii. |
-| RegionKind | `crates/arda-scene/src/types.rs:202` | scene JSON (format 1) | What a region marks. |
-| Region | `crates/arda-scene/src/types.rs:214` | scene JSON (format 1) | Merged squares of one kind, as closed rings on grid vertices. |
-| Edge | `crates/arda-scene/src/types.rs:224` | scene JSON (format 1) | A map edge. |
-| EdgeExit | `crates/arda-scene/src/types.rs:239` | scene JSON (format 1) | A run of enterable squares along one map edge, for travel to the neighbouring map. |
-| Entrance | `crates/arda-scene/src/types.rs:251` | scene JSON (format 1) | A square beside a door or gate. |
-| SpawnHints | `crates/arda-scene/src/types.rs:261` | scene JSON (format 1) | Where tokens may be put. |
-| Scene | `crates/arda-scene/src/types.rs:274` | scene JSON (format 1) | Game-facing scene data for one tactical layout. |
-| TokenSlot | `crates/arda-scene/src/types.rs:322` | scene JSON (format 1) | Where an NPC's token stands on the map. |
-| Kind (arda-dungeon) | `crates/arda-dungeon/src/lib.rs:54` | in-memory | What to generate. |
-| Params | `crates/arda-dungeon/src/lib.rs:88` | in-memory | Generation parameters. |
-| Purpose | `crates/arda-dungeon/src/lib.rs:121` | in-memory | The purpose of a built room, which decides its dressing. |
-| Room | `crates/arda-dungeon/src/lib.rs:144` | in-memory | A room: its purpose and its floor rectangle in squares. |
-| Door (arda-dungeon) | `crates/arda-dungeon/src/lib.rs:161` | in-memory | A door on a square edge, in layout edge terms (as `WallSegment`). |
-| ExitKind | `crates/arda-dungeon/src/lib.rs:177` | in-memory | A way in or out of the level. |
-| Exit | `crates/arda-dungeon/src/lib.rs:188` | in-memory | An exit: its kind and the square a token arrives on. |
-| Dungeon | `crates/arda-dungeon/src/lib.rs:199` | in-memory; `out/dungeon/layout.json` via CLI | A generated level. |
+| Obscurement | `crates/arda-scene/src/types.rs:65` | scene JSON (format 1) | SRD 5.1 vision obscurement of a square. |
+| WallKind | `crates/arda-scene/src/types.rs:78` | scene JSON (format 1) | The type of a wall-edge feature. |
+| Wall | `crates/arda-scene/src/types.rs:102` | scene JSON (format 1) | A wall polyline on grid lines. |
+| BlockerKind | `crates/arda-scene/src/types.rs:131` | scene JSON (format 1) | Where a vision blocker comes from. |
+| VisionBlocker | `crates/arda-scene/src/types.rs:141` | scene JSON (format 1) | A polygon that obscures vision. |
+| SceneLight | `crates/arda-scene/src/types.rs:155` | scene JSON (format 1) | A light source with SRD bright and dim radii. |
+| RegionKind | `crates/arda-scene/src/types.rs:175` | scene JSON (format 1) | What a region marks. |
+| Region | `crates/arda-scene/src/types.rs:187` | scene JSON (format 1) | Merged squares of one kind, as closed rings on grid vertices. |
+| Edge | `crates/arda-scene/src/types.rs:197` | scene JSON (format 1) | A map edge. |
+| EdgeExit | `crates/arda-scene/src/types.rs:212` | scene JSON (format 1) | A run of enterable squares along one map edge, for travel to the neighbouring map. |
+| Entrance | `crates/arda-scene/src/types.rs:224` | scene JSON (format 1) | A square beside a door or gate. |
+| SpawnHints | `crates/arda-scene/src/types.rs:234` | scene JSON (format 1) | Where tokens may be put. |
+| Scene | `crates/arda-scene/src/types.rs:247` | scene JSON (format 1) | Game-facing scene data for one tactical layout. |
+| TokenSlot | `crates/arda-scene/src/types.rs:295` | scene JSON (format 1) | Where an NPC's token stands on the map. |
+| Kind (arda-dungeon) | `crates/arda-dungeon/src/lib.rs:52` | in-memory | What to generate. |
+| Params | `crates/arda-dungeon/src/lib.rs:86` | in-memory | Generation parameters. |
+| Purpose | `crates/arda-dungeon/src/lib.rs:119` | in-memory | The purpose of a built room, which decides its dressing. |
+| Room | `crates/arda-dungeon/src/lib.rs:142` | in-memory | A room: its purpose and its floor rectangle in squares. |
+| Door (arda-dungeon) | `crates/arda-dungeon/src/lib.rs:159` | in-memory | A door on a square edge, in layout edge terms (as `WallSegment`). |
+| ExitKind | `crates/arda-dungeon/src/lib.rs:175` | in-memory | A way in or out of the level. |
+| Exit | `crates/arda-dungeon/src/lib.rs:186` | in-memory | An exit: its kind and the square a token arrives on. |
+| Dungeon | `crates/arda-dungeon/src/lib.rs:197` | in-memory; `out/dungeon/layout.json` via CLI | A generated level. |
 | HeightTile | `crates/arda-midzoom/src/height.rs:11` | in-memory | Refined heights on a lattice `n` times finer than the stored one. |
-| Landscape | `crates/arda-midzoom/src/land/mod.rs:55` | in-memory | A world's society data as relief tiles read it. |
-| LandWindow | `crates/arda-midzoom/src/land/mod.rs:143` | in-memory | Everything one window's land layer reads. |
-| Works | `crates/arda-midzoom/src/land/mod.rs:153` | in-memory | The worked land of a pixel window apart from relief: parcels, coarse land-use tone, roads and settlement plans; shared by `LandWindow` and `AreaLandOverlay`. |
-| AreaLandOverlay | `crates/arda-midzoom/src/land/export.rs:33` | in-memory | The society layer of one area export. |
+| Landscape | `crates/arda-midzoom/src/land/mod.rs:56` | in-memory | A world's society data as relief tiles read it. |
+| LandWindow | `crates/arda-midzoom/src/land/mod.rs:127` | in-memory | Everything one window's land layer reads. |
+| Works | `crates/arda-midzoom/src/land/mod.rs:137` | in-memory | The worked land of a pixel window apart from relief: parcels, coarse land-use tone, roads and settlement plans; shared by `LandWindow` and `AreaLandOverlay`. |
+| AreaLandOverlay | `crates/arda-midzoom/src/land/export.rs:30` | in-memory | The society layer of one area export. |
 | Tone | `crates/arda-midzoom/src/land/tone.rs:15` | in-memory | What a piece of worked land shows from above. |
 | Pyramid | `crates/arda-midzoom/src/pyramid.rs:17` | in-memory | Pyramid geometry of one world. |
-| CellInfo | `crates/arda-midzoom/src/source.rs:20` | in-memory | The saved facts refinement reads from one 100 m cell. |
-| AreaFacts | `crates/arda-midzoom/src/source.rs:57` | in-memory | The saved facts of one area that refinement and rivers read (≈ 2 MB). |
-| WorldTerrain | `crates/arda-midzoom/src/source.rs:67` | in-memory | A stored `World` as a `Terrain`: the verified fine layer read in 128-node chunks and cached (pure reads only, so caching never changes an answer), saved cells through the world's own area cache. |
+| CellInfo | `crates/arda-midzoom/src/source.rs:19` | in-memory | The saved facts refinement reads from one 100 m cell. |
+| WorldTerrain | `crates/arda-midzoom/src/source.rs:52` | in-memory | A stored `World` as a `Terrain`: the verified fine layer read in 128-node chunks and cached (pure reads only, so caching never changes an answer), saved cells through the world's own area cache. |
 | Rgba | `crates/arda-midzoom/src/tile.rs:28` | in-memory | A rendered RGBA window. |
 | WindowWater | `crates/arda-midzoom/src/water.rs:36` | in-memory | The water of one relief window. |
-| ReliefWorld | `crates/arda-midzoom/src/world.rs:22` | in-memory | A world ready for relief rendering. |
+| ReliefWorld | `crates/arda-midzoom/src/world.rs:21` | in-memory | A world ready for relief rendering. |
 | Manifest (arda-art-import) | `crates/arda-art-import/src/manifest.rs:37` | `import.toml` | The whole manifest. |
 | LibrarySection | `crates/arda-art-import/src/manifest.rs:52` | `import.toml` | `library`. |
 | GradeSection | `crates/arda-art-import/src/manifest.rs:72` | `import.toml` | `grade`. |
@@ -526,7 +498,7 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | Report (arda-art-import) | `crates/arda-art-import/src/report.rs:58` | `report.json` | The whole report. |
 | Legend | `crates/arda-server/src/columnar.rs:25` | HTTP JSON; ts-rs `bindings/ts/arda/Legend.ts` | Enum codes: a column value `i` means the `i`-th entry. |
 | AreaColumns | `crates/arda-server/src/columnar.rs:70` | HTTP JSON; ts-rs `bindings/ts/arda/AreaColumns.ts` | One array per `CellSample` field, each 512 × 512 long. |
-| AreaCells | `crates/arda-server/src/columnar.rs:237` | HTTP JSON; ts-rs `bindings/ts/arda/AreaCells.ts` | `/v1/area/{ax}/{ay}/cells` JSON body. |
+| AreaCells | `crates/arda-server/src/columnar.rs:198` | HTTP JSON; ts-rs `bindings/ts/arda/AreaCells.ts` | `/v1/area/{ax}/{ay}/cells` JSON body. |
 | TerrainKindDto | `crates/arda-server/src/contract/mod.rs:39` | HTTP JSON; ts-rs `bindings/ts/arda/TerrainKindDto.ts` | Sea, dry land, or lake surface (source: `Cell::terrain`). |
 | CoverDto | `crates/arda-server/src/contract/mod.rs:51` | HTTP JSON; ts-rs `bindings/ts/arda/CoverDto.ts` | Dominant ground cover (source: `Cell::cover`, `logic/02` vegetation). |
 | RoadDto | `crates/arda-server/src/contract/mod.rs:71` | HTTP JSON; ts-rs `bindings/ts/arda/RoadDto.ts` | Road class crossing the cell (source: `Cell::road`). |
@@ -545,8 +517,8 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | TilePyramidDto | `crates/arda-server/src/dto.rs:43` | HTTP JSON; ts-rs `bindings/ts/arda/TilePyramidDto.ts` | Slippy overview tile pyramid geometry. |
 | WorldInfo | `crates/arda-server/src/dto.rs:61` | HTTP JSON; ts-rs `bindings/ts/arda/WorldInfo.ts` | `/v1/world`: identity, size and grids of the served world. |
 | Health | `crates/arda-server/src/dto.rs:144` | HTTP JSON; ts-rs `bindings/ts/arda/Health.ts` | `/v1/health`. |
-| VersionsDto | `crates/arda-server/src/versions.rs:25` | HTTP JSON; ts-rs `bindings/ts/arda/VersionsDto.ts` | `WorldInfo.versions`: every version family's current version (`docs/capstone/versioning.md`). |
-| Stability | `crates/arda-server/src/versions.rs:130` | HTTP JSON; ts-rs `bindings/ts/arda/Stability.ts` | `stable`, `unstable` or `debug`; `SchemaIndexEntry.stability`. |
+| VersionsDto | `crates/arda-server/src/versions.rs:24` | HTTP JSON; ts-rs `bindings/ts/arda/VersionsDto.ts` | `WorldInfo.versions`: every version family's current version (`docs/capstone/versioning.md`). |
+| Stability | `crates/arda-server/src/versions.rs:117` | HTTP JSON; ts-rs `bindings/ts/arda/Stability.ts` | `stable`, `unstable` or `debug`; `SchemaIndexEntry.stability`. |
 | TerminusDto | `crates/arda-server/src/dto.rs:159` | HTTP JSON; ts-rs `bindings/ts/arda/TerminusDto.ts` | How a river segment ends. |
 | RiverDto | `crates/arda-server/src/dto.rs:187` | HTTP JSON; ts-rs `bindings/ts/arda/RiverDto.ts` | One saved watercourse reach fragment inside an area. |
 | LakeDto | `crates/arda-server/src/dto.rs:208` | HTTP JSON; ts-rs `bindings/ts/arda/LakeDto.ts` | One saved lake fragment inside an area. |
@@ -555,9 +527,9 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | ApiError | `crates/arda-server/src/error.rs:80` | HTTP JSON; ts-rs `bindings/ts/arda/ApiError.ts` | JSON body of every error response. |
 | NotYetError | `crates/arda-server/src/error.rs:87` | HTTP JSON; ts-rs `bindings/ts/arda/NotYetError.ts` | The 501 body of a feature whose source crate does not exist yet. |
 | ApiErrorBody | `crates/arda-server/src/error.rs:96` | HTTP JSON; ts-rs `bindings/ts/arda/ApiErrorBody.ts` | Machine-readable code, HTTP status and human message. |
-| GenerateNpcRequest (npc.rs runtime) | `crates/arda-server/src/npc.rs:39` | HTTP JSON (runtime body) | Body of `POST /v1/npc/generate` (TS: `GenerateNpcRequest`). |
-| PopulationRequest (npc.rs runtime) | `crates/arda-server/src/npc.rs:75` | HTTP JSON (runtime body) | Body of `POST /v1/npc/population` (TS: `PopulationRequest`). |
-| NpcDemo (npc.rs runtime) | `crates/arda-server/src/npc.rs:86` | HTTP JSON (runtime body) | Body of `GET /v1/npc/demo` (TS: `NpcDemo`). |
+| GenerateNpcRequest (npc.rs runtime) | `crates/arda-server/src/npc.rs:41` | HTTP JSON (runtime body) | Body of `POST /v1/npc/generate` (TS: `GenerateNpcRequest`). |
+| PopulationRequest (npc.rs runtime) | `crates/arda-server/src/npc.rs:77` | HTTP JSON (runtime body) | Body of `POST /v1/npc/population` (TS: `PopulationRequest`). |
+| NpcDemo (npc.rs runtime) | `crates/arda-server/src/npc.rs:88` | HTTP JSON (runtime body) | Body of `GET /v1/npc/demo` (TS: `NpcDemo`). |
 | Tier | `crates/arda-server/src/npc_dto/input.rs:11` | HTTP JSON; ts-rs `bindings/ts/arda/Tier.ts` | Settlement size class. |
 | SettlementFunction | `crates/arda-server/src/npc_dto/input.rs:25` | HTTP JSON; ts-rs `bindings/ts/arda/SettlementFunction.ts` | What a settlement lives on. |
 | Biome | `crates/arda-server/src/npc_dto/input.rs:55` | HTTP JSON; ts-rs `bindings/ts/arda/Biome.ts` | The closed settlement biome list. |
@@ -618,7 +590,7 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | Unknown | `crates/arda-server/src/sheet_map/spec.rs:94` | `--sheet-mapping` JSON file | What a `table` or `keys` conversion does with a value the table lacks. |
 | Case | `crates/arda-server/src/sheet_map/spec.rs:107` | `--sheet-mapping` JSON file | Letter case and word-separator conversions. |
 | Op | `crates/arda-server/src/sheet_map/spec.rs:123` | `--sheet-mapping` JSON file | A value conversion. |
-| Block (arda-server) | `crates/arda-server/src/tactical/block.rs:20` | in-memory server cache | One world-derived tactical block or window. |
+| Block (arda-server) | `crates/arda-server/src/tactical/block.rs:21` | in-memory server cache | One world-derived tactical block or window. |
 | TacticalLayouts | `crates/arda-server/src/tactical/dto.rs:14` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalLayouts.ts` | `GET /v1/tactical/layouts`: the built-in test layouts. |
 | TacticalLayoutSummary | `crates/arda-server/src/tactical/dto.rs:29` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalLayoutSummary.ts` | One built-in layout. |
 | TacticalTilesDto | `crates/arda-server/src/tactical/dto.rs:42` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalTilesDto.ts` | Tile pyramid geometry of one render. |
@@ -637,10 +609,10 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | GroundKeyDto | `crates/arda-server/src/tactical/library_dto.rs:55` | HTTP JSON; ts-rs `bindings/ts/arda/GroundKeyDto.ts` | One ground key and how many texture variants back it. |
 | WallKitDto | `crates/arda-server/src/tactical/library_dto.rs:66` | HTTP JSON; ts-rs `bindings/ts/arda/WallKitDto.ts` | One wall kit and the roles it has pieces for. |
 | LibraryAssetDto | `crates/arda-server/src/tactical/library_dto.rs:75` | HTTP JSON; ts-rs `bindings/ts/arda/LibraryAssetDto.ts` | One placeable asset. |
-| PrefetchRequest | `crates/arda-server/src/tactical/prefetch.rs:48` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchRequest.ts` | Body of `POST /v1/tactical/prefetch` (TS `PrefetchRequest`). |
-| PrefetchStatus | `crates/arda-server/src/tactical/prefetch.rs:71` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchStatus.ts` | What happened to one neighbour. |
-| PrefetchCell | `crates/arda-server/src/tactical/prefetch.rs:82` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchCell.ts` | One neighbour of a prefetch. |
-| PrefetchAccepted | `crates/arda-server/src/tactical/prefetch.rs:95` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchAccepted.ts` | `202` body of `POST /v1/tactical/prefetch` (TS `PrefetchAccepted`). |
+| PrefetchRequest | `crates/arda-server/src/tactical/prefetch_dto.rs:10` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchRequest.ts` | Body of `POST /v1/tactical/prefetch` (TS `PrefetchRequest`). |
+| PrefetchStatus | `crates/arda-server/src/tactical/prefetch_dto.rs:33` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchStatus.ts` | What happened to one neighbour. |
+| PrefetchCell | `crates/arda-server/src/tactical/prefetch_dto.rs:44` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchCell.ts` | One neighbour of a prefetch. |
+| PrefetchAccepted | `crates/arda-server/src/tactical/prefetch_dto.rs:57` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchAccepted.ts` | `202` body of `POST /v1/tactical/prefetch` (TS `PrefetchAccepted`). |
 | BakeRequest | `crates/arda-server/src/tactical/bake_dto.rs:15` | HTTP JSON; ts-rs `bindings/ts/arda/BakeRequest.ts` | Body of `POST /v1/tactical/bake` (TS `BakeRequest`). |
 | BakeState | `crates/arda-server/src/tactical/bake_dto.rs:55` | HTTP JSON; ts-rs `bindings/ts/arda/BakeState.ts` | Where a bake job stands. |
 | BakeIgnored | `crates/arda-server/src/tactical/bake_dto.rs:42` | HTTP JSON; ts-rs `bindings/ts/arda/BakeIgnored.ts` | Posted items a bake could not place in its cell. |
@@ -651,8 +623,8 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | RulesCellDto | `crates/arda-server/src/tactical/rules_dto.rs:45` | HTTP JSON; ts-rs `bindings/ts/arda/RulesCellDto.ts` | One square's rules; an absent field means "no opinion". |
 | EdgeRuleDto | `crates/arda-server/src/tactical/rules_dto.rs:90` | HTTP JSON; ts-rs `bindings/ts/arda/EdgeRuleDto.ts` | Movement and sight rules of one unit edge. |
 | RulesSidecarDto | `crates/arda-server/src/tactical/rules_dto.rs:115` | HTTP JSON; ts-rs `bindings/ts/arda/RulesSidecarDto.ts` | The per-square rules sidecar, format 2. |
-| SceneTime | `crates/arda-server/src/tactical/scene.rs:29` | HTTP JSON; ts-rs `bindings/ts/arda/SceneTime.ts` | Time of day a scene's tokens are placed for. |
-| TacticalScene | `crates/arda-server/src/tactical/scene.rs:39` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalScene.ts` | `GET /v1/tactical/cell/{gx}/{gy}/scene`: the scene of one block and the NPCs on it. |
+| SceneTime | `crates/arda-server/src/tactical/scene.rs:30` | HTTP JSON; ts-rs `bindings/ts/arda/SceneTime.ts` | Time of day a scene's tokens are placed for. |
+| TacticalScene | `crates/arda-server/src/tactical/scene.rs:40` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalScene.ts` | `GET /v1/tactical/cell/{gx}/{gy}/scene`: the scene of one block and the NPCs on it. |
 | Runs | `crates/arda-server/src/tactical/scene_dto.rs:19` | HTTP JSON; ts-rs `bindings/ts/arda/Runs.ts` | A row-major per-square layer as runs `[[count, value], …]`, expanding to `width × height` values (`arda_scene::Grid`). |
 | SqDto | `crates/arda-server/src/tactical/scene_dto.rs:23` | HTTP JSON; ts-rs `bindings/ts/arda/SqDto.ts` | A square `[x, y]` (column, row) in the scene's own squares. |
 | MovementDto | `crates/arda-server/src/tactical/scene_dto.rs:28` | HTTP JSON; ts-rs `bindings/ts/arda/MovementDto.ts` | How a creature moves through a square (SRD 5.1 "Movement"). |
@@ -689,8 +661,8 @@ Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is 
 | SiteTrapKind | `crates/arda-server/src/sites/dto.rs:127` | HTTP JSON; ts-rs `bindings/ts/arda/SiteTrapKind.ts` | The SRD 5.1 sample traps. |
 | SiteTrapDoor | `crates/arda-server/src/sites/dto.rs:155` | HTTP JSON; ts-rs `bindings/ts/arda/SiteTrapDoor.ts` | A door edge, as in `dungeon.doors`. |
 | SiteTrap | `crates/arda-server/src/sites/dto.rs:166` | HTTP JSON; ts-rs `bindings/ts/arda/SiteTrap.ts` | One trap. |
-| SchemaIndex | `crates/arda-server/src/schema/mod.rs:204` | HTTP JSON; ts-rs `bindings/ts/arda/SchemaIndex.ts` | `GET /v1/schema`: the catalogue of published schemas (`index.json`). |
-| SchemaIndexEntry | `crates/arda-server/src/schema/mod.rs:220` | HTTP JSON; ts-rs `bindings/ts/arda/SchemaIndexEntry.ts` | One schema in `SchemaIndex`: name, URL, version family, stability and routes. |
+| SchemaIndex | `crates/arda-server/src/schema/mod.rs:192` | HTTP JSON; ts-rs `bindings/ts/arda/SchemaIndex.ts` | `GET /v1/schema`: the catalogue of published schemas (`index.json`). |
+| SchemaIndexEntry | `crates/arda-server/src/schema/mod.rs:206` | HTTP JSON; ts-rs `bindings/ts/arda/SchemaIndexEntry.ts` | One schema in `SchemaIndex`: name, URL, version family, stability and routes. |
 
 ## Fields and types
 
@@ -1048,17 +1020,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | sill | `HeightMm` | yes | Physical spill elevation in millimetres. |
 | receiving | `ReceivingAccount` | yes | accepted: Reach(ReachId), Lake(BasinId), Junction(JunctionId), Sea, DomainExport |
 
-### BasinNode
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| id | `BasinId` | yes | Stable identity of this coalesced node. |
-| parent | `Option<BasinId>` | no | Containing basin, absent at a hierarchy root. |
-| anchor | `GlobalCell` | yes | Canonical physical minimum or canonical descendant anchor. |
-| floor | `HeightMm` | yes | Lowest physical bed elevation represented by this node. |
-| children | `BasinId[]` | yes | Canonical immediate child identities in this bounded logical view. |
-| spill | `Option<SpillConnection>` | no | Potential outward spill, independent of whether water currently reaches it. |
-
 ### AnnualWaterBalance
 
 | Field | Type | Required | Notes |
@@ -1131,15 +1092,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | from_width_dm | `u32` | yes | Full channel width at the upstream endpoint in decimetres. |
 | to_width_dm | `u32` | yes | Full channel width at the downstream endpoint in decimetres. |
 | discharge | `DischargeMilli` | yes | Authoritative annual mean discharge used for physical width. |
-
-### AreaHydrologyReferences
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| area | `AreaCoord` | yes | Exported area addressed by this lookup row. |
-| lakes | `BasinId[]` | yes | Canonical identities of relevant annual lake components. |
-| reaches | `ReachId[]` | yes | Canonical identities of relevant reaches, including rendering context. |
-| crossings | `CrossingId[]` | yes | Canonical identities of crossings relevant to the area. |
 
 ### AreaHydrologyContext
 
@@ -1301,95 +1253,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | deltas | `DeltaForm[]` | yes | Deltas with their apex in this area. |
 | dolines | `Doline[]` | yes | Karst dolines in this area. |
 | pans | `PanRun[]` | yes | Dry arid-basin floors (recipe 7): row runs sorted by `(y, x0)`. |
-| thalwegs | `Vec<Thalweg>` | yes | Formed channel positions in river cells (recipe 9), sorted by `(y, x)`, one per cell (`Thalweg`, `crates/arda-core/src/water.rs:398`). |
-
-### Hand
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| above_mm | `u32[]` | yes | Millimetres above the channel this cell drains to; `u32::MAX` where the path leaves the tile before meeting one. |
-| carried_milli | `u64[]` | yes | Discharge of that channel in thousandth-cumecs, 0 where none was reached. |
-
-### Basin
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| cells | `CellCoord[]` | yes | Submerged cells, ascending row-major. |
-| surface_mm | `i32` | yes | Spill elevation, millimetres — the water surface. |
-| depth_mm | `u32` | yes | Surface minus the lowest submerged cell, millimetres. |
-
-### Filled
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| surface | `i32[]` | yes | — |
-| basins | `Basin[]` | yes | Basins found, ordered by their first cell. |
-
-### SharedTerrain
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| width | `usize` | yes | Modeled union width in 100 m cells |
-| height | `usize` | yes | Modeled union height in 100 m cells |
-| heights | `i32[]` | yes | Row-major evolved physical millimetres; includes publication areas and modeled fringe |
-
-### ReliefGrid
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| heights | `i32[]` | yes | — |
-
-### SolvedCell
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| marine | `bool` | yes | Actual rim-connected marine membership. |
-| lake | `Option<BasinId>` | no | Connected representative lake, present only on positive-depth wet cells. |
-| drainage_cells | `u32` | yes | Distinct upstream contributing cells on the final dry flow graph. |
-| discharge | `DischargeMilli` | yes | Representative mean annual discharge on a dry cell. |
-| order | `u8` | yes | Zero below 40 L/s channel initiation |
-| hand_mm | `u32` | yes | u32::MAX when no downstream channel exists |
-| hand_discharge | `DischargeMilli` | yes | Mean discharge of that downstream channel; zero on the channel itself. |
-
-### WaterGrid
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| drainage | `u32[]` | yes | — |
-| discharge | `u64[]` | yes | — |
-| order | `u8[]` | yes | — |
-| downstream | `Option<u32>[]` | yes | — |
-| outlets | `bool[]` | yes | — |
-
-### EnteringRiver
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| cell | `CellCoord` | yes | Boundary cell the river is seeded at, the point of lowest relief in its crossing window. |
-| catchment_km2 | `u32` | yes | Catchment feeding this entry point, summed over every continent cell that crosses in at the same seed cell. |
-| discharge | `DischargeMilli` | yes | Discharge feeding this entry point, summed the same way. |
-| order | `u8` | yes | Strahler floor for this entry point. |
-
-### TileBundle
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| area | `AreaCoord` | yes | Which tile this bundle feeds. |
-| north | `i32[]` | yes | Unevolved absolute-coordinate relief samples; retained for the local diagnostic path |
-| south | `i32[]` | yes | Unevolved samples at the next area's first row |
-| east | `i32[]` | yes | Unevolved samples at the next area's first column |
-| west | `i32[]` | yes | Unevolved absolute-coordinate relief samples |
-| north_outside | `i32[]` | yes | 512 actual adjacent samples at local y=-1; legacy routing only |
-| west_outside | `i32[]` | yes | 512 actual adjacent samples at local x=-1; legacy routing only |
-| outside_corners | `[i32; 4]` | yes | Adjacent NW, NE, SW, SE at (-1,-1), (512,-1), (-1,512), (512,512) |
-| mean_height_mm | `i32` | yes | Mean elevation across the sampled edges, for cheap summaries. |
-| entering | `EnteringRiver[]` | yes | Watercourses crossing into the tile from the continent drainage tree (`logic/01` step 10). |
-| rainfall_km | `u16[]` | yes | Rainfall patch: the tile's 52 km plus the +1 bilinear row/column, row-major (`PATCH_KM` per side). |
-| regime_km | `ClimateRegime[]` | yes | Climate regime patch, same footprint as `TileBundle::rainfall_km`. |
-| filled_km | `i32[]` | yes | Routing-surface patch, same footprint as `TileBundle::rainfall_km`. |
-| basin_km | `i32[]` | yes | Continent-tier lake-identity patch (feature 02 §Q1 deferred this; added to close open-items #12 exactly — see `continent::hydrology::ContinentHydrology::basin_surface`), same footprint as… |
-| wind | `CompassOctant` | yes | accepted: West |
-| west_moisture | `u16[]` | yes | Final advection moisture store along the tile's western patch edge, `PATCH_KM` long. |
+| thalwegs | `Vec<Thalweg>` | yes | Formed channel positions in river cells (recipe 9), sorted by `(y, x)`, one per cell (`Thalweg`, `crates/arda-core/src/water.rs:369`). |
 
 ### ContinentClimate
 
@@ -1398,7 +1262,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | temperature | `i16[]` | yes | Mean annual temperature, centi-°C. |
 | rainfall | `u16[]` | yes | Mean annual rainfall, mm. |
 | regime | `ClimateRegime[]` | yes | Climate regime. |
-| moisture | `u16[]` | yes | Final advection moisture store, 0..=M_SAT (feature 03 §Q6). |
 | ocean | `bool[]` | yes | D8-connected nonpositive coarse cells touching the domain rim |
 | ocean_distance_km | `u16[]` | yes | Cardinal distance to connected ocean, capped at 300 km |
 
@@ -1406,8 +1269,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| filled | `i32[]` | yes | Priority-flood routing surface (basin spill levels for 03). |
-| basin_surface | `i32[]` | yes | NO_BASIN = i32::MIN outside filled depression; 8-connected components |
+| filled | `i32[]` | yes | Priority-flood routing surface. |
 | downstream | `Option<u32>[]` | yes | Row-major downstream index per cell. |
 | downstream_dir | `u8[]` | yes | NO_DOWNSTREAM = 255 |
 | catchment_km2 | `u32[]` | yes | Drainage area, km²; zero on sea cells (§D9 hygiene). |
@@ -1829,6 +1691,24 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: none=0, track=1, road=2, highway=3, footpath=4 |
 
+### Tier (arda-ids)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| value | enum | yes | accepted: hamlet, village, town, city |
+
+### SettlementFunction (arda-ids)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| value | enum | yes | accepted: farming, pastoral, fishing, port, market, mining, logging, crafting, fortress, abbey, crossing, capital |
+
+### CrossingKind
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| value | enum | yes | accepted: bridge, ford, ferry |
+
 ### SoundChange
 
 | Field | Type | Required | Notes |
@@ -1883,7 +1763,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | preset | `Preset` | yes | Preset it was built from. |
-| seed | `u64` | yes | Seed it was built from.; serde with `crate::ids` |
+| seed | `u64` | yes | Seed it was built from.; serde with `arda_ids::u64_str` |
 | phonology | `Phonology` | yes | Sounds and phonotactics. |
 | ortho | `Ortho` | yes | Spelling. |
 | grammar | `Grammar` | yes | Customs. |
@@ -1924,7 +1804,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Stable identity of the person (an NPC id).; serde with `crate::ids` |
+| id | `u64` | yes | Stable identity of the person (an NPC id).; serde with `arda_ids::u64_str` |
 | father | `Option<Name>` | no | The father's given name, for patronymics. |
 | family | `Option<Name>` | no | An inherited family name, used as is. |
 | trade | `Option<M>` | no | The person's or household's trade, for occupational names. |
@@ -2001,9 +1881,9 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | preset | `Preset` | yes | The culture's preset. |
-| language_seed | `u64` | yes | Seed of the culture's standard language.; serde with `crate::ids` |
-| substrate_seed | `u64` | yes | Seed of the world's shared substrate tongue.; serde with `crate::ids` |
-| dialect_seed | `u64` | yes | Seed of the dialect map of the culture region.; serde with `crate::ids` |
+| language_seed | `u64` | yes | Seed of the culture's standard language.; serde with `arda_ids::u64_str` |
+| substrate_seed | `u64` | yes | Seed of the world's shared substrate tongue.; serde with `arda_ids::u64_str` |
+| dialect_seed | `u64` | yes | Seed of the dialect map of the culture region.; serde with `arda_ids::u64_str` |
 | width | `i64` | yes | Width of the dialect map, in the caller's units (cells). |
 | height | `i64` | yes | Height of the dialect map. |
 | x | `i64` | yes | Where the place lies on the map. |
@@ -2028,7 +1908,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | kind | `PlaceKind` | yes | Place kind. |
 | features | `Meaning[]` | yes | Descriptive features the name should mention (`Oak`, `White`), in order of preference; empty lets the site and kind choose. |
 | site_tags | `SiteTag[]` | yes | Site tags of the place. |
-| key | `u64` | yes | Stable identity.; serde with `crate::ids` |
+| key | `u64` | yes | Stable identity.; serde with `arda_ids::u64_str` |
 | from | `Option<Name>` | no | For regions and realms: the capital (or region) to derive from. |
 
 ### Part
@@ -2050,17 +1930,11 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | word | `Ph[]` | yes | Underlying phonemes of the whole name, before dialect changes. |
 | parts | `Part[]` | yes | Its morphemes, first to last. |
 
-### CrossingKind
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: bridge, ford, ferry |
-
 ### Crossing
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `crate::ids::string` |
+| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
 | kind | `CrossingKind` | yes | Bridge, ford or ferry. |
 | water | `String` | yes | What is crossed: `river`, `sea` or `lake`. |
 | x_m | `i64` | yes | Position, metres. |
@@ -2074,28 +1948,16 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `crate::ids::string` |
+| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
 | x_m | `i64` | yes | Position, metres. |
 | y_m | `i64` | yes | Position, metres. |
 | height_m | `i32` | yes | Height of the high point, metres. |
 | rise_from_m | `i32` | yes | Climb from the lowest point on the route's start side, metres. |
 | rise_to_m | `i32` | yes | Climb from the lowest point on the route's end side, metres. |
-| road_id | `u64` | yes | Road whose profile peaks here.; serde with `crate::ids::string` |
+| road_id | `u64` | yes | Road whose profile peaks here.; serde with `arda_ids::u64_str` |
 | name | `String` | yes | Name, filled by the naming stage. |
 | name_gloss | `String` | yes | English gloss of the name. |
 | cell | `usize` | no | Grid cell (not serialised).; not serialized |
-
-### Tier (arda-settle)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: hamlet, village, town, city |
-
-### Function
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: farming, pastoral, fishing, port, market, mining, logging, crafting, fortress, abbey, crossing, capital |
 
 ### Settlement
 
@@ -2131,7 +1993,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | format_version | `u32` | yes | Format version. |
-| seed | `u64` | yes | World seed.; serde with `crate::ids::string` |
+| seed | `u64` | yes | World seed.; serde with `arda_ids::u64_str` |
 | width_cells | `u32` | yes | Grid cells across (100 m each). |
 | height_cells | `u32` | yes | Grid cells down. |
 | settlements | `Settlement[]` | yes | Settlements by id. |
@@ -2168,7 +2030,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `crate::ids::string` |
+| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
 | name | `String` | yes | Native name. |
 | name_gloss | `String` | yes | English gloss of the name. |
 | mouth_m | `[i64; 2]` | yes | Mouth, metres. |
@@ -2189,7 +2051,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `crate::ids::string` |
+| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
 | name | `String` | yes | Native name. |
 | name_gloss | `String` | yes | English gloss of the name. |
 | culture | `String` | yes | Culture key. |
@@ -2225,7 +2087,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| format_version | `u32` | yes | Format version (`FORMAT_VERSION` = 1, `crates/arda-settle/src/gazetteer/mod.rs:24`). |
+| format_version | `u32` | yes | Format version (`FORMAT_VERSION` = 1, `crates/arda-settle/src/gazetteer/mod.rs:43`). |
 | features | `GazetteerFeature[]` | yes | Features, by kind then rank. |
 
 ### GazetteerPoint
@@ -2257,7 +2119,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 ### Gazetteer
 
-`Gazetteer` is the published schema name of `GazetteerList` (`"Gazetteer" => arda_settle::gazetteer::GazetteerList`, `crates/arda-server/src/schema/mod.rs:254`), the body of `GET /v1/gazetteer`; its fields are those of `GazetteerList` above.
+`Gazetteer` is the published schema name of `GazetteerList` (`"Gazetteer" => arda_settle::gazetteer::GazetteerList`, `crates/arda-server/src/schema/mod.rs:163`), the body of `GET /v1/gazetteer`; its fields are those of `GazetteerList` above.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -2283,25 +2145,25 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `crate::ids::string` |
+| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
 | name | `String` | yes | Name, filled by the naming stage. |
 | name_gloss | `String` | yes | English gloss of the name ("Oakmark"). |
-| seat | `u64` | yes | Seat settlement id.; serde with `crate::ids::string` |
+| seat | `u64` | yes | Seat settlement id.; serde with `arda_ids::u64_str` |
 | culture | `String` | yes | Culture of the seat. |
-| settlements | `u64[]` | yes | Member settlement ids.; serde with `crate::ids::vec_string` |
+| settlements | `u64[]` | yes | Member settlement ids.; serde with `arda_ids::u64_str::vec` |
 | population | `u64` | yes | Total population of members. |
 | land_cells | `u64` | yes | Land cells (hectares). |
-| neighbours | `u64[]` | yes | Realms sharing a land border.; serde with `crate::ids::vec_string` |
+| neighbours | `u64[]` | yes | Realms sharing a land border.; serde with `arda_ids::u64_str::vec` |
 | borders | `[i64; 2][][]` | yes | Land borders as polylines of `[x_m, y_m]` cell corners. |
 
 ### Road
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id in build order.; serde with `crate::ids::string` |
+| id | `u64` | yes | 1-based id in build order.; serde with `arda_ids::u64_str` |
 | class | `RoadClass` | yes | Class. |
-| from | `u64` | yes | Settlement the route starts at.; serde with `crate::ids::string` |
-| to | `Option<u64>` | no | Settlement the route ends at, if any.; serde with `crate::ids::opt_string` |
+| from | `u64` | yes | Settlement the route starts at.; serde with `arda_ids::u64_str` |
+| to | `Option<u64>` | no | Settlement the route ends at, if any.; serde with `arda_ids::u64_str::opt` |
 | to_edge | `Option<String>` | no | Map edge the route leaves through (`north`, `east`, `south`, `west`). |
 | length_m | `u64` | yes | Length of the whole route, shared stretches included, metres. |
 | straight_m | `u64` | yes | Straight-line distance between the ends, metres. |
@@ -2364,7 +2226,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Building id, unique within the settlement.; serde with `crate::ids::str` |
+| id | `u64` | yes | Building id, unique within the settlement.; serde with `arda_ids::u64_str` |
 | function | `String` | yes | Building-function key (plain snake_case). |
 | tags | `String[]` | no | Free tags; a workshop carries `craft:<name>`.; serde default; omitted when empty/none |
 
@@ -2395,7 +2257,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| road | `u64` | yes | Road id.; serde with `crate::ids::str` |
+| road | `u64` | yes | Road id.; serde with `arda_ids::u64_str` |
 | value_sp | `u64` | yes | Value carried per year, silver pieces. |
 | goods | `String[]` | yes | Most valuable goods carried, up to three. |
 
@@ -2425,13 +2287,13 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | good | `String` | yes | Good key. |
-| from | `u64` | yes | Exporting settlement.; serde with `crate::ids::str` |
-| to | `u64` | yes | Importing settlement.; serde with `crate::ids::str` |
+| from | `u64` | yes | Exporting settlement.; serde with `arda_ids::u64_str` |
+| to | `u64` | yes | Importing settlement.; serde with `arda_ids::u64_str` |
 | amount | `u64` | yes | Loads per year. |
 | value_sp | `u64` | yes | Value per year, silver pieces. |
 | distance_m | `u64` | yes | Road distance, metres. |
-| path | `u64[]` | yes | Settlements on the way, both ends included.; serde with `crate::ids::vec` |
-| roads | `u64[]` | yes | Road ids on the way, in travel order.; serde with `crate::ids::vec` |
+| path | `u64[]` | yes | Settlements on the way, both ends included.; serde with `arda_ids::u64_str::vec` |
+| roads | `u64[]` | yes | Road ids on the way, in travel order.; serde with `arda_ids::u64_str::vec` |
 
 ### Ledger
 
@@ -2470,8 +2332,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | kind | `EventKind` | yes | Kind. |
 | title | `String` | yes | Short title. |
 | text | `String` | yes | One or two sentences of original text. |
-| settlements | `u64[]` | yes | Settlements involved.; serde with `crate::ids::vec` |
-| realms | `u64[]` | yes | Realms involved.; serde with `crate::ids::vec` |
+| settlements | `u64[]` | yes | Settlements involved.; serde with `arda_ids::u64_str::vec` |
+| realms | `u64[]` | yes | Realms involved.; serde with `arda_ids::u64_str::vec` |
 | refs | `EntityRef[]` | yes | Further references. |
 | cause | `Option<u32>` | no | Event that caused this one. |
 | severity | `u8` | yes | 1 (minor) to 3 (catastrophic). |
@@ -2484,7 +2346,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | `String` | yes | Stable id (`d<realm>.<n>`). |
-| realm_id | `u64` | yes | Realm ruled.; serde with `crate::ids::str` |
+| realm_id | `u64` | yes | Realm ruled.; serde with `arda_ids::u64_str` |
 | name | `String` | yes | House name. |
 | from | `i32` | yes | First year in power. |
 | to | `Option<i32>` | no | Last year in power; `None` if ruling now. |
@@ -2494,7 +2356,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| realm_id | `u64` | yes | Realm ruled.; serde with `crate::ids::str` |
+| realm_id | `u64` | yes | Realm ruled.; serde with `arda_ids::u64_str` |
 | dynasty_id | `String` | yes | Ruling house. |
 | given | `String` | yes | Given name. |
 | regnal | `String` | yes | Regnal style, e.g. |
@@ -2508,9 +2370,9 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| settlement | `u64` | yes | Settlement.; serde with `crate::ids::str` |
-| from_realm | `u64` | yes | Realm it belonged to before.; serde with `crate::ids::str` |
-| to_realm | `u64` | yes | Realm it belongs to now.; serde with `crate::ids::str` |
+| settlement | `u64` | yes | Settlement.; serde with `arda_ids::u64_str` |
+| from_realm | `u64` | yes | Realm it belonged to before.; serde with `arda_ids::u64_str` |
+| to_realm | `u64` | yes | Realm it belongs to now.; serde with `arda_ids::u64_str` |
 | year | `i32` | yes | Year it changed hands. |
 | war_event | `u32` | yes | War that moved it. |
 
@@ -2520,10 +2382,10 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | event | `u32` | yes | War event id. |
 | name | `String` | yes | Name. |
-| realms | `[u64; 2]` | yes | The two realms, lower id first.; serde with `crate::ids::pair` |
+| realms | `[u64; 2]` | yes | The two realms, lower id first.; serde with `arda_ids::u64_str::pair` |
 | from | `i32` | yes | First year. |
 | to | `Option<i32>` | no | Last year; `None` if still fought. |
-| winner | `Option<u64>` | no | Winner, once over.; serde default; serde with `crate::ids::opt` |
+| winner | `Option<u64>` | no | Winner, once over.; serde default; serde with `arda_ids::u64_str::opt` |
 
 ### Ruin
 
@@ -2535,9 +2397,9 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | former_tier | `Tier` | yes | Size it reached. |
 | x_m | `i64` | yes | Position, metres. |
 | y_m | `i64` | yes | Position, metres. |
-| near | `u64` | yes | Nearest living settlement.; serde with `crate::ids::str` |
-| road | `Option<u64>` | no | Road it lies beside, if any.; serde default; serde with `crate::ids::opt` |
-| realm_id | `u64` | yes | Realm whose land it lies in.; serde with `crate::ids::str` |
+| near | `u64` | yes | Nearest living settlement.; serde with `arda_ids::u64_str` |
+| road | `Option<u64>` | no | Road it lies beside, if any.; serde default; serde with `arda_ids::u64_str::opt` |
+| realm_id | `u64` | yes | Realm whose land it lies in.; serde with `arda_ids::u64_str` |
 | founded | `i32` | yes | Year founded. |
 | abandoned | `i32` | yes | Year abandoned. |
 | cause | `String` | yes | Why (`plague`, `flood`, `war`, `famine`, `fire`, `mine_collapse`, `well_failed`, `raiders`, `enclosure`). |
@@ -2548,8 +2410,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| settlement | `u64` | yes | Settlement.; serde with `crate::ids::str` |
-| first_realm | `u64` | yes | Realm it swore to at founding (or at its realm's formation).; serde with `crate::ids::str` |
+| settlement | `u64` | yes | Settlement.; serde with `arda_ids::u64_str` |
+| first_realm | `u64` | yes | Realm it swore to at founding (or at its realm's formation).; serde with `arda_ids::u64_str` |
 
 ### History
 
@@ -2592,30 +2454,18 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | tension | `u8` | yes | How hot the tension is, 0–100. |
 | refs | `EntityRef[]` | yes | Entities involved. |
 
-### Tier (arda-society)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: hamlet, village, town, city |
-
-### Function (arda-society)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: farming, pastoral, fishing, port, market, mining, logging, crafting, fortress, abbey, crossing, capital |
-
 ### Settlement (arda-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Stable identifier.; serde with `crate::ids::str` |
+| id | `u64` | yes | Stable identifier.; serde with `arda_ids::u64_str` |
 | name | `String` | yes | Display name. |
 | tier | `Tier` | yes | Size class. |
 | population | `u32` | yes | Inhabitants. |
 | functions | `Function[]` | yes | Economic functions. |
 | wealth | `u8` | yes | Overall wealth, 0–255. |
 | culture | `String` | yes | Culture key. |
-| realm_id | `u64` | yes | Owning realm.; serde with `crate::ids::str` |
+| realm_id | `u64` | yes | Owning realm.; serde with `arda_ids::u64_str` |
 | biome | `String` | yes | Biome key, snake_case as arda-settle writes it (`temperate_forest`); it must be a key of `data/goods.json` `biomes`. |
 | coastal | `bool` | yes | On a sea coast. |
 | riverine | `bool` | yes | On a river. |
@@ -2629,20 +2479,14 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | history | `String` | no | One-line site history hook from the settlement stage.; serde default |
 | buildings | `BTreeMap<String, u32>` | no | Estimated building mix: building-function key → count.; serde default |
 
-### RoadClass (arda-society)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: none, track, road, highway, footpath |
-
 ### Road (arda-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Stable id (a u64 as a JSON string, I5; numbers are accepted).; serde with `crate::ids::str` |
+| id | `u64` | yes | Stable id (a u64 as a JSON string, I5; numbers are accepted).; serde with `arda_ids::u64_str` |
 | class | `RoadClass` | yes | Class. |
-| from | `u64` | yes | Settlement the route starts at.; serde with `crate::ids::str` |
-| to | `Option<u64>` | no | Settlement the route ends at, if any.; serde default; serde with `crate::ids::opt` |
+| from | `u64` | yes | Settlement the route starts at.; serde with `arda_ids::u64_str` |
+| to | `Option<u64>` | no | Settlement the route ends at, if any.; serde default; serde with `arda_ids::u64_str::opt` |
 | to_edge | `Option<String>` | no | Map edge the route leaves through, if any.; serde default |
 | length_m | `u64` | yes | Route length, metres. |
 | straight_m | `u64` | no | Straight-line distance between the ends, metres.; serde default |
@@ -2653,17 +2497,17 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Stable id (settlements' `realm_id`).; serde with `crate::ids::str` |
+| id | `u64` | yes | Stable id (settlements' `realm_id`).; serde with `arda_ids::u64_str` |
 | name | `String` | yes | Realm name. |
-| seat | `u64` | yes | Seat settlement id.; serde with `crate::ids::str` |
-| members | `u64[]` | no | Member settlement ids (optional; derived from `realm_id` when empty).; serde default; serde with `crate::ids::vec` |
+| seat | `u64` | yes | Seat settlement id.; serde with `arda_ids::u64_str` |
+| members | `u64[]` | no | Member settlement ids (optional; derived from `realm_id` when empty).; serde default; serde with `arda_ids::u64_str::vec` |
 
 ### BuildingSpec (arda-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Building id, unique within the settlement.; serde with `crate::ids::str` |
-| settlement_id | `u64` | yes | Owning settlement.; serde with `crate::ids::str` |
+| id | `u64` | yes | Building id, unique within the settlement.; serde with `arda_ids::u64_str` |
+| settlement_id | `u64` | yes | Owning settlement.; serde with `arda_ids::u64_str` |
 | function | `String` | yes | Building-function key (`inn`, `keep`, `workshop`, …). |
 | tags | `String[]` | no | Free tags, e.g.; serde default |
 
@@ -2681,11 +2525,11 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Settlement id.; serde with `crate::ids::str` |
+| id | `u64` | yes | Settlement id.; serde with `arda_ids::u64_str` |
 | name | `String` | yes | Name. |
-| realm_id | `u64` | yes | Realm today.; serde with `crate::ids::str` |
+| realm_id | `u64` | yes | Realm today.; serde with `arda_ids::u64_str` |
 | founded | `i32` | yes | Year founded. |
-| founded_from | `Option<u64>` | no | Settlement whose settlers founded it.; serde default; serde with `crate::ids::opt` |
+| founded_from | `Option<u64>` | no | Settlement whose settlers founded it.; serde default; serde with `arda_ids::u64_str::opt` |
 | founding_event | `u32` | yes | Founding event id. |
 | buildings | `BuildingRef[]` | yes | Buildings with ids. |
 | economy | `SettlementEconomy` | yes | Economy. |
@@ -2708,7 +2552,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | format_version | `u32` | yes | Output format version. |
-| seed | `u64` | yes | World seed.; serde with `crate::ids::str` |
+| seed | `u64` | yes | World seed.; serde with `arda_ids::u64_str` |
 | realms | `RealmSociety[]` | yes | Realms, by id. |
 | relations | `Relation[]` | yes | Relations, one per realm pair. |
 | settlements | `SettlementSociety[]` | yes | Settlements, in input order. |
@@ -2721,7 +2565,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | `String` | yes | Stable id (`f<settlement>.<kind>`). |
-| settlement | `u64` | yes | Settlement.; serde with `crate::ids::str` |
+| settlement | `u64` | yes | Settlement.; serde with `arda_ids::u64_str` |
 | kind | `String` | yes | Kind key. |
 | kind_label | `String` | yes | Readable kind. |
 | name | `String` | yes | Name. |
@@ -2762,7 +2606,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| settlement | `u64` | yes | Settlement held.; serde with `crate::ids::str` |
+| settlement | `u64` | yes | Settlement held.; serde with `arda_ids::u64_str` |
 | role | `String` | yes | NPC slot of the lord. |
 | title | `String` | yes | Title. |
 | given | `String` | yes | Suggested given name. |
@@ -2776,15 +2620,15 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Realm id.; serde with `crate::ids::str` |
+| id | `u64` | yes | Realm id.; serde with `arda_ids::u64_str` |
 | name | `String` | yes | Realm name. |
 | style | `String` | yes | Formal style, e.g. |
 | government | `String` | yes | Government key. |
 | government_label | `String` | yes | Readable government. |
 | rank | `String` | yes | `kingdom`, `duchy` or `county`. |
-| seat | `u64` | yes | Seat settlement.; serde with `crate::ids::str` |
+| seat | `u64` | yes | Seat settlement.; serde with `arda_ids::u64_str` |
 | founded | `i32` | yes | Year formed. |
-| members | `u64[]` | yes | Member settlements.; serde with `crate::ids::vec` |
+| members | `u64[]` | yes | Member settlements.; serde with `arda_ids::u64_str::vec` |
 | population | `u64` | yes | Total population. |
 | culture | `String` | yes | Culture of the seat. |
 | tax_pct | `u32` | yes | Levy on trade, percent. |
@@ -2802,11 +2646,11 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| a | `u64` | yes | Lower realm id.; serde with `crate::ids::str` |
-| b | `u64` | yes | Higher realm id.; serde with `crate::ids::str` |
+| a | `u64` | yes | Lower realm id.; serde with `arda_ids::u64_str` |
+| b | `u64` | yes | Higher realm id.; serde with `arda_ids::u64_str` |
 | stance | `Stance` | yes | Stance. |
 | score | `i32` | yes | Underlying score (positive friendly). |
-| border_roads | `u64[]` | yes | Roads crossing their shared border.; serde with `crate::ids::vec` |
+| border_roads | `u64[]` | yes | Roads crossing their shared border.; serde with `arda_ids::u64_str::vec` |
 | trade_sp | `u64` | yes | Yearly trade between them, silver pieces. |
 | wars | `u32[]` | yes | War event ids between them. |
 | marriage | `bool` | yes | Whether their houses are joined by marriage. |
@@ -2860,10 +2704,10 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | `String` | yes | Stable id. |
-| settlement | `u64` | yes | Settlement.; serde with `crate::ids::str` |
+| settlement | `u64` | yes | Settlement.; serde with `arda_ids::u64_str` |
 | kind | `String` | yes | Role kind key (`ruler`, `captain`, `high_priest`, …). |
 | title | `String` | yes | Title as the NPC would be addressed. |
-| building | `Option<u64>` | no | Workplace building.; serde default; serde with `crate::ids::opt` |
+| building | `Option<u64>` | no | Workplace building.; serde default; serde with `arda_ids::u64_str::opt` |
 | faction | `Option<String>` | no | Faction led, if any. |
 | stat_block | `Option<String>` | no | Suggested SRD 5.1 NPC stat block. |
 | class | `Option<ClassLevel>` | no | Suggested SRD 5.1 class and level. |
@@ -3401,18 +3245,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | standard | `String[]` | yes | — |
 | secret | `String[]` | yes | — |
 
-### Tier (arda-npc)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: hamlet, village, town, city |
-
-### SettlementFunction (arda-npc)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: farming, pastoral, fishing, port, market, mining, logging, crafting, fortress, abbey, crossing, capital |
-
 ### SettlementProfile (arda-npc)
 
 | Field | Type | Required | Notes |
@@ -3880,12 +3712,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | blocks_movement | `bool` | yes | Blocks movement. |
 | deck | `bool` | yes | A deck over water (bridge or dock). |
 
-### Cover (arda-town)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: none, half, three_quarters, total |
-
 ### TownBlock
 
 | Field | Type | Required | Notes |
@@ -4106,7 +3932,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | name | `String` | yes | Settlement name. |
 | tier | `Tier` | yes | Tier. |
 | culture | `String` | yes | Culture key. |
-| seed | `u64` | yes | Plan seed (world seed mixed with the site id), as a JSON string.; serde with `crate::ids` |
+| seed | `u64` | yes | Plan seed (world seed mixed with the site id), as a JSON string.; serde with `arda_ids::u64_str` |
 | base_height_m | `f64` | yes | Ground height at the market, metres above sea level; grid heights are relative to it. |
 | water_level_m | `f64` | yes | Water surface level within the plan, metres above sea level. |
 | focal | `Focal` | yes | Focal point. |
@@ -4142,18 +3968,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | 0 | `u64` | yes | — |
 
-### Tier (arda-town)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: hamlet, village, town, city |
-
-### SettlementFunction (arda-town)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: farming, pastoral, fishing, port, market, mining, logging, crafting, fortress, abbey, crossing, capital |
-
 ### TownSite
 
 | Field | Type | Required | Notes |
@@ -4165,7 +3979,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | functions | `SettlementFunction[]` | yes | Economic functions. |
 | wealth | `u8` | yes | Overall wealth, 0–255. |
 | culture | `String` | yes | Culture key (`heartland`, `highland`, `sylvan`, `coastal`, `southern`, `borderland`; others fall back by hash). |
-| realm_id | `u64` | no | Owning realm; a JSON string as `arda-settle` writes it (I5), numbers are also read.; serde default; serde with `crate::ids` |
+| realm_id | `u64` | no | Owning realm; a JSON string as `arda-settle` writes it (I5), numbers are also read.; serde default; serde with `arda_ids::u64_str` |
 | biome | `String` | no | Biome name.; serde default |
 | coastal | `bool` | no | On a sea coast.; serde default |
 | riverine | `bool` | no | On a river.; serde default |
@@ -4173,12 +3987,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | y_m | `i64` | yes | Centre, metres south of the world's north edge. |
 | site_tags | `String[]` | no | Descriptive site tags (`ford`, `bridge_site`, `harbour`, `defensible`, `hill`, …).; serde default |
 | buildings | `BTreeMap<String, u32>` | no | Estimated building mix: building-function key → count.; serde default |
-
-### RoadClass (arda-town)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: none, track, road, highway, footpath |
 
 ### EnteringRoad
 
@@ -4467,39 +4275,20 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | used | `String` | yes | The key drawn instead, or `(dropped)`. |
 | count | `u32` | yes | How many squares, segments or placements were affected. |
 
-### RoadClass (arda-ways)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: none=0, track=1, road=2, highway=3, footpath=4 |
-
-### Raw
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| Num | `(u64)` | no | variant (untagged) |
-| Str | `(String)` | no | variant (untagged) |
-
 ### Road (arda-ways)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id in build order (u64, as `arda-settle` writes it).; serde with `id_serde` |
+| id | `u64` | yes | 1-based id in build order (u64, as `arda-settle` writes it).; serde with `arda_ids::u64_str` |
 | class | `RoadClass` | yes | Class. |
 | segments | `[i64; 2][][]` | yes | Stretches as polylines of `[x_m, y_m]` world metres (x east, y south). |
 | wealth | `u8` | no | Wealth of the land the road serves, 0–255 (not in `roads.json`; the caller fills it from the settlements, default 128).; serde default |
-
-### CrossingKind (arda-ways)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: bridge, ford, ferry |
 
 ### Crossing (arda-ways)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id (u64, as `arda-settle` writes it).; serde with `id_serde` |
+| id | `u64` | yes | 1-based id (u64, as `arda-settle` writes it).; serde with `arda_ids::u64_str` |
 | kind | `CrossingKind` | yes | Bridge, ford or ferry. |
 | water | `String` | no | What is crossed: `river`, `sea` or `lake`.; serde default |
 | x_m | `i64` | yes | Position, metres east. |
@@ -4522,7 +4311,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Crossing id (a JSON string).; serde with `input::id_serde` |
+| id | `u64` | yes | Crossing id (a JSON string).; serde with `arda_ids::u64_str` |
 | kind | `CrossingKind` | yes | Kind. |
 | stone | `bool` | yes | Stone arch (bridges only). |
 | axis | `&'static str` | yes | Span axis: `east_west` or `north_south`. |
@@ -4549,12 +4338,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: none, road, ruts, verge, ditch, shoulder, cut_face, bank, bridge, abutment, ford, gravel_bar, landing, ferry_rope, building |
 
-### Cover (arda-ways)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: none, half, three_quarters, total (alias full) |
-
 ### SquareRules (arda-ways)
 
 | Field | Type | Required | Notes |
@@ -4570,12 +4353,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | road_class | `Option<RoadClass>` | no | Road class of the surface, verge or crossing.; serde default; omitted when empty/none |
 | building | `Option<String>` | no | The building on the square, a `BuildingId` as a decimal string (toll houses and waystations; goal 45).; serde default; omitted when empty/none |
 | building_function | `Option<String>` | no | The building's function: `toll_house` or `waystation`.; serde default; omitted when empty/none |
-
-### EdgeRole (arda-ways)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: parapet, retaining, building |
 
 ### EdgeRule (arda-ways)
 
@@ -4661,12 +4438,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: lowland, upland, mixed |
 
-### Tier (arda-fields)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: hamlet, village, town, city |
-
 ### Settlement (arda-fields)
 
 | Field | Type | Required | Notes |
@@ -4675,12 +4446,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | y_m | `f64` | yes | Centre, world metres south. |
 | tier | `Tier` | yes | Size tier. |
 | population | `u32` | yes | Inhabitants. |
-
-### RoadClass (arda-fields)
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: none=0, track=1, road=2, highway=3, footpath=4 |
 
 ### Road (arda-fields)
 
@@ -4696,12 +4461,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | a | `[f64; 2]` | yes | One end. |
 | b | `[f64; 2]` | yes | The other end. |
 | width_m | `f64` | yes | Channel width, metres. |
-
-### SrdCover
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: none, half, three_quarters, total |
 
 ### Sidecar (arda-fields)
 
@@ -4726,7 +4485,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | ground | `String` | yes | Canonical ground key (before any library fallback). |
 | difficult | `bool` | yes | Difficult terrain (ploughland, scrub, scree, mud, shallow water, bushes). |
 | water_depth_ft | `u8` | yes | Water depth in feet; under 5 is shallow (wade), 5 or more deep (swim). |
-| cover | `SrdCover` | yes | Cover from what stands on the square. |
+| cover | `Cover` | yes | Cover from what stands on the square. |
 | blocks_sight | `bool` | yes | Something on the square blocks sight. |
 | blocks_movement | `bool` | yes | Something on the square blocks movement. |
 | deck | `bool` | yes | A walkable deck over water (bridges, docks); none in the countryside. |
@@ -4746,7 +4505,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | kit | `String` | yes | Kit. |
 | blocks_sight | `bool` | yes | Blocks line of sight. |
 | blocks_movement | `bool` | yes | Blocks movement. |
-| cover | `SrdCover` | yes | Cover to a creature behind it. |
+| cover | `Cover` | yes | Cover to a creature behind it. |
 | climb | `bool` | yes | Crossing it costs climbing movement (low walls, hurdles). |
 | openable | `bool` | yes | A door or gate that can be opened. |
 
@@ -5065,7 +4824,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | role | `EdgeRole` | yes | Why it is there. |
 | blocks_movement | `bool` | yes | Blocks movement across the edge. |
 | blocks_sight | `bool` | yes | Blocks line of sight across the edge. |
-| cover | `CoverLevel` | no | Cover it grants to a creature behind it.; serde default |
+| cover | `Cover` | no | Cover it grants to a creature behind it.; serde default |
 
 ### RulesCell
 
@@ -5073,7 +4832,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | difficult | `Option<bool>` | no | Overrides difficult terrain: `true` sets it (undergrowth, scree, mud), `false` clears what props implied.; serde default; omitted when empty/none |
 | water_depth_ft | `Option<u8>` | no | Overrides the layout's water depth in feet (0 is dry, 1–4 wading, 5 or more swimming).; serde default; omitted when empty/none |
-| cover | `Option<CoverLevel>` | no | Cover from terrain (trees, boulders).; serde default; omitted when empty/none |
+| cover | `Option<Cover>` | no | Cover from terrain (trees, boulders).; serde default; omitted when empty/none |
 | blocks_sight | `Option<bool>` | no | Overrides whether the square blocks sight (dense canopy clusters).; serde default; omitted when empty/none |
 | lightly_obscured | `Option<bool>` | no | Lightly obscured (moderate foliage, reeds), logic/09 §rules-sidecar.; serde default; omitted when empty/none |
 | blocks_movement | `Option<bool>` | no | Overrides whether the square blocks movement: `true` makes it impassable (cliff face, thicket), `false` clears prop blocking.; serde default; omitted when empty/none |
@@ -5093,12 +4852,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: normal, difficult, wade, swim, impassable |
-
-### CoverLevel
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| value | enum | yes | accepted: none, half, three_quarters, total (alias full) |
 
 ### Obscurement
 
@@ -5122,7 +4875,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | blocks_sight | `bool` | yes | Blocks line of sight in its current state. |
 | blocks_movement | `bool` | yes | Blocks movement in its current state. |
 | blocks_light | `bool` | yes | Blocks light in its current state. |
-| cover | `CoverLevel` | no | Cover it grants to a creature behind it when it does not block sight.; serde default |
+| cover | `Cover` | no | Cover it grants to a creature behind it when it does not block sight.; serde default |
 | kit | `String` | yes | Wall kit name. |
 | locked | `bool` | no | A locked door, gate or secret door (layout edge tag `locked`): it needs a key or a check to open.; serde default; omitted when empty/none |
 
@@ -5202,12 +4955,12 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | name | `String` | yes | Layout name. |
 | width | `u32` | yes | Width in squares. |
 | height | `u32` | yes | Height in squares. |
-| seed | `u64` | yes | Seed the layout's asset queries were resolved with; a JSON string.; serde with `crate::serde_str` |
+| seed | `u64` | yes | Seed the layout's asset queries were resolved with; a JSON string.; serde with `arda_ids::u64_str` |
 | library | `String` | yes | Library name. |
 | library_version | `String` | yes | Library art version; with the seed, the scene's identity. |
 | movement | `Grid<Movement>` | yes | Per-square movement. |
 | climb | `Grid<u8>` | yes | Per-square climb mask: bit `d` set means stepping to the neighbour in direction `d` (0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW) crosses an elevation step of 10 ft or more and needs climbing. |
-| cover | `Grid<CoverLevel>` | yes | Per-square cover granted by what stands in the square. |
+| cover | `Grid<Cover>` | yes | Per-square cover granted by what stands in the square. |
 | obscured | `Grid<Obscurement>` | yes | Per-square obscurement. |
 | elevation_ft | `Grid<i16>` | yes | Per-square elevation in feet. |
 | water_depth_ft | `Grid<u8>` | yes | Per-square water depth in feet (after the sidecar). |
@@ -5237,7 +4990,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| seed | `u64` | yes | Seed; a decimal string on the wire (`arda_scene::serde_str`), a number also read. |
+| seed | `u64` | yes | Seed; a decimal string on the wire (`arda_ids::u64_str`), a number also read. |
 | kind | `Kind` | yes | Dungeon or cave. |
 | width | `u32` | yes | Width in squares. |
 | height | `u32` | yes | Height in squares. |
@@ -5361,13 +5114,6 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | cover | `Cover` | yes | Dominant ground cover. |
 | river_width_dm | `u32` | yes | Channel width in decimetres; 0 without a watercourse. |
 
-### AreaFacts
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| cells | `CellInfo[]` | yes | Cells, row-major, 512 × 512. |
-| edges | `ChannelEdge[]` | yes | Saved channel centreline edges touching the area. |
-
 ### WorldTerrain
 
 | Field | Type | Required | Notes |
@@ -5376,8 +5122,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | reader | `Mutex<TerrainFileReader<File>>` | yes | — |
 | wide | `i64` | yes | — |
 | high | `i64` | yes | — |
-| chunks | `Mutex<ChunkCache>` | yes | — |
-| areas | `Mutex<AreaCache>` | yes | — |
+| chunks | `Cache<(i64, i64), Vec<i32>>` | yes | — |
+| areas | `Cache<(i32, i32), Vec<CellInfo>>` | yes | Cells of an area, row-major, 512 × 512. |
 
 ### Rgba
 
@@ -5401,7 +5147,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | terrain | `WorldTerrain` | yes | — |
 | water | `arda_refine::WorldSource<'static>` | yes | The tactical layer's view of the world, which relief water is drawn from (logic/17 §water). |
-| contexts | `Mutex<Contexts>` | yes | — |
+| contexts | `Cache<(i32, i32), AtlasTerrain>` | yes | — |
 | build | `Mutex<Shore>` | yes | Serialises context builds so peak memory stays bounded; it also holds the shore layer, which every context paints from. |
 | land | `Option<crate::land::Landscape>` | no | The world's society (land use, roads, town plans), when relief tiles draw worked land (logic/17 §land). |
 
@@ -7058,95 +6804,95 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 `World` (`crates/arda/src/world.rs:19`) owns its `Manifest`, a derived `HydrologyDomain` and one `BTreeMap<AreaCoord, OnceLock<Area>>` cache. `World::load` (`crates/arda/src/world.rs:33`) fills empty slots only; `area()` caches a requested `Area` (`crates/arda/src/world.rs:204`), `read_area()` returns owned uncached data (`crates/arda/src/world.rs:220`). Each `Area` owns cells, objects and the optional `AreaWater` forms (`crates/arda/src/world/area.rs:6`); `World::shore` reads the optional `ShoreLayer` (`crates/arda/src/world.rs:177`) and `World::fine_terrain` the canonical fine lattice (`crates/arda/src/world.rs:133`).
 
-`AreaWater.segments` and `.lakes` are positional: one `SegmentForm` per `RiverSegment` and one `LakeForm` per `Lake`, in the area's object order (`crates/arda-core/src/water.rs:411`).
+`AreaWater.segments` and `.lakes` are positional: one `SegmentForm` per `RiverSegment` and one `LakeForm` per `Lake`, in the area's object order (`crates/arda-core/src/water.rs:382`).
 
-`BasinNodeRow.parent` and child-table spans describe physical containment, independently of annual wet occupancy. `GlobalLake.basin` is shared by every local `Lake.global_id` fragment; `GlobalReach.id` is shared by `RiverSegment.global_id` and by `SharedCrossing.reach`. `AnnualCatchment` keeps original contributing ownership separate from final drainage. `ReceivingAccount::Lake` can name a dry physical basin; `representative_lake` names actual positive-depth water. `SharedCrossing` is a directed D8 adjacency across areas whose undirected `CrossingId` sorts endpoints by `(x,y)`. `JunctionId` names a dry coordinate without a table (`crates/arda-core/src/hydrology.rs:32`); tagged point reaches represent physical terminals (`crates/arda-core/src/hydrology.rs:28`). `AreaHydrologyContext` carries the global records one area needs, including neighbouring channel halos; reading an area does not fetch referenced downstream identities outside it (`crates/arda-core/src/hydrology.rs:333`). Local fragment IDs are `u32`; continent river IDs stay continent-local `u16` (`crates/arda-core/src/objects.rs:49`, `crates/arda-core/src/continent.rs:70`).
+`BasinNodeRow.parent` and child-table spans describe physical containment, independently of annual wet occupancy. `GlobalLake.basin` is shared by every local `Lake.global_id` fragment; `GlobalReach.id` is shared by `RiverSegment.global_id` and by `SharedCrossing.reach`. `AnnualCatchment` keeps original contributing ownership separate from final drainage. `ReceivingAccount::Lake` can name a dry physical basin; `representative_lake` names actual positive-depth water. `SharedCrossing` is a directed D8 adjacency across areas whose undirected `CrossingId` sorts endpoints by `(x,y)`. `JunctionId` names a dry coordinate without a table (`crates/arda-core/src/hydrology.rs:28`); tagged point reaches represent physical terminals (`crates/arda-core/src/hydrology.rs:24`). `AreaHydrologyContext` carries the global records one area needs, including neighbouring channel halos; reading an area does not fetch referenced downstream identities outside it (`crates/arda-core/src/hydrology.rs:296`). Local fragment IDs are `u32`; continent river IDs stay continent-local `u16` (`crates/arda-core/src/objects.rs:36`, `crates/arda-core/src/continent.rs:59`).
 
-Published generation runs accepted `Continent` → one evolved `SharedTerrain` → immutable `PreparedTerrain` slices → shared routing and annual support → per-area composition through `SolvedCell` (`crates/arda-gen/src/area/prepare.rs:12`, `crates/arda-gen/src/hydrology/types.rs:31`, `crates/arda-gen/src/area/shared_compose.rs:15`). `TileBundle`, `WaterGrid`, `Basin` and `Filled` remain local diagnostic data, not published water authority. `Plate` is transient generation state.
+Published generation runs accepted `Continent` → one evolved `SharedTerrain` → immutable `PreparedTerrain` slices → shared routing and annual support → per-area composition through `SolvedCell` (`crates/arda-gen/src/area/prepare.rs:13`, `crates/arda-gen/src/hydrology/types.rs:31`, `crates/arda-gen/src/area/shared_compose.rs:16`). `Plate` is transient generation state.
 
-`Cell.road` and `Cell.built_by` keep their defaults in generation; no generator stage writes them (`crates/arda-core/src/cell.rs:140`). Roads, land-use ownership and realms live in separate `society/` rasters that the server overlays onto each `CellSample` (`crates/arda-server/src/contract/convert.rs:172`).
+`Cell.road` and `Cell.built_by` keep their defaults in generation; no generator stage writes them (`crates/arda-core/src/cell.rs:103`). Roads, land-use ownership and realms live in separate `society/` rasters that the server overlays onto each `CellSample` (`crates/arda-server/src/contract/convert.rs:172`).
 
 ### Settlements, roads, realms, names (arda-settle)
 
-`Settlement.realm_id` → `Realm.id`; `Realm.seat` and `Realm.settlements[]` → `Settlement.id`; `Realm.neighbours[]` → `Realm.id` (`crates/arda-settle/src/model.rs:87`, `crates/arda-settle/src/realms.rs:40`). `Road.from` and `Road.to` → `Settlement.id`, with `Road.to_edge` naming a map edge when `to` is absent (`crates/arda-settle/src/roads.rs:29`). `Pass.road_id` → `Road.id` (`crates/arda-settle/src/crossings.rs:57`). `Crossing` carries its road class and river name but no road id (`crates/arda-settle/src/crossings.rs:33`). `Settlement.tongue` is the `arda-names` `Tongue` its name was drawn in (`crates/arda-settle/src/model.rs:133`). Every id is an `arda-ids` newtype (`SettlementId`, `RealmId`), 1-based in placement order.
+`Settlement.realm_id` → `Realm.id`; `Realm.seat` and `Realm.settlements[]` → `Settlement.id`; `Realm.neighbours[]` → `Realm.id` (`crates/arda-settle/src/model.rs:17`, `crates/arda-settle/src/realms.rs:40`). `Road.from` and `Road.to` → `Settlement.id`, with `Road.to_edge` naming a map edge when `to` is absent (`crates/arda-settle/src/roads.rs:29`). `Pass.road_id` → `Road.id` (`crates/arda-settle/src/crossings.rs:47`). `Crossing` carries its road class and river name but no road id (`crates/arda-settle/src/crossings.rs:23`). `Settlement.tongue` is the `arda-names` `Tongue` its name was drawn in (`crates/arda-settle/src/model.rs:63`). Every id is an `arda-ids` newtype (`SettlementId`, `RealmId`), 1-based in placement order.
 
-The rasters `landuse.bin` (code + owning settlement id per cell), `realms.bin` (realm id per cell, 0 on water) and `roads.bin` (road code per cell) are aligned to the 100 m world cell grid stitched by `Grid` (`crates/arda-settle/src/grid.rs:27`, `crates/arda-settle/src/output.rs:249`, `crates/arda-settle/src/output.rs:298`, `crates/arda-settle/src/output.rs:344`).
+The rasters `landuse.bin` (code + owning settlement id per cell), `realms.bin` (realm id per cell, 0 on water) and `roads.bin` (road code per cell) are aligned to the 100 m world cell grid stitched by `Grid` (`crates/arda-settle/src/grid.rs:27`, `crates/arda-settle/src/output.rs:248`, `crates/arda-settle/src/output.rs:297`, `crates/arda-settle/src/output.rs:343`).
 
 ### Society, history, offices, factions (arda-society)
 
-`Society` (`crates/arda-society/src/lib.rs:112`) composes `RealmSociety[]`, realm-pair `Relation[]`, `SettlementSociety[]`, `Economy` and `History`. Each `SettlementSociety` references its settlement and realm by id and owns its `BuildingRef[]`, `Faction[]`, `FactionRelation[]`, `NpcRole[]` (offices: notable slots), `HistoryHook[]` and `Hook[]` (`crates/arda-society/src/lib.rs:62`). `NpcRole.building` → `BuildingRef.id`, `NpcRole.faction` → `Faction.id`, `Faction.leader_role` → `NpcRole.id` (`crates/arda-society/src/roles.rs:27`, `crates/arda-society/src/politics/factions.rs:35`). `Event.cause` → `Event.id` (`crates/arda-society/src/history/mod.rs:84`). Cross-entity references in hooks and events use the internally tagged `EntityRef` (settlement, realm, road, building, faction, role, ruin, event, dynasty, good) (`crates/arda-society/src/refs.rs:10`). Input records (`WorldSettlements`, `crates/arda-society/src/input.rs:272`) mirror `arda-settle`'s files field for field.
+`Society` (`crates/arda-society/src/lib.rs:111`) composes `RealmSociety[]`, realm-pair `Relation[]`, `SettlementSociety[]`, `Economy` and `History`. Each `SettlementSociety` references its settlement and realm by id and owns its `BuildingRef[]`, `Faction[]`, `FactionRelation[]`, `NpcRole[]` (offices: notable slots), `HistoryHook[]` and `Hook[]` (`crates/arda-society/src/lib.rs:61`). `NpcRole.building` → `BuildingRef.id`, `NpcRole.faction` → `Faction.id`, `Faction.leader_role` → `NpcRole.id` (`crates/arda-society/src/roles.rs:27`, `crates/arda-society/src/politics/factions.rs:37`). `Event.cause` → `Event.id` (`crates/arda-society/src/history/mod.rs:87`). Cross-entity references in hooks and events use the internally tagged `EntityRef` (settlement, realm, road, building, faction, role, ruin, event, dynasty, good) (`crates/arda-society/src/refs.rs:10`). Input records (`WorldSettlements`, `crates/arda-society/src/input.rs:147`) mirror `arda-settle`'s files field for field.
 
 ### People: NPCs, households, sheets, ranks (arda-npc, arda-people, arda-ids)
 
-`Population` (`crates/arda-npc/src/population.rs:51`) owns `Household[]`, the stored notable `Npc[]` and a `RosterEntry[]` with one entry per inhabitant; `RosterEntry.job` indexes `Population.job_keys`. `Npc.household` → `Household.id`; `Household.members[]` → `Npc.id`; `Npc.home_building` and `Npc.workplace_building` → `BuildingSpec.id`; `Npc.employer` → `Npc.id`; `Relationship.other` → `Npc.id`; `Npc.sheet` is an owned `Sheet`; `Npc.social_rank` is the `SocialRank` enum (`crates/arda-npc/src/npc.rs:292`). `NpcId::from_parts(settlement, building, index)` derives a world-unique id from the `arda-ids` subseed (`crates/arda-ids/src/ids.rs:140`).
+`Population` (`crates/arda-npc/src/population.rs:51`) owns `Household[]`, the stored notable `Npc[]` and a `RosterEntry[]` with one entry per inhabitant; `RosterEntry.job` indexes `Population.job_keys`. `Npc.household` → `Household.id`; `Household.members[]` → `Npc.id`; `Npc.home_building` and `Npc.workplace_building` → `BuildingSpec.id`; `Npc.employer` → `Npc.id`; `Relationship.other` → `Npc.id`; `Npc.sheet` is an owned `Sheet`; `Npc.social_rank` is the `SocialRank` enum (`crates/arda-npc/src/npc.rs:124`). `NpcId::from_parts(settlement, building, index)` derives a world-unique id from the `arda-ids` subseed (`crates/arda-ids/src/ids.rs:138`).
 
-The society's `NpcRole` becomes an `arda-npc` `NotableSlot` in `arda_people::slot` (`crates/arda-people/src/people.rs:719`), and `Generator::with_notables` binds the slots to inhabitants (`crates/arda-npc/src/lib.rs:76`). `StoredNotable` groups one settlement's notables with the source of its buildings (`plan` or `mix`) (`crates/arda-people/src/files.rs:23`). Commoners are never stored: `World::population` regenerates them from the seed, profile, buildings and slots (`crates/arda-people/src/people.rs:519`).
+The society's `NpcRole` becomes an `arda-npc` `NotableSlot` in `arda_people::slot` (`crates/arda-people/src/people.rs:440`), and `Generator::with_notables` binds the slots to inhabitants (`crates/arda-npc/src/lib.rs:75`). `StoredNotable` groups one settlement's notables with the source of its buildings (`plan` or `mix`) (`crates/arda-people/src/files.rs:23`). Commoners are never stored: `World::population` regenerates them from the seed, profile, buildings and slots (`crates/arda-people/src/people.rs:240`).
 
 ### Town plans (arda-town)
 
-`TownPlan` (`crates/arda-town/src/plan/types.rs:293`) owns `Street[]`, `Bridge[]`, an optional `MarketSquare`, `Plot[]`, districts as `(DistrictKind, PlotId[])`, optional `TownWall` and `CastleWard`, `Building[]` and `Fabric`. `Plot.street` → `Street.id`; `Building.plot` → `Plot.id`; `Building.doors[]` are owned `Door` values. `TownPlan.site` is the settlement id. Plan buildings become `arda-npc` `BuildingSpec`s in `plan_specs` (`crates/arda-people/src/town.rs:247`) and `arda-society` `BuildingSpec`s in `society_buildings` (`crates/arda-people/src/town.rs:302`); town tactical squares carry `ext.building` with the plan building id as a string (`crates/arda-town/src/block/mod.rs:547`).
+`TownPlan` (`crates/arda-town/src/plan/types.rs:310`) owns `Street[]`, `Bridge[]`, an optional `MarketSquare`, `Plot[]`, districts as `(DistrictKind, PlotId[])`, optional `TownWall` and `CastleWard`, `Building[]` and `Fabric`. `Plot.street` → `Street.id`; `Building.plot` → `Plot.id`; `Building.doors[]` are owned `Door` values. `TownPlan.site` is the settlement id. Plan buildings become `arda-npc` `BuildingSpec`s in `plan_specs` (`crates/arda-people/src/town.rs:233`) and `arda-society` `BuildingSpec`s in `society_buildings` (`crates/arda-people/src/town.rs:286`); town tactical squares carry `ext.building` with the plan building id as a string (`crates/arda-town/src/block/mod.rs:457`).
 
 ### Tactical layout, blocks, scene, tokens, lights
 
 `TacticalLayout` (`crates/arda-tactical/src/layout.rs:15`) owns `Square[]` (row-major, `width × height`), `WallSegment[]`, `Placement[]`, `LightSource[]` and an optional world `origin`. `Placement.asset` is an `AssetRef`: an `Asset.id` of the loaded `Catalog` or a deterministic class/tag query (`crates/arda-tactical/src/layout.rs:146`); `Square.ground` names a catalogue ground key. `RulesSidecar` (`crates/arda-scene/src/sidecar.rs:37`) is parallel to the layout: `squares[]` in the same row-major order plus edge rules.
 
-`arda-refine` produces one `Block` per 100 m cell (64 × 64 squares) and a `Map` of `TacticalLayout` + `RulesSidecar` + `MapMeta` (`crates/arda-refine/src/block.rs:35`, `crates/arda-refine/src/output.rs:86`). `arda-blocks` `Pipeline` caches refined blocks and composes overlay layers (ways, then fields, then town) by `Owner` precedence into `Composed` (`crates/arda-blocks/src/pipeline.rs:30`, `crates/arda-blocks/src/overlays.rs:36`, `crates/arda-blocks/src/overlays.rs:432`). `SocietyOverlays` fills those layers from `society/` (`crates/arda-blocks/src/society/mod.rs:92`).
+`arda-refine` produces one `Block` per 100 m cell (64 × 64 squares) and a `Map` of `TacticalLayout` + `RulesSidecar` + `MapMeta` (`crates/arda-refine/src/block.rs:36`, `crates/arda-refine/src/output.rs:86`). `arda-blocks` `Pipeline` caches refined blocks and composes overlay layers (ways, then fields, then town) by `Owner` precedence into `Composed` (`crates/arda-blocks/src/pipeline.rs:28`, `crates/arda-blocks/src/overlays.rs:33`, `crates/arda-blocks/src/overlays/compose.rs:307`). `SocietyOverlays` fills those layers from `society/` (`crates/arda-blocks/src/society/mod.rs:92`).
 
-`build_scene` turns a layout, its library and an optional sidecar into a `Scene` (`crates/arda-scene/src/lib.rs:51`); `Scene.lights` are derived from the layout and its placed assets (`crates/arda-scene/src/lib.rs:89`); `Scene.tokens` are `TokenSlot`s. The server wraps one scene and its `Token[]` in `TacticalScene` (`crates/arda-server/src/tactical/scene.rs:39`); each `Token` names a stored notable (`npc_id`), its settlement and plan building, placed at the workplace by day and at home by night (`crates/arda-server/src/tactical/tokens.rs:153`). The server's internal `Block` (`crates/arda-server/src/tactical/block.rs:20`) is the source of `TacticalBlockDto`.
+`build_scene` turns a layout, its library and an optional sidecar into a `Scene` (`crates/arda-scene/src/lib.rs:47`); `Scene.lights` are derived from the layout and its placed assets (`crates/arda-scene/src/lib.rs:85`); `Scene.tokens` are `TokenSlot`s. The server wraps one scene and its `Token[]` in `TacticalScene` (`crates/arda-server/src/tactical/scene.rs:40`); each `Token` names a stored notable (`npc_id`), its settlement and plan building, placed at the workplace by day and at home by night (`crates/arda-server/src/tactical/tokens.rs:41`). The server's internal `Block` (`crates/arda-server/src/tactical/block.rs:21`) is the source of `TacticalBlockDto`.
 
 ### Dungeon, midzoom, art import
 
-A site (`Site`, `crates/arda-server/src/sites/mod.rs:53`: `SiteId`, kind, entrance cell, optional `SettlementId`, `LevelRef[]`) references its levels by seed and size and its settlement by id; `Sites` holds them in memory, ordered by id (`:80`). A level's `Link[]` and `Trap[]` are derived per request (`crates/arda-dungeon/src/site.rs:82`, `crates/arda-dungeon/src/traps.rs:41`). `Dungeon` owns an ordinary `TacticalLayout`, a `RulesSidecar`, `Room[]`, `Door[]` and `Exit[]`, all a function of `Params` (`crates/arda-dungeon/src/lib.rs:199`, `crates/arda-dungeon/src/lib.rs:229`). `ReliefWorld` combines `WorldTerrain`, an `arda-refine` `WorldSource` for water geometry and an optional `Landscape` that wraps `arda-blocks` `SocietyOverlays` (`crates/arda-midzoom/src/world.rs:22`, `crates/arda-midzoom/src/land/mod.rs:55`). `arda-art-import` reads `Manifest` (`import.toml`) and writes an `arda-tactical` `Catalog` plus a `Report` (`crates/arda-art-import/src/manifest.rs:37`, `crates/arda-art-import/src/report.rs:58`).
+A site (`Site`, `crates/arda-server/src/sites/mod.rs:54`: `SiteId`, kind, entrance cell, optional `SettlementId`, `LevelRef[]`) references its levels by seed and size and its settlement by id; `Sites` holds them in memory, ordered by id (`:80`). A level's `Link[]` and `Trap[]` are derived per request (`crates/arda-dungeon/src/site.rs:82`, `crates/arda-dungeon/src/traps.rs:41`). `Dungeon` owns an ordinary `TacticalLayout`, a `RulesSidecar`, `Room[]`, `Door[]` and `Exit[]`, all a function of `Params` (`crates/arda-dungeon/src/lib.rs:88`, `crates/arda-dungeon/src/lib.rs:227`). `ReliefWorld` combines `WorldTerrain`, an `arda-refine` `WorldSource` for water geometry and an optional `Landscape` that wraps `arda-blocks` `SocietyOverlays` (`crates/arda-midzoom/src/world.rs:21`, `crates/arda-midzoom/src/land/mod.rs:56`). `arda-art-import` reads `Manifest` (`import.toml`) and writes an `arda-tactical` `Catalog` plus a `Report` (`crates/arda-art-import/src/manifest.rs:37`, `crates/arda-art-import/src/report.rs:58`).
 
 ### Wire DTOs (arda-server)
 
-`TacticalBlockDto` composes `TacticalLayoutDto`, optional `RulesSidecarDto`, a scene value described by `SceneDto` and `TacticalTilesDto` (`crates/arda-server/src/tactical/dto.rs:60`). `NpcPage` owns `NpcEntry[]`, each wrapping an `Npc` (`crates/arda-server/src/npcs/dto.rs:32`). `SettlementList.settlements[]` and `SettlementDetail.record` are `arda-settle` `Settlement`; `SettlementDetail.society` is `SettlementSociety`; `SettlementNpcs.npcs[]` is `Npc` (`crates/arda-server/src/schema/bodies.rs:20`). `ApiError` wraps `ApiErrorBody`; `NotYetError` adds `planned_source` (`crates/arda-server/src/error.rs:80`, `crates/arda-server/src/error.rs:96`). `PrefetchAccepted.cells[]` are `PrefetchCell`s with a `PrefetchStatus` (`crates/arda-server/src/tactical/prefetch.rs:82`). `DungeonDto` mirrors `arda_dungeon::Dungeon` with `TacticalLayoutDto` and `RulesSidecarDto` parts (`crates/arda-server/src/tactical/dungeon_dto.rs:19`). `SchemaIndex` owns `SchemaIndexEntry[]` and is built by `index()` (`crates/arda-server/src/schema/mod.rs:204`).
+`TacticalBlockDto` composes `TacticalLayoutDto`, optional `RulesSidecarDto`, a scene value described by `SceneDto` and `TacticalTilesDto` (`crates/arda-server/src/tactical/dto.rs:42`). `NpcPage` owns `NpcEntry[]`, each wrapping an `Npc` (`crates/arda-server/src/npcs/dto.rs:32`). `SettlementList.settlements[]` and `SettlementDetail.record` are `arda-settle` `Settlement`; `SettlementDetail.society` is `SettlementSociety`; `SettlementNpcs.npcs[]` is `Npc` (`crates/arda-server/src/schema/bodies.rs:42`). `ApiError` wraps `ApiErrorBody`; `NotYetError` adds `planned_source` (`crates/arda-server/src/error.rs:80`, `crates/arda-server/src/error.rs:96`). `PrefetchAccepted.cells[]` are `PrefetchCell`s with a `PrefetchStatus` (`crates/arda-server/src/tactical/prefetch_dto.rs:33`). `DungeonDto` mirrors `arda_dungeon::Dungeon` with `TacticalLayoutDto` and `RulesSidecarDto` parts (`crates/arda-server/src/tactical/dungeon_dto.rs:25`). `SchemaIndex` owns `SchemaIndexEntry[]` and is built by `index()` (`crates/arda-server/src/schema/mod.rs:192`).
 
 ## Boundaries
 
 | Representation | Produced by | Consumed by | Conversion site |
 |---|---|---|---|
 | Binary world (`world.json`, `areas/`, `continent/`, `hydrology/`, `terrain/`; a `blocks/` folder in a pre-1.0 world is ignored) | `arda-gen` writers | `arda` `World` | codecs in `crates/arda-core/src/formats/`; `World::load` `crates/arda/src/world.rs:33` |
-| `CellSample` / `PointSample` (contract 3) | `arda-server` | HTTP clients, viewer | `cell_sample` `crates/arda-server/src/contract/convert.rs:190`; society overlay `crates/arda-server/src/contract/convert.rs:172`, rasters `crates/arda-server/src/society_cells.rs:47` |
-| `AreaCells` JSON / `ARDACOLS` v2 binary | `arda-server` | viewer | `build` `crates/arda-server/src/columnar.rs:262`, `encode` `crates/arda-server/src/columnar.rs:287` |
+| `CellSample` / `PointSample` (contract 3) | `arda-server` | HTTP clients, viewer | `cell_sample` `crates/arda-server/src/contract/convert.rs:190`; society overlay `crates/arda-server/src/contract/convert.rs:172`, rasters `crates/arda-server/src/society_cells.rs:59` |
+| `AreaCells` JSON / `ARDACOLS` v2 binary | `arda-server` | viewer | `build` `crates/arda-server/src/columnar.rs:223`, `encode` `crates/arda-server/src/columnar.rs:248` |
 | Export JSON (`AreaOut` schema 2) | `arda-render` | `arda export` files | `crates/arda-render/src/json.rs:63`, `crates/arda-render/src/hydrology_json.rs:145` |
 | `society/settlements.json`, `roads.json`, `realms.json`, `names.json`, `stats.json`, three rasters | `arda-settle` domain types | readers below | `encode` `crates/arda-settle/src/lib.rs:68`, `write` `crates/arda-settle/src/lib.rs:180` |
-| `arda-society` input view of `society/*.json` | `WorldSettlements::read_dir` | `simulate_society` | `crates/arda-society/src/read.rs:75`, `crates/arda-society/src/lib.rs:142` |
-| `SocietyFiles` (typed + raw JSON records) | `arda-people` | town, NPC, server routes | `crates/arda-people/src/files.rs:40`; raw record → `TownSite` `crates/arda-people/src/town.rs:70`; raw record → `SettlementProfile` `crates/arda-people/src/people.rs:466` |
-| `society/society.json`, `society/notables.json` | `arda society build` | `arda-people` `World` | written `crates/arda-people/src/build.rs:47`; read `crates/arda-people/src/people.rs:234` |
-| settle roads/land use → `arda-ways` / `arda-fields` inputs | `arda-blocks` | overlay layers | `crates/arda-blocks/src/society/layers.rs:29`, `crates/arda-blocks/src/society/layers.rs:104`, `crates/arda-blocks/src/society/layers.rs:310` |
+| `arda-society` input view of `society/*.json` | `WorldSettlements::read_dir` | `simulate_society` | `crates/arda-society/src/read.rs:75`, `crates/arda-society/src/lib.rs:141` |
+| `SocietyFiles` (typed + raw JSON records) | `arda-people` | town, NPC, server routes | `crates/arda-people/src/files.rs:40`; raw record → `TownSite` `crates/arda-people/src/town.rs:71`; raw record → `SettlementProfile` `crates/arda-people/src/people.rs:187` |
+| `society/society.json`, `society/notables.json` | `arda society build` | `arda-people` `World` | written `crates/arda-people/src/build.rs:48`; read `crates/arda-people/src/people.rs:100` |
+| settle roads/land use → `arda-ways` / `arda-fields` inputs | `arda-blocks` | overlay layers | `crates/arda-blocks/src/society/layers.rs:25`, `crates/arda-blocks/src/society/layers.rs:106`, `crates/arda-blocks/src/society/layers.rs:314` |
 | `arda-npc` domain JSON ↔ `npc_dto` mirrors | handlers serialise domain types | ts-rs / schemars | mirror rule `crates/arda-server/src/npc_dto/mod.rs:1`; page wire form `crates/arda-server/src/npcs/dto.rs:1` |
 | `arda-tactical` `TacticalLayout` ↔ `TacticalLayoutDto` | handlers | ts-rs / schemars | `crates/arda-server/src/tactical/dto.rs:1` |
 | `arda-scene` `Scene` ↔ `SceneDto`; `RulesSidecar` ↔ `RulesSidecarDto` | handlers | ts-rs / schemars | `crates/arda-server/src/tactical/scene_dto.rs:1`, `crates/arda-server/src/tactical/rules_dto.rs:1` |
 | `arda-dungeon` `Dungeon` ↔ `DungeonDto` | handlers | ts-rs / schemars | `crates/arda-server/src/tactical/dungeon_dto.rs:1` |
 | Arda NPC JSON → mapped sheet JSON | `--sheet-mapping` `MappingFile` | HTTP clients | `SheetMapping::reshape` `crates/arda-server/src/sheet_map/mod.rs:224` |
-| Rust DTOs → TypeScript | ts-rs | `apps/viewer` | `crates/arda-server/src/bindings.rs:99` |
-| Rust DTOs → JSON Schema draft 2020-12 | schemars | `GET /v1/schema` | `crates/arda-server/src/schema/mod.rs:124` |
+| Rust DTOs → TypeScript | ts-rs | `apps/viewer` | `crates/arda-server/src/bindings.rs:87` |
+| Rust DTOs → JSON Schema draft 2020-12 | schemars | `GET /v1/schema` | `crates/arda-server/src/schema/mod.rs:110` |
 
-TypeScript bindings. `bindings/ts/arda/` holds one generated `<Name>.ts` per type in the `exported!` list plus `index.ts`, which also exports `API_VERSION` and one upper-cased constant per `VersionsDto` field, `CONTRACT_VERSION` first (`crates/arda-server/src/bindings.rs:79`, `crates/arda-server/src/bindings.rs:82`). The test `committed_bindings_are_fresh` fails when the committed files differ from ts-rs output; `ARDA_BLESS_BINDINGS=1` rewrites them (`crates/arda-server/src/bindings.rs:242`). `u64_ids_are_strings_not_bigints` asserts no generated file uses `bigint` (`crates/arda-server/src/bindings.rs:275`). Only `arda-server` depends on ts-rs; domain crates stay free of it, which is why the server keeps wire mirrors (`crates/arda-server/src/npc_dto/mod.rs:3`). JSON Schemas in `bindings/schema/` come from the same Rust types through schemars, including the domain types `Settlement`, `SettlementSociety`, `TownPlan`, `Realm`, `RealmSociety`, `Relation`, `Event` and the gazetteer types behind their `schema` features (`crates/arda-server/src/schema/mod.rs:124`).
+TypeScript bindings. `bindings/ts/arda/` holds one generated `<Name>.ts` per type in the `exported!` list plus `index.ts`, which also exports `API_VERSION` and one upper-cased constant per `VersionsDto` field, `CONTRACT_VERSION` first (`crates/arda-server/src/bindings.rs:67`, `crates/arda-server/src/bindings.rs:70`). The test `committed_bindings_are_fresh` fails when the committed files differ from ts-rs output; `ARDA_BLESS_BINDINGS=1` rewrites them (`crates/arda-server/src/bindings.rs:247`). Only `arda-server` depends on ts-rs; domain crates stay free of it, which is why the server keeps wire mirrors (`crates/arda-server/src/npc_dto/mod.rs:3`). JSON Schemas in `bindings/schema/` come from the same Rust types through schemars, including the domain types `Settlement`, `SettlementSociety`, `TownPlan`, `Realm`, `RealmSociety`, `Relation`, `Event` and the gazetteer types behind their `schema` features (`crates/arda-server/src/schema/mod.rs:110`).
 
-Mirror exceptions. `TacticalBlockDto.scene` is typed `Option<serde_json::Value>` and documented as `SceneDto` in the schema catalog (`crates/arda-server/src/tactical/dto.rs:84`); `TacticalScene.scene` is the domain `arda_scene::Scene` (`crates/arda-server/src/tactical/scene.rs:39`). Settlement routes assemble bodies as `serde_json::Value` from the stored raw records; `SettlementList`, `SettlementDetail` and `SettlementNpcs` exist for schemars only (`crates/arda-server/src/schema/bodies.rs:1`, `crates/arda-server/src/people.rs:54`). The runtime `PopulationRequest (npc.rs runtime)` and `NpcDemo (npc.rs runtime)` embed domain types; their TypeScript form comes from the `npc_dto` mirrors (`crates/arda-server/src/npc.rs:5`).
+Mirror exceptions. `TacticalBlockDto.scene` is typed `Option<serde_json::Value>` and documented as `SceneDto` in the schema catalog (`crates/arda-server/src/tactical/dto.rs:84`); `TacticalScene.scene` is the domain `arda_scene::Scene` (`crates/arda-server/src/tactical/scene.rs:51`). Settlement routes assemble bodies as `serde_json::Value` from the stored raw records; `SettlementList`, `SettlementDetail` and `SettlementNpcs` exist for schemars only (`crates/arda-server/src/schema/bodies.rs:38`, `crates/arda-server/src/npcs/mod.rs:116`). The runtime `PopulationRequest (npc.rs runtime)` and `NpcDemo (npc.rs runtime)` embed domain types; their TypeScript form comes from the `npc_dto` mirrors (`crates/arda-server/src/npc.rs:5`).
 
-Ids. Every `arda-ids` id serialises as a decimal JSON string and deserialises from a string or a non-negative integer (`crates/arda-ids/src/ids.rs:1`). `arda-society` writes its u64 fields through `crate::ids::str`; `arda-town` `TownPlan.seed` through `crate::ids` (field notes above).
+Ids. Every `arda-ids` id serialises as a decimal JSON string and deserialises from a string or a non-negative integer (`crates/arda-ids/src/ids.rs:1`). Plain `u64` id and seed fields go through the serde adapter `arda_ids::u64_str` and its `opt`, `vec` and `pair` forms (field notes above).
 
-Core codecs write explicit little-endian fields; Rust padding is never persisted. The owned logical `BasinNode` is distinct from the fixed `BasinNodeRow` plus streamed child table. Export JSON converts global IDs and `u128` litres to decimal strings and keeps `*_milli_cumecs` names in whole L/s; account JSON uses a snake_case `kind` discriminator (`crates/arda-render/src/hydrology_json.rs:7`). `CellOut` omits temperature, rainfall, moisture, forest density, road and built_by (`crates/arda-render/src/json.rs:15`); `CellSample` carries all of them (`crates/arda-server/src/contract/mod.rs:179`).
+Core codecs write explicit little-endian fields; Rust padding is never persisted. A basin is stored as the fixed `BasinNodeRow` plus a streamed child table. Export JSON converts global IDs and `u128` litres to decimal strings and keeps `*_milli_cumecs` names in whole L/s; account JSON uses a snake_case `kind` discriminator (`crates/arda-render/src/hydrology_json.rs:7`). `CellOut` omits temperature, rainfall, moisture, forest density, road and built_by (`crates/arda-render/src/json.rs:15`); `CellSample` carries all of them (`crates/arda-server/src/contract/mod.rs:179`).
 
 ## Validation
 
 | Data | Rule | Site |
 |---|---|---|
 | `GenerateConfig` | axes 64–4000 km, density 1–200, ordered latitudes within −80..80; serde alone bypasses it, so `World::load` re-runs the constructor | `crates/arda-core/src/config.rs:73`, `crates/arda/src/world.rs:36` |
-| `Manifest` | format major exactly 4; area dimensions must match the validated config; fine recipe 1–8; a recipe-5 manifest beside `terrain/shore.bin` reads as recipe 6 | `crates/arda-core/src/formats/manifest.rs:154`, `crates/arda/src/world.rs:45`, `crates/arda/src/world.rs:52`, `crates/arda-core/src/formats/manifest.rs:171` |
-| Hydrology rows | each `structure!` row carries its invariant (canonical crossing pair, spill consistency, annual/mean pairing, model revision 2) | `crates/arda-core/src/formats/hydrology.rs:248`–`crates/arda-core/src/formats/hydrology.rs:386` |
-| Continent acceptance | land fraction 250–900 per mille | `crates/arda-gen/src/orchestrator.rs:71` |
-| `ImageQuality`, overview sizes | 512–32,768 px; `k`/`K` suffix; exact overview axes 1–32,768 and ≤ 134,217,728 px buffered | `crates/arda-render/src/quality.rs:21`, `crates/arda-render/src/quality.rs:71`, `crates/arda-render/src/overview.rs:88`, `crates/arda-render/src/overview.rs:316` |
-| `society/*.bin` rasters | magic, format version 1, `0 < w·h ≤ 2^28` before allocation, exact decompressed length | `crates/arda-settle/src/output.rs:193` |
+| `Manifest` | format major exactly 4; area dimensions must match the validated config; fine recipe 1–8; a recipe-5 manifest beside `terrain/shore.bin` reads as recipe 6 | `crates/arda-core/src/formats/manifest.rs:145`, `crates/arda/src/world.rs:45`, `crates/arda/src/world.rs:52`, `crates/arda-core/src/formats/manifest.rs:162` |
+| Hydrology rows | each `structure!` row carries its invariant (canonical crossing pair, spill consistency, annual/mean pairing, model revision 2) | `crates/arda-core/src/formats/hydrology.rs:247`–`crates/arda-core/src/formats/hydrology.rs:385` |
+| Continent acceptance | land fraction 250–900 per mille | `crates/arda-gen/src/orchestrator.rs:65` |
+| `ImageQuality`, overview sizes | 512–32,768 px; `k`/`K` suffix; exact overview axes 1–32,768 and ≤ 134,217,728 px buffered | `crates/arda-render/src/quality.rs:21`, `crates/arda-render/src/quality.rs:71`, `crates/arda-render/src/overview.rs:159`, `crates/arda-render/src/overview.rs:167` |
+| `society/*.bin` rasters | magic, format version 1, `0 < w·h ≤ 2^28` before allocation, exact decompressed length | `crates/arda-settle/src/output.rs:192` |
 | `society/*.json` for society | `format_version` must equal 1 | `crates/arda-society/src/read.rs:56` |
-| Server rasters | `landuse.bin`, `realms.bin`, `roads.bin` must match the world's cell dimensions | `crates/arda-server/src/society_cells.rs:47` |
+| Server rasters | `landuse.bin`, `realms.bin`, `roads.bin` must match the world's cell dimensions | `crates/arda-server/src/society_cells.rs:59` |
 | NPC content tables | compiled-in JSON parsed, then cross-file references (job stat blocks and others) must resolve | `crates/arda-npc/src/data/mod.rs:88` |
-| `PopulationRequest` | population ≤ 50,000, buildings ≤ 20,000, body ≤ 2 MiB; unknown fields refused | `crates/arda-server/src/npc.rs:26`, `crates/arda-server/src/npc.rs:149`, `crates/arda-server/src/npc.rs:74` |
-| `PrefetchRequest` | radius 1–2 (default 1), queue ≤ 64 cells, workers ≤ 8 | `crates/arda-server/src/tactical/prefetch.rs:35`, `crates/arda-server/src/tactical/prefetch.rs:249` |
-| `BakeRequest` | unknown fields refused; body ≤ 4 MiB; layout exactly 64 × 64 at the cell's origin and valid for the library (422); ppsq 64/96/128; queue ≤ 8 jobs (503 `busy`) | `crates/arda-server/src/tactical/bake_render.rs:24`, `crates/arda-server/src/tactical/bake.rs:35` |
+| `PopulationRequest` | population ≤ 50,000, buildings ≤ 20,000, body ≤ 2 MiB; unknown fields refused | `crates/arda-server/src/npc.rs:28`, `crates/arda-server/src/npc.rs:152`, `crates/arda-server/src/npc.rs:76` |
+| `PrefetchRequest` | radius 1–2 (default 1), queue ≤ 64 cells, workers ≤ 8 | `crates/arda-server/src/tactical/prefetch.rs:36`, `crates/arda-server/src/tactical/prefetch.rs:164` |
+| `BakeRequest` | unknown fields refused; body ≤ 4 MiB; layout exactly 64 × 64 at the cell's origin and valid for the library (422); ppsq 64/96/128; queue ≤ 8 jobs (503 `busy`) | `crates/arda-server/src/tactical/bake_render.rs:24`, `crates/arda-server/src/tactical/bake.rs:37` |
 | Wire mirrors | `#[serde(deny_unknown_fields)]` on `npc_dto`, `NpcPage`, `Token` and others; tests re-serialise domain JSON through each mirror | `crates/arda-server/src/npc_dto/mod.rs:1` |
 | Asset catalogue | validator over catalogue and images; library directory check at load | `crates/arda-tactical/src/validate.rs:127`, `crates/arda-tactical/src/library.rs:89` |
 | `TacticalLayout` | sizes, ground keys, wall kits and roles, placements and rotations checked against the library (422 `invalid_layout`) | `crates/arda-tactical/src/layout.rs:269`, `crates/arda-server/src/error.rs:5` |
@@ -7158,7 +6904,7 @@ No validation library is used beyond serde attributes; every rule above is hand-
 
 ## Schema
 
-No database or migration layer exists. Version authorities are separate: world format major 4 (`crates/arda-core/src/formats/mod.rs:19`), hydrology model revision 2 (`crates/arda-core/src/formats/hydrology.rs:19`), export JSON schema 2 (`crates/arda-render/src/json.rs:12`), canonical fine terrain file 1.0 (`crates/arda-core/src/formats/terrain.rs:20`), world contract 3 and API `v1` (`crates/arda-server/src/contract/mod.rs:31`, `crates/arda-server/src/dto.rs:12`), tactical envelope 1 and layout schema 1 (`crates/arda-server/src/tactical/dto.rs:95`), scene format 1 (`crates/arda-scene/src/types.rs:12`), rules sidecar format 2 (`crates/arda-scene/src/sidecar.rs:32`), society files 1 (`crates/arda-settle/src/output.rs:15`, `crates/arda-society/src/lib.rs:57`), notables file 2 (`crates/arda-people/src/notables.rs:28`; format 1 still read), catalogue format 1 (`crates/arda-tactical/src/catalog.rs:10`), refine metadata `arda-refine.meta/2` (`crates/arda-refine/src/rules.rs:13`).
+No database or migration layer exists. Version authorities are separate: world format major 4 (`crates/arda-core/src/formats/mod.rs:21`), hydrology model revision 2 (`crates/arda-core/src/formats/hydrology.rs:19`), export JSON schema 2 (`crates/arda-render/src/json.rs:12`), canonical fine terrain file 1.0 (`crates/arda-core/src/formats/terrain.rs:21`), world contract 3 and API `v1` (`crates/arda-server/src/contract/mod.rs:31`, `crates/arda-server/src/dto.rs:12`), tactical envelope 1 and layout schema 1 (`crates/arda-server/src/tactical/dto.rs:95`), scene format 1 (`crates/arda-scene/src/types.rs:12`), rules sidecar format 2 (`crates/arda-scene/src/sidecar.rs:32`), society files 1 (`crates/arda-settle/src/output.rs:14`, `crates/arda-society/src/lib.rs:56`), notables file 2 (`crates/arda-people/src/notables.rs:28`; format 1 still read), catalogue format 1 (`crates/arda-tactical/src/catalog.rs:10`), refine metadata `arda-refine.meta/2` (`crates/arda-refine/src/rules.rs:13`).
 
 ### World directory
 
@@ -7170,11 +6916,11 @@ No database or migration layer exists. Version authorities are separate: world f
 | area objects global context | `ARDACTX4`, model revision, four u32 counts; 28-byte header | `crates/arda-core/src/formats/hydrology.rs:23`, `crates/arda-core/src/formats/hydrology/context.rs:68` |
 | areas/AX_AY/water.bin (optional) | `ARDAWTR\0`; v1: four counts, segment 19 B, lake 2 B, delta 12 B, doline 8 B; v2 (recipe 7): five counts, lake 3 B, pan 7 B | `crates/arda-core/src/formats/water.rs:1` |
 | continent/overview.bin | `ARDAOVR\0`, width, height, 22-byte `ContinentCell` rows | `crates/arda-core/src/formats/overview.rs:18` |
-| continent/objects.bin | `ARDACOB\0` plus tagged continent-river section | `crates/arda-core/src/formats/objects.rs:34` |
+| continent/objects.bin | `ARDACOB\0` plus tagged continent-river section | `crates/arda-core/src/formats/objects.rs:14` |
 | terrain/fine.bin (optional) | 88-byte header (`ARDATERR`, major/minor, finalized, origin µm, spacing/width/height, payload length, BLAKE3) then row-major i32 mm | `crates/arda-core/src/formats/terrain.rs:1` |
 | terrain/shore.bin (optional) | `ARDASHOR`, major/minor, spacing, width, height, run/island/landform counts; runs 11 B, islands 23 B, landforms 24 B; trailing BLAKE3 | `crates/arda-core/src/formats/shore.rs:1` |
 
-Every `hydrology/*.bin` begins with the 32-byte header `ARDAHYD4`, kind u32, record_bytes u32, count u64, payload_bytes u64; keyed tables require unique ascending keys (`crates/arda-core/src/formats/hydrology.rs:22`, `crates/arda-core/src/formats/hydrology.rs:25`, `crates/arda-core/src/formats/hydrology/table.rs:127`). Field sequences come from `structure!` (`crates/arda-core/src/formats/hydrology.rs:316`–`crates/arda-core/src/formats/hydrology.rs:386`); files are streamed by `global_output::write` (`crates/arda-gen/src/orchestrator/global_output.rs:66`); row widths are asserted in `crates/arda-core/src/formats/hydrology/tests.rs:108`.
+Every `hydrology/*.bin` begins with the 32-byte header `ARDAHYD4`, kind u32, record_bytes u32, count u64, payload_bytes u64; keyed tables require unique ascending keys (`crates/arda-core/src/formats/hydrology.rs:22`, `crates/arda-core/src/formats/hydrology.rs:25`, `crates/arda-core/src/formats/hydrology/table.rs:127`). Field sequences come from `structure!` (`crates/arda-core/src/formats/hydrology.rs:315`–`crates/arda-core/src/formats/hydrology.rs:385`); files are streamed by `global_output::write` (`crates/arda-gen/src/orchestrator/global_output.rs:68`); record layouts are pinned by `crates/arda-core/tests/it/hydrology.rs`.
 
 | Table | Kind | Row bytes | Row / ordering |
 |---|---|---|---|
@@ -7188,31 +6934,31 @@ Every `hydrology/*.bin` begins with the 32-byte header `ARDAHYD4`, kind u32, rec
 
 ### society/ directory
 
-Written by `arda settle` except the last two rows, which `arda society build` adds. JSON files are pretty-printed serde output of the types named (`crates/arda-settle/src/lib.rs:68`, `crates/arda-people/src/files.rs:79`).
+Written by `arda settle` except the last two rows, which `arda society build` adds. JSON files are pretty-printed serde output of the types named (`crates/arda-settle/src/lib.rs:68`, `crates/arda-people/src/files.rs:74`).
 
 | File | Content | Codec |
 |---|---|---|
-| settlements.json | `SettlementsFile` { format_version, seed (decimal string), width_cells, height_cells, `Settlement[]`, optional `Stamp` } | `crates/arda-settle/src/output.rs:28` |
-| roads.json | `RoadsFile` { format_version, `Road[]`, `Crossing[]`, `Pass[]` } | `crates/arda-settle/src/output.rs:49` |
-| realms.json | `RealmsFile` { format_version, `Realm[]` } | `crates/arda-settle/src/output.rs:62` |
+| settlements.json | `SettlementsFile` { format_version, seed (decimal string), width_cells, height_cells, `Settlement[]`, optional `Stamp` } | `crates/arda-settle/src/output.rs:27` |
+| roads.json | `RoadsFile` { format_version, `Road[]`, `Crossing[]`, `Pass[]` } | `crates/arda-settle/src/output.rs:48` |
+| realms.json | `RealmsFile` { format_version, `Realm[]` } | `crates/arda-settle/src/output.rs:61` |
 | gazetteer.json | `GazetteerFile` { format_version, `GazetteerFeature[]` } | `crates/arda-settle/src/gazetteer/mod.rs:171` |
-| names.json | `NamesFile` { format_version, `NamedRiver[]`, `NamedPeak[]`, `NamedRegion[]` } | `crates/arda-settle/src/output.rs:120` |
+| names.json | `NamesFile` { format_version, `NamedRiver[]`, `NamedPeak[]`, `NamedRegion[]` } | `crates/arda-settle/src/output.rs:119` |
 | stats.json | `Stats` with nested `RealmStats` | `crates/arda-settle/src/stats.rs:52` |
-| landuse.bin | `ARDALND\0`, version u32 = 1, width u32, height u32, then zstd level 9 of u8 code per cell followed by u32 LE owner per cell | `crates/arda-settle/src/output.rs:17`, `crates/arda-settle/src/output.rs:249` |
-| realms.bin | `ARDARLM\0`, same 20-byte header, zstd of u16 LE realm id per cell (0 on water) | `crates/arda-settle/src/output.rs:19`, `crates/arda-settle/src/output.rs:298` |
-| roads.bin | `ARDARDS\0`, same header, zstd of u8 road code per cell | `crates/arda-settle/src/output.rs:21`, `crates/arda-settle/src/output.rs:344` |
-| society.json | `Society` | `crates/arda-people/src/build.rs:47` |
-| notables.json | Format 2: a header line `NotablesFile` { format_version 2, seed string, `settle_stamp`, `NotableIndex[]` }, then one compact `StoredNotable` per line; the whole file parses as one `NotablesFile`. Format 1 (pretty, no index) is read whole. | `crates/arda-people/src/notables.rs:49`, `crates/arda-people/src/notables.rs:70`, `crates/arda-people/src/build.rs:114` |
+| landuse.bin | `ARDALND\0`, version u32 = 1, width u32, height u32, then zstd level 9 of u8 code per cell followed by u32 LE owner per cell | `crates/arda-settle/src/output.rs:16`, `crates/arda-settle/src/output.rs:248` |
+| realms.bin | `ARDARLM\0`, same 20-byte header, zstd of u16 LE realm id per cell (0 on water) | `crates/arda-settle/src/output.rs:18`, `crates/arda-settle/src/output.rs:297` |
+| roads.bin | `ARDARDS\0`, same header, zstd of u8 road code per cell | `crates/arda-settle/src/output.rs:20`, `crates/arda-settle/src/output.rs:343` |
+| society.json | `Society` | `crates/arda-people/src/build.rs:48` |
+| notables.json | Format 2: a header line `NotablesFile` { format_version 2, seed string, `settle_stamp`, `NotableIndex[]` }, then one compact `StoredNotable` per line; the whole file parses as one `NotablesFile`. Format 1 (pretty, no index) is read whole. | `crates/arda-people/src/notables.rs:49`, `crates/arda-people/src/notables.rs:70`, `crates/arda-people/src/build.rs:115` |
 
 ### Other files
 
 | File | Content | Site |
 |---|---|---|
 | library `catalog.json` | `Catalog` beside the asset images | `crates/arda-tactical/src/library.rs:14` |
-| `import.toml` / `report.json` | art-import `Manifest` in; `Report` out | `crates/arda-art-import/src/manifest.rs:37`, `crates/arda-art-import/src/output.rs:288` |
+| `import.toml` / `report.json` | art-import `Manifest` in; `Report` out | `crates/arda-art-import/src/manifest.rs:37`, `crates/arda-art-import/src/output.rs:270` |
 | `layout.json` / `meta.json` | `arda-refine` CLI: `TacticalLayout` and `MapMeta` | `crates/arda-refine/src/bin/arda-refine.rs:122`, `crates/arda-refine/src/bin/arda-refine.rs:130` |
 | `out/dungeon/layout.json` | dungeon `TacticalLayout` from `arda dungeon` | `crates/arda-cli/src/dungeon.rs:31` |
-| compiled-in tables | `crates/arda-npc/data/{srd,content}/*.json`, `crates/arda-society/data/*.json` via `include_str!` | `crates/arda-npc/src/data/mod.rs:45`, `crates/arda-society/src/tables.rs:344` |
-| `ARDACOLS` v2 (HTTP only) | 48-byte header (magic, layout version, contract version, ax, ay, gx0, gy0, width, height, column count, data offset), column table, 4-byte aligned column data | `crates/arda-server/src/columnar.rs:16`, `crates/arda-server/src/columnar.rs:287` |
+| compiled-in tables | `crates/arda-npc/data/{srd,content}/*.json`, `crates/arda-society/data/*.json` via `include_str!` | `crates/arda-npc/src/data/mod.rs:45`, `crates/arda-society/src/tables.rs:349` |
+| `ARDACOLS` v2 (HTTP only) | 48-byte header (magic, layout version, contract version, ax, ay, gx0, gy0, width, height, column count, data offset), column table, 4-byte aligned column data | `crates/arda-server/src/columnar.rs:16`, `crates/arda-server/src/columnar.rs:248` |
 
-Server caches (tactical blocks, JSON bodies, image pyramids, town plans) are in-memory (`crates/arda-blocks/src/pipeline.rs:78`, `crates/arda-people/src/people.rs:289`); the only server file writes outside tests are overview renders in a per-request scratch directory under the system temp directory, removed on drop (`crates/arda-server/src/overview.rs:427`, `crates/arda-server/src/overview.rs:464`).
+Server caches (tactical blocks, JSON bodies, image pyramids, town plans) are in-memory (`crates/arda-blocks/src/pipeline.rs:76`, `crates/arda-people/src/people.rs:141`); the only server file writes outside tests are overview renders in a per-request scratch directory under the system temp directory, removed on drop (`crates/arda-server/src/overview.rs:301`, `crates/arda-server/src/overview.rs:338`).

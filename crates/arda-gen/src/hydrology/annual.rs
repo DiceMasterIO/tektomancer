@@ -32,6 +32,12 @@ pub struct AnnualBand {
     /// Annual open-water evaporation E, litres/year.
     pub open_water_evaporation: Litres,
 }
+impl AnnualBand {
+    /// Annual support cost E - A of keeping a checked band wet, litres.
+    fn wet_cost(&self) -> u128 {
+        self.open_water_evaporation.0 - self.effective_land_loss.0
+    }
+}
 
 /// Eventual receiving terminal beyond an actual physical spill/reach witness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,10 +191,14 @@ fn sub(a: u128, b: u128) -> Result<u128> {
     a.checked_sub(b)
         .ok_or(AnnualError::Invalid("negative accounting amount"))
 }
-fn vec_of<T: Clone>(n: usize, value: T) -> Result<Vec<T>> {
+fn reserved<T>(n: usize) -> Result<Vec<T>> {
     let mut v = Vec::new();
     v.try_reserve_exact(n)
         .map_err(|_| AnnualError::Limit("allocation"))?;
+    Ok(v)
+}
+fn vec_of<T: Clone>(n: usize, value: T) -> Result<Vec<T>> {
+    let mut v = reserved(n)?;
     v.resize(n, value);
     Ok(v)
 }
@@ -313,10 +323,7 @@ pub fn solve_annual(input: AnnualInput<'_>, limits: AnnualLimits) -> Result<Annu
     }
     let mut seen = vec_of(n, 0_u64)?;
     let mut generation = 0_u64;
-    let mut cluster = Vec::new();
-    cluster
-        .try_reserve_exact(n)
-        .map_err(|_| AnnualError::Limit("allocation"))?;
+    let mut cluster = reserved(n)?;
     let mut sea = 0_u128;
     let mut exterior = 0_u128;
     while let Some((_, _, raw)) = queue.pop_first() {
@@ -336,10 +343,7 @@ pub fn solve_annual(input: AnnualInput<'_>, limits: AnnualLimits) -> Result<Annu
                 let mut cost = 0_u128;
                 for band in &input.bands[begin..end] {
                     meter.tick()?;
-                    cost = add(
-                        cost,
-                        band.open_water_evaporation.0 - band.effective_land_loss.0,
-                    )?;
+                    cost = add(cost, band.wet_cost())?;
                 }
                 let remaining = sub(cost, state[i].partial)?;
                 if state[i].budget < remaining {
@@ -453,7 +457,3 @@ pub fn solve_annual(input: AnnualInput<'_>, limits: AnnualLimits) -> Result<Annu
     }
     finish(&input, &checked, &state, &paid, sea, exterior, &mut meter)
 }
-
-#[cfg(test)]
-#[path = "annual_support_tests.rs"]
-mod annual_support;

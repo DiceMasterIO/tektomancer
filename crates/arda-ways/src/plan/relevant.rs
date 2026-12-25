@@ -3,6 +3,7 @@
 use super::{raw_dist, switchback, to_p, Window, DENSE_MARGIN_M};
 use crate::curve::P;
 use crate::input::Road;
+use arda_ids::plane::bounds;
 
 /// How far from a kept road's endpoint another road can still move it:
 /// a snap needs the endpoint within 1 m of that road's polyline, whose own
@@ -37,22 +38,11 @@ pub fn relevant_roads(win: Window, roads: &[Road]) -> Vec<bool> {
                 .collect()
         })
         .collect();
-    let bounds = |segs: &[Vec<P>]| {
-        let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-        for p in segs.iter().flatten() {
-            b = [
-                b[0].min(p[0]),
-                b[1].min(p[1]),
-                b[2].max(p[0]),
-                b[3].max(p[1]),
-            ];
-        }
-        b
-    };
     let mut keep: Vec<bool> = verts
         .iter()
         .map(|segs| {
-            segs.iter().any(|s| !s.is_empty()) && win.near_bounds(bounds(segs), RELEVANT_MARGIN_M)
+            segs.iter().any(|s| !s.is_empty())
+                && win.near_bounds(bounds(segs.iter().flatten()), RELEVANT_MARGIN_M)
         })
         .collect();
     let mut todo: Vec<usize> = (0..roads.len()).filter(|&i| keep[i]).collect();

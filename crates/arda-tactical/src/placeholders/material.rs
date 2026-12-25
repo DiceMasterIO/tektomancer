@@ -62,6 +62,40 @@ pub fn heading(turns: f32) -> (f32, f32) {
     (c, s)
 }
 
+/// `(x, y)` in the frame whose first axis runs along the unit vector
+/// `dir`: `(along, across)`.
+fn frame(x: f32, y: f32, dir: (f32, f32)) -> (f32, f32) {
+    (x * dir.0 + y * dir.1, -x * dir.1 + y * dir.0)
+}
+
+/// The `i`-th of `n` spokes of a ring turned by `spin`, jittered by up to
+/// 0.3 of the spacing.
+pub fn spoke(rng: &mut Rng, spin: f32, i: u32, n: u32) -> (f32, f32) {
+    heading(spin + (i as f32 + rng.range(-0.3, 0.3)) / n as f32)
+}
+
+/// End grain seen on a sawn log: rings `spacing` pixels apart around
+/// `(cx, cy)`, the first `line` of each shaded by `dark`.
+pub fn end_grain(
+    (cx, cy): (f32, f32),
+    base: Rgb,
+    spacing: f32,
+    line: f32,
+    dark: f32,
+) -> impl Fn(f32, f32, f32) -> Rgb {
+    move |x, y, _| {
+        let d = ((x - cx) * (x - cx) + (y - cy) * (y - cy)).sqrt();
+        tone(
+            base,
+            if (d / spacing).fract() < line {
+                dark
+            } else {
+                1.0
+            },
+        )
+    }
+}
+
 /// Warm/cool hue drift: `t` in `[0, 1]`, 0.5 leaves the colour unchanged.
 #[must_use]
 pub fn drift(c: Rgb, t: f32) -> Rgb {
@@ -85,8 +119,7 @@ pub fn painted(seed: u64, base: Rgb, scale: f32) -> impl Fn(f32, f32, f32) -> Rg
 /// wide across it. `board = 0` gives one solid piece.
 pub fn wood(seed: u64, base: Rgb, dir: (f32, f32), board: f32) -> impl Fn(f32, f32, f32) -> Rgb {
     move |x, y, _| {
-        let u = x * dir.0 + y * dir.1;
-        let v = -x * dir.1 + y * dir.0;
+        let (u, v) = frame(x, y, dir);
         let (idx, seam) = if board > 0.0 {
             let b = (v / board).floor();
             (b as i64, (v - b * board) < 1.1)
@@ -125,8 +158,7 @@ pub fn stone(seed: u64, base: Rgb) -> impl Fn(f32, f32, f32) -> Rgb {
 /// Woven cloth with soft folds along `dir`.
 pub fn cloth(seed: u64, base: Rgb, dir: (f32, f32)) -> impl Fn(f32, f32, f32) -> Rgb {
     move |x, y, _| {
-        let u = x * dir.0 + y * dir.1;
-        let v = -x * dir.1 + y * dir.0;
+        let (u, v) = frame(x, y, dir);
         let fold = value(seed, u / 30.0, v / 7.0, None);
         let weave = if ((x as i64 + y as i64) & 1) == 0 {
             1.0
@@ -155,8 +187,7 @@ pub fn metal(seed: u64, base: Rgb) -> impl Fn(f32, f32, f32) -> Rgb {
 /// Straw or hay: streaks along `dir`.
 pub fn straw(seed: u64, base: Rgb, dir: (f32, f32)) -> impl Fn(f32, f32, f32) -> Rgb {
     move |x, y, _| {
-        let u = x * dir.0 + y * dir.1;
-        let v = -x * dir.1 + y * dir.0;
+        let (u, v) = frame(x, y, dir);
         let s = value(seed, u / 12.0, v / 1.2, None);
         let t = value(seed ^ 5, u / 5.0, v / 0.8, None);
         tone(drift(base, s), 0.72 + 0.28 * s + 0.2 * t)

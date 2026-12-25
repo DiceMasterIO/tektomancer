@@ -8,11 +8,13 @@
 //! lattice exactly as `arda_core` does, fills it, and raises the four fine
 //! support nodes of every filled sample until the sampled lattice drains.
 
+use arda_core::fixed::round_ratio;
 use rayon::prelude::*;
 
-use super::drainage::fill;
+use super::drainage::{fill, open_sea_flags, open_sea_flags_d8, FIXED};
+use super::grading::fill_graded;
 use super::lattice::{alloc, Lattice};
-use super::FormationError;
+use super::{FormationError, SinkTest};
 
 /// Deficit from which a filled sample is treated as a pocket and its whole
 /// footprint levelled, millimetres.
@@ -32,15 +34,16 @@ pub(crate) fn sample(g: &Lattice, x_um: i128, y_um: i128) -> i32 {
         + raw[1] * fx * (s - fy)
         + raw[2] * (s - fx) * fy
         + raw[3] * fx * fy;
-    let d = s * s;
-    let r = if n < 0 {
-        -((-n + d / 2) / d)
-    } else {
-        (n + d / 2) / d
-    };
+    let r = round_ratio(n, s * s);
     let lo = raw.iter().copied().min().unwrap_or(0);
     let hi = raw.iter().copied().max().unwrap_or(0);
     i32::try_from(r.clamp(lo, hi)).unwrap_or(0)
+}
+
+/// Size of the `spacing_um` lattice that point-samples `g`.
+pub(super) fn sampled_size(g: &Lattice, spacing_um: i64) -> (usize, usize) {
+    let side = |nodes: usize| ((nodes as i64 - 1) * g.spacing_um / spacing_um) as usize + 1;
+    (side(g.width), side(g.height))
 }
 
 /// Makes the `spacing_um` point-sampled lattice of `g` free of closed
@@ -53,7 +56,7 @@ pub(crate) fn sample(g: &Lattice, x_um: i128, y_um: i128) -> i32 {
 pub fn drain_sampled(
     g: &mut Lattice,
     spacing_um: i64,
-    basin: &(dyn Fn(i64, i64) -> bool + Sync),
+    basin: SinkTest<'_>,
 ) -> Result<usize, FormationError> {
     drain(g, spacing_um, basin, true, None)
 }
@@ -66,7 +69,7 @@ pub fn drain_sampled(
 pub fn drain_sampled_v5(
     g: &mut Lattice,
     spacing_um: i64,
-    basin: &(dyn Fn(i64, i64) -> bool + Sync),
+    basin: SinkTest<'_>,
 ) -> Result<usize, FormationError> {
     drain(g, spacing_um, basin, false, None)
 }
@@ -85,7 +88,7 @@ pub fn drain_sampled_v5(
 pub fn drain_fine_and_sampled(
     g: &mut Lattice,
     spacing_um: i64,
-    basin: &(dyn Fn(i64, i64) -> bool + Sync),
+    basin: SinkTest<'_>,
     seed: u64,
 ) -> Result<usize, FormationError> {
     let n = g.z.len();
@@ -94,7 +97,7 @@ pub fn drain_fine_and_sampled(
     let mut total = 0;
     for round in 0..16_u64 {
         let flags = super::surface::sea_and_sinks(g, basin)?;
-        super::grading::fill_graded(
+        fill_graded(
             &mut g.z,
             g.width,
             g.height,
@@ -116,14 +119,12 @@ pub fn drain_fine_and_sampled(
 fn drain(
     g: &mut Lattice,
     spacing_um: i64,
-    basin: &(dyn Fn(i64, i64) -> bool + Sync),
+    basin: SinkTest<'_>,
     v6: bool,
     grade: Option<u64>,
 ) -> Result<usize, FormationError> {
     let s = i128::from(spacing_um);
-    let span_x = (g.width as i128 - 1) * i128::from(g.spacing_um);
-    let span_y = (g.height as i128 - 1) * i128::from(g.spacing_um);
-    let (w, h) = ((span_x / s) as usize + 1, (span_y / s) as usize + 1);
+    let (w, h) = sampled_size(g, spacing_um);
     let n = w * h;
     let mut z: Vec<i32> = alloc(n)?;
     let mut filled: Vec<i32> = alloc(n)?;
@@ -144,29 +145,20 @@ fn drain(
         }
         // The sea as the hydrology finds it: eight-connected (recipe 6).
         if v6 {
-            super::drainage::open_sea_flags_d8(&z, w, h, &mut flags);
+            open_sea_flags_d8(&z, w, h, &mut flags);
         } else {
-            super::drainage::open_sea_flags(&z, w, h, &mut flags);
+            open_sea_flags(&z, w, h, &mut flags);
         }
         // Tectonic basins are deliberate closed depressions.
         flags.par_iter_mut().enumerate().for_each(|(i, f)| {
             let (x, y) = ((i % w) as i64 * spacing_um, (i / w) as i64 * spacing_um);
             if basin(x, y) {
-                *f = super::drainage::FIXED;
+                *f = FIXED;
             }
         });
         filled.copy_from_slice(&z);
         match grade {
-            Some(seed) => super::grading::fill_graded(
-                &mut filled,
-                w,
-                h,
-                &flags,
-                1,
-                seed,
-                &mut next,
-                &mut closed,
-            )?,
+            Some(seed) => fill_graded(&mut filled, w, h, &flags, 1, seed, &mut next, &mut closed)?,
             None => fill(&mut filled, w, h, &flags, 1, &mut next, &mut closed)?,
         }
         let mut changed = 0;
@@ -228,165 +220,85 @@ fn drain(
 mod tests {
     use super::super::drainage::neighbour;
     use super::*;
+    use crate::formation::tests::case;
 
-    #[test]
-    fn sampled_lattice_drains_after_the_pass() {
-        // A 39.0625 m field with a narrow diagonal gully the 100 m samples
-        // straddle, draining to the sea at x = 0.
-        let (w, h) = (257, 257);
-        let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let base = 5_000 + 40 * x as i32;
-                let gully = if (x + y) % 7 == 0 { -900 } else { 0 };
-                g.z[y * w + x] = if x == 0 {
-                    -10_000
-                } else {
-                    base + gully + 300 * ((x * y) % 5) as i32
-                };
-            }
-        }
-        drain_sampled(&mut g, 100_000_000, &|_, _| false).unwrap();
-        let (sw, sh) = (101, 101);
-        let z: Vec<i32> = (0..sw * sh)
-            .map(|i| {
-                sample(
-                    &g,
-                    (i % sw) as i128 * 100_000_000,
-                    (i / sw) as i128 * 100_000_000,
-                )
-            })
-            .collect();
-        for i in 0..sw * sh {
-            let (x, y) = (i % sw, i / sw);
-            if z[i] <= 0 || x == 0 || y == 0 || x == sw - 1 || y == sh - 1 {
-                continue;
-            }
-            let lower = (0..8).any(|k| neighbour(i, sw, sh, k).is_some_and(|n| z[n] < z[i]));
-            assert!(lower, "sample {x},{y} is a closed depression");
-        }
-    }
-
+    /// Diagonal gullies the 100 m samples straddle, draining to x = 0.
     fn gully_field() -> Lattice {
-        let (w, h) = (257, 257);
-        let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let base = 5_000 + 40 * x as i32;
-                let gully = if (x + y) % 7 == 0 { -900 } else { 0 };
-                g.z[y * w + x] = if x == 0 {
-                    -10_000
-                } else {
-                    base + gully + 300 * ((x * y) % 5) as i32
-                };
-            }
+        let w = 257;
+        let mut g = Lattice::new(w, w, 39_062_500).unwrap();
+        for (i, z) in g.z.iter_mut().enumerate() {
+            let (x, y) = (i % w, i / w);
+            let gully = if (x + y) % 7 == 0 { -900 } else { 0 };
+            *z = if x == 0 {
+                -10_000
+            } else {
+                5_000 + 40 * x as i32 + gully + 300 * ((x * y) % 5) as i32
+            };
         }
         g
     }
 
-    /// Land pits of the fine lattice: non-sea, non-rim nodes with no lower
-    /// neighbour.
-    fn fine_pits(g: &Lattice) -> usize {
-        let (w, h) = (g.width, g.height);
-        let flags = crate::formation::surface::sea_and_sinks(g, &|_, _| false).unwrap();
+    fn pits(z: &[i32], flags: &[u8], w: usize) -> usize {
+        let h = z.len() / w;
         (0..w * h)
             .filter(|&i| {
                 flags[i] == 0
-                    && g.z[i] > 0
-                    && !(0..8).any(|k| neighbour(i, w, h, k).is_some_and(|n| g.z[n] < g.z[i]))
+                    && z[i] > 0
+                    && !(0..8).any(|k| neighbour(i, w, h, k).is_some_and(|n| z[n] < z[i]))
             })
             .count()
     }
 
-    /// Review 3.1-7: the sampled pass alone leaves closed pits on the fine
-    /// lattice; recipe 9's alternation leaves none and the samples drain.
-    #[test]
-    fn recipe_9_leaves_no_fine_pits_behind_the_sampled_pass() {
-        let mut old = gully_field();
-        {
-            let flags = crate::formation::surface::sea_and_sinks(&old, &|_, _| false).unwrap();
-            let (w, h, n) = (old.width, old.height, old.z.len());
-            let (mut next, mut closed) = (vec![0; n], vec![0; n]);
-            fill(&mut old.z, w, h, &flags, 1, &mut next, &mut closed).unwrap();
-        }
-        drain_sampled(&mut old, 100_000_000, &|_, _| false).unwrap();
-        let mut new = gully_field();
-        drain_fine_and_sampled(&mut new, 100_000_000, &|_, _| false, 9).unwrap();
-        let (p7, p9) = (fine_pits(&old), fine_pits(&new));
-        eprintln!("fine land pits: recipe 7 {p7}, recipe 9 {p9}");
-        assert!(p7 > 0, "the sampled pass leaves fine pits");
-        assert_eq!(p9, 0, "recipe 9 leaves none");
-        assert_eq!(
-            drain_sampled(&mut new, 100_000_000, &|_, _| false).unwrap(),
-            0
-        );
-    }
-
-    /// A fine field constant over each 100 m sample's footprint, from a
-    /// sample-level map (fine nodes take their nearest sample's value).
-    fn from_samples(m: impl Fn(i64, i64) -> i32) -> Lattice {
-        let (w, h) = (129, 129);
-        let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let sx = (x as i64 * 39_062_500 + 50_000_000) / 100_000_000;
-                let sy = (y as i64 * 39_062_500 + 50_000_000) / 100_000_000;
-                g.z[y * w + x] = m(sx, sy);
-            }
+    /// A fine field whose nodes take their nearest sample's height: sea in
+    /// the corner and a pool that a diagonal inlet may join to it.
+    fn lagoon(link: bool) -> Lattice {
+        let w = 129;
+        let mut g = Lattice::new(w, w, 39_062_500).unwrap();
+        for (i, z) in g.z.iter_mut().enumerate() {
+            let sample = |v: usize| (v as i64 * 39_062_500 + 50_000_000) / 100_000_000;
+            let (x, y) = (sample(i % w), sample(i / w));
+            let pool = (5..=12).contains(&x) && (5..=12).contains(&y);
+            *z = if link && (x, y) == (4, 4) {
+                -500
+            } else if (x <= 3 && y <= 3) || pool {
+                -5_000
+            } else {
+                5_000
+            };
         }
         g
     }
 
-    fn lagoon(link: bool) -> impl Fn(i64, i64) -> i32 {
-        move |sx, sy| {
-            let sea = sx <= 3 && sy <= 3;
-            let pool = (5..=12).contains(&sx) && (5..=12).contains(&sy);
-            if link && (sx, sy) == (4, 4) {
-                // A shallow inlet.
-                -500
-            } else if sea || pool {
-                -5_000
-            } else {
-                5_000
-            }
-        }
-    }
-
     #[test]
-    fn a_lagoon_joined_to_the_sea_across_a_diagonal_stays_sea() {
-        // Regression (seed-5 MICRO lagoon): the hydrology's sea is
-        // eight-connected; a four-connected pass filled the lagoon by
-        // raising only its samples' support nodes, a 100 m grid texture.
-        let mut g = from_samples(lagoon(true));
-        drain_sampled(&mut g, 100_000_000, &|_, _| false).unwrap();
-        let s = sample(&g, 800_000_000, 800_000_000);
-        assert!(s <= -4_000, "lagoon sample raised to {s}");
-    }
+    fn drained_fields_are_pinned() {
+        let dry = |_, _| false;
+        let mut sampled = gully_field();
+        drain_sampled(&mut sampled, 100_000_000, &dry).unwrap();
+        let mut both = gully_field();
+        drain_fine_and_sampled(&mut both, 100_000_000, &dry, 9).unwrap();
+        // Review 3.1-7: recipe 9 leaves no fine pit behind the sampled pass.
+        let flags = crate::formation::surface::sea_and_sinks(&both, &dry).unwrap();
+        assert_eq!(pits(&both.z, &flags, 257), 0);
 
-    #[test]
-    fn recipe_5_keeps_its_four_connected_sea() {
-        // Recipe 5 replays v0.1: the diagonal lagoon is not sea there, so
-        // it is filled (logic/02 §fine-formation recipes).
-        let mut g = from_samples(lagoon(true));
-        drain_sampled_v5(&mut g, 100_000_000, &|_, _| false).unwrap();
-        let s = sample(&g, 800_000_000, 800_000_000);
-        assert!(s > -4_000, "recipe-5 lagoon sample left at {s}");
-    }
-
-    #[test]
-    fn an_enclosed_pocket_is_levelled_whole_not_on_a_grid() {
-        let mut g = from_samples(lagoon(false));
-        drain_sampled(&mut g, 100_000_000, &|_, _| false).unwrap();
-        // Every fine node inside the pocket rose with its samples.
-        let inside: Vec<i32> = (0..g.width * g.height)
-            .filter(|&i| {
-                let (x, y) = ((i % g.width) as i64, (i / g.width) as i64);
-                (15..=30).contains(&x) && (15..=30).contains(&y)
-            })
-            .map(|i| g.z[i])
-            .collect();
-        let (lo, hi) = (inside.iter().min().unwrap(), inside.iter().max().unwrap());
-        assert!(*lo >= 0, "a fine node left at {lo} mm");
-        assert!(hi - lo <= 200, "pocket relief {lo}..{hi} mm");
+        // The hydrology's sea is eight-connected, recipe 5's four.
+        let at = |g: &Lattice| sample(g, 800_000_000, 800_000_000);
+        let mut joined = lagoon(true);
+        drain_sampled(&mut joined, 100_000_000, &dry).unwrap();
+        let mut joined_v5 = lagoon(true);
+        drain_sampled_v5(&mut joined_v5, 100_000_000, &dry).unwrap();
+        assert!(at(&joined) <= -4_000 && at(&joined_v5) > -4_000);
+        let mut pocket = lagoon(false);
+        drain_sampled(&mut pocket, 100_000_000, &dry).unwrap();
+        assert!(at(&pocket) >= 0, "an enclosed pocket is filled");
+        crate::golden::check(
+            "form_sampled",
+            [
+                case("gullies", &sampled.z),
+                case("gullies_fine_v9", &both.z),
+                case("lagoon", &joined.z),
+                case("lagoon_v5", &joined_v5.z),
+                case("pocket", &pocket.z),
+            ],
+        );
     }
 }

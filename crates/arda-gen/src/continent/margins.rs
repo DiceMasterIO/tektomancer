@@ -1,7 +1,7 @@
 //! Tectonic margin context for recipe-5 coasts and basins (logic/02
 //! §fine-formation margins, goals 6, 17 and 18).
 //!
-//! Replays the recipe-5 plate drift ([`super::tectonics::run_tectonics_formed`])
+//! Replays the recipe-5 plate drift (`tectonics::drifted_round`)
 //! without its uplift and records, per 4 km simulation cell, how close each
 //! kind of plate boundary has been over the run:
 //! - **collision**: continent against continent, closing;
@@ -15,9 +15,10 @@
 //! tectonic cause. The macro heights are untouched, so every existing
 //! recipe stays byte-identical.
 
-use super::plates::{plate_of_warped_round, seed_plates_round, CrustType, Plate, SimExtent};
-use super::tectonics::round_drift_q4;
+use super::plates::{owners, seed_plates_round, CrustType, Plate, SimExtent};
+use super::tectonics::drifted_round;
 use super::{SIM_CELL_KM, SKELETON_STEPS};
+use crate::formation::distance::chamfer;
 
 /// Belt half-width, in 4 km cells, over which a boundary counts as near.
 const NEAR_CELLS: i32 = 6;
@@ -90,61 +91,21 @@ fn classify<'a>(seed: u64, a: &Plate, neighbours: impl IntoIterator<Item = &'a P
     flags
 }
 
-/// Chebyshev-style chamfer distance (in 4 km cells, Q2) to cells with `bit`.
+/// Chamfer distance (in 4 km cells, Q2) to cells with `bit`.
 fn distance_q2(flags: &[u8], bit: u8, w: usize, h: usize) -> Vec<i32> {
     let far = i32::MAX / 4;
     let mut d: Vec<i32> = flags
         .iter()
         .map(|&f| if f & bit != 0 { 0 } else { far })
         .collect();
-    for y in 0..h {
-        for x in 0..w {
-            let i = y * w + x;
-            let mut v = d[i];
-            if x > 0 {
-                v = v.min(d[i - 1] + 4);
-            }
-            if y > 0 {
-                v = v.min(d[i - w] + 4);
-                if x > 0 {
-                    v = v.min(d[i - w - 1] + 6);
-                }
-                if x + 1 < w {
-                    v = v.min(d[i - w + 1] + 6);
-                }
-            }
-            d[i] = v;
-        }
-    }
-    for y in (0..h).rev() {
-        for x in (0..w).rev() {
-            let i = y * w + x;
-            let mut v = d[i];
-            if x + 1 < w {
-                v = v.min(d[i + 1] + 4);
-            }
-            if y + 1 < h {
-                v = v.min(d[i + w] + 4);
-                if x + 1 < w {
-                    v = v.min(d[i + w + 1] + 6);
-                }
-                if x > 0 {
-                    v = v.min(d[i + w - 1] + 6);
-                }
-            }
-            d[i] = v;
-        }
-    }
+    chamfer(&mut d, &mut vec![(); flags.len()], (w, h), (4, 6));
     d
 }
 
 /// Replays the recipe-5 plate drift for a `vis_w x vis_h` km continent.
 #[must_use]
 pub fn margin_context_formed(seed: u64, vis_w: i32, vis_h: i32, attempt: u8) -> MarginContext {
-    let sim = SimExtent {
-        width: (vis_w * 2 / SIM_CELL_KM).max(8),
-        height: (vis_h * 2 / SIM_CELL_KM).max(8),
-    };
+    let sim = SimExtent::around(vis_w, vis_h);
     let plates = seed_plates_round(seed, sim, attempt);
     let (w, h) = (
         usize::try_from(sim.width).unwrap_or(8),
@@ -157,23 +118,8 @@ pub fn margin_context_formed(seed: u64, vis_w: i32, vis_h: i32, attempt: u8) -> 
     let mut last_flags = vec![0_u8; n];
     let mut last_continental = vec![false; n];
     for step in 0..SKELETON_STEPS {
-        let moved: Vec<Plate> = plates
-            .iter()
-            .map(|p| {
-                let (vx, vy) = round_drift_q4(seed, p);
-                Plate {
-                    centre_x: p.centre_x + (vx * i32::from(step) + 8).div_euclid(16),
-                    centre_y: p.centre_y + (vy * i32::from(step) + 8).div_euclid(16),
-                    drift_x: vx,
-                    drift_y: vy,
-                    ..*p
-                }
-            })
-            .collect();
-        let owner: Vec<u8> = (0..sim.height)
-            .flat_map(|y| (0..sim.width).map(move |x| (x, y)))
-            .map(|(x, y)| plate_of_warped_round(seed, &moved, x, y))
-            .collect();
+        let moved = drifted_round(seed, &plates, step);
+        let owner = owners(seed, &moved, sim, true);
         let find = |id: u8| moved.iter().find(|p| p.id == id);
         let mut flags = vec![0_u8; n];
         for y in 1..h - 1 {
@@ -236,10 +182,7 @@ pub fn margin_context_formed(seed: u64, vis_w: i32, vis_h: i32, attempt: u8) -> 
         .collect();
     MarginContext {
         sim,
-        offset_km: (
-            (sim.width * SIM_CELL_KM - vis_w) / 2,
-            (sim.height * SIM_CELL_KM - vis_h) / 2,
-        ),
+        offset_km: sim.margin_km(vis_w, vis_h),
         cells,
         volcanic_axis,
     }
@@ -301,18 +244,7 @@ impl MarginContext {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn context_is_deterministic_and_marks_some_margins() {
-        let a = margin_context_formed(42, 102, 204, 0);
-        let b = margin_context_formed(42, 102, 204, 0);
-        assert_eq!(a, b);
-        let any = a
-            .cells
-            .iter()
-            .any(|c| c.collision > 0 || c.arc > 0 || c.island_arc > 0 || c.rift > 0);
-        assert!(any, "a drifting plate set must have some active margins");
-    }
+    use crate::formation::tests::case;
 
     #[test]
     fn classification_follows_crust_and_closing_sign() {
@@ -326,13 +258,18 @@ mod tests {
         };
         let c = CrustType::Continental;
         let o = CrustType::Oceanic;
-        // b to the east moving west: closing.
-        assert_eq!(classify(1, &p(0, c, 0, 0), [&p(1, c, 10, -2)]), COLLISION);
-        assert_eq!(classify(1, &p(0, c, 0, 0), [&p(1, o, 10, -2)]), ARC);
-        assert_eq!(classify(1, &p(0, c, 0, 0), [&p(1, o, 10, 2)]), RIFT);
+        // The second plate lies to the east; drift -2 closes on the first.
+        let got = [(c, -2), (o, -2), (o, 2)]
+            .map(|(crust, dx)| classify(1, &p(0, c, 0, 0), [&p(1, crust, 10, dx)]));
+        assert_eq!(got, [COLLISION, ARC, RIFT]);
+        // Exactly one side of an ocean arc overrides.
         let (a, b) = (p(0, o, 0, 0), p(1, o, 10, -2));
-        let one = classify(1, &a, [&b]) == ISLAND_ARC;
-        let other = classify(1, &b, [&a]) == ISLAND_ARC;
-        assert!(one ^ other, "exactly one side of an ocean arc overrides");
+        assert!((classify(1, &a, [&b]) == ISLAND_ARC) ^ (classify(1, &b, [&a]) == ISLAND_ARC));
+    }
+
+    #[test]
+    fn margin_context_is_pinned() {
+        let margins = margin_context_formed(42, 102, 204, 0);
+        crate::golden::check("cont_margins", [case("micro", &margins)]);
     }
 }

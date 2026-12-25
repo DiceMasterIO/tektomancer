@@ -18,6 +18,7 @@ pub mod ground;
 pub mod interior;
 pub mod kits;
 pub mod moorings;
+mod walls;
 pub mod wfc;
 pub mod yard;
 
@@ -35,6 +36,10 @@ use frame::Want;
 use interior::{GLight, GProp};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use walls::Walls;
+
+pub use arda_ids::Cover;
+pub use walls::{on_boundary, WallClass};
 pub use wfc::{Relaxed, TownFill};
 
 /// Largest window edge, squares.
@@ -87,20 +92,6 @@ pub struct SquareRules {
     pub deck: bool,
 }
 
-/// SRD cover levels (I16).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Cover {
-    /// No cover.
-    None,
-    /// Half cover.
-    Half,
-    /// Three-quarters cover.
-    ThreeQuarters,
-    /// Total cover.
-    Total,
-}
-
 /// A tactical block and its sidecar.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TownBlock {
@@ -130,14 +121,6 @@ pub struct TownBlock {
     pub relaxed: Vec<Relaxed>,
 }
 
-fn priority(r: WallRole) -> u8 {
-    match r {
-        WallRole::Door | WallRole::Gate => 3,
-        WallRole::Run => 2,
-        _ => 1,
-    }
-}
-
 fn asset(w: &Want) -> AssetRef {
     match w {
         Want::Id(id) => AssetRef::Id((*id).to_string()),
@@ -147,43 +130,6 @@ fn asset(w: &Want) -> AssetRef {
         },
     }
 }
-
-/// What a wall edge is to the buildings beside it (logic/10
-/// §party-walls).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WallClass {
-    /// Not a building's wall: the curtain, a fence, a hedge.
-    Other,
-    /// A building's outer wall with no building on the far side.
-    Shell,
-    /// An interior partition inside one building (tag `partition`).
-    Partition,
-    /// An outer wall two buildings share (tag `party`).
-    Party,
-}
-
-impl WallClass {
-    /// The edge's free tags.
-    #[must_use]
-    pub fn tags(self) -> Vec<String> {
-        match self {
-            Self::Partition => vec![arda_tactical::layout::TAG_PARTITION.to_string()],
-            Self::Party => vec![arda_tactical::layout::TAG_PARTY.to_string()],
-            Self::Other | Self::Shell => Vec::new(),
-        }
-    }
-}
-
-/// Whether edge `(x, y, axis)` lies on the boundary of `r`.
-#[must_use]
-pub const fn on_boundary(r: &SquareRect, (x, y, axis): (i64, i64, EdgeAxis)) -> bool {
-    match axis {
-        EdgeAxis::Horizontal => (y == r.y0 || y == r.y1) && x >= r.x0 && x < r.x1,
-        EdgeAxis::Vertical => (x == r.x0 || x == r.x1) && y >= r.y0 && y < r.y1,
-    }
-}
-
-type Walls = BTreeMap<(i64, i64, EdgeAxis), (WallRole, &'static str, u64, WallClass)>;
 
 /// Cuts a window out of the plan with the default fill ([`TownFill::Wfc`]).
 ///
@@ -267,12 +213,7 @@ pub fn generate_with(plan: &TownPlan, win: Window, fill: TownFill) -> Result<Tow
                     walls.insert(k, (role, kit, 0, WallClass::Other));
                 }
             }
-            let base = props.len();
-            props.extend(ch.props.iter().cloned());
-            lights.extend(ch.lights.iter().map(|l| GLight {
-                owner: l.owner.map(|o| o + base),
-                ..*l
-            }));
+            absorb(&mut props, &mut lights, &ch.props, &ch.lights);
         }
     }
     let mut buildings = Vec::new();
@@ -322,40 +263,9 @@ pub fn generate_with(plan: &TownPlan, win: Window, fill: TownFill) -> Result<Tow
             if !inside {
                 continue;
             }
-            // Shared party walls: the stronger piece wins, regardless of
-            // which building was visited first (doors over runs over windows).
-            // The curtain wall (owner 0) always wins. An outer wall another
-            // building also claims is a party wall, whichever piece wins.
-            let class = if on_boundary(&b.rect, k) {
-                WallClass::Shell
-            } else {
-                WallClass::Partition
-            };
-            let prior = walls.get(&k).copied();
-            let party = class == WallClass::Shell
-                && prior.is_some_and(|(_, _, owner, c)| {
-                    owner != 0
-                        && owner != b.id.0
-                        && matches!(c, WallClass::Shell | WallClass::Party)
-                });
-            let class = if party { WallClass::Party } else { class };
-            let keep = prior.is_some_and(|(r, _, owner, _)| {
-                owner == 0 || (owner != b.id.0 && (priority(r), owner) >= (priority(role), b.id.0))
-            });
-            if keep {
-                if let (true, Some(w)) = (party, walls.get_mut(&k)) {
-                    w.3 = WallClass::Party;
-                }
-            } else {
-                walls.insert(k, (role, kit, b.id.0, class));
-            }
+            walls::claim(&mut walls, b.id.0, &b.rect, k, (role, kit));
         }
-        let base = props.len();
-        props.extend(int.props.iter().cloned());
-        lights.extend(int.lights.iter().map(|l| GLight {
-            owner: l.owner.map(|o| o + base),
-            ..*l
-        }));
+        absorb(&mut props, &mut lights, &int.props, &int.lights);
         if b.rect.overlaps(&view) {
             let r = b.rect;
             buildings.push(BlockBuilding {
@@ -387,18 +297,29 @@ pub fn generate_with(plan: &TownPlan, win: Window, fill: TownFill) -> Result<Tow
         TownFill::Rules => exterior::dress(plan, x0, y0, x1, y1),
         TownFill::Wfc => exterior::fixed(plan, x0, y0, x1, y1),
     };
-    let base = props.len();
-    props.extend(ext_props);
-    lights.extend(ext_lights.into_iter().map(|l| GLight {
-        owner: l.owner.map(|o| o + base),
-        ..l
-    }));
+    absorb(&mut props, &mut lights, &ext_props, &ext_lights);
     let mut blk = assemble(plan, win, &grounds, &walls, &props, &lights, buildings);
     blk.owned = owned;
     relaxed.sort();
     relaxed.dedup();
     blk.relaxed = relaxed;
     Ok(blk)
+}
+
+/// Appends a part's props and lights to the block's, keeping each light on
+/// its prop.
+fn absorb(
+    props: &mut Vec<GProp>,
+    lights: &mut Vec<GLight>,
+    part: &[GProp],
+    part_lights: &[GLight],
+) {
+    let base = props.len();
+    props.extend_from_slice(part);
+    lights.extend(part_lights.iter().map(|l| GLight {
+        owner: l.owner.map(|o| o + base),
+        ..*l
+    }));
 }
 
 fn assemble(
@@ -491,17 +412,6 @@ fn assemble(
     }
 }
 
-impl From<Cover> for arda_scene::CoverLevel {
-    fn from(c: Cover) -> Self {
-        match c {
-            Cover::None => Self::None,
-            Cover::Half => Self::Half,
-            Cover::ThreeQuarters => Self::ThreeQuarters,
-            Cover::Total => Self::Total,
-        }
-    }
-}
-
 impl TownBlock {
     /// The `arda-scene` `RulesSidecar` format 2 of this block (adapter A8,
     /// I9): owned squares state what their ground implies (flags only when
@@ -528,7 +438,7 @@ impl TownBlock {
             // A deck states the deck, not the water under it: the refined
             // water beneath stands (the rules contract).
             cell.water_depth_ft = (!sr.deck).then_some(sq.water_depth_ft);
-            cell.cover = arda_scene::RulesCell::stated_cover(sr.cover.into());
+            cell.cover = arda_scene::RulesCell::stated_cover(sr.cover);
             cell.blocks_sight = arda_scene::RulesCell::flag(sr.blocks_sight);
             cell.blocks_movement = arda_scene::RulesCell::flag(sr.blocks_movement);
             cell.deck = Some(sr.deck);

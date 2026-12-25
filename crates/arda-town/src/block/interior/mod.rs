@@ -33,6 +33,22 @@ pub struct GProp {
     pub extent: [f64; 4],
 }
 
+impl GProp {
+    /// A prop covering the squares `[x0, y0, x1, y1)`, centred on them.
+    #[must_use]
+    pub(crate) fn over(want: Want, squares: [i64; 4], rot: u16) -> Self {
+        #[allow(clippy::cast_precision_loss)] // squares
+        let extent = squares.map(|v| v as f64);
+        Self {
+            want,
+            x: (extent[0] + extent[2]) * 0.5,
+            y: (extent[1] + extent[3]) * 0.5,
+            rot,
+            extent,
+        }
+    }
+}
+
 /// A light in global squares.
 #[derive(Debug, Clone, Copy)]
 pub struct GLight {
@@ -83,6 +99,17 @@ pub fn size(id: &str) -> (i64, i64) {
     }
 }
 
+/// The footprint of `id` turned by `rot` degrees.
+#[must_use]
+pub fn footprint(id: &str, rot: u16) -> (i64, i64) {
+    let (w, h) = size(id);
+    if rot % 180 == 90 {
+        (h, w)
+    } else {
+        (w, h)
+    }
+}
+
 /// Furnishing context for one building.
 pub struct Ctx<'a> {
     /// The building.
@@ -99,8 +126,7 @@ pub struct Ctx<'a> {
 
 /// Places an id at cell `(x, y)` with rotation; the footprint follows it.
 pub fn put(c: &mut Canon, id: &'static str, x: i64, y: i64, rot: u16) -> Option<usize> {
-    let (w, h) = size(id);
-    let (w, h) = if rot % 180 == 90 { (h, w) } else { (w, h) };
+    let (w, h) = footprint(id, rot);
     c.put_id(id, [x, y, x + w, y + h], rot)
 }
 
@@ -113,11 +139,7 @@ pub fn against(c: &mut Canon, room: [i64; 4], wall: Side, id: &'static str) -> O
     let along_x = matches!(wall, Side::North | Side::South);
     // Rotation so the long side is along the wall.
     let rot = if (w >= h) == along_x { 0 } else { 90 };
-    let (span0, span1) = if along_x {
-        (room[0], room[2])
-    } else {
-        (room[1], room[3])
-    };
+    let (span0, span1) = clutter::wall_span(room, wall);
     let len = span1 - span0;
     if len < long {
         return None;
@@ -129,12 +151,7 @@ pub fn against(c: &mut Canon, room: [i64; 4], wall: Side, id: &'static str) -> O
         if s < span0 || s + long > span1 {
             continue;
         }
-        let r = match wall {
-            Side::North => [s, room[1], s + long, room[1] + short],
-            Side::South => [s, room[3] - short, s + long, room[3]],
-            Side::West => [room[0], s, room[0] + short, s + long],
-            Side::East => [room[2] - short, s, room[2], s + long],
-        };
+        let r = clutter::strip(room, wall, s, long, short);
         if let Some(i) = c.put_id(id, r, rot) {
             return Some(i);
         }
@@ -177,7 +194,7 @@ fn side_to_canonical(side: Side, turns: u8) -> Side {
 }
 
 /// Canonical edge of a door: `(x, y, horizontal)`.
-pub(crate) fn door_edge(f: &Frame, d: &Door) -> Option<(i64, i64, bool)> {
+fn door_edge(f: &Frame, d: &Door) -> Option<(i64, i64, bool)> {
     let (u, v) = f.inverse_cell(d.x, d.y)?;
     Some(match side_to_canonical(d.side, f.turns) {
         Side::North => (u, v, true),
@@ -187,11 +204,34 @@ pub(crate) fn door_edge(f: &Frame, d: &Door) -> Option<(i64, i64, bool)> {
     })
 }
 
-pub(crate) fn wide_entrance(f: F) -> bool {
+fn wide_entrance(f: F) -> bool {
     matches!(
         f,
         F::Barn | F::Stable | F::Warehouse | F::Smithy | F::Boathouse | F::MarketHall
     )
+}
+
+/// Sets `b`'s doors into the shell of `c`, the main entrance as a gate
+/// where the trade needs it wide; returns their canonical edges.
+pub(crate) fn hang_doors(
+    c: &mut Canon,
+    frame: &Frame,
+    b: &Building,
+    kit: &'static str,
+) -> Vec<(i64, i64, bool)> {
+    let mut doors = Vec::new();
+    for (k, d) in b.doors.iter().enumerate() {
+        if let Some(e) = door_edge(frame, d) {
+            let role = if k == 0 && wide_entrance(b.function) {
+                WallRole::Gate
+            } else {
+                WallRole::Door
+            };
+            c.walls.insert(e, (role, kit));
+            doors.push(e);
+        }
+    }
+    doors
 }
 
 /// Builds the interior of one building.
@@ -220,35 +260,24 @@ pub fn canon(plan: &TownPlan, b: &Building, salt: u8) -> (Canon, Frame) {
         c.shell(ctx.kit);
         c.windows(if b.storeys > 1 { 3 } else { 4 }, ctx.kit);
     }
-    let mut doors = Vec::new();
-    for (k, d) in b.doors.iter().enumerate() {
-        if let Some(e) = door_edge(&frame, d) {
-            let role = if k == 0 && wide_entrance(b.function) {
-                WallRole::Gate
-            } else {
-                WallRole::Door
-            };
-            c.walls.insert(e, (role, ctx.kit));
-            let (x, y, hz) = e;
-            if hz {
-                c.reserve(x, y);
-                c.reserve(x, y - 1);
-            } else {
-                c.reserve(x, y);
-                c.reserve(x - 1, y);
-            }
-            doors.push(e);
+    let doors = hang_doors(&mut c, &frame, b, ctx.kit);
+    for &(x, y, hz) in &doors {
+        c.reserve(x, y);
+        if hz {
+            c.reserve(x, y - 1);
+        } else {
+            c.reserve(x - 1, y);
         }
     }
     let front_x = doors.first().map_or(frame.w / 2, |e| e.0);
     match b.function {
-        F::House | F::Cottage | F::Farmhouse | F::Manor => {
+        f if variety::is_home(f) => {
             homes::furnish(&mut c, &mut ctx, front_x);
         }
         F::Temple | F::Shrine | F::Library | F::School | F::Keep | F::Barracks | F::Guardhouse => {
             civic::furnish(&mut c, &mut ctx, front_x);
         }
-        _ => trade::furnish(&mut c, &mut ctx, front_x),
+        _ => trade::furnish(&mut c, &mut ctx),
     }
     (c, frame)
 }

@@ -17,6 +17,9 @@ pub mod wars;
 
 use crate::input::Tier;
 use crate::refs::EntityRef;
+use crate::rng::Stream;
+use crate::tables::{entries, HistoryTable};
+use crate::text::{pick_fill, Slots};
 use serde::{Deserialize, Serialize};
 
 /// What happened.
@@ -71,11 +74,11 @@ pub struct Event {
     /// One or two sentences of original text.
     pub text: String,
     /// Settlements involved.
-    #[serde(with = "crate::ids::vec")]
+    #[serde(with = "arda_ids::u64_str::vec")]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     pub settlements: Vec<u64>,
     /// Realms involved.
-    #[serde(with = "crate::ids::vec")]
+    #[serde(with = "arda_ids::u64_str::vec")]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     pub realms: Vec<u64>,
     /// Further references.
@@ -121,7 +124,7 @@ pub struct Dynasty {
     /// Stable id (`d<realm>.<n>`).
     pub id: String,
     /// Realm ruled.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub realm_id: u64,
     /// House name.
     pub name: String,
@@ -138,7 +141,7 @@ pub struct Dynasty {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reign {
     /// Realm ruled.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub realm_id: u64,
     /// Ruling house.
@@ -163,13 +166,13 @@ pub struct Reign {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BorderShift {
     /// Settlement.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub settlement: u64,
     /// Realm it belonged to before.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub from_realm: u64,
     /// Realm it belongs to now.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub to_realm: u64,
     /// Year it changed hands.
     pub year: i32,
@@ -185,14 +188,14 @@ pub struct War {
     /// Name.
     pub name: String,
     /// The two realms, lower id first.
-    #[serde(with = "crate::ids::pair")]
+    #[serde(with = "arda_ids::u64_str::pair")]
     pub realms: [u64; 2],
     /// First year.
     pub from: i32,
     /// Last year; `None` if still fought.
     pub to: Option<i32>,
     /// Winner, once over.
-    #[serde(default, with = "crate::ids::opt")]
+    #[serde(default, with = "arda_ids::u64_str::opt")]
     pub winner: Option<u64>,
 }
 
@@ -212,13 +215,13 @@ pub struct Ruin {
     /// Position, metres.
     pub y_m: i64,
     /// Nearest living settlement.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub near: u64,
     /// Road it lies beside, if any.
-    #[serde(default, with = "crate::ids::opt")]
+    #[serde(default, with = "arda_ids::u64_str::opt")]
     pub road: Option<u64>,
     /// Realm whose land it lies in.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub realm_id: u64,
     /// Year founded.
     pub founded: i32,
@@ -236,10 +239,10 @@ pub struct Ruin {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Allegiance {
     /// Settlement.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub settlement: u64,
     /// Realm it swore to at founding (or at its realm's formation).
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub first_realm: u64,
 }
 
@@ -388,4 +391,19 @@ pub fn event(kind: EventKind, year: i32, title: String, text: String) -> Event {
         backstory: None,
         cause_kind: None,
     }
+}
+
+/// An event whose title and text are drawn, in that order, from the
+/// `(title, text)` template families.
+fn templated_event(
+    t: &HistoryTable,
+    kind: EventKind,
+    year: i32,
+    (title, text): (&str, &str),
+    slots: &Slots,
+    rng: &mut Stream,
+) -> Event {
+    let title = pick_fill(entries(&t.titles, title), rng, slots);
+    let text = pick_fill(entries(&t.events, text), rng, slots);
+    event(kind, year, title, text)
 }

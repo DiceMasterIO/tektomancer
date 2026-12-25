@@ -12,7 +12,7 @@
 
 use crate::holes::{self, HolePolicy};
 use crate::manifest::ShadowMode;
-use crate::ops::{chan_dist, distance_to, nearest_colour, to_u8};
+use crate::ops::{chan_dist, distance_to, nearest_colour, neighbours, pixel, to_u8};
 use crate::shadow;
 use arda_tactical::Rgba;
 use std::collections::VecDeque;
@@ -77,7 +77,7 @@ pub fn flood_background(img: &Rgba, bg: Background) -> Vec<bool> {
     let (w, h) = (img.width as usize, img.height as usize);
     let mut removed = vec![false; w * h];
     let mut queue = VecDeque::new();
-    let px = |i: usize| img.get((i % w) as u32, (i / w) as u32);
+    let px = |i: usize| pixel(img, i);
     for (i, r) in removed.iter_mut().enumerate() {
         let (x, y) = (i % w, i / w);
         let border = x == 0 || y == 0 || x + 1 == w || y + 1 == h;
@@ -102,19 +102,6 @@ pub fn flood_background(img: &Rgba, bg: Background) -> Vec<bool> {
         }
     }
     removed
-}
-
-/// 4-neighbours of pixel `i`, in a fixed order.
-pub fn neighbours(i: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
-    let (x, y) = (i % w, i / w);
-    [
-        (x > 0).then(|| i - 1),
-        (x + 1 < w).then(|| i + 1),
-        (y > 0).then(|| i - w),
-        (y + 1 < h).then(|| i + w),
-    ]
-    .into_iter()
-    .flatten()
 }
 
 /// Cuts an opaque raw image out of its background, clearing the enclosed
@@ -165,7 +152,7 @@ fn soft_matte(img: &Rgba, removed: &[bool], bg: Background) -> Rgba {
     let band: Vec<bool> = (0..w * h)
         .map(|i| {
             let d = dist[i];
-            let p = img.get((i % w) as u32, (i / w) as u32);
+            let p = pixel(img, i);
             let b = back[i];
             d > 0
                 && (d <= RIM_PX
@@ -180,7 +167,7 @@ fn soft_matte(img: &Rgba, removed: &[bool], bg: Background) -> Rgba {
         if removed[i] {
             out.set(x, y, [0, 0, 0, 0]);
         } else if band[i] {
-            out.set(x, y, unmix(img.get(x, y), fore[i], back[i]));
+            out.set(x, y, unmix(pixel(img, i), fore[i], back[i]));
         }
     }
     out
@@ -201,70 +188,4 @@ fn unmix(c: [u8; 4], f: [u8; 3], b: [u8; 3]) -> [u8; 4] {
     let rgb: [u8; 3] =
         std::array::from_fn(|k| to_u8((f32::from(c[k]) - (1.0 - a) * f32::from(b[k])) / a));
     [rgb[0], rgb[1], rgb[2], to_u8(a * 255.0)]
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unmix_recovers_alpha_and_colour() {
-        // 40 % red over white.
-        let c = [255, 153, 153, 255];
-        let p = unmix(c, [255, 0, 0], [255, 255, 255]);
-        assert!((100..=104).contains(&p[3]), "{p:?}");
-        assert_eq!(&p[..3], &[255, 0, 0]);
-    }
-
-    fn disc_scene(shadow: bool) -> Rgba {
-        let mut img = Rgba::filled(80, 80, [245, 245, 241, 255]);
-        for y in 0..80u32 {
-            for x in 0..80u32 {
-                let d = |cx: i32, cy: i32| (x as i32 - cx).pow(2) + (y as i32 - cy).pow(2);
-                if d(36, 36) < 400 {
-                    // A grainy grey stone: neutral like the backdrop, but textured.
-                    let g = 120 + (arda_tactical::noise::hash2(5, x.into(), y.into()) % 25) as u8;
-                    img.set(x, y, [g, g, g - 6, 255]);
-                } else if shadow && d(44, 44) < 400 {
-                    // A hard-edged, flat baked shadow falling SE.
-                    img.set(x, y, [150, 150, 147, 255]);
-                }
-            }
-        }
-        img
-    }
-
-    #[test]
-    fn a_hard_flat_shadow_is_stripped_but_a_grey_stone_is_kept() {
-        let cut = cut_out(&disc_scene(true), ShadowMode::Strip, HolePolicy::Strict);
-        assert!(
-            cut.fixes.iter().any(|f| f.contains("stripped")),
-            "{:?}",
-            cut.fixes
-        );
-        assert_eq!(cut.img.get(58, 58)[3], 0, "shadow pixel left");
-        assert_eq!(cut.img.get(36, 36)[3], 255, "stone eaten");
-        let clean = cut_out(&disc_scene(false), ShadowMode::Strip, HolePolicy::Strict);
-        assert!(
-            !clean.fixes.iter().any(|f| f.contains("stripped")),
-            "{:?}",
-            clean.fixes
-        );
-        assert_eq!(clean.img.get(36, 36)[3], 255);
-    }
-
-    #[test]
-    fn a_disc_on_white_is_cut_out() {
-        let mut img = Rgba::filled(40, 40, [250, 250, 248, 255]);
-        for y in 0..40 {
-            for x in 0..40 {
-                if (x as i32 - 20).pow(2) + (y as i32 - 20).pow(2) < 100 {
-                    img.set(x, y, [150, 60, 30, 255]);
-                }
-            }
-        }
-        let cut = cut_out(&img, ShadowMode::Strip, HolePolicy::Strict);
-        assert_eq!(cut.img.get(0, 0)[3], 0);
-        assert_eq!(cut.img.get(20, 20), [150, 60, 30, 255]);
-    }
 }

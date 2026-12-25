@@ -21,7 +21,7 @@ const RING_NODES: i64 = 2;
 /// Weight of the refined concavity in the shader's valley/crest terms, Q12.
 const RING_WEIGHT_Q12: i64 = 8_192;
 /// Refined nodes kept around the pixels (spline support plus the ring).
-pub(crate) const MARGIN_NODES: i64 = RING_NODES + 3;
+const MARGIN_NODES: i64 = RING_NODES + 3;
 
 /// A rendered RGBA window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +32,19 @@ pub struct Rgba {
     pub height: u32,
     /// Row-major RGBA.
     pub pixels: Vec<u8>,
+}
+
+/// First node and node count of the `s`-micrometre lattice around the
+/// positions `lo..=hi` of one axis; `axis` names it in the refusal.
+pub(crate) fn node_span(
+    (lo, hi): (i64, i64),
+    s: i64,
+    axis: &str,
+) -> Result<(i64, usize), MidzoomError> {
+    let first = lo.div_euclid(s) - MARGIN_NODES;
+    let n = usize::try_from(hi.div_euclid(s) + MARGIN_NODES + 1 - first)
+        .map_err(|_| MidzoomError::Window(axis.into()))?;
+    Ok((first, n))
 }
 
 /// Renders relief tile `(z, x, y)`.
@@ -76,12 +89,8 @@ pub fn render_window(
     let lattice = |p: i64| pyramid.centre_um(z, p) - FINE_FRAME_OFFSET_UM;
     let (lx0, ly0) = (lattice(origin.0), lattice(origin.1));
     let (lx1, ly1) = (lattice(origin.0 + w - 1), lattice(origin.1 + h - 1));
-    let i0 = lx0.div_euclid(s) - MARGIN_NODES;
-    let j0 = ly0.div_euclid(s) - MARGIN_NODES;
-    let nw = usize::try_from(lx1.div_euclid(s) + MARGIN_NODES + 1 - i0)
-        .map_err(|_| MidzoomError::Window("width".into()))?;
-    let nh = usize::try_from(ly1.div_euclid(s) + MARGIN_NODES + 1 - j0)
-        .map_err(|_| MidzoomError::Window("height".into()))?;
+    let (i0, nw) = node_span((lx0, lx1), s, "width")?;
+    let (j0, nh) = node_span((ly0, ly1), s, "height")?;
     // Waves shorter than four pixels would alias into hatching.
     let heights = refine_nodes_for(rw.terrain(), (i0, j0, nw, nh), n, 4 * pyramid.pixel_um(z))?;
     let (world_w, world_h) = pyramid.world_um();

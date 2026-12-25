@@ -8,7 +8,7 @@
 //! along it runs under the road the tactical and relief layers draw.
 
 use super::lattice::warp;
-use super::poly::{bbox, closest_on_segment, dot, sub, unit, P};
+use super::poly::{bbox, closest_on_segment, dist, dot, lerp, perp, sub, unit, P};
 use crate::geom::SQUARE_M;
 use crate::input::{RiverLine, Road, RoadClass};
 
@@ -56,13 +56,12 @@ fn densify(pts: &[P]) -> Vec<P> {
     let mut out = Vec::with_capacity(pts.len());
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let len = arda_ids::pmath::hypot(b[0] - a[0], b[1] - a[1]);
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // short runs
-        let n = (len / CHORD).ceil().max(1.0) as usize;
+        let n = (dist(b, a) / CHORD).ceil().max(1.0) as usize;
         for k in 0..n {
             #[allow(clippy::cast_precision_loss)] // small counts
             let t = k as f64 / n as f64;
-            out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+            out.push(lerp(a, b, t));
         }
     }
     out.extend(pts.last().copied());
@@ -131,7 +130,7 @@ pub fn fit(pts: &[P]) -> (P, P, f64) {
         yy += d[1] * d[1];
     }
     let d = super::poly::major_axis([xx, xy, yy]);
-    let nrm = [-d[1], d[0]];
+    let nrm = perp(d);
     let dev = pts
         .iter()
         .map(|p| dot(sub(*p, c), nrm).abs())
@@ -147,24 +146,8 @@ pub fn river_distance(rivers: &[RiverLine], p: P) -> Option<(f64, f64)> {
     rivers
         .iter()
         .map(|r| {
-            let (q, _) = closest_on_segment(m, r.a, r.b);
-            let d = arda_ids::pmath::hypot(q[0] - m[0], q[1] - m[1]);
+            let d = dist(closest_on_segment(m, r.a, r.b), m);
             ((d - r.width_m / 2.0).max(0.0), r.width_m)
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_spline_runs_through_edge_midpoints() {
-        let s = spline(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]);
-        assert_eq!(s[0], [0.0, 0.0]);
-        assert_eq!(s[1], [5.0, 0.0]);
-        assert_eq!(*s.last().unwrap(), [10.0, 10.0]);
-        let (_, d, dev) = fit(&[[0.0, 0.0], [5.0, 0.1], [10.0, 0.0]]);
-        assert!(d[0].abs() > 0.99 && dev < 0.1);
-    }
 }

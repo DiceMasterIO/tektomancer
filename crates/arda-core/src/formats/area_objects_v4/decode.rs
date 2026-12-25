@@ -27,10 +27,7 @@ pub fn decode_objects_with_limits(
     limits: ObjectsLimits,
 ) -> std::result::Result<AreaObjects, FormatError> {
     decode_inner(bytes, limits).map_err(|source| match source {
-        ObjectsFormatError::BadMagic => FormatError::BadMagic {
-            path: path.to_owned(),
-            layer: "objects",
-        },
+        ObjectsFormatError::BadMagic => FormatError::bad_magic(path, "objects"),
         source => FormatError::Objects {
             path: path.to_owned(),
             source,

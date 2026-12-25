@@ -1,9 +1,18 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ArdaClient } from "../api/client.ts";
 import { handoffCrop } from "../geo/handoff.ts";
 import type { ReliefGrid } from "../geo/relief.ts";
 
 const SIDE = 256;
+
+/** One square window of the comparison. */
+function Pane({ children }: { children: ReactNode }) {
+  return (
+    <div className="handoff-pane" style={{ width: SIDE, height: SIDE }}>
+      {children}
+    </div>
+  );
+}
 
 /** The cell as the World view draws it at the hand-off level: relief tiles clipped to the cell. */
 function ReliefCell({ client, world, gx, gy }: { client: ArdaClient; world: ReliefGrid; gx: number; gy: number }) {
@@ -11,7 +20,7 @@ function ReliefCell({ client, world, gx, gy }: { client: ArdaClient; world: Reli
   const k = SIDE / crop.size;
   const t = world.tiles.tile_px;
   return (
-    <div className="handoff-pane" style={{ width: SIDE, height: SIDE }}>
+    <Pane>
       {crop.tiles.map(({ x, y }) => (
         <img
           key={`${x},${y}`}
@@ -20,7 +29,7 @@ function ReliefCell({ client, world, gx, gy }: { client: ArdaClient; world: Reli
           style={{ left: (x * t - crop.x0) * k, top: (y * t - crop.y0) * k, width: t * k, height: t * k }}
         />
       ))}
-    </div>
+    </Pane>
   );
 }
 
@@ -40,10 +49,10 @@ export function HandoffCompare({ client, world, gx, gy, worldGrade }: { client: 
           <figcaption>world relief, z{z}</figcaption>
         </figure>
         <figure>
-          <div className="handoff-pane" style={{ width: SIDE, height: SIDE }}>
+          <Pane>
             <ReliefCell client={client} world={world} gx={gx} gy={gy} />
             <img alt="" src={tactical} style={{ left: 0, top: 0, width: SIDE, height: SIDE, opacity: mix }} />
-          </div>
+          </Pane>
           <figcaption>
             <input
               type="range"
@@ -60,9 +69,9 @@ export function HandoffCompare({ client, world, gx, gy, worldGrade }: { client: 
           </figcaption>
         </figure>
         <figure>
-          <div className="handoff-pane" style={{ width: SIDE, height: SIDE }}>
+          <Pane>
             <img alt="" src={tactical} style={{ left: 0, top: 0, width: SIDE, height: SIDE }} />
-          </div>
+          </Pane>
           <figcaption>tactical{worldGrade ? " · world grade" : ""}</figcaption>
         </figure>
       </div>

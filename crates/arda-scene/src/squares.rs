@@ -90,22 +90,10 @@ pub fn resolve_known<'a>(layout: &TacticalLayout, lib: &'a Library, seed: u64) -
 /// The take, turn and mirror the compositor draws: the asset's footprint
 /// rectangle around the placement's anchor.
 fn place<'a>(p: &arda_tactical::layout::Placement, r: &compose::Resolved<'a>) -> Placed<'a> {
-    let (a, turns) = (r.asset, r.turns % 4);
-    let anchor = a.anchor_or_centre();
-    let (mut ax, mut ay) = (anchor.x, anchor.y);
-    #[allow(clippy::cast_precision_loss)] // footprints are a few squares
-    let (mut w, mut h) = (a.footprint.w as f32, a.footprint.h as f32);
-    if r.mirror {
-        ax = w - ax;
-    }
-    for _ in 0..turns {
-        // Same turn as `compose::anchor_origin`: (x, y) -> (h - y, x).
-        (ax, ay) = (h - ay, ax);
-        (w, h) = (h, w);
-    }
+    let (ax, ay, w, h) = r.asset.posed_anchor(r.turns, r.mirror);
     let (x0, y0) = (p.x - ax, p.y - ay);
     Placed {
-        asset: a,
+        asset: r.asset,
         rect: [x0, y0, x0 + w, y0 + h],
         at: (p.x, p.y),
     }
@@ -436,25 +424,4 @@ pub fn vision_blockers(placed: &[Placed<'_>]) -> Vec<VisionBlocker> {
             }
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn footprints_cover_squares_by_centre() {
-        let v: Vec<_> = covered([1.0, 1.0, 3.0, 2.0], 10, 10).collect();
-        assert_eq!(v, vec![(1, 1), (2, 1)]);
-        let v: Vec<_> = covered([-1.0, -1.0, 0.6, 0.6], 10, 10).collect();
-        assert_eq!(v, vec![(0, 0)]);
-    }
-
-    #[test]
-    fn climb_masks_flag_ten_foot_steps_both_ways() {
-        let m = climb_masks(&[0, 10, 5], &[false; 3], 3, 1);
-        assert_eq!(m[0], 1 << 2);
-        assert_eq!(m[1], 1 << 6);
-        assert_eq!(m[2], 0);
-    }
 }

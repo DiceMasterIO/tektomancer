@@ -28,7 +28,7 @@ pub struct NpcRole {
     /// Stable id.
     pub id: String,
     /// Settlement.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub settlement: u64,
     /// Role kind key (`ruler`, `captain`, `high_priest`, …).
@@ -36,7 +36,7 @@ pub struct NpcRole {
     /// Title as the NPC would be addressed.
     pub title: String,
     /// Workplace building.
-    #[serde(default, with = "crate::ids::opt")]
+    #[serde(default, with = "arda_ids::u64_str::opt")]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
     pub building: Option<u64>,
     /// Faction led, if any.

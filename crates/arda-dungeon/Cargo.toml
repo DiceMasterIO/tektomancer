@@ -8,6 +8,7 @@ repository.workspace = true
 description = "Deterministic dungeon and cave battle maps for arda: rooms and corridors, cellular-automaton caverns, as tactical layouts plus SRD rules sidecars"
 
 [dependencies]
+arda-ids.workspace = true
 arda-scene.workspace = true
 arda-tactical.workspace = true
 serde.workspace = true

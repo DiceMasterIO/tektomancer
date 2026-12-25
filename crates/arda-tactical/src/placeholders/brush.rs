@@ -10,7 +10,7 @@
     clippy::cast_possible_wrap
 )]
 
-use super::paint::{byte, Rgb};
+use super::paint::{byte, polygon, taper, Rgb};
 use crate::noise::value;
 use crate::raster::Rgba;
 
@@ -80,8 +80,6 @@ impl Tile {
     #[allow(clippy::too_many_arguments)]
     pub fn stroke(&mut self, a: (f32, f32), b: (f32, f32), r0: f32, r1: f32, c: Rgb, opacity: f32) {
         let m = r0.max(r1) + 1.0;
-        let (vx, vy) = (b.0 - a.0, b.1 - a.1);
-        let len2 = (vx * vx + vy * vy).max(1e-6);
         let cf = rgbf(c);
         self.shape(
             (
@@ -90,11 +88,7 @@ impl Tile {
                 a.0.max(b.0) + m,
                 a.1.max(b.1) + m,
             ),
-            |x, y| {
-                let t = (((x - a.0) * vx + (y - a.1) * vy) / len2).clamp(0.0, 1.0);
-                let (dx, dy) = (x - a.0 - vx * t, y - a.1 - vy * t);
-                (dx * dx + dy * dy).sqrt() - (r0 + (r1 - r0) * t)
-            },
+            taper(a, b, r0, r1),
             |_, _, _| cf,
             opacity,
         );
@@ -168,18 +162,7 @@ impl Tile {
         let tilt = (rng.range(-0.3, 0.3), rng.range(-0.3, 0.3));
         self.shape(
             (cx - r - 1.0, cy - r - 1.0, cx + r + 1.0, cy + r + 1.0),
-            |x, y| {
-                let mut d = f32::MIN;
-                for i in 0..n {
-                    let (a, b) = (verts[i], verts[(i + 1) % n]);
-                    let (ex, ey) = (b.0 - a.0, b.1 - a.1);
-                    let len = (ex * ex + ey * ey).sqrt().max(1e-3);
-                    // Outward normal of a counter-clockwise edge (y south).
-                    let (nx, ny) = (ey / len, -ex / len);
-                    d = d.max((x - a.0) * nx + (y - a.1) * ny);
-                }
-                d
-            },
+            polygon(&verts[..n]),
             |x, y, d| {
                 let (dx, dy) = ((x - cx) / r, (y - cy) / r);
                 let face = 1.0 - 0.32 * (dx + dy) - (tilt.0 * dx + tilt.1 * dy);
@@ -207,6 +190,12 @@ impl Tile {
         }
         img
     }
+}
+
+/// Linear mix of float colours from `a` (t = 0) to `b` (t = 1).
+#[must_use]
+pub fn mix_rgb(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
 }
 
 /// An RGB byte triple as floats.

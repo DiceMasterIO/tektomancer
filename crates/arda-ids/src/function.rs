@@ -5,6 +5,7 @@
 //! workshop's craft is not folded into the function: it travels beside it,
 //! as a `craft` field or a `craft:<key>` tag ([`Craft::tag`]).
 
+use crate::keys::keyed;
 use serde::{Deserialize, Serialize};
 
 /// What a building is for: the vocabulary list plus `market_hall`, `mine`,
@@ -79,99 +80,117 @@ pub enum BuildingFunction {
     School,
 }
 
+keyed!(BuildingFunction {
+    House = "house",
+    Farmhouse = "farmhouse",
+    Cottage = "cottage",
+    Manor = "manor",
+    Inn = "inn",
+    Tavern = "tavern",
+    Bakery = "bakery",
+    Brewery = "brewery",
+    Mill = "mill",
+    Smithy = "smithy",
+    Workshop = "workshop",
+    Tannery = "tannery",
+    Apothecary = "apothecary",
+    Temple = "temple",
+    Shrine = "shrine",
+    Library = "library",
+    Warehouse = "warehouse",
+    Market = "market",
+    Stall = "stall",
+    Dock = "dock",
+    Boathouse = "boathouse",
+    Keep = "keep",
+    Barracks = "barracks",
+    Guardhouse = "guardhouse",
+    Stable = "stable",
+    Barn = "barn",
+    Street = "street",
+    Farm = "farm",
+    MarketHall = "market_hall",
+    Mine = "mine",
+    LumberCamp = "lumber_camp",
+    School = "school",
+});
+
 impl BuildingFunction {
-    /// Every function, vocabulary order first, then the four additions.
-    pub const ALL: [Self; 32] = [
-        Self::House,
-        Self::Farmhouse,
-        Self::Cottage,
-        Self::Manor,
-        Self::Inn,
-        Self::Tavern,
-        Self::Bakery,
-        Self::Brewery,
-        Self::Mill,
-        Self::Smithy,
-        Self::Workshop,
-        Self::Tannery,
-        Self::Apothecary,
-        Self::Temple,
-        Self::Shrine,
-        Self::Library,
-        Self::Warehouse,
-        Self::Market,
-        Self::Stall,
-        Self::Dock,
-        Self::Boathouse,
-        Self::Keep,
-        Self::Barracks,
-        Self::Guardhouse,
-        Self::Stable,
-        Self::Barn,
-        Self::Street,
-        Self::Farm,
-        Self::MarketHall,
-        Self::Mine,
-        Self::LumberCamp,
-        Self::School,
-    ];
-
-    /// The serde key, also the catalogue's `function:` tag value.
-    #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::House => "house",
-            Self::Farmhouse => "farmhouse",
-            Self::Cottage => "cottage",
-            Self::Manor => "manor",
-            Self::Inn => "inn",
-            Self::Tavern => "tavern",
-            Self::Bakery => "bakery",
-            Self::Brewery => "brewery",
-            Self::Mill => "mill",
-            Self::Smithy => "smithy",
-            Self::Workshop => "workshop",
-            Self::Tannery => "tannery",
-            Self::Apothecary => "apothecary",
-            Self::Temple => "temple",
-            Self::Shrine => "shrine",
-            Self::Library => "library",
-            Self::Warehouse => "warehouse",
-            Self::Market => "market",
-            Self::Stall => "stall",
-            Self::Dock => "dock",
-            Self::Boathouse => "boathouse",
-            Self::Keep => "keep",
-            Self::Barracks => "barracks",
-            Self::Guardhouse => "guardhouse",
-            Self::Stable => "stable",
-            Self::Barn => "barn",
-            Self::Street => "street",
-            Self::Farm => "farm",
-            Self::MarketHall => "market_hall",
-            Self::Mine => "mine",
-            Self::LumberCamp => "lumber_camp",
-            Self::School => "school",
-        }
-    }
-
     /// Parses a serde key.
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|f| f.key() == key)
     }
 
+    /// People a building can house.
+    #[must_use]
+    pub const fn residents(self) -> u16 {
+        match self {
+            Self::House => 6,
+            Self::Farmhouse => 7,
+            Self::Inn | Self::Manor => 8,
+            Self::Keep => 14,
+            Self::Barracks => 20,
+            Self::Cottage
+            | Self::Tavern
+            | Self::Temple
+            | Self::Guardhouse
+            | Self::Workshop
+            | Self::Bakery
+            | Self::Brewery
+            | Self::Tannery
+            | Self::Apothecary
+            | Self::School => 4,
+            Self::Smithy | Self::Mill => 5,
+            Self::Shrine | Self::Stable | Self::Boathouse | Self::Library => 3,
+            Self::Mine | Self::LumberCamp => 6,
+            Self::MarketHall
+            | Self::Stall
+            | Self::Warehouse
+            | Self::Dock
+            | Self::Market
+            | Self::Barn
+            | Self::Street
+            | Self::Farm => 0,
+        }
+    }
+
+    /// People a building employs: its master plus one per worker listed in
+    /// `arda-npc`'s occupation table.
+    #[must_use]
+    pub const fn workplaces(self) -> u16 {
+        match self {
+            Self::Keep => 7,
+            Self::Barracks => 12,
+            Self::Mine => 8,
+            Self::Inn | Self::Warehouse | Self::Dock | Self::Manor | Self::LumberCamp => 5,
+            Self::Tavern | Self::Temple | Self::MarketHall | Self::Guardhouse | Self::Library => 4,
+            Self::Smithy
+            | Self::Workshop
+            | Self::Stable
+            | Self::Shrine
+            | Self::Boathouse
+            | Self::Brewery => 3,
+            Self::Mill
+            | Self::Stall
+            | Self::Bakery
+            | Self::Tannery
+            | Self::Apothecary
+            | Self::School => 2,
+            Self::House
+            | Self::Farmhouse
+            | Self::Cottage
+            | Self::Market
+            | Self::Barn
+            | Self::Street
+            | Self::Farm => 0,
+        }
+    }
+
     /// The namespaced catalogue tag, `function:<key>` (vocabulary I8).
     #[must_use]
     pub fn tag(self) -> String {
         format!("function:{}", self.key())
-    }
-
-    /// Whether the building is first of all a home (a manor is a seat, not a
-    /// plain dwelling, as in `arda-npc`).
-    #[must_use]
-    pub const fn is_dwelling(self) -> bool {
-        matches!(self, Self::House | Self::Farmhouse | Self::Cottage)
     }
 }
 
@@ -206,77 +225,25 @@ pub enum Craft {
     Cartography,
 }
 
+keyed!(Craft {
+    Carpentry = "carpentry",
+    Weaving = "weaving",
+    Pottery = "pottery",
+    Cobbling = "cobbling",
+    Masonry = "masonry",
+    Jewellery = "jewellery",
+    Glassblowing = "glassblowing",
+    Leatherwork = "leatherwork",
+    Woodcarving = "woodcarving",
+    Tinkering = "tinkering",
+    Painting = "painting",
+    Cartography = "cartography",
+});
+
 impl Craft {
-    /// Every craft.
-    pub const ALL: [Self; 12] = [
-        Self::Carpentry,
-        Self::Weaving,
-        Self::Pottery,
-        Self::Cobbling,
-        Self::Masonry,
-        Self::Jewellery,
-        Self::Glassblowing,
-        Self::Leatherwork,
-        Self::Woodcarving,
-        Self::Tinkering,
-        Self::Painting,
-        Self::Cartography,
-    ];
-
-    /// The serde key.
-    #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::Carpentry => "carpentry",
-            Self::Weaving => "weaving",
-            Self::Pottery => "pottery",
-            Self::Cobbling => "cobbling",
-            Self::Masonry => "masonry",
-            Self::Jewellery => "jewellery",
-            Self::Glassblowing => "glassblowing",
-            Self::Leatherwork => "leatherwork",
-            Self::Woodcarving => "woodcarving",
-            Self::Tinkering => "tinkering",
-            Self::Painting => "painting",
-            Self::Cartography => "cartography",
-        }
-    }
-
     /// The free catalogue tag, `craft:<key>`.
     #[must_use]
     pub fn tag(self) -> String {
         format!("craft:{}", self.key())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys_are_plain_strings_and_round_trip() {
-        for f in BuildingFunction::ALL {
-            let json = serde_json::to_string(&f).unwrap();
-            assert_eq!(json, format!("\"{}\"", f.key()));
-            assert_eq!(serde_json::from_str::<BuildingFunction>(&json).unwrap(), f);
-            assert_eq!(BuildingFunction::from_key(f.key()), Some(f));
-        }
-        for c in Craft::ALL {
-            assert_eq!(
-                serde_json::to_string(&c).unwrap(),
-                format!("\"{}\"", c.key())
-            );
-        }
-        assert_eq!(BuildingFunction::MarketHall.tag(), "function:market_hall");
-        assert_eq!(Craft::Weaving.tag(), "craft:weaving");
-        assert_eq!(BuildingFunction::from_key("castle"), None);
-    }
-
-    #[test]
-    fn keys_are_unique() {
-        let mut keys: Vec<&str> = BuildingFunction::ALL.iter().map(|f| f.key()).collect();
-        keys.sort_unstable();
-        keys.dedup();
-        assert_eq!(keys.len(), BuildingFunction::ALL.len());
     }
 }

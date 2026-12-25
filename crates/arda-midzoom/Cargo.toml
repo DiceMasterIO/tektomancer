@@ -29,7 +29,9 @@ rayon.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+arda-scene.workspace = true
 arda-tactical.workspace = true
+blake3.workspace = true
 
 [lints]
 workspace = true

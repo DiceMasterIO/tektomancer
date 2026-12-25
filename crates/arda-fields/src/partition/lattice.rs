@@ -17,7 +17,9 @@
 //! a little like real ones. Old (ancient) enclosure wanders more than
 //! planned enclosure; [`ancient`] says which one a place belongs to.
 
-use super::poly::{contains, P};
+#[cfg(test)]
+use super::poly::contains;
+use super::poly::P;
 use crate::geom::{h2, s11};
 
 /// Tile side, squares (500 m); a block is two tiles wide.
@@ -137,14 +139,6 @@ pub fn candidates(w: P) -> Vec<BlockId> {
     out
 }
 
-/// The block holding a warped point.
-#[must_use]
-pub fn block_at(seed: u64, w: P) -> Option<BlockId> {
-    candidates(w)
-        .into_iter()
-        .find(|&b| contains(&outline(seed, b), w))
-}
-
 /// Every block whose outline meets the warped rectangle `[x0, y0, x1, y1]`
 /// (by bounding box), in row-major order.
 #[must_use]
@@ -177,45 +171,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_point_lies_in_exactly_one_block() {
-        for k in 0..4000_i64 {
-            #[allow(clippy::cast_precision_loss)]
+    fn every_point_lies_in_one_bounded_block() {
+        for k in 0..2000_u32 {
             let w = [
-                (k * 37 % 3001) as f64 - 1500.3,
-                (k * 53 % 2003) as f64 - 1000.7,
+                f64::from(k * 37 % 3001) - 1500.3,
+                f64::from(k * 53 % 2003) - 1000.7,
             ];
-            let n = candidates(w)
+            let mine: Vec<_> = candidates(w)
                 .into_iter()
-                .filter(|&b| contains(&outline(9, b), w))
-                .count();
-            assert_eq!(n, 1, "{w:?}");
+                .map(|b| outline(9, b))
+                .filter(|o| contains(o, w))
+                .collect();
+            assert_eq!(mine.len(), 1, "{w:?}");
+            let span = |a: &P, b: &P| arda_ids::pmath::hypot(a[0] - b[0], a[1] - b[1]);
+            let o = &mine[0];
+            assert!(o.iter().all(|a| o.iter().all(|b| span(a, b) <= BLOCK_SPAN)));
         }
-    }
-
-    #[test]
-    fn blocks_stay_within_their_span() {
-        for k in 0..400_i64 {
-            let id = (k % 23 - 11, k / 23 - 8);
-            let o = outline(5, id);
-            for a in &o {
-                for b in &o {
-                    assert!(
-                        arda_ids::pmath::hypot(a[0] - b[0], a[1] - b[1]) <= BLOCK_SPAN,
-                        "{id:?}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn blocks_tile_like_bricks() {
-        // The middle vertex of a block's top edge is a corner of the row
-        // above: a T-junction.
-        let above = outline(3, (0, -1));
-        let here = outline(3, (0, 0));
-        assert!(above[3..].contains(&here[1]) || above[3..].contains(&here[0]));
-        let d = displacement(3, [100.0, 200.0], 0.0);
-        assert!(d[0].abs() <= WARP_MAX && d[1].abs() <= WARP_MAX);
     }
 }

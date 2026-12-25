@@ -16,7 +16,6 @@
 //! synthetic samples the three crates ship, anchored at a chosen cell.
 
 #![deny(unsafe_code)]
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod crop;
 pub mod demo;
@@ -47,14 +46,6 @@ pub enum BlocksError {
         /// Why it was refused.
         reason: String,
     },
-    /// The cell holds no land square (open sea, logic/09 Branches).
-    #[error("cell {gx},{gy} is open sea: no land square in the block")]
-    OpenSea {
-        /// Cell column.
-        gx: i64,
-        /// Cell row.
-        gy: i64,
-    },
     /// Refinement failed.
     #[error(transparent)]
     Refine(#[from] arda_refine::RefineError),
@@ -72,4 +63,14 @@ pub enum BlocksError {
     /// A cache lock was poisoned by a panicking thread.
     #[error("a block cache lock was poisoned")]
     Poisoned,
+}
+
+impl BlocksError {
+    /// The failure of an overlay layer.
+    pub(crate) fn overlay(layer: &'static str, cause: impl std::fmt::Display) -> Self {
+        Self::Overlay {
+            layer,
+            message: cause.to_string(),
+        }
+    }
 }

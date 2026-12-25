@@ -11,7 +11,8 @@
 //! the slope and fading out onto the abyssal fan. Only open sea is cut, so
 //! land, drainage and the water ledger are untouched.
 
-use super::lattice::{alloc, blur_into, Lattice};
+use super::lattice::{alloc, blur_into, window, Lattice};
+use super::water::geom::{length, rotate, unit, CELL_Q8, ONE_Q14, TURN};
 use super::FormationError;
 
 /// Smallest river that cuts a canyon, km².
@@ -36,7 +37,7 @@ const WANDER_M: i32 = 7_000;
 
 /// Canyon relief (mm) of a river of `km2`.
 fn relief_mm(km2: u64) -> i64 {
-    let doublings = 63 - i64::from((km2 / CANYON_MIN_KM2).max(1).leading_zeros());
+    let doublings = i64::from((km2 / CANYON_MIN_KM2).max(1).ilog2());
     (RELIEF_BASE_MM + RELIEF_PER_DOUBLING_MM * doublings).min(RELIEF_MAX_MM)
 }
 
@@ -90,27 +91,16 @@ pub fn carve(g: &mut Lattice, mouths: &[(usize, u64)]) -> Result<usize, Formatio
             let half_m = (dr * 4 / 1_000).max(300);
             let rc = half_m / d_m;
             let floor = i64::from(base[p]) - dr;
-            for oy in -rc..=rc {
-                for ox in -rc..=rc {
-                    let (x, y) = (px + ox, py + oy);
-                    if x < 1 || y < 1 || x >= w as i64 - 1 || y >= h as i64 - 1 {
-                        continue;
-                    }
-                    let dist =
-                        i64::try_from((ox * ox + oy * oy).unsigned_abs().isqrt()).unwrap_or(0);
-                    if dist > rc {
-                        continue;
-                    }
-                    let k = y as usize * w + x as usize;
-                    if base[k] >= 0 {
-                        continue;
-                    }
-                    let target = floor + dr * dist / rc.max(1);
-                    let t = i32::try_from(target).unwrap_or(g.z[k]);
-                    if t < g.z[k] {
-                        g.z[k] = t;
-                        any = true;
-                    }
+            for (k, ox, oy) in window((w, h), (px, py), rc, 1) {
+                let dist = length(ox, oy);
+                if dist > rc || base[k] >= 0 {
+                    continue;
+                }
+                let target = floor + dr * dist / rc.max(1);
+                let t = i32::try_from(target).unwrap_or(g.z[k]);
+                if t < g.z[k] {
+                    g.z[k] = t;
+                    any = true;
                 }
             }
         }
@@ -133,7 +123,6 @@ fn axis(
     base: &[i32],
     km2: u64,
 ) -> Vec<(i64, i64)> {
-    use super::water::geom::{rotate, unit, CELL_Q8, ONE_Q14, TURN};
     let grad = |x: i64, y: i64| -> (i64, i64) {
         let at = |x: i64, y: i64| {
             i64::from(
@@ -194,54 +183,32 @@ fn axis(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
 
     #[test]
-    fn relief_grows_with_catchment_and_share_follows_depth() {
+    fn canyons_are_cut_only_down_the_slope() {
         assert!(relief_mm(150) < relief_mm(2_400));
         assert!(relief_mm(1_000_000) <= RELIEF_MAX_MM);
-        assert_eq!(share_q10(30_000), 0, "no canyon on the inner shelf");
-        assert_eq!(share_q10(1_000_000), 1_024, "full on the slope");
-        assert_eq!(share_q10(4_000_000), 0, "gone on the abyssal plain");
+        // Inner shelf, slope, abyssal plain.
+        assert_eq!([30_000, 1_000_000, 4_000_000].map(share_q10), [0, 1_024, 0]);
     }
 
     #[test]
-    fn a_major_river_cuts_a_canyon_down_the_slope() {
+    fn a_river_canyon_is_pinned() {
         // Land in the north, a 5 km shelf, then a steep slope to 3 km.
         let (w, h) = (200, 900);
         let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let z = if y < 100 {
-                    10_000
-                } else if y < 228 {
-                    -((y as i32 - 100) * 700)
-                } else {
-                    -(89_600 + (y as i32 - 228) * 8_000).min(3_000_000)
-                };
-                g.z[y * w + x] = z;
-            }
+        for (i, z) in g.z.iter_mut().enumerate() {
+            let y = (i / w) as i32;
+            *z = if y < 100 {
+                10_000
+            } else if y < 228 {
+                -((y - 100) * 700)
+            } else {
+                -(89_600 + (y - 228) * 8_000).min(3_000_000)
+            };
         }
-        let before = g.clone();
-        let mouth = 99 * w + 100;
-        assert_eq!(carve(&mut g, &[(mouth, 1_000)]).unwrap(), 1);
-        let row = 300; // mid-slope
-        let centre = g.z[row * w + 100];
-        assert!(
-            centre < before.z[row * w + 100] - 100_000,
-            "canyon floor {centre}"
-        );
-        assert_eq!(g.z[row * w + 10], before.z[row * w + 10], "walls end");
-        // The axis curves: no 5 km run of it stays on one lattice column.
-        let cols: Vec<usize> = (228..356)
-            .map(|y| (0..w).min_by_key(|&x| g.z[y * w + x]).unwrap())
-            .collect();
-        assert!(
-            cols.windows(128).all(|r| r.iter().any(|&c| c != r[0])),
-            "grid-aligned canyon axis"
-        );
-        assert!(
-            g.z[..100 * w].iter().all(|&z| z == 10_000),
-            "land untouched"
-        );
+        let n = carve(&mut g, &[(99 * w + 100, 1_000)]).unwrap();
+        crate::golden::check("form_canyon", [case("canyon", &(n, g.z))]);
     }
 }

@@ -5,7 +5,7 @@
 //! regions rather than a per-cell speckle. Keys match `arda-npc`'s
 //! `data/content/cultures.json`.
 
-use crate::grid::Grid;
+use crate::grid::{beside, Grid};
 use crate::num::{iu, ui};
 use crate::tags::{self, Sites};
 use arda::Cover;
@@ -63,8 +63,6 @@ impl Culture {
 pub struct CultureMap {
     /// Lattice cells across.
     pub wide: usize,
-    /// Lattice cells down.
-    pub high: usize,
     /// Culture per lattice cell (meaningless where there is no land).
     pub culture: Vec<Culture>,
     /// Connected same-culture region id per lattice cell, 1-based; 0 at sea.
@@ -131,7 +129,6 @@ impl CultureMap {
         let (region, region_cells) = regions(&culture, &tally, wide, high);
         Self {
             wide,
-            high,
             culture,
             region,
             region_cells,
@@ -194,24 +191,11 @@ fn regions(culture: &[Culture], tally: &[Tally], wide: usize, high: usize) -> (V
             if let Some(last) = sizes.last_mut() {
                 *last += u64::try_from(tally[c].land).unwrap_or(0) * 16;
             }
-            let (x, y) = (c % wide, c / wide);
-            let mut push = |n: usize| {
+            for n in beside(c, wide, high) {
                 if region[n] == 0 && tally[n].land > 0 && culture[n] == culture[c] {
                     region[n] = id;
                     stack.push(n);
                 }
-            };
-            if x > 0 {
-                push(c - 1);
-            }
-            if x + 1 < wide {
-                push(c + 1);
-            }
-            if y > 0 {
-                push(c - wide);
-            }
-            if y + 1 < high {
-                push(c + wide);
             }
         }
     }

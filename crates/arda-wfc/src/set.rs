@@ -19,11 +19,7 @@ impl TileSet {
     /// Tiles `0..n` (clamped to [`MAX_TILES`]).
     #[must_use]
     pub fn first_n(n: usize) -> Self {
-        let mut s = Self::empty();
-        for t in 0..n.min(MAX_TILES) {
-            s.insert(t);
-        }
-        s
+        (0..n.min(MAX_TILES)).collect()
     }
 
     /// A set holding one tile.
@@ -37,11 +33,7 @@ impl TileSet {
     /// A set of the given tiles.
     #[must_use]
     pub fn of(tiles: &[usize]) -> Self {
-        let mut s = Self::empty();
-        for &t in tiles {
-            s.insert(t);
-        }
-        s
+        tiles.iter().copied().collect()
     }
 
     /// Adds a tile (ids at or beyond [`MAX_TILES`] are ignored).
@@ -138,21 +130,13 @@ impl TileSet {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn set_operations() {
-        let a = TileSet::of(&[1, 70, 200]);
-        let b = TileSet::of(&[70, 3]);
-        assert_eq!(a.count(), 3);
-        assert_eq!(a.and(b), TileSet::single(70));
-        assert_eq!(a.or(b).count(), 4);
-        assert_eq!(a.minus(b).iter().collect::<Vec<_>>(), vec![1, 200]);
-        assert_eq!(a.first(), Some(1));
-        assert!(a.meets(&b));
-        assert!(TileSet::empty().first().is_none());
-        assert_eq!(TileSet::first_n(300).count(), 256);
+impl FromIterator<usize> for TileSet {
+    /// The set of the given tiles; tiles from `MAX_TILES` up are ignored.
+    fn from_iter<I: IntoIterator<Item = usize>>(tiles: I) -> Self {
+        let mut s = Self::empty();
+        for t in tiles {
+            s.insert(t);
+        }
+        s
     }
 }

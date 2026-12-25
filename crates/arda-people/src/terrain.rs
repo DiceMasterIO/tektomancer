@@ -7,6 +7,7 @@
 
 use crate::PeopleError;
 use arda::TerrainKind;
+use arda_ids::plane::{dist, foot, lerp};
 use arda_refine::source::Edge;
 use arda_refine::{CellKey, Source};
 
@@ -48,27 +49,29 @@ pub fn centre_m(c: CellKey) -> (f64, f64) {
     (x * CELL_M + CELL_M / 2.0, y * CELL_M + CELL_M / 2.0)
 }
 
+/// First and last cell column, and first and last row, within `radius_m` of
+/// `(x_m, y_m)`, clamped into the world.
+pub(crate) fn cells_within(
+    src: &dyn Source,
+    (x_m, y_m): (f64, f64),
+    radius_m: f64,
+) -> ((i64, i64), (i64, i64)) {
+    let (w, h) = src.cells_wide_high();
+    #[allow(clippy::cast_possible_truncation)] // world metres fit i64
+    let cell = |m: f64, n: i64| ((m / CELL_M).floor() as i64).clamp(0, n - 1);
+    (
+        (cell(x_m - radius_m, w), cell(x_m + radius_m, w)),
+        (cell(y_m - radius_m, h), cell(y_m + radius_m, h)),
+    )
+}
+
 impl Surroundings {
-    /// The cells within `radius_m` of `(x_m, y_m)` (clamped into the world).
+    /// The cells within `radius_m` of `at` (clamped into the world).
     ///
     /// # Errors
     /// [`PeopleError::World`] when a layer fails to load.
-    pub fn around(
-        src: &dyn Source,
-        (x_m, y_m): (f64, f64),
-        radius_m: f64,
-    ) -> Result<Self, PeopleError> {
-        let (w, h) = src.cells_wide_high();
-        #[allow(clippy::cast_possible_truncation)] // world metres fit i64
-        let cell = |m: f64| (m / CELL_M).floor() as i64;
-        let (x0, x1) = (
-            cell(x_m - radius_m).clamp(0, w - 1),
-            cell(x_m + radius_m).clamp(0, w - 1),
-        );
-        let (y0, y1) = (
-            cell(y_m - radius_m).clamp(0, h - 1),
-            cell(y_m + radius_m).clamp(0, h - 1),
-        );
+    pub fn around(src: &dyn Source, at: (f64, f64), radius_m: f64) -> Result<Self, PeopleError> {
+        let ((x0, x1), (y0, y1)) = cells_within(src, at, radius_m);
         let world = |e: arda_refine::RefineError| PeopleError::World(e.to_string());
         let mut height_m = Vec::new();
         let mut open_water = Vec::new();
@@ -195,55 +198,11 @@ impl Surroundings {
     pub fn river_pieces(&self) -> &[RiverPiece] {
         &self.pieces
     }
-
-    /// Distance from the point to the nearest river centreline, and that
-    /// river's width; `None` without rivers.
-    #[must_use]
-    pub fn nearest_river(&self, x_m: f64, y_m: f64) -> Option<(f64, f64)> {
-        self.pieces
-            .iter()
-            .map(|&(a, b, w)| (segment_distance((x_m, y_m), a, b), w))
-            .min_by(|p, q| p.0.total_cmp(&q.0))
-    }
 }
 
 /// Distance from `p` to the segment `a`–`b`.
 #[must_use]
 pub fn segment_distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 {
-        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let (qx, qy) = (a.0 + t * dx, a.1 + t * dy);
-    ((p.0 - qx).powi(2) + (p.1 - qy).powi(2)).sqrt()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn segment_distance_clamps_to_the_ends() {
-        assert!((segment_distance((5.0, 3.0), (0.0, 0.0), (10.0, 0.0)) - 3.0).abs() < 1e-12);
-        assert!((segment_distance((-4.0, 3.0), (0.0, 0.0), (10.0, 0.0)) - 5.0).abs() < 1e-12);
-    }
-
-    #[test]
-    fn heights_interpolate_between_cell_centres() {
-        let s = Surroundings {
-            origin: (0, 0),
-            size: (2, 1),
-            height_m: vec![10.0, 20.0],
-            open_water: vec![false, true],
-            edges: Vec::new(),
-            pieces: Vec::new(),
-            bins: vec![Vec::new(); 2],
-        };
-        assert!((s.height_m(50.0, 50.0) - 10.0).abs() < 1e-12);
-        assert!((s.height_m(100.0, 50.0) - 15.0).abs() < 1e-12);
-        assert!(s.open_water_at(150.0, 10.0) && !s.open_water_at(99.0, 10.0));
-    }
+    let (p, a, b) = (p.into(), a.into(), b.into());
+    dist(p, lerp(a, b, foot(p, a, b)))
 }

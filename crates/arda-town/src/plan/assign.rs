@@ -4,7 +4,7 @@
 //! water (tanneries downstream and outside), cottages on the fringes.
 
 use super::grid::{Kind, PlanGrid};
-use super::plots::RawPlot;
+use super::plots::{frontage_u, RawPlot};
 use super::types::{DistrictKind, StreetClass};
 use crate::function::{BuildingFunction as F, MixKey};
 use crate::geom::Vec2;
@@ -111,7 +111,7 @@ pub fn info(g: &PlanGrid, plots: &[RawPlot], ctx: &InfoCtx<'_>) -> Vec<PlotInfo>
             });
             let inside = ctx.ring.is_none_or(|r| crate::geom::inside(r, c));
             let on_square = p.street.is_none();
-            let urban = ctx.tier == Tier::Town || ctx.tier == Tier::City;
+            let urban = ctx.tier.is_urban();
             let district = if on_square || (urban && d_market < ctx.market_r) {
                 DistrictKind::Market
             } else if water {
@@ -382,12 +382,7 @@ fn adjacent_chain(plots: &[RawPlot], g: &[usize]) -> bool {
         let (Some(la), Some(fb)) = (a.cols.last(), b.cols.first()) else {
             return false;
         };
-        let vertical = matches!(a.axis, super::grid::Side::North | super::grid::Side::South);
-        let du = if vertical {
-            fb.front.0 - la.front.0
-        } else {
-            fb.front.1 - la.front.1
-        };
+        let du = frontage_u(a.axis, fb.front) - frontage_u(a.axis, la.front);
         du.abs() == 1
     })
 }

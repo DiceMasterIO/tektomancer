@@ -7,9 +7,9 @@
 //! queries with the blocks' own rules: [`standing_water`] for lake and sea
 //! shores, the centreline pieces of [`crate::rivers`] for channels and
 //! [`crate::pools`] for marsh pools. At a square's centre,
-//! [`WaterRegion::water`] is the water a refined block marks there, so
-//! relief tiles drawn from a region and tactical maps agree square for
-//! square.
+//! [`WaterRegion::standing`] and [`WaterRegion::river`] give the water a
+//! refined block marks there, so relief tiles drawn from a region and
+//! tactical maps agree square for square.
 
 use crate::context::{Ctx, EDGE_R};
 use crate::error::RefineError;
@@ -41,9 +41,9 @@ impl Default for RiverStyle {
 /// The water at a point.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WaterAt {
-    /// Which water, [`Water::Dry`] on land.
+    /// Which water.
     pub kind: Water,
-    /// Depth, metres (zero when dry).
+    /// Depth, metres.
     pub depth_m: f64,
 }
 
@@ -131,18 +131,6 @@ impl WaterRegion {
         })
     }
 
-    /// The gathered world context.
-    #[must_use]
-    pub const fn ctx(&self) -> &Ctx {
-        &self.ctx
-    }
-
-    /// The channel pieces near the region.
-    #[must_use]
-    pub fn pieces(&self) -> &[Piece] {
-        &self.pieces
-    }
-
     fn segments(&self, q: (f64, f64)) -> impl Iterator<Item = (&Piece, usize)> {
         self.bins
             .get(&(bin(q.0), bin(q.1)))
@@ -197,120 +185,8 @@ impl WaterRegion {
             depth_m: 0.3,
         })
     }
-
-    /// The water a refined block marks at global square position `(u, v)`
-    /// (logic/09 §linear-features): standing water first, then channels,
-    /// then (with `pools`) marsh pools.
-    #[must_use]
-    pub fn water(&self, u: f64, v: f64, pools: bool) -> WaterAt {
-        if let Some(at) = self.standing(u, v, false) {
-            return at;
-        }
-        if self.in_channel((u, v)) {
-            return WaterAt {
-                kind: Water::River,
-                depth_m: 0.0,
-            };
-        }
-        if pools && pool(&self.ctx, u, v) > 0.0 {
-            return WaterAt {
-                kind: Water::Pool,
-                depth_m: 0.3,
-            };
-        }
-        WaterAt {
-            kind: Water::Dry,
-            depth_m: 0.0,
-        }
-    }
 }
 
 fn drawn(style: &RiverStyle, half: f64) -> f64 {
     (half * style.gain).max(style.min_half)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::block::refine;
-    use crate::context::N;
-    use crate::synthetic::{world, MARSH, RIVER_CELL, SEA_ROW};
-
-    /// logic/17 §water: a region's water is the blocks' water, square for
-    /// square, over rivers, a lake shore and the sea.
-    #[test]
-    fn region_water_matches_the_refined_blocks() {
-        let src = world(7);
-        let (mut wet, mut dry) = (0, 0);
-        let cells = [
-            RIVER_CELL,
-            RIVER_CELL.offset(0, -1),
-            CellKey::new(11, 2),
-            CellKey::new(12, 3),
-            CellKey::new(5, SEA_ROW),
-            CellKey::new(5, SEA_ROW - 1),
-            CellKey::new(MARSH[0].0, MARSH[0].1),
-        ];
-        for c in cells {
-            let block = refine(&src, c).unwrap();
-            let region = WaterRegion::gather(
-                &src,
-                (c.x * N - 5, c.y * N - 3, c.x * N + 70, c.y * N + 64),
-                RiverStyle::default(),
-            )
-            .unwrap();
-            for y in 0..N {
-                for x in 0..N {
-                    let (gx, gy) = (c.x * N + x, c.y * N + y);
-                    let k = usize::try_from(y * N + x).unwrap();
-                    let at = region.water(gx as f64 + 0.5, gy as f64 + 0.5, true);
-                    let river = region.river((gx as f64 + 0.5, gy as f64 + 0.5));
-                    assert_eq!(
-                        at.kind != Water::Dry,
-                        block.depth_ft[k] > 0,
-                        "square {gx},{gy}: region {at:?}"
-                    );
-                    if at.kind == Water::River {
-                        assert!(river.is_some_and(|r| r.d <= 0.0));
-                    }
-                    if block.depth_ft[k] > 0 {
-                        wet += 1;
-                    } else {
-                        dry += 1;
-                    }
-                }
-            }
-        }
-        assert!(wet > 500 && dry > 500, "{wet} wet, {dry} dry squares");
-    }
-
-    #[test]
-    fn drawn_banks_widen_with_the_style() {
-        let src = world(7);
-        let c = RIVER_CELL;
-        let squares = (c.x * N, c.y * N, c.x * N + 63, c.y * N + 63);
-        let exact = WaterRegion::gather(&src, squares, RiverStyle::default()).unwrap();
-        let wide = WaterRegion::gather(
-            &src,
-            squares,
-            RiverStyle {
-                gain: 3.0,
-                min_half: 2.0,
-            },
-        )
-        .unwrap();
-        let count = |r: &WaterRegion| {
-            (0..N * N)
-                .filter(|k| {
-                    let q = (
-                        (c.x * N + k % N) as f64 + 0.5,
-                        (c.y * N + k / N) as f64 + 0.5,
-                    );
-                    r.river(q).is_some_and(|h| h.d <= 0.0)
-                })
-                .count()
-        };
-        assert!(count(&wide) > 2 * count(&exact), "{}", count(&exact));
-        assert!(count(&exact) > 0);
-    }
 }

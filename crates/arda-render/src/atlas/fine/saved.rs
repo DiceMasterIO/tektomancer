@@ -7,6 +7,7 @@ use arda_core::TerrainKind;
 use super::{SavedFields, SavedMaterial, CELL_UM};
 use crate::atlas::{invalid, sample_index, AxisKernel, SAMPLE_SIDE};
 use crate::RenderError;
+use arda_core::fixed::round_ratio;
 
 pub(super) fn equivalent_delta(
     high: i32,
@@ -17,16 +18,8 @@ pub(super) fn equivalent_delta(
         return Err(invalid("fine derivative has zero physical baseline"));
     }
     let numerator = i128::from(high) - i128::from(low);
-    let equivalent = round_div(numerator * 2 * CELL_UM, separation_um);
+    let equivalent = round_ratio(numerator * 2 * CELL_UM, separation_um);
     i64::try_from(equivalent).map_err(|_| invalid("fine derivative overflow"))
-}
-
-pub(super) fn round_div(n: i128, d: i128) -> i128 {
-    if n < 0 {
-        -((-n + d / 2) / d)
-    } else {
-        (n + d / 2) / d
-    }
 }
 
 pub(super) fn axis_positions(
@@ -42,7 +35,7 @@ pub(super) fn axis_positions(
         } => {
             let numerator =
                 (i128::from(low) * i128::from(denominator) + i128::from(high_weight)) * CELL_UM;
-            let p = origin + round_div(numerator, i128::from(denominator));
+            let p = origin + round_ratio(numerator, i128::from(denominator));
             Ok((p, p, 1))
         }
         AxisKernel::Box { start, end } => {
@@ -59,8 +52,40 @@ pub(super) fn position(start: i128, span: i128, index: u32, count: u32) -> i128 
     if count == 1 && span == 0 {
         start
     } else {
-        start + round_div((i128::from(index) * 2 + 1) * span, i128::from(count) * 2)
+        start + round_ratio((i128::from(index) * 2 + 1) * span, i128::from(count) * 2)
     }
+}
+
+/// The four saved cells around a point as sample indices with their bilinear
+/// area weights (µm², summing to `CELL_UM²`), west cells first; `errors`
+/// name the x and y conversions of the layer being read.
+fn cells_around(
+    x: i128,
+    y: i128,
+    (ox, oy): (i128, i128),
+    [x_error, y_error]: [&'static str; 2],
+) -> Result<[(usize, i128); 4], RenderError> {
+    let qx = (x - ox).div_euclid(CELL_UM).clamp(-1, 511);
+    let qy = (y - oy).div_euclid(CELL_UM).clamp(-1, 511);
+    let fx = (x - ox - qx * CELL_UM).clamp(0, CELL_UM);
+    let fy = (y - oy - qy * CELL_UM).clamp(0, CELL_UM);
+    let mut cells = [(0, 0); 4];
+    let corners = [(qx, CELL_UM - fx), (qx + 1, fx)]
+        .into_iter()
+        .flat_map(|x| [(qy, CELL_UM - fy), (qy + 1, fy)].map(|y| (x, y)));
+    for (cell, ((cx, wx), (cy, wy))) in cells.iter_mut().zip(corners) {
+        let index = sample_index(
+            i16::try_from(cx).map_err(|_| invalid(x_error))?,
+            i16::try_from(cy).map_err(|_| invalid(y_error))?,
+        )?;
+        *cell = (index, wx * wy);
+    }
+    Ok(cells)
+}
+
+/// A bilinear area weight as Q12.
+fn q12_weight(area: i128) -> i64 {
+    i64::try_from(area * 4_096 / (CELL_UM * CELL_UM)).unwrap_or(0)
 }
 
 /// Bilinear weights (Q12) of the stored shore classes around a point,
@@ -75,21 +100,10 @@ pub(super) fn shore_near(
     if shore.len() != SAMPLE_SIDE * SAMPLE_SIDE {
         return Ok(mix);
     }
-    let (ox, oy) = origin;
-    let qx = (x - ox).div_euclid(CELL_UM).clamp(-1, 511);
-    let qy = (y - oy).div_euclid(CELL_UM).clamp(-1, 511);
-    let fx = (x - ox - qx * CELL_UM).clamp(0, CELL_UM);
-    let fy = (y - oy - qy * CELL_UM).clamp(0, CELL_UM);
-    for (cx, wx) in [(qx, CELL_UM - fx), (qx + 1, fx)] {
-        for (cy, wy) in [(qy, CELL_UM - fy), (qy + 1, fy)] {
-            let i = sample_index(
-                i16::try_from(cx).map_err(|_| invalid("shore x conversion"))?,
-                i16::try_from(cy).map_err(|_| invalid("shore y conversion"))?,
-            )?;
-            let class = usize::from(shore[i]).min(7);
-            let w = i64::try_from(wx * wy * 4_096 / (CELL_UM * CELL_UM)).unwrap_or(0);
-            mix[class] += w;
-        }
+    let errors = ["shore x conversion", "shore y conversion"];
+    for (i, area) in cells_around(x, y, origin, errors)? {
+        let class = usize::from(shore[i]).min(7);
+        mix[class] += q12_weight(area);
     }
     Ok(mix)
 }
@@ -148,32 +162,22 @@ pub(super) fn salt_near(
     origin: (i128, i128),
     saved: &SavedFields<'_>,
 ) -> Result<AridMix, RenderError> {
-    let (ox, oy) = origin;
-    let qx = (x - ox).div_euclid(CELL_UM).clamp(-1, 511);
-    let qy = (y - oy).div_euclid(CELL_UM).clamp(-1, 511);
-    let fx = (x - ox - qx * CELL_UM).clamp(0, CELL_UM);
-    let fy = (y - oy - qy * CELL_UM).clamp(0, CELL_UM);
     let mut mix = AridMix {
         saline: 0,
         crust: 0,
         mudflat: 0,
         inland: true,
     };
-    for (cx, wx) in [(qx, CELL_UM - fx), (qx + 1, fx)] {
-        for (cy, wy) in [(qy, CELL_UM - fy), (qy + 1, fy)] {
-            let i = sample_index(
-                i16::try_from(cx).map_err(|_| invalid("salt x conversion"))?,
-                i16::try_from(cy).map_err(|_| invalid("salt y conversion"))?,
-            )?;
-            let w = i64::try_from(wx * wy * 4_096 / (CELL_UM * CELL_UM)).unwrap_or(0);
-            match saved.salt.get(i).copied() {
-                Some(crate::atlas::SALT_SALINE_LAKE) => mix.saline += w,
-                Some(crate::atlas::SALT_CRUST) => mix.crust += w,
-                Some(crate::atlas::SALT_MUDFLAT) => mix.mudflat += w,
-                _ => {}
-            }
-            mix.inland &= saved.classes.get(i) == Some(&TerrainKind::Land);
+    let errors = ["salt x conversion", "salt y conversion"];
+    for (i, area) in cells_around(x, y, origin, errors)? {
+        let w = q12_weight(area);
+        match saved.salt.get(i).copied() {
+            Some(crate::atlas::SALT_SALINE_LAKE) => mix.saline += w,
+            Some(crate::atlas::SALT_CRUST) => mix.crust += w,
+            Some(crate::atlas::SALT_MUDFLAT) => mix.mudflat += w,
+            _ => {}
         }
+        mix.inland &= saved.classes.get(i) == Some(&TerrainKind::Land);
     }
     Ok(mix)
 }
@@ -199,20 +203,11 @@ pub(super) fn lake_surface_near(
     origin: (i128, i128),
     lake_surface: &[i32],
 ) -> Result<Option<i32>, RenderError> {
-    let (ox, oy) = origin;
-    let qx = (x - ox).div_euclid(CELL_UM).clamp(-1, 511);
-    let qy = (y - oy).div_euclid(CELL_UM).clamp(-1, 511);
     let mut best: Option<i32> = None;
-    for cx in [qx, qx + 1] {
-        for cy in [qy, qy + 1] {
-            let i = sample_index(
-                i16::try_from(cx).map_err(|_| invalid("lake x conversion"))?,
-                i16::try_from(cy).map_err(|_| invalid("lake y conversion"))?,
-            )?;
-            let s = lake_surface[i];
-            if s != i32::MIN {
-                best = Some(best.map_or(s, |b| b.max(s)));
-            }
+    for (i, _) in cells_around(x, y, origin, ["lake x conversion", "lake y conversion"])? {
+        let s = lake_surface[i];
+        if s != i32::MIN {
+            best = Some(best.map_or(s, |b| b.max(s)));
         }
     }
     Ok(best)
@@ -233,24 +228,13 @@ pub(super) fn saved_temperature(
     if temperature.len() != classes.len() || heights.len() != classes.len() {
         return Err(invalid("fine saved climate has wrong dimensions"));
     }
-    let (ox, oy) = origin;
-    let qx = (x - ox).div_euclid(CELL_UM).clamp(-1, 511);
-    let qy = (y - oy).div_euclid(CELL_UM).clamp(-1, 511);
-    let fx = (x - ox - qx * CELL_UM).clamp(0, CELL_UM);
-    let fy = (y - oy - qy * CELL_UM).clamp(0, CELL_UM);
     let (mut t_sum, mut h_sum, mut w_sum) = (0_i128, 0_i128, 0_i128);
-    for (cx, wx) in [(qx, CELL_UM - fx), (qx + 1, fx)] {
-        for (cy, wy) in [(qy, CELL_UM - fy), (qy + 1, fy)] {
-            let i = sample_index(
-                i16::try_from(cx).map_err(|_| invalid("climate x conversion"))?,
-                i16::try_from(cy).map_err(|_| invalid("climate y conversion"))?,
-            )?;
-            if classes[i] == TerrainKind::Land {
-                let w = wx * wy;
-                t_sum += i128::from(temperature[i]) * w;
-                h_sum += i128::from(heights[i]) * w;
-                w_sum += w;
-            }
+    let errors = ["climate x conversion", "climate y conversion"];
+    for (i, w) in cells_around(x, y, origin, errors)? {
+        if classes[i] == TerrainKind::Land {
+            t_sum += i128::from(temperature[i]) * w;
+            h_sum += i128::from(heights[i]) * w;
+            w_sum += w;
         }
     }
     if w_sum == 0 {
@@ -271,7 +255,6 @@ pub(super) fn saved_material(
     moisture: &[u8],
     forest_density: &[u8],
 ) -> Result<Option<SavedMaterial>, RenderError> {
-    let (ox, oy) = origin;
     if classes.len() != SAMPLE_SIDE * SAMPLE_SIDE
         || wetness.len() != classes.len()
         || moisture.len() != classes.len()
@@ -279,25 +262,15 @@ pub(super) fn saved_material(
     {
         return Err(invalid("fine saved context has wrong dimensions"));
     }
-    let qx = (x - ox).div_euclid(CELL_UM).clamp(-1, 511);
-    let qy = (y - oy).div_euclid(CELL_UM).clamp(-1, 511);
-    let fx = (x - ox - qx * CELL_UM).clamp(0, CELL_UM);
-    let fy = (y - oy - qy * CELL_UM).clamp(0, CELL_UM);
     let mut sum = [0_i128; 3];
     let mut weight_sum = 0_i128;
-    for (cx, wx) in [(qx, CELL_UM - fx), (qx + 1, fx)] {
-        for (cy, wy) in [(qy, CELL_UM - fy), (qy + 1, fy)] {
-            let i = sample_index(
-                i16::try_from(cx).map_err(|_| invalid("wetness x conversion"))?,
-                i16::try_from(cy).map_err(|_| invalid("wetness y conversion"))?,
-            )?;
-            if classes[i] == TerrainKind::Land {
-                let w = wx * wy;
-                sum[0] += i128::from(wetness[i]) * w;
-                sum[1] += i128::from(moisture[i]) * w;
-                sum[2] += i128::from(forest_density[i]) * w;
-                weight_sum += w;
-            }
+    let errors = ["wetness x conversion", "wetness y conversion"];
+    for (i, w) in cells_around(x, y, origin, errors)? {
+        if classes[i] == TerrainKind::Land {
+            sum[0] += i128::from(wetness[i]) * w;
+            sum[1] += i128::from(moisture[i]) * w;
+            sum[2] += i128::from(forest_density[i]) * w;
+            weight_sum += w;
         }
     }
     if weight_sum == 0 {

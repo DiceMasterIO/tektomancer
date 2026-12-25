@@ -19,7 +19,7 @@ use crate::BlocksError;
 use arda_people::World;
 use std::sync::Arc;
 
-pub use layers::{fields_class, fields_rivers, LandUseRaster};
+pub use layers::{fields_class, fields_rivers, fields_settlement, LandUseRaster};
 
 /// Metres per square (convention I2: 100/64 m).
 pub const SQUARE_M: f64 = 100.0 / 64.0;
@@ -114,7 +114,7 @@ impl SocietyOverlays {
     /// # Errors
     /// [`BlocksError::Overlay`] for unreadable or malformed society files.
     pub fn open(world: Arc<World>) -> Result<Self, BlocksError> {
-        let (ways_roads, crossings, field_roads) = layers::roads(&world)?;
+        let (ways_roads, crossings, field_roads) = layers::roads(&world);
         let rural = |id: u64| {
             world.files.settlement(id).is_ok_and(|(s, _)| {
                 matches!(
@@ -162,15 +162,18 @@ impl SocietyOverlays {
     }
 }
 
+/// The items of `list` whose box lies within `margin` metres of `win`.
+fn near<T: Clone>(list: &[(Bbox, T)], win: &Bbox, margin: f64) -> Vec<T> {
+    list.iter()
+        .filter(|(b, _)| b.near(win, margin))
+        .map(|(_, t)| t.clone())
+        .collect()
+}
+
 impl Overlays for SocietyOverlays {
     fn ways(&self, ctx: &OverlayCtx<'_>) -> Result<Option<OverlayLayer>, BlocksError> {
         let win = Bbox::of_window(ctx);
-        let roads: Vec<arda_ways::Road> = self
-            .ways_roads
-            .iter()
-            .filter(|(b, _)| b.near(&win, WAYS_MARGIN_M))
-            .map(|(_, r)| r.clone())
-            .collect();
+        let roads = near(&self.ways_roads, &win, WAYS_MARGIN_M);
         if roads.is_empty() {
             return Ok(None);
         }
@@ -190,12 +193,7 @@ impl Overlays for SocietyOverlays {
 
     fn fields(&self, ctx: &OverlayCtx<'_>) -> Result<Option<OverlayLayer>, BlocksError> {
         let win = Bbox::of_window(ctx);
-        let roads: Vec<arda_fields::Road> = self
-            .field_roads
-            .iter()
-            .filter(|(b, _)| b.near(&win, FIELDS_MARGIN_M))
-            .map(|(_, r)| r.clone())
-            .collect();
+        let roads = near(&self.field_roads, &win, FIELDS_MARGIN_M);
         layers::fields(ctx, &self.world, &self.landuse, &roads, &self.channels).map(Some)
     }
 

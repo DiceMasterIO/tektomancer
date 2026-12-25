@@ -12,7 +12,7 @@ use arda_core::TerrainKind;
 /// Search radius in cells.
 pub const MAX_DISTANCE_CELLS: u32 = 50;
 /// Largest reported coast distance, metres.
-pub const MAX_DISTANCE_M: f64 = 5_000.0;
+pub const MAX_DISTANCE_M: f64 = MAX_DISTANCE_CELLS as f64 * super::CELL_M;
 /// Neighbour cells loaded around an area: the radius plus the ring needed to classify its edge.
 pub const HALO_CELLS: usize = MAX_DISTANCE_CELLS as usize + 1;
 
@@ -185,80 +185,60 @@ impl AreaCoast {
 mod tests {
     use super::*;
 
-    fn brute(mask: &[bool], w: usize, h: usize) -> Vec<u64> {
-        (0..w * h)
-            .map(|i| {
-                let (x, y) = (i64::try_from(i % w).unwrap(), i64::try_from(i / w).unwrap());
-                (0..w * h)
-                    .filter(|&j| mask[j])
-                    .map(|j| {
-                        let (jx, jy) =
-                            (i64::try_from(j % w).unwrap(), i64::try_from(j / w).unwrap());
-                        u64::try_from((x - jx).pow(2) + (y - jy).pow(2)).unwrap()
-                    })
-                    .min()
-                    .unwrap_or(u64::MAX)
-            })
-            .collect()
-    }
-
-    #[test]
-    fn transform_matches_brute_force_on_pseudo_random_masks() {
-        let mut state = 0x2545_f491_4f6c_dd1d_u64;
-        for (w, h) in [(1, 1), (7, 3), (13, 17), (31, 29)] {
-            let mask: Vec<bool> = (0..w * h)
-                .map(|_| {
-                    state ^= state << 13;
-                    state ^= state >> 7;
-                    state ^= state << 17;
-                    state.is_multiple_of(11)
-                })
-                .collect();
-            if !mask.iter().any(|&m| m) {
-                continue;
-            }
-            assert_eq!(squared_distance(&mask, w, h), brute(&mask, w, h), "{w}x{h}");
+    /// A window drawn with `~` sea, `.` land, `o` lake and `?` unknown.
+    fn window(rows: &[&str]) -> KindWindow {
+        let kind = |c| match c {
+            '~' => Some(TerrainKind::Sea),
+            '.' => Some(TerrainKind::Land),
+            'o' => Some(TerrainKind::Lake),
+            _ => None,
+        };
+        KindWindow {
+            width: rows[0].len(),
+            height: rows.len(),
+            kinds: rows.concat().chars().map(kind).collect(),
         }
     }
 
+    /// Land beside the sea, corners included, is coast; a lake shore and the
+    /// edge of the known world are not.
     #[test]
-    fn land_touching_sea_diagonally_is_coast_and_lake_shore_is_not() {
-        use TerrainKind::{Lake, Land, Sea};
-        let window = KindWindow {
-            width: 3,
-            height: 3,
-            kinds: [Sea, Land, Land, Land, Land, Lake, Land, Land, Land]
-                .into_iter()
-                .map(Some)
-                .collect(),
-        };
-        let mask = window.coast_mask();
-        assert_eq!(
-            mask,
-            vec![false, true, false, true, true, false, false, false, false]
-        );
+    fn coast_is_land_beside_the_sea() {
+        let mask = window(&["~..o", "....", "...?"]).coast_mask();
+        let coast: Vec<usize> = (0..12).filter(|&i| mask[i]).collect();
+        assert_eq!(coast, [1, 4, 5]);
+    }
+
+    /// Metres to the nearest coast cell, up to fifty cells away.
+    #[test]
+    fn distances_are_metres_up_to_five_kilometres() {
+        let row = format!("~{}", ".".repeat(59));
+        let coast = AreaCoast::derive(&window(&[&row, &row, &row]), 1, 58);
+        assert!(coast.sample(0).is_coast && !coast.sample(1).is_coast);
+        let metres = [0, 1, 50, 51].map(|i| coast.sample(i).distance_m);
+        assert_eq!(metres, [Some(0.0), Some(100.0), Some(5_000.0), None]);
     }
 
     #[test]
-    fn distances_are_metres_and_capped() {
-        let side = 3;
-        let mut kinds = vec![Some(TerrainKind::Land); 100 * 60];
-        kinds[0] = Some(TerrainKind::Sea);
-        let window = KindWindow {
-            width: 100,
-            height: 60,
-            kinds,
-        };
-        let coast = AreaCoast::derive(&window, 0, side);
-        assert!(coast.sample(1).is_coast);
-        assert_eq!(coast.sample(1).distance_m, Some(0.0));
-        // (2,0) is one cell east of coast (1,0); (2,2) is diagonal to coast (1,1).
-        assert_eq!(coast.sample(2).distance_m, Some(100.0));
-        assert_eq!(
-            coast.sample(2 * side + 2).distance_m,
-            Some(100.0 * 2_f64.sqrt())
-        );
-        let far = AreaCoast::derive(&window, 55, side);
-        assert_eq!(far.sample(0).distance_m, None);
+    fn the_distance_transform_is_euclidean() {
+        let mut bits = 0x2545_f491_4f6c_dd1d_u64;
+        for (w, h) in [(1, 1), (7, 3), (13, 17), (31, 29)] {
+            let mut mask: Vec<bool> = (0..w * h)
+                .map(|_| {
+                    bits ^= bits << 13;
+                    bits ^= bits >> 7;
+                    bits ^= bits << 17;
+                    bits.is_multiple_of(11)
+                })
+                .collect();
+            mask[w * h / 2] = true;
+            let squared = |i: usize, j: usize| {
+                (i % w).abs_diff(j % w).pow(2) + (i / w).abs_diff(j / w).pow(2)
+            };
+            let marked: Vec<usize> = (0..w * h).filter(|&j| mask[j]).collect();
+            let nearest = |i| marked.iter().map(|&j| squared(i, j)).min().unwrap() as u64;
+            let expected: Vec<u64> = (0..w * h).map(nearest).collect();
+            assert_eq!(squared_distance(&mask, w, h), expected, "{w}x{h}");
+        }
     }
 }

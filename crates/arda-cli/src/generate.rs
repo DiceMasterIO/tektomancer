@@ -28,7 +28,7 @@ pub(crate) struct FineOptions {
 }
 
 /// Parses `SOUTH,NORTH` degrees.
-pub(crate) fn parse_latitude(text: &str) -> Result<LatitudeBand> {
+fn parse_latitude(text: &str) -> Result<LatitudeBand> {
     let Some((s, n)) = text.split_once(',') else {
         bail!("latitude must look like 35,55, got {text}");
     };

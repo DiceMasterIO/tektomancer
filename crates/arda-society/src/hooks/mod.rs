@@ -157,6 +157,13 @@ impl<'a> HookWorld<'a> {
         self.role(i, crate::roles::head_kind(ctx, i))
     }
 
+    /// The holder of `kind` at node `i`, or its head when the post is
+    /// not there.
+    #[must_use]
+    pub fn role_or_head<'r>(&'r self, ctx: &Ctx<'_>, i: usize, kind: &str) -> Option<&'r NpcRole> {
+        self.role(i, kind).or_else(|| self.head(ctx, i))
+    }
+
     /// Traffic value on road `id`.
     #[must_use]
     pub fn traffic(&self, id: u64) -> u64 {

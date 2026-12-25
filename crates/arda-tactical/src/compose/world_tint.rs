@@ -280,6 +280,3 @@ pub fn apply(
         });
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

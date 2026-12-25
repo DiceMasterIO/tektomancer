@@ -190,6 +190,28 @@ fn built(g: &Grid, lu: &mut LandUse, s: &Settlement) {
     }
 }
 
+/// The cells within `r` columns and rows of the centre that `rank(cell,
+/// squared distance)` accepts, lowest rank first, ties by index.
+fn ranked(
+    g: &Grid,
+    s: &Settlement,
+    r: i64,
+    rank: impl Fn(usize, i64) -> Option<i64>,
+) -> Vec<usize> {
+    let (cx, cy) = (i64::from(s.cell_x), i64::from(s.cell_y));
+    let mut out: Vec<(i64, usize)> = Vec::new();
+    for y in (cy - r)..=(cy + r) {
+        for x in (cx - r)..=(cx + r) {
+            if let Some(i) = g.at(x, y) {
+                let d2 = (x - cx).pow(2) + (y - cy).pow(2);
+                out.extend(rank(i, d2).map(|k| (k, i)));
+            }
+        }
+    }
+    out.sort_unstable();
+    out.into_iter().map(|(_, i)| i).collect()
+}
+
 /// Unclaimed cells within `r` of the centre that satisfy `ok`, nearest first,
 /// with `penalty` added to the squared distance to push some cells last.
 fn nearest(
@@ -200,23 +222,9 @@ fn nearest(
     ok: impl Fn(usize) -> bool,
     penalty: impl Fn(usize) -> i64,
 ) -> Vec<usize> {
-    let (cx, cy) = (i64::from(s.cell_x), i64::from(s.cell_y));
-    let mut out: Vec<(i64, usize)> = Vec::new();
-    for y in (cy - r)..=(cy + r) {
-        for x in (cx - r)..=(cx + r) {
-            let d2 = (x - cx).pow(2) + (y - cy).pow(2);
-            if d2 > r * r {
-                continue;
-            }
-            if let Some(i) = g.at(x, y) {
-                if lu.codes[i] == code::NONE && ok(i) {
-                    out.push((d2 + penalty(i), i));
-                }
-            }
-        }
-    }
-    out.sort_unstable();
-    out.into_iter().map(|(_, i)| i).collect()
+    ranked(g, s, r, |i, d2| {
+        (d2 <= r * r && lu.codes[i] == code::NONE && ok(i)).then(|| d2 + penalty(i))
+    })
 }
 
 /// Whether the field on cell `(x, y)` lies fallow this year: one in three
@@ -338,7 +346,8 @@ fn works(g: &Grid, sites: &Sites, lu: &mut LandUse, s: &Settlement) {
     }
 }
 
-/// Like [`nearest`] but also admits cells where `reclaimable` holds.
+/// Like [`nearest`] over the whole square, also admitting cells where
+/// `reclaimable` holds.
 fn near_any(
     g: &Grid,
     s: &Settlement,
@@ -347,17 +356,7 @@ fn near_any(
     reclaimable: impl Fn(usize) -> bool,
     lu: &LandUse,
 ) -> Vec<usize> {
-    let (cx, cy) = (i64::from(s.cell_x), i64::from(s.cell_y));
-    let mut out: Vec<(i64, usize)> = Vec::new();
-    for y in (cy - r)..=(cy + r) {
-        for x in (cx - r)..=(cx + r) {
-            if let Some(i) = g.at(x, y) {
-                if ok(i) && (lu.codes[i] == code::NONE || reclaimable(i)) {
-                    out.push(((x - cx).pow(2) + (y - cy).pow(2), i));
-                }
-            }
-        }
-    }
-    out.sort_unstable();
-    out.into_iter().map(|(_, i)| i).collect()
+    ranked(g, s, r, |i, d2| {
+        (ok(i) && (lu.codes[i] == code::NONE || reclaimable(i))).then_some(d2)
+    })
 }

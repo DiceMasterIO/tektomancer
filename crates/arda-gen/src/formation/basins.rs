@@ -22,13 +22,11 @@ use arda_core::{Landform, LandformCause, LandformKind};
 
 use crate::continent::margins::{MarginContext, MarginSample};
 
-use super::drainage::{fill, neighbour, FIXED};
+use super::drainage::{filled, neighbours, FIXED};
 use super::lattice::{alloc, Lattice};
-use super::FormationError;
+use super::{FormationError, BASIN_DEPTH_MM};
 
-/// Basins at least this deep below their spill, millimetres (§basins).
-pub const BASIN_DEPTH_MM: i32 = super::BASIN_DEPTH_MM;
-/// ...and at least this large, km².
+/// Audited basins and plateaus are at least this large, km².
 pub const BASIN_MIN_KM2: usize = 400;
 /// Plateau floor, millimetres.
 pub const PLATEAU_MIN_MM: i32 = 800_000;
@@ -80,7 +78,12 @@ pub fn plateau_cause(m: &MarginSample) -> Option<LandformCause> {
 }
 
 /// Connected components (8-neighbour) of cells where `inside` holds.
-fn components(n: usize, w: usize, h: usize, inside: impl Fn(usize) -> bool) -> Vec<Vec<usize>> {
+pub(super) fn components(
+    n: usize,
+    w: usize,
+    h: usize,
+    inside: impl Fn(usize) -> bool,
+) -> Vec<Vec<usize>> {
     let mut seen = vec![false; n];
     let mut out = Vec::new();
     let mut stack = Vec::new();
@@ -93,12 +96,10 @@ fn components(n: usize, w: usize, h: usize, inside: impl Fn(usize) -> bool) -> V
         stack.push(s0);
         while let Some(c) = stack.pop() {
             comp.push(c);
-            for k in 0..8 {
-                if let Some(nb) = neighbour(c, w, h, k) {
-                    if !seen[nb] && inside(nb) {
-                        seen[nb] = true;
-                        stack.push(nb);
-                    }
+            for nb in neighbours(c, w, h) {
+                if !seen[nb] && inside(nb) {
+                    seen[nb] = true;
+                    stack.push(nb);
                 }
             }
         }
@@ -156,21 +157,10 @@ pub fn audit(
             *f = FIXED;
         }
     }
-    let (mut next, mut closed): (Vec<u32>, Vec<u8>) = (alloc(n)?, alloc(n)?);
-    let mut level = macro_mm.z.clone();
-    fill(&mut level, w, h, &flags, 0, &mut next, &mut closed)?;
-    let mut graded = macro_mm.z.clone();
-    fill(
-        &mut graded,
-        w,
-        h,
-        &flags,
-        FILL_EPS_MM,
-        &mut next,
-        &mut closed,
-    )?;
+    let level = filled(&macro_mm.z, w, h, &flags, 0)?;
+    let graded = filled(&macro_mm.z, w, h, &flags, FILL_EPS_MM)?;
     let mut landforms = Vec::new();
-    let mut filled = 0;
+    let mut fills = 0;
     let deep = |i: usize| level[i] - macro_mm.z[i] >= BASIN_DEPTH_MM;
     for comp in components(n, w, h, deep) {
         if comp.len() < min_cells {
@@ -197,7 +187,7 @@ pub fn audit(
                         *z = g;
                     }
                 }
-                filled += 1;
+                fills += 1;
             }
         }
     }
@@ -212,7 +202,7 @@ pub fn audit(
             plateau_cause(&strongest(ctx, &comp, w, d_m)).unwrap_or(LandformCause::Unexplained);
         landforms.push(record(&comp, w, d_m, LandformKind::Plateau, cause, mean));
     }
-    Ok((landforms, filled))
+    Ok((landforms, fills))
 }
 
 /// The lowstand ocean: `FIXED` on cells at or below `-lowstand_mm` that
@@ -241,12 +231,10 @@ pub fn lowstand_ocean(
         }
     }
     while let Some(c) = stack.pop() {
-        for k in 0..8 {
-            if let Some(nb) = neighbour(c, w, h, k) {
-                if ocean[nb] == 0 && deep(nb) {
-                    ocean[nb] = FIXED;
-                    stack.push(nb);
-                }
+        for nb in neighbours(c, w, h) {
+            if ocean[nb] == 0 && deep(nb) {
+                ocean[nb] = FIXED;
+                stack.push(nb);
             }
         }
     }
@@ -263,61 +251,49 @@ fn reaches(comp: &[usize], c: usize, level: &[i32]) -> bool {
 mod tests {
     use super::*;
     use crate::continent::margins::margin_context_formed;
+    use crate::formation::tests::case;
 
     #[test]
     fn causes_follow_the_nearest_active_margin() {
+        use LandformCause::{Arc, Foreland, Orogenic, Rift};
         let m = |collision, arc, rift| MarginSample {
             collision,
             arc,
             island_arc: 0,
             rift,
         };
-        assert_eq!(basin_cause(&m(0, 0, 200)), Some(LandformCause::Rift));
-        assert_eq!(basin_cause(&m(200, 0, 0)), Some(LandformCause::Foreland));
-        assert_eq!(basin_cause(&m(0, 90, 0)), Some(LandformCause::Arc));
-        assert_eq!(basin_cause(&m(10, 10, 10)), None);
-        assert_eq!(plateau_cause(&m(200, 0, 0)), Some(LandformCause::Orogenic));
-        assert_eq!(plateau_cause(&m(0, 0, 0)), None);
+        let basins = [m(0, 0, 200), m(200, 0, 0), m(0, 90, 0), m(10, 10, 10)];
+        assert_eq!(
+            basins.map(|m| basin_cause(&m)),
+            [Some(Rift), Some(Foreland), Some(Arc), None]
+        );
+        let plateaus = [m(200, 0, 0), m(0, 0, 0)];
+        assert_eq!(plateaus.map(|m| plateau_cause(&m)), [Some(Orogenic), None]);
     }
 
     #[test]
-    fn an_unexplained_basin_is_filled_and_an_explained_one_kept() {
-        // A 60 x 60 km upland with a 30 km, 300 m deep bowl in the middle.
+    fn audited_bowls_are_pinned() {
+        // A 60 km upland with a 30 km, 300 m deep bowl in the middle.
         let (w, h) = (60, 60);
         let mut m = Lattice::new(w, h, 1_000_000_000).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let (dx, dy) = (x as i64 - 30, y as i64 - 30);
-                let r2 = dx * dx + dy * dy;
-                m.z[y * w + x] = if x == 0 || y == 0 || x == w - 1 || y == h - 1 {
-                    -500_000
-                } else if r2 < 15 * 15 {
-                    100_000
-                } else {
-                    400_000
-                };
-            }
+        for (i, z) in m.z.iter_mut().enumerate() {
+            let (x, y) = (i % w, i / w);
+            let (dx, dy) = (x as i64 - 30, y as i64 - 30);
+            *z = if x == 0 || y == 0 || x == w - 1 || y == h - 1 {
+                -500_000
+            } else if dx * dx + dy * dy < 15 * 15 {
+                100_000
+            } else {
+                400_000
+            };
         }
         let relief = Lattice::new(w, h, 1_000_000_000).unwrap();
-        // Seed 7 on a 60 km domain: find whichever outcome the plate replay
-        // gives, then check the consequence matches it.
-        let ctx = margin_context_formed(7, 60, 60, 0);
-        let before = m.clone();
-        let (forms, filled) = audit(&mut m, &relief, &ctx, 120_000).unwrap();
-        let basins = forms
-            .iter()
-            .filter(|f| f.kind == LandformKind::Basin)
-            .count();
-        assert_eq!(basins + filled, 1, "the bowl is either explained or filled");
-        let centre = 30 * w + 30;
-        if filled == 1 {
-            assert!(
-                m.z[centre] >= 400_000,
-                "filled to its spill: {}",
-                m.z[centre]
-            );
-        } else {
-            assert_eq!(m.z[centre], before.z[centre], "an explained basin is kept");
-        }
+        let cases = [1, 7, 11, 42].map(|seed| {
+            let ctx = margin_context_formed(seed, 60, 60, 0);
+            let mut g = m.clone();
+            let out = audit(&mut g, &relief, &ctx, 120_000).unwrap();
+            case(&format!("seed{seed}"), &(out, g.z))
+        });
+        crate::golden::check("form_basins", cases);
     }
 }

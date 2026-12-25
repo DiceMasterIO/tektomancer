@@ -70,8 +70,6 @@ pub struct Zone {
     pub max_rooms: u8,
     /// Row preference: positive for the front, negative for the back.
     pub depth: i8,
-    /// Choice weight of the zone.
-    pub weight: u32,
     /// Floor key overriding the building's.
     pub floor: Option<&'static str>,
     /// Choice weight of open floor (lower packs furniture tighter).
@@ -111,23 +109,16 @@ pub(super) const fn item(piece: Piece) -> Item {
 
 pub(super) const fn need(piece: Piece, n: u8) -> Item {
     Item {
-        piece,
         need: n,
-        cap: 0,
-        min_room: 0,
-        order: None,
-        per: 0,
+        ..item(piece)
     }
 }
 
 pub(super) const fn capped(piece: Piece, n: u8, cap: u8) -> Item {
     Item {
-        piece,
         need: n,
         cap,
-        min_room: 0,
-        order: None,
-        per: 0,
+        ..item(piece)
     }
 }
 
@@ -166,7 +157,6 @@ pub(super) fn zone(
         max_area: if entry { 0 } else { (min_area * 5).max(24) },
         max_rooms: 1,
         depth,
-        weight: 10,
         floor: None,
         floor_weight: 40,
         density: 35,
@@ -365,12 +355,10 @@ pub fn fit(mut p: Programme, w: i64, d: i64) -> Programme {
         let gone = p.zones.remove(k);
         for it in gone.items.into_iter().filter(|it| it.need > 0) {
             p.zones[0].items.push(Item {
-                piece: it.piece,
                 need: 1,
                 cap: it.cap.max(1),
-                min_room: it.min_room,
-                order: it.order,
                 per: 0,
+                ..it
             });
         }
         p.doors = p

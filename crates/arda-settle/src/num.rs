@@ -53,19 +53,8 @@ pub fn u32_of_u64(v: u64) -> u32 {
 
 /// Floor integer square root.
 #[must_use]
-pub fn isqrt(v: u64) -> u64 {
-    if v < 2 {
-        return v;
-    }
-    // Newton iteration from an upper bound; exact for every u64.
-    let mut x = 1_u64 << (v.ilog2() / 2 + 1);
-    loop {
-        let y = (x + v / x) / 2;
-        if y >= x {
-            return x;
-        }
-        x = y;
-    }
+pub const fn isqrt(v: u64) -> u64 {
+    v.isqrt()
 }
 
 /// Euclidean distance in metres between two cells `dx`, `dy` apart (100 m cells).
@@ -73,22 +62,6 @@ pub fn isqrt(v: u64) -> u64 {
 pub fn dist_m(dx: i64, dy: i64) -> u32 {
     let d2 = u64::try_from(dx * dx + dy * dy).unwrap_or(u64::MAX);
     u32_of_u64(isqrt(d2.saturating_mul(10_000)))
-}
-
-/// Rounds `v * num / den` to the nearest integer (den > 0).
-#[must_use]
-pub fn mul_div(v: i64, num: i64, den: i64) -> i64 {
-    if den == 0 {
-        return 0;
-    }
-    let p = i128::from(v) * i128::from(num);
-    let d = i128::from(den);
-    let q = if p >= 0 {
-        (p + d / 2) / d
-    } else {
-        (p - d / 2) / d
-    };
-    i64::try_from(q).unwrap_or(if q > 0 { i64::MAX } else { i64::MIN })
 }
 
 /// Natural logarithm of a finite positive `x`, from IEEE basic operations
@@ -131,39 +104,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn isqrt_is_exact() {
+    fn integer_helpers_floor_and_saturate() {
         for v in [0_u64, 1, 2, 3, 4, 15, 16, 17, 99, 100, 1 << 40, u64::MAX] {
-            let r = isqrt(v);
-            assert!(u128::from(r) * u128::from(r) <= u128::from(v));
-            assert!(u128::from(r + 1) * u128::from(r + 1) > u128::from(v));
+            let r = u128::from(isqrt(v));
+            assert!(r * r <= u128::from(v) && (r + 1) * (r + 1) > u128::from(v));
         }
+        assert_eq!((dist_m(3, 4), sat_u8(-4), sat_u8(900)), (500, 0, 255));
     }
 
+    /// The portable logarithm, within a few ulp of the platform's.
     #[test]
-    fn distances_and_saturation() {
-        assert_eq!(dist_m(3, 4), 500);
-        assert_eq!(sat_u8(-4), 0);
-        assert_eq!(sat_u8(900), 255);
-        assert_eq!(mul_div(10, 1, 3), 3);
-        assert_eq!(mul_div(-10, 1, 4), -3);
-    }
-
-    #[test]
-    fn ln_matches_the_platform_logarithm_to_a_few_ulp() {
-        for x in [
+    fn ln_is_accurate_and_zero_below_zero() {
+        let odd = [
             1.0, 2.0, 2.5, 10.0, 7_999.0, 1e-300, 4.9e-324, 1e300, 0.5, 1.5,
-        ] {
-            let (got, want) = (ln(x), x.ln());
+        ];
+        let steps = (1..2_000_u32).map(|k| f64::from(k) * 1.37);
+        for x in odd.into_iter().chain(steps) {
+            let want = x.ln();
             assert!(
-                (got - want).abs() <= 4.0 * f64::EPSILON * want.abs().max(1.0),
-                "{x}: {got} vs {want}"
+                (ln(x) - want).abs() <= 4.0 * f64::EPSILON * want.abs().max(1.0),
+                "{x}"
             );
         }
-        for k in 1..2_000_u32 {
-            let x = f64::from(k) * 1.37;
-            assert!((ln(x) - x.ln()).abs() <= 4.0 * f64::EPSILON * x.ln().abs().max(1.0));
-        }
-        assert!(ln(1.0).abs() < f64::EPSILON);
-        assert!(ln(0.0).abs() < f64::EPSILON && ln(-3.0).abs() < f64::EPSILON);
+        assert_eq!((ln(1.0), ln(0.0), ln(-3.0)), (0.0, 0.0, 0.0));
     }
 }

@@ -22,6 +22,18 @@ pub struct Canvas {
 }
 
 impl Canvas {
+    /// `[x0, y0, x1, y1]` of this canvas as the window at pixel `origin` of
+    /// a larger image.
+    #[must_use]
+    pub fn window(&self, origin: (i64, i64)) -> [f32; 4] {
+        [
+            origin.0 as f32,
+            origin.1 as f32,
+            (origin.0 + ui(self.width)) as f32,
+            (origin.1 + ui(self.height)) as f32,
+        ]
+    }
+
     /// Blends `c` into a pixel with opacity `alpha` (0–1).
     pub fn blend(&mut self, x: i64, y: i64, c: Rgb, alpha: f32) {
         if x < 0 || y < 0 || x >= ui(self.width) || y >= ui(self.height) || alpha <= 0.0 {

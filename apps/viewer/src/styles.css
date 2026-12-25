@@ -99,8 +99,6 @@ button { cursor: pointer; }
 .layout-list ul { list-style: none; margin: 0; padding: 0; }
 .layout-list button { width: 100%; text-align: left; padding: 0.35rem 0.5rem; border: none; border-radius: 4px; background: none; color: var(--ink); }
 .layout-list button.active { background: var(--accent); color: #fff; }
-.tactical-empty { padding: 0 0 1rem; }
-.tactical-empty > p.muted { margin: 0 1.5rem; }
 .layout-list button.active .muted { color: #e3ebff; }
 .cache-corner {
   position: absolute; right: 0.75rem; top: 0.75rem; z-index: 600; max-width: min(26rem, calc(100% - 4.5rem));

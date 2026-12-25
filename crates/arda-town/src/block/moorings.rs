@@ -9,8 +9,8 @@
 //! building, and clear of every other boat: the plan's docks moor in
 //! their fixed order, so a boat belongs to one dock in every window.
 
-use super::exterior::kind;
 use super::frame::Want;
+use super::ground::kind;
 use super::interior::GProp;
 use crate::function::BuildingFunction as F;
 use crate::plan::grid::{Kind, SquareRect};
@@ -88,15 +88,11 @@ fn lay(
             taken.insert((x, y));
         }
     }
-    #[allow(clippy::cast_precision_loss)] // squares
-    let e = [x0 as f64, y0 as f64, (x0 + w) as f64, (y0 + h) as f64];
-    Some(GProp {
-        want: Want::Id(id),
-        x: (e[0] + e[2]) * 0.5,
-        y: (e[1] + e[3]) * 0.5,
-        rot: if across { 90 } else { 0 },
-        extent: e,
-    })
+    Some(GProp::over(
+        Want::Id(id),
+        [x0, y0, x0 + w, y0 + h],
+        if across { 90 } else { 0 },
+    ))
 }
 
 /// Moors one dock's boats and marks their water taken.

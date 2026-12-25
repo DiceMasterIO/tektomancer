@@ -173,189 +173,90 @@ pub fn splice(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use arda_tactical::layout::{AssetRef, EdgeAxis, LightSource, Placement, WallSegment};
-    use arda_tactical::WallRole;
+    use serde::de::DeserializeOwned;
+    use serde_json::{json, Value};
 
-    fn wall(x: u32, y: u32) -> WallSegment {
-        WallSegment {
-            x,
-            y,
-            axis: EdgeAxis::Vertical,
-            kind: WallRole::Run,
-            kit: "stone".into(),
-            tags: Vec::new(),
-        }
+    fn read<T: DeserializeOwned>(items: Value) -> T {
+        serde_json::from_value(items).unwrap()
     }
 
-    fn prop(id: &str, x: f32, y: f32) -> Placement {
-        Placement {
-            asset: AssetRef::Id(id.into()),
-            x,
-            y,
-            rotation: 0,
-            mirror: false,
-        }
+    fn wall(x: u32, y: u32, axis: &str) -> Value {
+        json!({ "x": x, "y": y, "axis": axis, "kind": "run", "kit": "stone" })
     }
 
-    fn light(x: f32, y: f32) -> LightSource {
-        LightSource {
-            x,
-            y,
-            radius_ft: 20,
-            colour: [255, 200, 120],
-        }
+    fn prop(id: &str, x: f32, y: f32) -> Value {
+        json!({ "asset": { "id": id }, "x": x, "y": y })
     }
 
-    /// A 10 × 8 apron with items inside and outside a 4 × 4 cell at (3, 2),
-    /// interleaved so the inside ones are not contiguous.
+    fn light(x: f32, y: f32) -> Value {
+        json!({ "x": x, "y": y, "radius_ft": 20, "colour": [255, 200, 120] })
+    }
+
+    /// A 10 x 8 apron around a 4 x 4 cell at (3, 2). The items of the two
+    /// alternate, and some stand on the cell's border.
     fn apron() -> TacticalLayout {
         let mut l = TacticalLayout::new("apron", 10, 8, "grass");
-        for (i, s) in l.squares.iter_mut().enumerate() {
-            s.elevation_ft = i16::try_from(i).unwrap();
+        for (feet, square) in (0..).zip(&mut l.squares) {
+            square.elevation_ft = feet;
         }
+        let upright = [(1, 1), (4, 3), (9, 7), (6, 5), (7, 2)];
+        l.walls = read(json!(upright.map(|(x, y)| wall(x, y, "vertical"))));
+        let (inside, outside) = (prop("in", 3.5, 2.5), prop("out", 0.5, 0.5));
+        let (east, west) = (prop("east", 7.0, 3.0), prop("west", 3.0, 4.0));
+        l.placements = read(json!([inside, outside, east, west]));
+        l.lights = read(json!([light(8.0, 1.0), light(4.25, 4.75)]));
         l.origin = Some([100, 200]);
-        l.walls = vec![wall(1, 1), wall(4, 3), wall(9, 7), wall(6, 5), wall(7, 2)];
-        l.placements = vec![
-            prop("a", 3.5, 2.5),
-            prop("b", 0.5, 0.5),
-            prop("c", 6.9, 5.1),
-            prop("d", 7.0, 3.0),
-            prop("e", 2.99, 4.0),
-            prop("f", 3.0, 4.0),
-        ];
-        l.lights = vec![light(8.0, 1.0), light(4.25, 4.75)];
         l
     }
 
-    /// The `w × h` cut of `apron` at `at`, as the cell route sends it.
-    fn cut(apron: &TacticalLayout, at: (u32, u32), (w, h): (u32, u32)) -> TacticalLayout {
-        let c = Cut {
-            x: at.0,
-            y: at.1,
-            w,
-            h,
-        };
-        arda_blocks::crop::layout(apron, c, "cell")
+    fn cell((x, y): (u32, u32)) -> TacticalLayout {
+        let (w, h) = (4, 4);
+        arda_blocks::crop::layout(&apron(), Cut { x, y, w, h }, "cell")
     }
 
     #[test]
-    fn splicing_the_aprons_own_centre_reproduces_it_exactly() {
-        let a = apron();
-        let c = cut(&a, (3, 2), (4, 4));
-        // The east border edge (7, 2) and the prop on the west border line
-        // (3, 4) are the cell's (the cut's rules).
-        assert_eq!(c.walls.len(), 3);
-        assert_eq!(c.placements.len(), 3);
-        assert_eq!(c.lights.len(), 1);
-        assert_eq!(splice(&a, &c, (3, 2)).unwrap(), a);
-        // Every position, including the corners of the apron.
-        for at in [(0, 0), (6, 4), (2, 1)] {
-            let c = cut(&a, at, (4, 4));
-            assert_eq!(splice(&a, &c, at).unwrap(), a, "{at:?}");
+    fn an_unedited_cell_changes_nothing() {
+        for at in [(3, 2), (0, 0), (6, 4), (2, 1)] {
+            assert_eq!(splice(&apron(), &cell(at), at).unwrap(), apron());
         }
+        assert_eq!(ignored(&cell((3, 2))), BakeIgnored::default());
+    }
+
+    /// The cell's west and north border lines are its own, the others its
+    /// neighbours'; a border wall is always the cell's.
+    #[test]
+    fn an_edit_lands_in_its_place_once() {
+        let mut edited = cell((3, 2));
+        edited.squares[2 * 4 + 1].ground = "water".into();
+        edited.walls.retain(|w| (w.x, w.y) != (4, 0));
+        edited.walls.push(read(wall(2, 4, "horizontal")));
+        edited.placements.remove(0);
+        edited.placements.push(read(prop("tree", 0.0, 2.0)));
+        edited.lights.clear();
+        let mut expected = apron();
+        expected.squares[4 * 10 + 4].ground = "water".into();
+        expected.walls[4] = read(wall(5, 6, "horizontal"));
+        expected.placements[0] = read(prop("west", 3.0, 4.0));
+        expected.placements[3] = read(prop("tree", 3.0, 4.0));
+        expected.lights.pop();
+        // What the cell cannot hold is counted, and stays out.
+        edited.walls.push(read(wall(5, 0, "vertical")));
+        let beside = json!([prop("east", 4.0, 1.0), prop("south", 1.0, 4.0)]);
+        edited.placements.append(&mut read(beside));
+        let beside = json!([light(-0.1, 1.0), light(1.0, 9.0), light(4.0, 0.0)]);
+        edited.lights.append(&mut read(beside));
+        assert_eq!(splice(&apron(), &edited, (3, 2)).unwrap(), expected);
+        let counts = json!({ "walls": 1, "placements": 2, "lights": 3 });
+        assert_eq!(json!(ignored(&edited)), counts);
     }
 
     #[test]
-    fn edited_squares_land_where_expected() {
-        let a = apron();
-        let mut c = cut(&a, (3, 2), (4, 4));
-        c.square_mut(1, 2).unwrap().ground = "water".into();
-        let out = splice(&a, &c, (3, 2)).unwrap();
-        for y in 0..8 {
-            for x in 0..10 {
-                let want = if (x, y) == (4, 4) { "water" } else { "grass" };
-                assert_eq!(out.square(x, y).ground, want, "{x},{y}");
-            }
-        }
-        assert_eq!(
-            out.square(4, 4).elevation_ft,
-            44,
-            "the posted square is kept"
-        );
-        assert_eq!((out.name.as_str(), out.origin), ("apron", Some([100, 200])));
-    }
-
-    #[test]
-    fn straddling_items_come_from_exactly_one_source() {
-        let a = apron();
-        let mut c = cut(&a, (3, 2), (4, 4));
-        // Posted items anchored outside the cell are ignored and counted:
-        // the apron's own copy of a prop just past the east edge stays,
-        // once.
-        c.placements.push(prop("d", 4.0, 1.0));
-        c.walls.push(wall(5, 0));
-        // A new prop straddling the west edge, anchored inside.
-        c.placements.push(prop("tree", 0.5, 1.0));
-        // A posted prop on the west border line is the cell's.
-        c.placements.push(prop("g", 0.0, 2.0));
-        // Remove the inside light; add none.
-        c.lights.clear();
-        assert_eq!(
-            ignored(&c),
-            BakeIgnored {
-                walls: 1,
-                placements: 1,
-                lights: 0
-            }
-        );
-        let out = splice(&a, &c, (3, 2)).unwrap();
-        let ids: Vec<_> = out
-            .placements
-            .iter()
-            .map(|p| match &p.asset {
-                AssetRef::Id(id) => (id.as_str(), p.x, p.y),
-                AssetRef::Query { .. } => ("?", p.x, p.y),
-            })
-            .collect();
-        assert_eq!(
-            ids,
-            vec![
-                ("a", 3.5, 2.5),
-                ("b", 0.5, 0.5),
-                ("c", 6.9, 5.1),
-                ("d", 7.0, 3.0),
-                ("e", 2.99, 4.0),
-                ("f", 3.0, 4.0),
-                ("tree", 3.5, 3.0),
-                ("g", 3.0, 4.0),
-            ]
-        );
-        assert_eq!(out.walls, a.walls);
-        assert_eq!(out.lights, vec![light(8.0, 1.0)]);
-    }
-
-    /// Review 3.6-9: an edit on the cell's border is baked, not dropped.
-    #[test]
-    fn border_edits_are_kept() {
-        let a = apron();
-        let mut c = cut(&a, (3, 2), (4, 4));
-        // Take the wall off the east border edge, add one on the south.
-        c.walls.retain(|w| (w.x, w.y) != (4, 0));
-        c.walls.push(WallSegment {
-            axis: EdgeAxis::Horizontal,
-            ..wall(2, 4)
-        });
-        assert_eq!(ignored(&c), BakeIgnored::default());
-        let out = splice(&a, &c, (3, 2)).unwrap();
-        let edges: Vec<_> = out.walls.iter().map(|w| (w.x, w.y, w.axis)).collect();
-        assert!(!edges.contains(&(7, 2, EdgeAxis::Vertical)), "{edges:?}");
-        assert!(edges.contains(&(5, 6, EdgeAxis::Horizontal)), "{edges:?}");
-        assert_eq!(out.walls.len(), a.walls.len());
-    }
-
-    #[test]
-    fn cells_that_leave_the_apron_are_refused() {
-        let a = apron();
-        let c = TacticalLayout::new("cell", 4, 4, "grass");
-        assert!(matches!(
-            splice(&a, &c, (7, 0)),
-            Err(ServerError::InvalidLayout(_))
-        ));
-        let mut short = c.clone();
+    fn cells_that_do_not_fit_are_refused() {
+        let (corner, mut short) = (cell((0, 0)), cell((0, 0)));
         short.squares.pop();
-        assert!(matches!(
-            splice(&a, &short, (0, 0)),
-            Err(ServerError::InvalidLayout(_))
-        ));
+        for (cell, at) in [(&corner, (7, 0)), (&corner, (0, 5)), (&short, (0, 0))] {
+            let refused = splice(&apron(), cell, at).unwrap_err();
+            assert_eq!(refused.body().error.code, "invalid_layout", "{at:?}");
+        }
     }
 }

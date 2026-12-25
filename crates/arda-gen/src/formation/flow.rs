@@ -6,7 +6,7 @@
 //! steepest descent stops. Routing therefore runs on a filled copy (1 mm
 //! per cell toward the outlet); the lattice itself is not changed.
 
-use super::drainage::{fill, open_sea_flags, receiver_index, receivers, upstream_order, FIXED};
+use super::drainage::{filled, open_sea_flags, receiver_index, steepest, upstream_sum, FIXED};
 use super::lattice::{alloc, Lattice};
 use super::FormationError;
 
@@ -51,75 +51,15 @@ impl Flow {
 /// Allocation failure.
 pub fn route(g: &Lattice) -> Result<Flow, FormationError> {
     let (w, h) = (g.width, g.height);
-    let n = w * h;
-    let cell_m2 = u64::try_from((g.spacing_um / 1_000).pow(2) / 1_000_000)
-        .map_err(|_| FormationError::ArithmeticOverflow)?
-        .max(1);
-    let mut open: Vec<u8> = alloc(n)?;
+    let mut open: Vec<u8> = alloc(w * h)?;
     open_sea_flags(&g.z, w, h, &mut open);
-    let mut rcv: Vec<u8> = alloc(n)?;
-    {
-        let mut z = g.z.clone();
-        let mut next: Vec<u32> = alloc(n)?;
-        let mut closed: Vec<u8> = alloc(n)?;
-        fill(&mut z, w, h, &open, 1, &mut next, &mut closed)?;
-        drop(next);
-        drop(closed);
-        receivers(&z, w, h, &open, 0, 0, &mut rcv);
-    }
-    let mut order: Vec<u32> = alloc(n)?;
-    {
-        let mut indeg: Vec<u8> = alloc(n)?;
-        upstream_order(&rcv, w, h, &mut indeg, &mut order);
-    }
-    let mut area: Vec<u32> = alloc(n)?;
-    area.fill(1);
-    for &i in &order {
-        let i = i as usize;
-        let r = receiver_index(i, w, h, rcv[i]);
-        if r != i {
-            area[r] = area[r].saturating_add(area[i]);
-        }
-    }
+    let (rcv, order) = steepest(&filled(&g.z, w, h, &open, 1)?, w, h, &open)?;
+    let area = upstream_sum(&rcv, w, h, &order, |_| 1)?;
     Ok(Flow {
         rcv,
         area,
         open,
         order,
-        cell_m2,
+        cell_m2: g.cell_m2(),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flats_route_through_to_the_sea() {
-        // A flat 1 m plain walled by hills on three sides, open to the sea
-        // in the east.
-        let (w, h) = (40, 41);
-        let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for (i, z) in g.z.iter_mut().enumerate() {
-            let hill = !(10..=30).contains(&(i / w));
-            *z = match i % w {
-                35.. => -1_000,
-                0..=4 => 10_000,
-                _ if hill => 10_000,
-                _ => 1_000,
-            };
-        }
-        let f = route(&g).unwrap();
-        let mut c = 20 * w + 8;
-        for _ in 0..100 {
-            if f.is_open_sea(c, &g.z) {
-                break;
-            }
-            c = f.receiver(c, w, h);
-        }
-        assert!(f.is_open_sea(c, &g.z), "the plain reaches the sea");
-        assert!(c % w >= 35, "through the coast, not the rim: {}", c % w);
-        let coast: u32 = (10..=30).map(|y| f.area[y * w + 34]).sum();
-        assert!(coast >= 21 * 30, "the whole plain drains out: {coast}");
-    }
 }

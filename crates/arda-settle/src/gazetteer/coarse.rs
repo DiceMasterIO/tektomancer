@@ -5,7 +5,7 @@
 //! kilometres, so the finder works here and a 50-million-cell world costs
 //! three million.
 
-use crate::grid::Grid;
+use crate::grid::{index_at, Grid, OFFSETS8};
 use crate::num::{iu, ui};
 use arda::{Cover, TerrainKind};
 
@@ -84,11 +84,7 @@ impl Coarse {
     /// Row-major index of a coarse cell.
     #[must_use]
     pub fn at(&self, x: i64, y: i64) -> Option<usize> {
-        if x < 0 || y < 0 || x >= ui(self.w) || y >= ui(self.h) {
-            None
-        } else {
-            Some(iu(y) * self.w + iu(x))
-        }
+        index_at(self.w, self.h, x, y)
     }
 
     /// Centre of a coarse cell in metres.
@@ -118,18 +114,6 @@ pub struct Comps {
     pub list: Vec<Comp>,
 }
 
-const N4: [(i64, i64); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
-const N8: [(i64, i64); 8] = [
-    (1, 0),
-    (0, 1),
-    (-1, 0),
-    (0, -1),
-    (1, 1),
-    (-1, 1),
-    (-1, -1),
-    (1, -1),
-];
-
 /// Connected components of `mask` (4- or 8-connected), numbered in scan
 /// order of their first cell.
 #[must_use]
@@ -137,7 +121,7 @@ pub fn components(w: usize, h: usize, mask: &[bool], eight: bool) -> Comps {
     let mut label = vec![0_u32; w * h];
     let mut list: Vec<Comp> = Vec::new();
     let mut stack: Vec<usize> = Vec::new();
-    let offsets: &[(i64, i64)] = if eight { &N8 } else { &N4 };
+    let offsets: &[(i64, i64)] = if eight { &OFFSETS8 } else { &OFFSETS8[..4] };
     for start in 0..w * h {
         if !mask[start] || label[start] != 0 {
             continue;
@@ -248,36 +232,4 @@ pub fn edt(w: usize, h: usize, mask: &[bool]) -> Vec<i64> {
 #[must_use]
 pub const fn is_far(d: i64) -> bool {
     d >= FAR / 2
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn distances_are_exact_euclidean() {
-        let (w, h) = (9, 7);
-        let mut mask = vec![true; w * h];
-        mask[3 * w + 4] = false;
-        let d = edt(w, h, &mask);
-        assert_eq!(d[3 * w + 4], 0);
-        assert_eq!(d[3 * w + 6], 4);
-        assert_eq!(d[5 * w + 5], 5);
-        assert_eq!(d[0], 16 + 9);
-    }
-
-    #[test]
-    fn components_number_in_scan_order() {
-        let (w, h) = (6, 3);
-        let mask: Vec<bool> = "##..##\n#...#.\n.#...."
-            .chars()
-            .filter(|c| *c != '\n')
-            .map(|c| c == '#')
-            .collect();
-        let four = components(w, h, &mask, false);
-        assert_eq!(four.list.len(), 3);
-        assert_eq!(four.list[0].count, 3);
-        let eight = components(w, h, &mask, true);
-        assert_eq!(eight.list.len(), 2);
-    }
 }

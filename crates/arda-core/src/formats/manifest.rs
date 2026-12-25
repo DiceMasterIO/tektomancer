@@ -111,12 +111,16 @@ pub const MANIFEST_NAME: &str = "world.json";
 /// Returns [`LoadError::ManifestUnreadable`] when the directory cannot be
 /// written.
 pub fn write_manifest(dir: &Path, manifest: &Manifest) -> Result<(), LoadError> {
-    let unreadable = |reason: String| LoadError::ManifestUnreadable {
+    let bytes = serde_json::to_vec_pretty(manifest).map_err(|e| unreadable(dir, &e))?;
+    std::fs::write(dir.join(MANIFEST_NAME), bytes).map_err(|e| unreadable(dir, &e))
+}
+
+/// The manifest of `dir` could not be read or written, for `reason`.
+fn unreadable(dir: &Path, reason: &dyn std::error::Error) -> LoadError {
+    LoadError::ManifestUnreadable {
         dir: dir.display().to_string(),
-        reason,
-    };
-    let bytes = serde_json::to_vec_pretty(manifest).map_err(|e| unreadable(e.to_string()))?;
-    std::fs::write(dir.join(MANIFEST_NAME), bytes).map_err(|e| unreadable(e.to_string()))
+        reason: reason.to_string(),
+    }
 }
 
 /// Reads and version-gates `world.json` from `dir`.
@@ -128,26 +132,13 @@ pub fn write_manifest(dir: &Path, manifest: &Manifest) -> Result<(), LoadError> 
 ///   this build's.
 pub fn read_manifest(dir: &Path) -> Result<Manifest, LoadError> {
     let path = dir.join(MANIFEST_NAME);
-    let bytes = match std::fs::read(&path) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(LoadError::ManifestMissing {
-                dir: dir.display().to_string(),
-            })
-        }
-        Err(e) => {
-            return Err(LoadError::ManifestUnreadable {
-                dir: dir.display().to_string(),
-                reason: e.to_string(),
-            })
-        }
-    };
-
-    let manifest: Manifest =
-        serde_json::from_slice(&bytes).map_err(|e| LoadError::ManifestUnreadable {
+    let bytes = std::fs::read(&path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => LoadError::ManifestMissing {
             dir: dir.display().to_string(),
-            reason: e.to_string(),
-        })?;
+        },
+        _ => unreadable(dir, &e),
+    })?;
+    let manifest: Manifest = serde_json::from_slice(&bytes).map_err(|e| unreadable(dir, &e))?;
 
     // Exact major match: older and newer worlds are both refused with
     // the regenerate remedy (feature 02 §Q6, `logic/05`).
@@ -175,188 +166,4 @@ fn effective_recipe(dir: &Path, mut manifest: Manifest) -> Manifest {
         }
     }
     manifest
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::GenerateConfig;
-    use crate::formats::TempDir;
-
-    fn sample() -> Manifest {
-        Manifest {
-            format_version: FORMAT_VERSION,
-            arda_version: "0.1.0".to_owned(),
-            seed: 42,
-            config: GenerateConfig::MICRO,
-            areas_wide: 2,
-            areas_high: 4,
-            stats: ValidationStats {
-                land_fraction_permille: 612,
-                area_count: 8,
-                settlement_count: 0,
-                named_river_count: 0,
-                river_count: 3,
-            },
-            fine_terrain: None,
-        }
-    }
-
-    #[test]
-    fn manifest_round_trips_through_disk() {
-        let dir = TempDir::new();
-        write_manifest(dir.path(), &sample()).unwrap();
-        let read = read_manifest(dir.path()).unwrap();
-        assert_eq!(read, sample());
-    }
-
-    #[test]
-    fn fine_descriptor_is_optional_without_changing_legacy_json() {
-        let legacy = serde_json::to_value(sample()).unwrap();
-        assert!(legacy.get("fine_terrain").is_none());
-        let mut with_fine = sample();
-        with_fine.fine_terrain = Some(FineTerrainDescriptor {
-            recipe_version: FINE_TERRAIN_RECIPE_VERSION,
-            attempt: 3,
-        });
-        let decoded: Manifest =
-            serde_json::from_value(serde_json::to_value(&with_fine).unwrap()).unwrap();
-        assert_eq!(decoded, with_fine);
-        let decoded_legacy: Manifest = serde_json::from_value(legacy).unwrap();
-        assert_eq!(decoded_legacy.fine_terrain, None);
-    }
-
-    #[test]
-    fn manifest_bytes_are_identical_across_writes() {
-        // logic/04: export byte-identity. The manifest must not reorder keys.
-        let a = TempDir::new();
-        let b = TempDir::new();
-        write_manifest(a.path(), &sample()).unwrap();
-        write_manifest(b.path(), &sample()).unwrap();
-        assert_eq!(
-            std::fs::read(a.path().join("world.json")).unwrap(),
-            std::fs::read(b.path().join("world.json")).unwrap()
-        );
-    }
-
-    #[test]
-    fn a_manifest_without_the_river_count_key_parses_as_zero() {
-        // `#[serde(default)]` unhappy path: a same-major world written
-        // before this feature lacks `river_count` on disk and must still
-        // load (`logic/01` step 9), defaulting the count to 0.
-        let dir = TempDir::new();
-        let mut value = serde_json::to_value(sample()).unwrap();
-        let removed = value["stats"]
-            .as_object_mut()
-            .unwrap()
-            .remove("river_count");
-        assert!(
-            removed.is_some(),
-            "sample() should have had the key to remove"
-        );
-        assert!(!value["stats"]
-            .as_object()
-            .unwrap()
-            .contains_key("river_count"));
-        std::fs::write(
-            dir.path().join("world.json"),
-            serde_json::to_vec(&value).unwrap(),
-        )
-        .unwrap();
-
-        let read = read_manifest(dir.path()).unwrap();
-        assert_eq!(read.stats.river_count, 0);
-    }
-
-    #[test]
-    fn a_v0_2_0_recipe_5_world_with_a_shore_layer_reads_as_recipe_6() {
-        // v0.2.0 recorded recipe 5 for recipe-6 terrain; the shore layer
-        // (written only by recipe 6) tells the two apart.
-        let dir = TempDir::new();
-        let mut v020 = sample();
-        v020.fine_terrain = Some(FineTerrainDescriptor {
-            recipe_version: 5,
-            attempt: 0,
-        });
-        write_manifest(dir.path(), &v020).unwrap();
-        let read = |d: &Path| {
-            read_manifest(d)
-                .unwrap()
-                .fine_terrain
-                .map(|f| f.recipe_version)
-        };
-        assert_eq!(read(dir.path()), Some(5), "a true recipe-5 world");
-        std::fs::create_dir_all(dir.path().join("terrain")).unwrap();
-        std::fs::write(dir.path().join(SHORE_PATH), b"shore").unwrap();
-        assert_eq!(read(dir.path()), Some(6), "v0.2.0 recipe-6 terrain");
-        // The file on disk keeps what it recorded; other recipes are as
-        // recorded whatever sits beside them.
-        let raw: Manifest =
-            serde_json::from_slice(&std::fs::read(dir.path().join(MANIFEST_NAME)).unwrap())
-                .unwrap();
-        assert_eq!(raw.fine_terrain.map(|f| f.recipe_version), Some(5));
-        for recipe in [4, 6] {
-            v020.fine_terrain = Some(FineTerrainDescriptor {
-                recipe_version: recipe,
-                attempt: 0,
-            });
-            write_manifest(dir.path(), &v020).unwrap();
-            assert_eq!(read(dir.path()), Some(recipe));
-        }
-    }
-
-    #[test]
-    fn missing_manifest_names_the_directory() {
-        // mockup/02 States: loaders refuse a partial world.
-        let dir = TempDir::new();
-        let err = read_manifest(dir.path()).unwrap_err();
-        assert!(matches!(err, LoadError::ManifestMissing { .. }));
-        assert!(err.to_string().contains("did not finish"));
-    }
-
-    #[test]
-    fn newer_format_major_is_refused_with_the_regenerate_remedy() {
-        // logic/05: version skew carries both versions.
-        let dir = TempDir::new();
-        let mut future = sample();
-        future.format_version = FORMAT_VERSION + 1;
-        write_manifest(dir.path(), &future).unwrap();
-
-        let err = read_manifest(dir.path()).unwrap_err();
-        match err {
-            LoadError::VersionSkew { found, supported } => {
-                assert_eq!(found, FORMAT_VERSION + 1);
-                assert_eq!(supported, FORMAT_VERSION);
-            }
-            other => panic!("expected VersionSkew, got {other:?}"),
-        }
-        assert!(read_manifest(dir.path())
-            .unwrap_err()
-            .to_string()
-            .contains("regenerate"));
-    }
-
-    #[test]
-    fn older_format_major_is_refused_with_the_regenerate_remedy() {
-        // Feature 02 §Q6 / spec R6: a format-(N-1) world must not load.
-        let dir = TempDir::new();
-        let mut old = sample();
-        old.format_version = FORMAT_VERSION - 1;
-        write_manifest(dir.path(), &old).unwrap();
-        match read_manifest(dir.path()).unwrap_err() {
-            LoadError::VersionSkew { found, supported } => {
-                assert_eq!(found, FORMAT_VERSION - 1);
-                assert_eq!(supported, FORMAT_VERSION);
-            }
-            other => panic!("expected VersionSkew, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn unparseable_manifest_is_refused() {
-        let dir = TempDir::new();
-        std::fs::write(dir.path().join("world.json"), b"{ not json").unwrap();
-        let err = read_manifest(dir.path()).unwrap_err();
-        assert!(matches!(err, LoadError::ManifestUnreadable { .. }));
-    }
 }

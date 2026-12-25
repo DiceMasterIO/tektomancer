@@ -57,11 +57,6 @@ pub struct SocietyFiles {
     pub index: BTreeMap<u64, usize>,
 }
 
-fn read_value(path: &Path) -> Result<serde_json::Value, PeopleError> {
-    let bytes = std::fs::read(path).map_err(|e| PeopleError::io(path, e))?;
-    serde_json::from_slice(&bytes).map_err(|e| PeopleError::format(path, e))
-}
-
 /// Reads a JSON document of `dir`.
 ///
 /// # Errors
@@ -90,7 +85,7 @@ impl SocietyFiles {
     pub fn read(dir: &Path) -> Result<Self, PeopleError> {
         let spath = dir.join("settlements.json");
         let settlements: SettlementsFile = read(&spath)?;
-        let raw = read_value(&spath)?;
+        let raw: serde_json::Value = read(&spath)?;
         let records = raw
             .get("settlements")
             .and_then(serde_json::Value::as_array)
@@ -147,53 +142,5 @@ impl SocietyFiles {
     #[must_use]
     pub fn realm(&self, id: u64) -> Option<&Realm> {
         self.realms.as_ref()?.realms.iter().find(|r| r.id == id)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used)]
-    use super::*;
-
-    fn dir(tag: &str) -> PathBuf {
-        let d =
-            std::env::temp_dir().join(format!("arda-people-files-{tag}-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(
-            d.join("settlements.json"),
-            r#"{"format_version":1,"seed":"42","width_cells":1,"height_cells":1,"settlements":[]}"#,
-        )
-        .unwrap();
-        std::fs::write(
-            d.join("roads.json"),
-            r#"{"format_version":1,"roads":[],"crossings":[],"passes":[]}"#,
-        )
-        .unwrap();
-        d
-    }
-
-    #[test]
-    fn missing_realms_file_is_none() {
-        let d = dir("none");
-        let f = SocietyFiles::read(&d).unwrap();
-        assert!(f.realms.is_none());
-        assert!(f.realm(1).is_none());
-        std::fs::remove_dir_all(&d).unwrap();
-    }
-
-    #[test]
-    fn realms_file_is_read_and_looked_up() {
-        let d = dir("some");
-        std::fs::write(
-            d.join("realms.json"),
-            r#"{"format_version":1,"realms":[{"id":"2","name":"Stonemark","name_gloss":"Stonemark","seat":"7","culture":"c","settlements":["7"],"population":10,"land_cells":5,"neighbours":[],"borders":[]}]}"#,
-        )
-        .unwrap();
-        let f = SocietyFiles::read(&d).unwrap();
-        assert_eq!(f.realm(2).map(|r| r.name.as_str()), Some("Stonemark"));
-        assert!(f.realm(1).is_none());
-        std::fs::write(d.join("realms.json"), "{").unwrap();
-        assert!(SocietyFiles::read(&d).is_err());
-        std::fs::remove_dir_all(&d).unwrap();
     }
 }

@@ -2,8 +2,8 @@
 //! (`docs/goal-prompts/vocabulary.md`); a library that lacks one gets the
 //! nearest thing it has, and every substitution is recorded.
 
-use arda_tactical::catalog::WallRole;
 use arda_tactical::layout::AssetRef;
+use arda_tactical::substitute::nearest;
 use arda_tactical::{Library, TacticalLayout};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -193,7 +193,7 @@ pub fn degrade(layout: &mut TacticalLayout, lib: &Library) -> Log {
         if let AssetRef::Id(id) = &p.asset {
             if lib.asset(id).is_none() {
                 let wanted = id.clone();
-                let used = resolve(lib, &wanted);
+                let used = nearest(&wanted, |k| chain(ASSETS, k), |k| lib.asset(k).is_some());
                 log.note(FallbackKind::Asset, &wanted, used.unwrap_or("(dropped)"));
                 match used {
                     Some(u) => p.asset = AssetRef::Id(u.to_string()),
@@ -211,28 +211,4 @@ pub fn degrade(layout: &mut TacticalLayout, lib: &Library) -> Log {
     }
     layout.placements = kept;
     log
-}
-
-/// The first substitute the library has, following chains transitively.
-fn resolve(lib: &Library, id: &str) -> Option<&'static str> {
-    let mut frontier: Vec<&'static str> = chain(ASSETS, id).to_vec();
-    let mut seen: Vec<&str> = vec![id];
-    while let Some(k) = frontier.first().copied() {
-        frontier.remove(0);
-        if seen.contains(&k) {
-            continue;
-        }
-        if lib.asset(k).is_some() {
-            return Some(k);
-        }
-        seen.push(k);
-        frontier.extend_from_slice(chain(ASSETS, k));
-    }
-    None
-}
-
-/// Whether a wall role is available in some kit (for reports).
-#[must_use]
-pub fn has_kit(lib: &Library, kit: &str) -> bool {
-    !lib.wall_pieces(kit, WallRole::Run).is_empty()
 }

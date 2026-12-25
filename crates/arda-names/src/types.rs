@@ -183,7 +183,7 @@ pub struct PlaceSpec {
     /// Site tags of the place.
     pub site_tags: Vec<SiteTag>,
     /// Stable identity.
-    #[serde(with = "crate::ids")]
+    #[serde(with = "arda_ids::u64_str")]
     pub key: u64,
     /// For regions and realms: the capital (or region) to derive from.
     pub from: Option<Name>,

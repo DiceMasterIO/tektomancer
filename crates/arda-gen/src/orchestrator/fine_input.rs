@@ -3,10 +3,18 @@
 //! The 1 km and 100 m lattices share origin (0,0): every climate/drainage node
 //! is the exact same query as the corresponding hundred-metre node. No extra
 //! relief, clamping, erosion or datum shift is applied during this handoff.
+use super::{write_error, GenError};
 use crate::continent::{ContinentGrid, ContinentGridError};
 use crate::hydrology::prepared_domain::{DomainError, PreparedDomain};
 use arda_core::{GenerateConfig, TerrainFileError, TerrainFileReader, TerrainPoint};
-use std::io::{Read, Seek};
+use std::{
+    fs::File,
+    io::{Read, Seek},
+    path::Path,
+};
+
+/// Row buffer of every reader of a canonical terrain file.
+pub(super) const READER_BYTES: u64 = 1 << 20;
 
 /// A fine terrain cannot supply a requested downstream raster.
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +42,15 @@ pub enum FineInputError {
         /// Caller allowance, excluding an already-owned reader.
         limit: u64,
     },
+}
+
+/// Open a finalized canonical terrain file, checking its header and checksum.
+///
+/// # Errors
+/// Reports a missing or unreadable file, or one that is not a valid terrain.
+pub(super) fn open(path: &Path) -> Result<TerrainFileReader<File>, GenError> {
+    let file = File::open(path).map_err(|source| write_error(path, source))?;
+    Ok(TerrainFileReader::open(file, READER_BYTES).map_err(FineInputError::from)?)
 }
 
 /// Validate coverage of both the requested closed extent and prepared fringe.
@@ -151,56 +168,23 @@ pub fn prepared_heights<R: Read + Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use arda_core::{HeightMm, TerrainFileWriter};
-    use std::io::Cursor;
+    use crate::{orchestrator::tests::fixtures::terrain, temp::Temp};
 
-    fn source(width: u32, height: u32) -> TerrainFileReader<Cursor<Vec<u8>>> {
-        let mut writer = TerrainFileWriter::new(
-            Cursor::new(Vec::new()),
-            TerrainPoint { x_um: 0, y_um: 0 },
-            1_000_000_000,
-            width,
-            height,
-        )
-        .unwrap();
-        for y in 0..height {
-            let row: Vec<_> = (0..width)
-                .map(|x| HeightMm::new(i32::try_from(1000 * x + 2000 * y).unwrap() - 50_000))
-                .collect();
-            writer.write_row(&row).unwrap();
-        }
-        TerrainFileReader::open(writer.finish().unwrap(), 1 << 20).unwrap()
-    }
-
+    /// The 100 m cells of 102 × 204 km end at 102.3 and 204.7 km.
     #[test]
-    fn shared_registered_nodes_agree_and_fringe_is_covered() {
-        let config = GenerateConfig::MICRO;
-        // MICRO's last prepared sample lies at 102.3,204.7 km, beyond its
-        // nominal 102,204 km rectangle. The file must include those points.
-        let mut source = source(104, 206);
-        let domain = validate_coverage(&source, config).unwrap();
-        let grid = continent(&mut source, config, 102 * 204 * 4).unwrap();
-        let bed = prepared_heights(&mut source, config, 1024 * 2048 * 4).unwrap();
-        for y in 0..grid.height() {
-            for x in 0..grid.width() {
-                let i = usize::try_from(y * 10).unwrap() * domain.width() as usize
-                    + usize::try_from(x * 10).unwrap();
-                assert_eq!(grid.get(x, y).raw(), bed[i]);
-            }
+    fn a_terrain_must_cover_the_fringe() {
+        let dir = Temp::new();
+        let path = dir.join("nodes a km apart");
+        for (origin, nodes, covers) in [
+            ([0, 0], [104, 206], true),
+            ([0, 0], [103, 206], false),
+            ([0, 0], [104, 205], false),
+            ([1, 0], [105, 206], false),
+            ([0, 1], [104, 207], false),
+        ] {
+            terrain(&path, origin, 1_000_000_000, nodes, |_, _| 1);
+            let checked = validate_coverage(&open(&path).unwrap(), GenerateConfig::MICRO);
+            assert_eq!(checked.is_ok(), covers, "{origin:?} {nodes:?}");
         }
-        assert_eq!(*bed.last().unwrap(), 461_700);
-        assert!(matches!(
-            continent(&mut source, config, 1),
-            Err(FineInputError::Budget { .. })
-        ));
-    }
-
-    #[test]
-    fn nominal_extent_alone_does_not_cover_prepared_fringe() {
-        let source = source(103, 205);
-        assert!(matches!(
-            validate_coverage(&source, GenerateConfig::MICRO),
-            Err(FineInputError::Coverage)
-        ));
     }
 }

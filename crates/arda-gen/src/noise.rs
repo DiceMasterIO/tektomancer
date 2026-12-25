@@ -29,7 +29,7 @@ fn lattice(seed: u64, lx: i32, ly: i32) -> i64 {
 }
 
 /// Smoothstep weight on a `0..period` offset, scaled to `0..=65536`.
-fn weight(offset: i32, period: i32) -> i64 {
+pub(crate) fn weight(offset: i32, period: i32) -> i64 {
     let t = i64::from(offset) * 65536 / i64::from(period);
     let t2 = (t * t) >> 16;
     let t3 = (t2 * t) >> 16;
@@ -67,13 +67,21 @@ pub fn value_noise(seed: u64, x: i32, y: i32, period: i32) -> i32 {
 /// half the amplitude of the last.
 #[must_use]
 pub fn fbm(seed: u64, x: i32, y: i32, period: i32, octaves: u8) -> i32 {
+    octave_sum(seed, period, octaves, |seed, _, period| {
+        value_noise(seed, x, y, period)
+    })
+}
+
+/// The normalised sum of `octaves` (at least one) samples `sample(seed,
+/// octave, period)`: each octave has its own seed, and half the period and
+/// half the amplitude of the last.
+fn octave_sum(seed: u64, period: i32, octaves: u8, sample: impl Fn(u64, u8, i32) -> i32) -> i32 {
     let mut total: i64 = 0;
-    let mut amplitude: i64 = 65536;
+    let mut amplitude: i64 = 65_536;
     let mut normaliser: i64 = 0;
     let mut p = period.max(1);
-
     for octave in 0..octaves.max(1) {
-        let sample = i64::from(value_noise(seed ^ (u64::from(octave) << 40), x, y, p));
+        let sample = i64::from(sample(seed ^ (u64::from(octave) << 40), octave, p));
         total += (sample * amplitude) >> 16;
         normaliser += amplitude;
         amplitude /= 2;
@@ -82,13 +90,9 @@ pub fn fbm(seed: u64, x: i32, y: i32, period: i32, octaves: u8) -> i32 {
             break;
         }
     }
-
-    if normaliser == 0 {
-        return 0;
-    }
     #[allow(clippy::cast_possible_truncation)]
     {
-        (total * 65536 / normaliser).clamp(-32768, 32767) as i32
+        (total * 65_536 / normaliser).clamp(-32_768, 32_767) as i32
     }
 }
 
@@ -117,16 +121,9 @@ const ROTATIONS_Q12: [(i64, i64); 8] = [
 pub fn rotated_noise(seed: u64, x: i64, y: i64, period: i32, octave: usize) -> i32 {
     let (c, s) = ROTATIONS_Q12[octave % ROTATIONS_Q12.len()];
     let span = i64::from(period.max(1)) * 64;
-    let ox = i64::from(hash_2d(
-        seed ^ 0x0FF5_E701,
-        i32::try_from(octave).unwrap_or(0),
-        1,
-    )) % span;
-    let oy = i64::from(hash_2d(
-        seed ^ 0x0FF5_E702,
-        i32::try_from(octave).unwrap_or(0),
-        2,
-    )) % span;
+    let k = i32::try_from(octave).unwrap_or(0);
+    let ox = i64::from(hash_2d(seed ^ 0x0FF5_E701, k, 1)) % span;
+    let oy = i64::from(hash_2d(seed ^ 0x0FF5_E702, k, 2)) % span;
     let rx = (x * c - y * s).div_euclid(4_096) + ox;
     let ry = (x * s + y * c).div_euclid(4_096) + oy;
     #[allow(clippy::cast_possible_truncation)]
@@ -137,111 +134,7 @@ pub fn rotated_noise(seed: u64, x: i64, y: i64, period: i32, octave: usize) -> i
 /// period and amplitude and turns to its own angle and origin.
 #[must_use]
 pub fn rotated_fbm(seed: u64, x: i64, y: i64, period: i32, octaves: u8) -> i32 {
-    let mut total: i64 = 0;
-    let mut amplitude: i64 = 65_536;
-    let mut normaliser: i64 = 0;
-    let mut p = period.max(1);
-    for octave in 0..octaves.max(1) {
-        let sample = i64::from(rotated_noise(
-            seed ^ (u64::from(octave) << 40),
-            x,
-            y,
-            p,
-            usize::from(octave),
-        ));
-        total += (sample * amplitude) >> 16;
-        normaliser += amplitude;
-        amplitude /= 2;
-        p = (p / 2).max(1);
-        if amplitude == 0 {
-            break;
-        }
-    }
-    if normaliser == 0 {
-        return 0;
-    }
-    #[allow(clippy::cast_possible_truncation)]
-    {
-        (total * 65_536 / normaliser).clamp(-32_768, 32_767) as i32
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hash_is_stable_for_the_same_input() {
-        assert_eq!(hash_2d(42, 3, 11), hash_2d(42, 3, 11));
-    }
-
-    #[test]
-    fn hash_separates_transposed_coordinates() {
-        assert_ne!(hash_2d(42, 3, 11), hash_2d(42, 11, 3));
-    }
-
-    #[test]
-    fn hash_separates_sign_flips() {
-        assert_ne!(hash_2d(42, -3, 11), hash_2d(42, 3, 11));
-        assert_ne!(hash_2d(42, 3, -11), hash_2d(42, 3, 11));
-    }
-
-    #[test]
-    fn value_noise_stays_in_range() {
-        for y in -40..40 {
-            for x in -40..40 {
-                let v = value_noise(42, x, y, 8);
-                assert!(
-                    (-32768..=32767).contains(&v),
-                    "out of range at {x},{y}: {v}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn value_noise_is_continuous_between_lattice_points() {
-        let period = 16;
-        let mut worst = 0i32;
-        for x in 0..64 {
-            let a = value_noise(42, x, 0, period);
-            let b = value_noise(42, x + 1, 0, period);
-            worst = worst.max((a - b).abs());
-        }
-        assert!(worst < 65536 / period, "discontinuity of {worst}");
-    }
-
-    #[test]
-    fn value_noise_hits_lattice_values_exactly() {
-        // At a lattice point the interpolation weight is zero, so the sample
-        // is the lattice value itself — this pins the interpolation maths.
-        let period = 8;
-        let lattice_value = i64::from(hash_2d(42, 0, 0) % 65536) - 32768;
-        assert_eq!(i64::from(value_noise(42, 0, 0, period)), lattice_value);
-    }
-
-    #[test]
-    fn fbm_stays_in_range() {
-        for y in -20..20 {
-            for x in -20..20 {
-                let v = fbm(42, x, y, 32, 4);
-                assert!(
-                    (-32768..=32767).contains(&v),
-                    "out of range at {x},{y}: {v}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn fbm_differs_from_single_octave() {
-        assert_ne!(fbm(42, 5, 7, 32, 4), value_noise(42, 5, 7, 32));
-    }
-
-    #[test]
-    fn different_seeds_give_different_fields() {
-        let a: Vec<i32> = (0..32).map(|x| fbm(42, x, 0, 16, 3)).collect();
-        let b: Vec<i32> = (0..32).map(|x| fbm(43, x, 0, 16, 3)).collect();
-        assert_ne!(a, b);
-    }
+    octave_sum(seed, period, octaves, |seed, octave, period| {
+        rotated_noise(seed, x, y, period, usize::from(octave))
+    })
 }

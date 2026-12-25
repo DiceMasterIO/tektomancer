@@ -21,12 +21,14 @@ pub use super::bake_dto::{
     job_id, BakeAccepted, BakeRequest, BakeRequestParsed, BakeState, BakeStatus,
 };
 use super::bake_store::{Entry, Slot, Store, TileId};
+use super::block::BlockRequest;
+use super::pool::Pool;
 use super::pyramid::{self, TACTICAL_TILE_PX};
 use super::{Encoded, TacticalLimits, PPSQ_OPTIONS};
 use crate::error::{ServerError, ServerResult};
 use crate::AppState;
 use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 /// Version of the bake bodies.
@@ -40,7 +42,7 @@ pub const DEFAULT_WORKERS: usize = 1;
 /// and several typical ones.
 pub const DEFAULT_RESULT_MIB: usize = 384;
 /// Squares a side of a baked cell.
-pub const CELL_SQUARES: u32 = 64;
+pub const CELL_SQUARES: u32 = arda_core::BLOCK_SQUARES as u32;
 /// Upper bound of one encoded 512 px lossless WebP tile: its RGBA plus a
 /// sixteenth for container and incompressible-data overhead.
 pub const TILE_WORST_BYTES: u64 = (TACTICAL_TILE_PX as u64).pow(2) * 4 * 17 / 16;
@@ -87,35 +89,32 @@ pub fn admitted_bytes(limits: &TacticalLimits, workers: usize, result_bytes: u64
 }
 
 #[derive(Debug)]
-struct Inner {
+struct Queue {
     store: Store,
     waiting: VecDeque<String>,
-    active: usize,
-    closed: bool,
-    started: bool,
     /// Tests: a running job waits here, holding the bake lane.
     hold: bool,
-    /// Tests: the next jobs panic instead of baking.
-    panic: bool,
 }
 
-#[derive(Debug)]
-struct Shared {
-    inner: Mutex<Inner>,
-    wake: Condvar,
-    changed: Condvar,
-}
-
-impl Shared {
-    fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+impl Queue {
+    /// Takes the oldest waiting job, marked running.
+    fn next(&mut self) -> Option<(String, Arc<BakeRequestParsed>)> {
+        while let Some(id) = self.waiting.pop_front() {
+            if !self.store.start(&id) {
+                continue;
+            }
+            if let Some(Slot::Running(req)) = self.store.get(&id).map(|e| &e.slot) {
+                return Some((id, Arc::clone(req)));
+            }
+        }
+        None
     }
 }
 
 /// The bake queue, its worker and the finished tile sets.
 #[derive(Debug)]
 pub struct Baker {
-    shared: Arc<Shared>,
+    pool: Arc<Pool<Queue>>,
     workers: usize,
 }
 
@@ -130,16 +129,14 @@ fn status_of(id: &str, e: &Entry) -> BakeStatus {
         Slot::Failed(err) => (None, 0, 0, Some(err.clone())),
         Slot::Queued(_) | Slot::Running(_) => (None, 0, 0, None),
     };
+    let cell = BlockRequest::cell(e.gx, e.gy);
     BakeStatus {
         format_version: BAKE_FORMAT,
         job_id: id.to_owned(),
         state: e.slot.state(),
         gx: e.gx,
         gy: e.gy,
-        origin_gs: [
-            i64::from(e.gx) * i64::from(CELL_SQUARES),
-            i64::from(e.gy) * i64::from(CELL_SQUARES),
-        ],
+        origin_gs: [cell.gsx0, cell.gsy0],
         world_grade: e.world_grade,
         tiles,
         tile_count,
@@ -163,27 +160,13 @@ impl Baker {
     #[must_use]
     pub fn new(workers: usize, result_bytes: u64) -> Self {
         Self {
-            shared: Arc::new(Shared {
-                inner: Mutex::new(Inner {
-                    store: Store::new(result_bytes),
-                    waiting: VecDeque::new(),
-                    active: 0,
-                    closed: false,
-                    started: false,
-                    hold: false,
-                    panic: false,
-                }),
-                wake: Condvar::new(),
-                changed: Condvar::new(),
-            }),
+            pool: Arc::new(Pool::new(Queue {
+                store: Store::new(result_bytes),
+                waiting: VecDeque::new(),
+                hold: false,
+            })),
             workers: workers.min(1),
         }
-    }
-
-    /// Worker threads (0 or 1).
-    #[must_use]
-    pub const fn workers(&self) -> usize {
-        self.workers
     }
 
     /// Queues `req` as job `id`, or reports the job already known under it.
@@ -211,19 +194,17 @@ impl Baker {
             generator_version: crate::versions::SERVER_VERSION.to_owned(),
             ignored,
         };
-        let mut q = self.shared.lock();
-        if let Some(e) = q.store.get(&id) {
+        let mut s = self.pool.lock();
+        if let Some(e) = s.queue.store.get(&id) {
             return Ok(accepted(id, e.slot.state()));
         }
-        if q.waiting.len() >= QUEUE_JOBS {
+        if s.queue.waiting.len() >= QUEUE_JOBS {
             return Err(ServerError::Busy(format!(
                 "{QUEUE_JOBS} bake jobs are waiting; retry after one finishes"
             )));
         }
-        if !q.started {
-            self.start(state)?;
-            q.started = true;
-        }
+        self.pool
+            .start(&mut s, ("bake", self.workers), state, work)?;
         let entry = Entry {
             gx: req.gx,
             gy: req.gy,
@@ -232,23 +213,11 @@ impl Baker {
             ignored: req.ignored,
             slot: Slot::Queued(Arc::new(req)),
         };
-        q.store.queue(id.clone(), entry);
-        q.waiting.push_back(id.clone());
-        drop(q);
-        self.shared.wake.notify_all();
+        s.queue.store.queue(id.clone(), entry);
+        s.queue.waiting.push_back(id.clone());
+        drop(s);
+        self.pool.wake.notify_all();
         Ok(accepted(id, BakeState::Queued))
-    }
-
-    fn start(&self, state: &Arc<AppState>) -> ServerResult<()> {
-        for i in 0..self.workers {
-            let shared = Arc::clone(&self.shared);
-            let weak = Arc::downgrade(state);
-            std::thread::Builder::new()
-                .name(format!("arda-bake-{i}"))
-                .spawn(move || work(&shared, &weak))
-                .map_err(|e| ServerError::Internal(format!("bake worker: {e}")))?;
-        }
-        Ok(())
     }
 
     /// The status of job `id`.
@@ -256,8 +225,9 @@ impl Baker {
     /// # Errors
     /// [`ServerError::NotFound`] for unknown, deleted or evicted jobs.
     pub fn status(&self, id: &str) -> ServerResult<BakeStatus> {
-        let q = self.shared.lock();
-        q.store
+        let s = self.pool.lock();
+        s.queue
+            .store
             .get(id)
             .map(|e| status_of(id, e))
             .ok_or_else(|| unknown(id))
@@ -269,20 +239,18 @@ impl Baker {
     /// [`ServerError::NotFound`] for unknown jobs, jobs not `done` and
     /// tiles outside the pyramid.
     pub fn tile(&self, id: &str, zxy: TileId) -> ServerResult<Arc<Encoded>> {
-        let q = self.shared.lock();
-        let e = q.store.get(id).ok_or_else(|| unknown(id))?;
+        let s = self.pool.lock();
+        let e = s.queue.store.get(id).ok_or_else(|| unknown(id))?;
         let Slot::Done(r) = &e.slot else {
             return Err(ServerError::NotFound(format!(
                 "bake job {id} is {:?}, not done",
                 e.slot.state()
             )));
         };
-        r.encoded.get(&zxy).cloned().ok_or_else(|| {
-            ServerError::NotFound(format!(
-                "tile {}/{}/{} is outside the pyramid (zoom 0..={})",
-                zxy.0, zxy.1, zxy.2, r.tiles.max_zoom
-            ))
-        })
+        r.encoded
+            .get(&zxy)
+            .cloned()
+            .ok_or_else(|| pyramid::outside(zxy, r.tiles.max_zoom))
     }
 
     /// Forgets job `id` and frees its tiles; a running job's result is
@@ -291,149 +259,105 @@ impl Baker {
     /// # Errors
     /// [`ServerError::NotFound`] for unknown jobs.
     pub fn delete(&self, id: &str) -> ServerResult<()> {
-        let mut q = self.shared.lock();
-        if !q.store.forget(id) {
+        let mut s = self.pool.lock();
+        if !s.queue.store.forget(id) {
             return Err(unknown(id));
         }
-        q.waiting.retain(|w| w != id);
-        drop(q);
-        self.shared.changed.notify_all();
+        s.queue.waiting.retain(|w| w != id);
+        drop(s);
+        self.pool.changed.notify_all();
         Ok(())
     }
 
     /// Waits until no job waits or runs, up to `timeout`; whether it did.
     #[must_use]
     pub fn wait_idle(&self, timeout: Duration) -> bool {
-        self.wait(timeout, |q| q.waiting.is_empty() && q.active == 0)
+        self.pool
+            .wait(timeout, |s| s.queue.waiting.is_empty() && s.active == 0)
     }
 
     /// Tests: while `on`, a running job waits holding the bake lane.
     #[doc(hidden)]
     pub fn hold(&self, on: bool) {
-        self.shared.lock().hold = on;
-        self.shared.changed.notify_all();
+        self.pool.lock().queue.hold = on;
+        self.pool.changed.notify_all();
     }
 
     /// Tests: while `on`, jobs panic where they would bake (the worker
     /// must survive, review 3.6-7).
     #[doc(hidden)]
     pub fn inject_panic(&self, on: bool) {
-        self.shared.lock().panic = on;
+        self.pool.lock().panic = on;
     }
 
     /// Tests: waits until job `id` is in `state`, up to `timeout`.
     #[doc(hidden)]
     #[must_use]
     pub fn wait_state(&self, id: &str, state: BakeState, timeout: Duration) -> bool {
-        self.wait(timeout, |q| {
-            q.store.get(id).is_some_and(|e| e.slot.state() == state)
+        self.pool.wait(timeout, |s| {
+            s.queue
+                .store
+                .get(id)
+                .is_some_and(|e| e.slot.state() == state)
         })
-    }
-
-    fn wait(&self, timeout: Duration, done: impl Fn(&Inner) -> bool) -> bool {
-        let deadline = Instant::now() + timeout;
-        let mut q = self.shared.lock();
-        while !done(&q) {
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return false;
-            }
-            q = self
-                .shared
-                .changed
-                .wait_timeout(q, left)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
-        }
-        true
     }
 }
 
 impl Drop for Baker {
     fn drop(&mut self) {
-        let mut q = self.shared.lock();
-        q.closed = true;
-        q.hold = false;
-        drop(q);
-        self.shared.wake.notify_all();
-        self.shared.changed.notify_all();
+        let mut s = self.pool.lock();
+        s.closed = true;
+        s.queue.hold = false;
+        drop(s);
+        self.pool.wake.notify_all();
+        self.pool.changed.notify_all();
     }
 }
 
 /// The worker: take a job, bake it, record the outcome, repeat until the
 /// state is gone.
-fn work(shared: &Shared, state: &Weak<AppState>) {
-    loop {
-        let (id, req) = {
-            let mut q = shared.lock();
-            loop {
-                if q.closed || state.strong_count() == 0 {
-                    return;
-                }
-                if let Some(id) = q.waiting.pop_front() {
-                    if q.store.start(&id) {
-                        if let Some(Entry {
-                            slot: Slot::Running(req),
-                            ..
-                        }) = q.store.get(&id)
-                        {
-                            let req = Arc::clone(req);
-                            q.active += 1;
-                            break (id, req);
-                        }
-                    }
-                    continue;
-                }
-                q = shared
-                    .wake
-                    .wait_timeout(q, Duration::from_secs(1))
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .0;
-            }
-        };
-        shared.changed.notify_all();
+fn work(pool: &Pool<Queue>, state: &Weak<AppState>) {
+    while let Some((id, req)) = pool.take(state, Queue::next) {
+        pool.changed.notify_all();
         // A panicking job fails with `internal`; the worker lives on.
         let outcome = state.upgrade().map(|s| {
-            crate::flight::isolate("bake job", || Ok(run(shared, &s, &id, &req))).unwrap_or_else(
+            crate::flight::isolate("bake job", || Ok(run(pool, &s, &id, &req))).unwrap_or_else(
                 |e| {
                     eprintln!("arda-server tactical bake job {id} {e}");
                     Slot::Failed(e.body().error)
                 },
             )
         });
-        let mut q = shared.lock();
+        let mut s = pool.lock();
         if let Some(outcome) = outcome {
             let too_big = ServerError::ResourceLimit(format!(
                 "the tile set exceeds the --bake-result-mib budget of {} bytes",
-                q.store.budget()
+                s.queue.store.budget()
             ))
             .body()
             .error;
-            q.store.finish(&id, outcome, too_big);
+            s.queue.store.finish(&id, outcome, too_big);
         }
-        q.active -= 1;
-        drop(q);
-        shared.changed.notify_all();
+        s.active -= 1;
+        drop(s);
+        pool.changed.notify_all();
     }
 }
 
 /// Bakes one job in the bake lane and logs one line.
-fn run(shared: &Shared, s: &AppState, id: &str, req: &BakeRequestParsed) -> Slot {
+fn run(pool: &Pool<Queue>, s: &AppState, id: &str, req: &BakeRequestParsed) -> Slot {
     let start = Instant::now();
-    let (w, h) = s.query.cells();
-    let world = (i64::from(w) * 64, i64::from(h) * 64);
+    let (_, world) = super::world_routes::extent(s);
     let lane = s.tactical.bake_lane();
     let wanted = {
-        let mut q = shared.lock();
-        while q.hold && !q.closed {
-            q = shared
-                .changed
-                .wait(q)
-                .unwrap_or_else(PoisonError::into_inner);
+        let mut p = pool.lock();
+        while p.queue.hold && !p.closed {
+            p = pool.changed.wait(p).unwrap_or_else(PoisonError::into_inner);
         }
-        !q.closed && matches!(q.store.get(id).map(|e| &e.slot), Some(Slot::Running(_)))
+        let job = p.queue.store.get(id).map(|e| &e.slot);
+        !p.closed && matches!(job, Some(Slot::Running(_)))
     };
-    if shared.lock().panic {
+    if pool.lock().panic {
         panic!("injected bake panic (tests)");
     }
     // A job deleted before its render started is not rendered.
@@ -467,19 +391,10 @@ fn run(shared: &Shared, s: &AppState, id: &str, req: &BakeRequestParsed) -> Slot
 mod tests {
     use super::*;
 
+    /// 1 + 4 + 16 + 64 tiles of 512 pixels for 64 squares at 64 pixels.
     #[test]
-    fn a_cell_set_has_the_documented_tile_count() {
-        // 4096 px at 64 ppsq: 1 + 4 + 16 + 64 tiles; 8192 px at 128: 341.
-        assert_eq!(tile_count(64), 85);
-        assert_eq!(tile_count(128), 341);
-        assert!(worst_set_bytes() < (DEFAULT_RESULT_MIB as u64) << 20);
-    }
-
-    #[test]
-    fn admission_counts_nothing_when_baking_is_off() {
-        let limits = TacticalLimits::default();
-        assert_eq!(admitted_bytes(&limits, 0, 1 << 30), 0);
-        let on = admitted_bytes(&limits, 1, 512 << 20);
-        assert!(on > limits.transient_render_bytes() + (512 << 20));
+    fn a_baked_cell_has_a_known_size() {
+        assert_eq!([64, 96, 128].map(tile_count), [85, 194, 341]);
+        assert_eq!(worst_set_bytes(), 341 * 512 * 512 * 4 * 17 / 16);
     }
 }

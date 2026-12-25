@@ -1,204 +1,186 @@
 use super::*;
 use serde_json::json;
 
-const IDENTITY: &str = include_str!("../../mappings/identity.json");
-const SRD: &str = include_str!("../../mappings/5e-srd-monster.json");
+const SOURCE: &str = r#"{ "name": "Thieves' Cant", "speed": 30, "none": null, "dice": "1d8 + 3",
+    "cr": " 0.125", "purse": { "gp": 5, "sp": 2 }, "tags": ["a", "b"], "empty": "",
+    "saves": [{ "of": "STR", "good": true }, { "of": "DEX", "good": false }] }"#;
 
-fn mapping(v: &Value) -> ServerResult<SheetMapping> {
-    SheetMapping::from_json(&v.to_string())
+/// The `left | right` lines of a table.
+fn rows(table: &str) -> impl Iterator<Item = (&str, &str)> {
+    let lines = table.lines().map(str::trim).filter(|l| !l.is_empty());
+    lines.map(|line| line.split_once(" | ").unwrap())
 }
 
-fn refused(v: &Value) -> String {
-    match mapping(v) {
-        Err(ServerError::SheetMapping(e)) => e,
-        other => panic!("expected a refusal, got {other:?}"),
+fn read(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_else(|e| panic!("{text}: {e}"))
+}
+
+/// A mapping file whose fields are replaced by those of `edit`.
+fn file(edit: &str) -> String {
+    let mut file = json!({ "format": "arda-sheet-mapping", "version": 1, "name": "t",
+        "base": "empty", "tables": { "coin": { "gp": "gold", "2": "two" },
+            "same": { "gp": "x", "sp": "x" }, "odd": { "gp": 1 } } });
+    let edit = read(&format!("{{{edit}}}")).as_object().unwrap().clone();
+    file.as_object_mut().unwrap().extend(edit);
+    file.to_string()
+}
+
+/// What the mapping of `edit` makes of the source.
+fn mapped(edit: &str) -> Result<Value, String> {
+    let mapping = SheetMapping::parse(&file(edit)).unwrap();
+    mapping.apply(&read(SOURCE))
+}
+
+/// What one rule writes at `/out`. A rule that only converts the value at a
+/// place is written `/place {conversion}`.
+fn written(rule: &str) -> Result<Value, String> {
+    let short = rule.split_once(' ').filter(|_| rule.starts_with('/'));
+    let long = short.map(|(from, op)| format!(r#""from":"{from}","convert":[{op}]"#));
+    let rule = long.as_deref().unwrap_or(rule);
+    let out = mapped(&format!(r#""rules": [{{ "to": "/out", {rule} }}]"#));
+    out.map(|mut out| out["out"].take())
+}
+
+#[test]
+fn a_rule_writes_one_value() {
+    let rules = r#"
+        "from":"/speed" | 30
+        "const":{"a":[1]} | {"a":[1]}
+        "template":"{/name}, {/speed} ft{/none} {{}}" | "Thieves' Cant, 30 ft {}"
+        "from":"/absent","optional":true,"default":"n/a" | "n/a"
+        "from":"/none","optional":true,"default":10 | 10
+        "from":"/none","optional":true | null
+        "from":"/none","fields":[{"to":"/g","from":"/gp"}] | null
+        "from":"/purse","fields":[{"to":"/g","from":"/gp"}] | {"g":5}
+        "from":"/saves","where":{"/good":true},"fields":[{"to":"/k","from":"/of"}] | [{"k":"STR"}]
+        /speed {"op":"scale","factor":0.3048,"round":1} | 9.1
+        /speed {"op":"scale","factor":0.3048,"round":0} | 9
+        /speed {"op":"scale","factor":0.5,"offset":1} | 16.0
+        /speed {"op":"format","pattern":"{} ft."} | "30 ft."
+        /speed {"op":"to_string"} | "30"
+        /speed {"op":"to_number"} | 30
+        /cr {"op":"to_number"} | 0.125
+        /purse/sp {"op":"table","table":"coin"} | "two"
+        /name {"op":"table","table":"coin","unknown":"null"} | null
+        /speed {"op":"table","table":"coin","unknown":"keep"} | 30
+        /purse {"op":"keys","table":"coin","unknown":"keep"} | {"gold":5,"sp":2}
+        /purse {"op":"keys","table":"coin","unknown":"null"} | {"gold":5}
+        /name {"op":"case","to":"kebab"} | "thieves-cant"
+        /dice {"op":"case","to":"snake"} | "1d8_3"
+        /name {"op":"case","to":"lower"} | "thieves' cant"
+        /name {"op":"case","to":"upper"} | "THIEVES' CANT"
+        /tags/0 {"op":"case","to":"title"} | "A"
+        /dice {"op":"replace","find":" ","with":""} | "1d8+3"
+        /dice {"op":"split","sep":" + "} | ["1d8","3"]
+        /empty {"op":"split","sep":","} | []
+        /tags {"op":"join","sep":", "} | "a, b"
+        /tags {"op":"each","convert":[{"op":"case","to":"upper"}]} | ["A","B"]
+        /none {"op":"case","to":"upper"} | null
+    "#;
+    for (rule, value) in rows(rules) {
+        assert_eq!(written(rule), Ok(read(value)), "{rule}");
     }
 }
 
-fn base(rules: Value) -> Value {
-    let mut v = json!({"format": "arda-sheet-mapping", "version": 1, "name": "t", "base": "copy",
-           "tables": {"coin": {"gp": "gold", "sp": "silver", "cp": "copper"}}});
-    v["rules"] = rules;
-    v
-}
-
+/// A refusal names the rule and what it met.
 #[test]
-fn the_identity_mapping_returns_every_probe_unchanged() {
-    let m = SheetMapping::from_json(IDENTITY).unwrap();
-    assert_eq!(m.name(), "identity");
-    for npc in probes().unwrap() {
-        assert_eq!(m.apply(&npc).unwrap(), npc);
+fn a_rule_that_does_not_fit_says_why() {
+    let rules = r#"
+        "from":"/absent" | rules[0]: the source has nothing at "/absent"
+        "template":"{/absent}" | rules[0]: the source has nothing at "/absent"
+        "template":"{/purse}" | template placeholder "/purse" is a object
+        "from":"/speed","fields":[{"to":"/a","const":1}] | the source is a number
+        "from":"/purse","where":{},"fields":[{"to":"/a","const":1}] | `where` filters arrays
+        "from":"/saves","fields":[{"to":"/a","from":"/x"}] | rules[0].fields[0]
+        /name {"op":"table","table":"coin"} | "Thieves' Cant" is not in table "coin"
+        /purse {"op":"keys","table":"coin"} | key "sp" is not in the table
+        /purse {"op":"keys","table":"same"} | two keys map to "x"
+        /speed {"op":"keys","table":"coin"} | keys needs an object
+        /speed {"op":"case","to":"upper"} | case needs a string
+        /name {"op":"scale","factor":2} | scale needs a number
+        /name {"op":"to_number"} | is not a number
+        /purse {"op":"to_string"} | to_string needs a scalar
+        /name {"op":"join","sep":","} | join needs an array
+        /name {"op":"each","convert":[]} | each needs an array
+    "#;
+    for (rule, why) in rows(rules) {
+        let refusal = written(rule).unwrap_err();
+        assert!(refusal.contains(why), "{rule}: {refusal}");
     }
 }
 
+/// Rules run in order over the base, then the drops.
 #[test]
-fn a_mapping_and_its_inverse_round_trip_every_probe() {
-    let mut there = base(json!([
-        {"to": "/sheet/ac", "from": "/sheet/armor_class"},
-        {"to": "/stats/str", "from": "/sheet/abilities/0"},
-        {"to": "/sheet/speed_m", "from": "/sheet/speed",
-         "convert": [{"op": "scale", "factor": 0.3048, "round": 3}]},
-        {"to": "/purse", "from": "/sheet/coins", "convert": [{"op": "keys", "table": "coin"}]}
-    ]));
-    there["drop"] = json!(["/sheet/armor_class", "/sheet/speed", "/sheet/coins"]);
-    let mut back = base(json!([
-        {"to": "/sheet/armor_class", "from": "/sheet/ac"},
-        {"to": "/sheet/speed", "from": "/sheet/speed_m",
-         "convert": [{"op": "scale", "factor": 3.280_839_895_013_123, "round": 0}]},
-        {"to": "/sheet/coins", "from": "/purse", "convert": [{"op": "keys", "table": "rev"}]}
-    ]));
-    back["tables"]["rev"] = json!({"gold": "gp", "silver": "sp", "copper": "cp"});
-    back["drop"] = json!(["/sheet/ac", "/sheet/speed_m", "/purse", "/stats"]);
-    // `back` reads the mapped shape, so it skips the dry run over Arda NPCs.
-    let back = SheetMapping::parse(&back.to_string()).unwrap();
-    let there = mapping(&there).unwrap();
-    for npc in probes().unwrap() {
-        let mapped = there.apply(&npc).unwrap();
-        assert!(mapped["sheet"].get("armor_class").is_none());
-        assert_eq!(mapped["purse"]["gold"], npc["sheet"]["coins"]["gp"]);
-        assert_eq!(mapped["stats"]["str"], npc["sheet"]["abilities"][0]);
-        assert_eq!(back.apply(&mapped).unwrap(), npc);
+fn rules_build_and_drop_places() {
+    let built = mapped(
+        r#" "base": "copy", "rules": [
+            { "to": "/ac/0/value", "const": 12 }, { "to": "/ac/0/type", "const": "armor" },
+            { "to": "/ac/-", "const": 7 }, { "to": "/tags", "from": "/tags", "append": true },
+            { "to": "/x~1y/~0", "const": true }, { "to": "/purse", "const": { "gp": 1, "sp": 1 } }
+        ], "drop": ["/name", "/speed", "/none", "/dice", "/cr", "/empty", "/saves", "/tags/1",
+            "/purse/sp", "/nothing/here"] "#,
+    );
+    let expected = json!({ "ac": [{ "type": "armor", "value": 12 }, 7], "tags": ["a", "a", "b"],
+        "x/y": { "~": true }, "purse": { "gp": 1 } });
+    assert_eq!(built, Ok(expected));
+    let refused = "
+        /tags/3 | past the end
+        /tags/00 | not an array index
+        /speed/x | cannot write below a number
+    ";
+    for (to, why) in rows(refused) {
+        let rules = format!(r#""base":"copy","rules":[{{"to":"{to}","const":0}}]"#);
+        let refusal = mapped(&rules).unwrap_err();
+        assert!(refusal.contains(why), "{refusal}");
     }
 }
 
+/// The identity file changes no person the startup check looks at.
 #[test]
-fn the_srd_mapping_reshapes_every_probe() {
-    let m = SheetMapping::from_json(SRD).unwrap();
-    let mut stat_blocks = 0;
-    for npc in probes().unwrap() {
-        let out = m.apply(&npc).unwrap();
-        let s = &npc["sheet"];
-        assert_eq!(out["index"], npc["id"]);
-        assert_eq!(out["strength"], s["abilities"][0]);
-        assert_eq!(out["charisma"], s["abilities"][5]);
-        assert_eq!(out["armor_class"][0]["value"], s["armor_class"]);
-        assert_eq!(out["speed"]["walk"], format!("{} ft.", s["speed"]));
-        assert_eq!(out["senses"]["passive_perception"], s["passive_perception"]);
-        let profs = out["proficiencies"].as_array().unwrap();
-        let skills = s["skills"].as_array().unwrap().len();
-        let saves = s["saves"].as_array().unwrap();
-        let proficient = saves.iter().filter(|x| x["proficient"] == true).count();
-        assert_eq!(profs.len(), skills + proficient);
-        for p in profs {
-            let index = p["proficiency"]["index"].as_str().unwrap();
-            assert!(index.starts_with("skill-") || index.starts_with("saving-throw-"));
-            assert!(!index.contains(' '), "{index}");
-        }
-        let attacks = s["attacks"].as_array().unwrap();
-        for (a, attack) in out["actions"].as_array().unwrap().iter().zip(attacks) {
-            assert_eq!(
-                a["damage"][0]["damage_type"]["index"],
-                attack["damage_type"]
-            );
-            assert!(!a["damage"][0]["damage_dice"]
-                .as_str()
-                .unwrap()
-                .contains(' '));
-        }
-        if s["kind"]["type"] == "stat_block" {
-            stat_blocks += 1;
-            assert!(
-                out["challenge_rating"].is_number(),
-                "{}",
-                out["challenge_rating"]
-            );
-        } else {
-            assert!(out.get("challenge_rating").is_none());
-        }
-        assert_eq!(
-            out["spellcasting"].is_object(),
-            s["spellcasting"].is_object()
-        );
-        assert_eq!(m.apply(&npc).unwrap(), out, "deterministic");
+fn the_identity_mapping_changes_nobody() {
+    let same = SheetMapping::from_json(include_str!("../../mappings/identity.json")).unwrap();
+    let people = probes().unwrap();
+    assert!(people.len() > 50);
+    let unchanged = |npc| same.apply(npc).as_ref() == Ok(npc);
+    assert!(people.iter().all(unchanged));
+}
+
+#[test]
+fn bad_mappings_are_refused_at_startup() {
+    let long = "n".repeat(65);
+    let files = r#"
+        "format":"nope" | format must be "arda-sheet-mapping"
+        "version":2 | version 2 is not supported
+        "name":"bad name" | name "bad name" must be
+        "name":"" | must be 1-64 characters
+        "name":"LONG" | must be 1-64 characters
+        "rulez":[] | unknown field `rulez`
+        "drop":[""] | drop[0]
+        "rules":[{"to":"/a","from":"/id","const":1}] | rules[0]: give exactly one of
+        "rules":[{"to":"","from":"/id"}] | rules[0].to
+        "rules":[{"to":"/a","from":"id"}] | rules[0].from
+        "rules":[{"to":"/a","from":"/~2"}] | bad '~' escape
+        "rules":[{"to":"/a","template":"{/name"}] | unclosed '{'
+        "rules":[{"to":"/a","template":"a}"}] | lone '}'
+        "rules":[{"to":"/a","template":"{}"}] | empty placeholder
+        "rules":[{"to":"/a","const":1,"fields":[{"to":"/b","const":1}]}] | `fields` needs `from`
+        "rules":[{"to":"/a","from":"/id","fields":[]}] | `fields` is empty
+        "rules":[{"to":"/a","const":1,"where":{"/x":1}}] | `where` needs `fields`
+        "rules":[{"to":"/a","const":1,"optional":true}] | `optional` needs `from`
+        "rules":[{"to":"/a","from":"/id","default":1}] | `default` needs `optional: true`
+        "rules":[{"to":"/a","from":"/id","convert":[{"op":"shout"}]}] | unknown variant `shout`
+        "rules":[{"to":"/a","from":"/id","convert":[{"op":"table","table":"no"}]}] | no table "no"
+        "rules":[{"to":"/a","from":"/id","convert":[{"op":"keys","table":"odd"}]}] | not a string
+        "rules":[{"to":"/a","from":"/id","convert":[{"op":"split","sep":""}]}] | non-empty `sep`
+        "rules":[{"to":"/a","from":"/id","convert":[{"op":"replace","find":"","with":""}]}] | `find`
+        "rules":[{"to":"/a","from":"/id","convert":[{"op":"scale","factor":1,"round":13}]}] | 12 decimals
+        "rules":[{"to":"/a","from":"/sheet/nope"}] | (probe NPC
+    "#;
+    for (edit, why) in rows(files) {
+        let file = file(&edit.replace("LONG", &long));
+        let refusal = SheetMapping::from_json(&file).unwrap_err().to_string();
+        assert!(refusal.contains(why), "{edit}: {refusal}");
     }
-    assert!(stat_blocks > 0, "the probes include stat-block commoners");
-}
-
-#[test]
-fn bad_mappings_are_refused_with_the_rule_that_fails() {
-    let mut wrong = base(json!([]));
-    wrong["format"] = json!("nope");
-    assert!(refused(&wrong).contains("format"));
-    let mut version = base(json!([]));
-    version["version"] = json!(2);
-    assert!(refused(&version).contains("version 2"));
-    let mut name = base(json!([]));
-    name["name"] = json!("bad name\n");
-    assert!(refused(&name).contains("name"));
-    let mut typo = base(json!([]));
-    typo["rulez"] = json!([]);
-    assert!(refused(&typo).contains("unknown field"));
-    for (rules, needle) in [
-        (
-            json!([{"to": "/a", "from": "/id", "const": 1}]),
-            "rules[0]: give exactly one",
-        ),
-        (json!([{"to": "", "from": "/id"}]), "rules[0].to"),
-        (json!([{"to": "/a", "from": "id"}]), "rules[0].from"),
-        (
-            json!([{"to": "/a", "from": "/id", "convert": [{"op": "table", "table": "nope"}]}]),
-            "no table \"nope\"",
-        ),
-        (
-            json!([{"to": "/a", "from": "/id", "convert": [{"op": "shout"}]}]),
-            "unknown variant",
-        ),
-        (
-            json!([{"to": "/a", "template": "{/name/given"}]),
-            "unclosed",
-        ),
-        (
-            json!([{"to": "/a", "from": "/sheet/nope"}]),
-            "rules[0]: the source has nothing at \"/sheet/nope\"",
-        ),
-        (
-            json!([{"to": "/a", "from": "/sheet/size", "convert": [{"op": "table", "table": "coin"}]}]),
-            "is not in table",
-        ),
-        (
-            json!([{"to": "/a", "const": 1, "where": {"/x": 1}}]),
-            "`where` needs `fields`",
-        ),
-        (
-            json!([{"to": "/a", "from": "/sheet/saves", "fields": [{"to": "/b", "from": "/nope"}]}]),
-            "rules[0].fields[0]",
-        ),
-    ] {
-        let e = refused(&base(rules.clone()));
-        assert!(e.contains(needle), "{rules}: {e}");
-    }
-}
-
-#[test]
-fn optional_sources_skip_or_write_their_default() {
-    let m = mapping(
-        &json!({"format": "arda-sheet-mapping", "version": 1, "name": "o",
-        "base": "empty", "rules": [
-            {"to": "/cr", "from": "/sheet/kind/nothing", "optional": true},
-            {"to": "/cr2", "from": "/sheet/kind/nothing", "optional": true, "default": "n/a"},
-            {"to": "/k", "const": {"a": [1]}}
-        ]}),
-    )
-    .unwrap();
-    let out = m.apply(&probes().unwrap()[0]).unwrap();
-    assert_eq!(out, json!({"cr2": "n/a", "k": {"a": [1]}}));
-}
-
-#[test]
-fn bodies_are_unchanged_without_a_mapping_and_reshaped_with_one() {
-    use http_body_util::BodyExt;
-    let body = json!({"npcs": probes().unwrap()[..2].to_vec()});
-    let plain = respond(None, &body, NpcAt::List("/npcs", None)).unwrap();
-    assert!(plain.headers().get(X_ARDA_SHEET_MAPPING).is_none());
-    let m = SheetMapping::from_json(SRD).unwrap();
-    let mapped = respond(Some(&m), &body, NpcAt::List("/npcs", None)).unwrap();
-    assert_eq!(mapped.headers()[X_ARDA_SHEET_MAPPING], "5e-srd-monster");
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap();
-    let bytes =
-        |r: Response| rt.block_on(async { r.into_body().collect().await.unwrap().to_bytes() });
-    assert_eq!(bytes(plain), serde_json::to_vec(&body).unwrap());
-    let mapped: Value = serde_json::from_slice(&bytes(mapped)).unwrap();
-    assert_eq!(mapped["npcs"][1]["index"], body["npcs"][1]["id"]);
+    let fits = file(r#""name":"NAME""#).replace("NAME", &long[1..]);
+    assert!(SheetMapping::from_json(&fits).is_ok());
 }

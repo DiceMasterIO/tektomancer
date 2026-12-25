@@ -52,7 +52,7 @@ pub struct SettlementEconomy {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoadTraffic {
     /// Road id.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub road: u64,
     /// Value carried per year, silver pieces.
     pub value_sp: u64,

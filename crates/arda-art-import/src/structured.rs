@@ -23,13 +23,7 @@ const STEP: usize = 4;
 /// High-pass luminance (luma minus a 4-px wrapping blur), zero mean.
 fn high_pass(img: &Rgba) -> Vec<f32> {
     let (w, h) = (img.width as usize, img.height as usize);
-    let lum: Vec<f32> = img
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| luma(*p))
-        .collect();
+    let lum: Vec<f32> = img.pixels().iter().map(|p| luma(*p)).collect();
     let mut low = lum.clone();
     box_blur(&mut low, w, h, 4, true);
     let hp: Vec<f32> = lum.iter().zip(&low).map(|(a, b)| a - b).collect();
@@ -147,33 +141,4 @@ pub fn register(reference: &Rgba, img: &Rgba) -> (Rgba, Registration) {
             roll: r,
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn bricks(tint: u8) -> Rgba {
-        let mut img = Rgba::new(64, 64);
-        for y in 0..64u32 {
-            for x in 0..64u32 {
-                let row = y / 16;
-                let xo = (x + row % 2 * 8) % 16;
-                let grout = y % 16 < 2 || xo < 2;
-                let v = if grout { 60 } else { 150 + tint };
-                img.set(x, y, [v, v - 20, v - 40, 255]);
-            }
-        }
-        img
-    }
-
-    #[test]
-    fn a_shifted_layout_is_rolled_into_register() {
-        let a = bricks(0);
-        let shifted = roll(&bricks(20), 37, 21);
-        let (fixed, reg) = register(&a, &shifted);
-        assert!(reg.before < MIN_LAYOUT_NCC, "{reg:?}");
-        assert!(reg.after > 0.9, "{reg:?}");
-        assert!(ncc(&high_pass(&a), &high_pass(&fixed), 64, 64, (0, 0)) > 0.9);
-    }
 }

@@ -6,7 +6,8 @@
 //! ungated height change is 1,081,344 mm.
 use crate::noise::value_noise;
 
-const OFFSETS: [(i32, i32); 8] = [
+/// Cells 5 km around one, on the 100 m lattice.
+pub(crate) const OFFSETS: [(i32, i32); 8] = [
     (0, 50),
     (0, -50),
     (50, 0),
@@ -27,9 +28,10 @@ pub(crate) fn raw_delta_mm(seed: u64, abs_x: i32, abs_y: i32) -> i64 {
     23 * broad + 10 * detail
 }
 
-/// Window-independent gate from the absolute-coordinate nearby coarse range, Q16.
+/// Height range of the coarse surface at an absolute cell and 5 km around it,
+/// in mm.
 #[must_use]
-pub(crate) fn relief_gate_q16(
+pub(crate) fn coarse_range_mm(
     abs_x: i32,
     abs_y: i32,
     coarse_here: i32,
@@ -45,8 +47,20 @@ pub(crate) fn relief_gate_q16(
         lo = lo.min(v);
         hi = hi.max(v);
     }
+    hi - lo
+}
+
+/// Window-independent gate from the absolute-coordinate nearby coarse range, Q16.
+#[must_use]
+pub(crate) fn relief_gate_q16(
+    abs_x: i32,
+    abs_y: i32,
+    coarse_here: i32,
+    coarse_at: impl FnMut(i32, i32) -> i32,
+) -> i64 {
     // Exactly the saved local-relief gate: (range_m - 400) / 1600.
-    ((hi - lo - 400_000) * 65_536 / 1_600_000).clamp(0, 65_536)
+    let range = coarse_range_mm(abs_x, abs_y, coarse_here, coarse_at);
+    ((range - 400_000) * 65_536 / 1_600_000).clamp(0, 65_536)
 }
 
 /// Structural height at an absolute cell, based only on global inputs.
@@ -77,92 +91,48 @@ pub(crate) fn sample_height(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn gate_thresholds_and_unclamped_coast_crossing_are_physical() {
-        let at = (2432, 1920);
-        let one_neighbour = |height| {
-            move |x, y| {
-                if (x, y) == (at.0 + 50, at.1) {
-                    height
-                } else {
-                    1_000_000
-                }
-            }
-        };
-        assert_eq!(
-            relief_gate_q16(at.0, at.1, 1_000_000, one_neighbour(1_400_000)),
-            0
-        );
-        assert_eq!(
-            relief_gate_q16(at.0, at.1, 1_000_000, one_neighbour(1_800_000)),
-            16_384
-        );
-        assert_eq!(
-            relief_gate_q16(at.0, at.1, 1_000_000, one_neighbour(3_000_000)),
-            65_536
-        );
-        assert_eq!(
-            sample_height(42, at.0, at.1, 100_000, 1_000_000, one_neighbour(1_400_000)),
-            100_000
-        );
-        let raw = raw_delta_mm(42, at.0, at.1);
-        assert!(raw < -100_000);
-        assert_eq!(
-            i64::from(sample_height(
-                42,
-                at.0,
-                at.1,
-                100_000,
-                1_000_000,
-                one_neighbour(1_800_000)
-            )),
-            100_000 + raw / 4
-        );
-        let crossed = sample_height(42, at.0, at.1, 100_000, 1_000_000, one_neighbour(3_000_000));
-        assert_eq!(i64::from(crossed), 100_000 + raw);
-        assert!(
-            crossed <= 0,
-            "shallow land was incorrectly clamped to shore"
-        );
-    }
 
-    #[test]
-    fn both_nonpositive_inputs_preserve_original_height() {
-        let at = (2432, 1920);
-        let high_range = |x, y| {
-            if (x, y) == (at.0 + 50, at.1) {
-                3_000_000
+    const AT: (i32, i32) = (2432, 1920);
+
+    /// Regional heights of 1 km but for one neighbour 5 km east.
+    fn one_neighbour(height: i32) -> impl Fn(i32, i32) -> i32 {
+        move |x, y| {
+            if (x, y) == (AT.0 + 50, AT.1) {
+                height
             } else {
                 1_000_000
             }
-        };
-        for initial in [-100_000, 0] {
-            assert_eq!(
-                sample_height(42, at.0, at.1, initial, 1_000_000, high_range),
-                initial
-            );
-        }
-        for coarse in [-1_000_000, 0] {
-            assert_eq!(
-                sample_height(42, at.0, at.1, 100_000, coarse, high_range),
-                100_000
-            );
         }
     }
 
     #[test]
-    fn integer_extremes_and_analytical_delta_bound() {
-        for (x, y) in [
-            (0, 0),
-            (-1, -1),
-            (i32::MAX, i32::MIN),
-            (i32::MIN, i32::MAX),
-            (2432, 1920),
-            (3199, 2687),
+    fn structural_relief_is_gated_by_the_regional_range() {
+        let raw = raw_delta_mm(42, AT.0, AT.1);
+        assert!(raw < -100_000);
+        // (neighbour height, gate, share of the raw delta applied)
+        for (height, gate, delta) in [
+            (1_400_000, 0, 0),
+            (1_800_000, 16_384, raw / 4),
+            (3_000_000, 65_536, raw),
         ] {
+            let near = one_neighbour(height);
+            assert_eq!(relief_gate_q16(AT.0, AT.1, 1_000_000, &near), gate);
+            let h = sample_height(42, AT.0, AT.1, 100_000, 1_000_000, &near);
+            assert_eq!(i64::from(h), 100_000 + delta, "{height}");
+        }
+        // Sea stays untouched, whether the sample or the region is sea.
+        for (initial, coarse) in [(-100_000, 1_000_000), (0, 1_000_000), (100_000, 0)] {
+            let h = sample_height(42, AT.0, AT.1, initial, coarse, one_neighbour(3_000_000));
+            assert_eq!(h, initial);
+        }
+    }
+
+    #[test]
+    fn integer_extremes_stay_within_the_delta_bound() {
+        for (x, y) in [(0, 0), (-1, -1), (i32::MAX, i32::MIN), (i32::MIN, i32::MAX)] {
             assert!(raw_delta_mm(42, x, y).abs() <= 1_081_344);
             let max = sample_height(42, x, y, i32::MAX, i32::MAX, |_, _| i32::MIN);
-            assert!((i32::MAX - 1_081_344..=i32::MAX).contains(&max));
+            assert!(max >= i32::MAX - 1_081_344);
             let min = sample_height(42, x, y, i32::MIN, i32::MIN, |_, _| i32::MAX);
             assert_eq!(min, i32::MIN);
         }

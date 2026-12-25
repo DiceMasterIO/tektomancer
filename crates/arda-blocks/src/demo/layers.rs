@@ -9,14 +9,10 @@ use arda_town::TownPlan;
 /// Metres per square (convention I2: 100/64 m).
 const SQUARE_M: f64 = 100.0 / 64.0;
 
-fn err(layer: &'static str) -> impl Fn(String) -> BlocksError {
-    move |message| BlocksError::Overlay { layer, message }
-}
-
 /// The Thornby plan for `seed`.
 pub fn thornby_plan(seed: u64) -> Result<TownPlan, BlocksError> {
     let (site, terrain) = arda_town::samples::thornby();
-    arda_town::generate(&site, &terrain, seed).map_err(|e| err("town")(e.to_string()))
+    arda_town::generate(&site, &terrain, seed).map_err(|e| BlocksError::overlay("town", e))
 }
 
 /// The square holding the plan's market centre, in the demo frame.
@@ -30,18 +26,6 @@ fn metres(x: i64, y: i64) -> [f64; 2] {
     [x as f64 * SQUARE_M, y as f64 * SQUARE_M]
 }
 
-const fn ways_class(c: arda_town::site::RoadClass) -> arda_ways::RoadClass {
-    use arda_town::site::RoadClass as T;
-    use arda_ways::RoadClass as W;
-    match c {
-        T::None => W::None,
-        T::Track => W::Track,
-        T::Road => W::Road,
-        T::Highway => W::Highway,
-        T::Footpath => W::Footpath,
-    }
-}
-
 /// Thornby's entering roads laid by arda-ways over the refined window.
 pub fn ways(ctx: &OverlayCtx<'_>, off: (i64, i64)) -> Result<OverlayLayer, BlocksError> {
     let (_, terrain) = arda_town::samples::thornby();
@@ -52,7 +36,7 @@ pub fn ways(ctx: &OverlayCtx<'_>, off: (i64, i64)) -> Result<OverlayLayer, Block
         .enumerate()
         .map(|(i, r)| arda_ways::Road {
             id: u64::try_from(i + 1).unwrap_or(u64::MAX),
-            class: ways_class(r.class),
+            class: r.class,
             segments: vec![r
                 .points
                 .iter()
@@ -68,7 +52,7 @@ pub fn ways(ctx: &OverlayCtx<'_>, off: (i64, i64)) -> Result<OverlayLayer, Block
     let mut layout = ctx.base.clone();
     let origin = metres(ctx.gsx0 + off.0, ctx.gsy0 + off.1);
     let out = arda_ways::apply_ways(&mut layout, origin, &roads, &[], &flat, ctx.seed)
-        .map_err(|e| err("ways")(e.to_string()))?;
+        .map_err(|e| BlocksError::overlay("ways", e))?;
     let _ = arda_ways::fallback::degrade(&mut layout, ctx.library);
     let owned = out
         .sidecar
@@ -104,7 +88,7 @@ pub fn fields(
         ctx.gsy0 + off.1 - market.1 + vy,
     );
     let win = arda_fields::generate(&s.inputs(), metres(fx, fy), ctx.width, ctx.height, ctx.seed)
-        .map_err(|e| err("fields")(e.to_string()))?;
+        .map_err(|e| BlocksError::overlay("fields", e))?;
     let (layout, _) = arda_fields::degrade::adapt(&win.layout, ctx.library);
     Ok(OverlayLayer {
         layout: relabel(layout, ctx),
@@ -128,7 +112,7 @@ pub fn town(
         w: i64::from(ctx.width),
         h: i64::from(ctx.height),
     };
-    let blk = arda_town::block::generate(plan, win).map_err(|e| err("town")(e.to_string()))?;
+    let blk = arda_town::block::generate(plan, win).map_err(|e| BlocksError::overlay("town", e))?;
     let res = arda_town::block::fallback::resolve(&blk, ctx.library, plan.seed);
     Ok(OverlayLayer {
         layout: relabel(res.layout, ctx),

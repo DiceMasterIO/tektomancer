@@ -21,12 +21,6 @@ pub fn round_i(v: f64) -> i64 {
     v.round() as i64
 }
 
-/// `round(v)` clamped into `i32`.
-#[must_use]
-pub fn round_i32(v: f64) -> i32 {
-    v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
-}
-
 /// `round(v)` clamped into `u8`.
 #[must_use]
 pub fn round_u8(v: f64) -> u8 {
@@ -55,12 +49,6 @@ pub const fn index_of(v: u64, n: usize) -> usize {
 #[must_use]
 pub fn f32_of(v: f64) -> f32 {
     v as f32
-}
-
-/// An `i64` clamped into `i32`.
-#[must_use]
-pub fn clamp_i32(v: i64) -> i32 {
-    v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
 /// An `i64` clamped into `u32`.

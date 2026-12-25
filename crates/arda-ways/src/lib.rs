@@ -30,13 +30,15 @@ pub use input::{
 pub use sidecar::{Feature, Sidecar, SquareRules};
 
 use arda_tactical::TacticalLayout;
+use plan::crossing::CrossingPlan;
+use plan::Plan;
 use serde::Serialize;
 
 /// A resolved crossing, for reports.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CrossingReport {
     /// Crossing id (a JSON string).
-    #[serde(with = "input::id_serde")]
+    #[serde(with = "arda_ids::u64_str")]
     pub id: u64,
     /// Kind.
     pub kind: CrossingKind,
@@ -125,54 +127,56 @@ pub fn apply_ways(
     // Convention I10: the layout carries its world origin in squares.
     layout.origin = Some([win.gx0, win.gy0]);
     let rules = sidecar.to_rules();
-    // Ways and junctions near the window: the report never depends on
-    // roads the window's plan leaves out (`plan::relevant::relevant_roads`).
-    let near = plan.ways.iter().filter(|w| !w.dense.runs.is_empty());
-    let report = WaysReport {
-        ways: u32::try_from(
-            plan.ways
-                .iter()
-                .filter(|w| !w.dense.runs.is_empty())
-                .count(),
-        )
-        .unwrap_or(u32::MAX),
-        crossings: plan
-            .crossings
-            .iter()
-            .map(|c| CrossingReport {
-                id: c.id,
-                kind: c.kind,
-                stone: c.stone,
-                axis: if c.east_west {
-                    "east_west"
-                } else {
-                    "north_south"
-                },
-                water_squares: c.water.1 - c.water.0 + 1,
-                span_squares: c.span.1 - c.span.0 + 1,
-                width_squares: c.rows.1 - c.rows.0 + 1,
-                deck_ft: c.deck_ft,
-            })
-            .collect(),
-        orphans: plan.orphans.iter().map(ToString::to_string).collect(),
-        houses: plan
-            .houses
-            .iter()
-            .map(|h| (h.crossing.to_string(), h.function))
-            .collect(),
-        switchbacks: near.clone().map(|w| w.switchbacks).sum(),
-        over_grade: near.map(|w| w.over_grade).sum(),
-        junctions: u32::try_from(
-            plan.junctions
-                .iter()
-                .filter(|j| win.dist_m(j.at) <= plan::DENSE_MARGIN_M)
-                .count(),
-        )
-        .unwrap_or(u32::MAX),
-    };
     Ok(WaysOutput {
         sidecar,
         rules,
-        report,
+        report: WaysReport::of(&plan),
     })
+}
+
+impl From<&CrossingPlan> for CrossingReport {
+    fn from(c: &CrossingPlan) -> Self {
+        let squares = |(lo, hi): (i64, i64)| hi - lo + 1;
+        Self {
+            id: c.id,
+            kind: c.kind,
+            stone: c.stone,
+            axis: if c.east_west {
+                "east_west"
+            } else {
+                "north_south"
+            },
+            water_squares: squares(c.water),
+            span_squares: squares(c.span),
+            width_squares: squares(c.rows),
+            deck_ft: c.deck_ft,
+        }
+    }
+}
+
+impl WaysReport {
+    /// Counts only the ways and junctions near the window: the report never
+    /// depends on roads the window's plan leaves out
+    /// (`plan::relevant::relevant_roads`).
+    fn of(plan: &Plan) -> Self {
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let near = plan.ways.iter().filter(|w| !w.dense.runs.is_empty());
+        let junctions = plan
+            .junctions
+            .iter()
+            .filter(|j| plan.window.dist_m(j.at) <= plan::DENSE_MARGIN_M);
+        Self {
+            ways: count(near.clone().count()),
+            crossings: plan.crossings.iter().map(CrossingReport::from).collect(),
+            orphans: plan.orphans.iter().map(ToString::to_string).collect(),
+            houses: plan
+                .houses
+                .iter()
+                .map(|h| (h.crossing.to_string(), h.function))
+                .collect(),
+            switchbacks: near.clone().map(|w| w.switchbacks).sum(),
+            over_grade: near.map(|w| w.over_grade).sum(),
+            junctions: count(junctions.count()),
+        }
+    }
 }

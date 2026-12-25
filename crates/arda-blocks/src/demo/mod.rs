@@ -45,12 +45,6 @@ impl DemoOverlays {
         }
     }
 
-    /// The anchor cell.
-    #[must_use]
-    pub const fn anchor(&self) -> [i64; 2] {
-        self.anchor
-    }
-
     /// The Thornby plan for `seed`, generated once per seed.
     fn plan(&self, seed: u64) -> Result<Arc<TownPlan>, BlocksError> {
         let mut guard = self.town.lock().map_err(|_| BlocksError::Poisoned)?;

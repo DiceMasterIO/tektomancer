@@ -5,17 +5,19 @@
 //! Before routing, the same scratch supports a checked connected-ocean flood.
 #![deny(missing_docs)]
 
-mod memory;
+use arda_core::{hydrology::JunctionId, GlobalCell};
+
 mod pass;
-pub use memory::{MemoryError, MemoryPages};
-pub use pass::{resolve_ownership, route_and_own, route_and_own_with};
+pub use pass::route_and_own_with;
 
 const NONE: u32 = u32::MAX;
 const UNSET: u8 = u8::MAX;
 const CLOSED: u8 = 8;
 const MARINE: u8 = 9;
 const EXPORT: u8 = 10;
-const DIRS: [(i32, i32); 8] = [
+/// D8 steps in the bit order shared by receivers and selected saddles;
+/// direction `7 - d` is the reverse of `d`.
+pub const DIRECTIONS: [(i32, i32); 8] = [
     (-1, -1),
     (0, -1),
     (1, -1),
@@ -58,32 +60,77 @@ impl Extent {
             .filter(|&n| n < NONE)
             .map(|_| Self { width, height })
     }
+    /// Modeled columns, at least one.
+    pub fn width(self) -> u32 {
+        self.width
+    }
+    /// Modeled rows, at least one.
+    pub fn height(self) -> u32 {
+        self.height
+    }
     /// Number of actual modeled cells, excluding page padding.
     pub fn cells(self) -> u32 {
         self.width * self.height
+    }
+    /// Whether an ordinal, possibly taken from another extent, is modeled here.
+    pub fn holds(self, at: CellIndex) -> bool {
+        at.0 < self.cells()
+    }
+    /// Every modeled ordinal in canonical row-major order.
+    pub fn indices(self) -> impl Iterator<Item = CellIndex> {
+        (0..self.cells()).map(CellIndex)
     }
     /// Absolute fine-cell coordinates represented by a temporary ordinal.
     pub fn coordinates(self, at: CellIndex) -> (u32, u32) {
         (at.0 % self.width, at.0 / self.width)
     }
+    /// Absolute fine cell represented by a temporary ordinal.
+    pub fn cell(self, at: CellIndex) -> GlobalCell {
+        let (x, y) = self.coordinates(at);
+        GlobalCell { x, y }
+    }
+    /// Whether an absolute cell is modeled.
+    pub fn contains(self, cell: GlobalCell) -> bool {
+        cell.x < self.width && cell.y < self.height
+    }
+    /// Temporary ordinal of an absolute cell, absent outside the rectangle.
+    pub fn index(self, cell: GlobalCell) -> Option<CellIndex> {
+        self.contains(cell)
+            .then(|| CellIndex(cell.y * self.width + cell.x))
+    }
     /// Stable packed coordinate identity, independent of domain-width indexing.
     pub fn anchor_key(self, at: CellIndex) -> u64 {
-        let (x, y) = self.coordinates(at);
-        (u64::from(y) << 32) | u64::from(x)
+        anchor_key(self.cell(at))
     }
-    fn boundary(self, at: CellIndex) -> bool {
-        let (x, y) = self.coordinates(at);
-        x == 0 || y == 0 || x + 1 == self.width || y + 1 == self.height
+    /// Whether a modeled cell lies on the actual outer rim.
+    pub fn on_rim(self, cell: GlobalCell) -> bool {
+        cell.x == 0 || cell.y == 0 || cell.x == self.width - 1 || cell.y == self.height - 1
     }
-    fn neighbor(self, at: CellIndex, dir: usize) -> Option<CellIndex> {
+    /// The neighbor in [`DIRECTIONS`] order, absent outside the rectangle.
+    pub fn neighbor(self, at: CellIndex, direction: usize) -> Option<CellIndex> {
         let (x, y) = self.coordinates(at);
-        let (dx, dy) = DIRS[dir];
-        let x = i64::from(x) + i64::from(dx);
-        let y = i64::from(y) + i64::from(dy);
-        let x = u32::try_from(x).ok()?;
-        let y = u32::try_from(y).ok()?;
-        (x < self.width && y < self.height).then(|| CellIndex(y * self.width + x))
+        let (dx, dy) = DIRECTIONS[direction];
+        self.index(GlobalCell {
+            x: x.checked_add_signed(dx)?,
+            y: y.checked_add_signed(dy)?,
+        })
     }
+    /// The modeled neighbors in [`DIRECTIONS`] order.
+    pub fn neighbors(self, at: CellIndex) -> impl Iterator<Item = CellIndex> {
+        (0..DIRECTIONS.len()).filter_map(move |direction| self.neighbor(at, direction))
+    }
+}
+/// Stable packed `(y, x)` identity of an absolute fine cell.
+pub fn anchor_key(cell: GlobalCell) -> u64 {
+    JunctionId::at(cell).0
+}
+/// The absolute fine cell named by an [`anchor_key`].
+pub fn anchor_cell(key: u64) -> GlobalCell {
+    JunctionId(key).cell()
+}
+/// Whether two different cells share an edge or a corner.
+pub fn adjacent(a: GlobalCell, b: GlobalCell) -> bool {
+    a != b && a.x.abs_diff(b.x) <= 1 && a.y.abs_diff(b.y) <= 1
 }
 /// Terminal receiving account; a marine entry/export remains spatially distinct.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,10 +179,6 @@ impl CellRecord {
     pub fn is_marine(self) -> bool {
         self.flags & 1 != 0
     }
-    /// Exact plateau distance after routing; absent before its plateau is processed.
-    pub fn distance(self) -> Option<u32> {
-        (self.distance != NONE).then_some(self.distance)
-    }
     /// Coordinate ordinal of the eventual terminal receiving account.
     pub fn owner(self) -> Option<CellIndex> {
         (self.owner != NONE).then_some(CellIndex(self.owner))
@@ -149,7 +192,7 @@ impl CellRecord {
             CLOSED => Some(Receiver::Stop(OutletKind::ClosedDepression)),
             MARINE => Some(Receiver::Stop(OutletKind::MarineEntry)),
             EXPORT => extent
-                .boundary(at)
+                .on_rim(extent.cell(at))
                 .then_some(Receiver::Stop(OutletKind::DomainExport)),
             _ => None,
         }
@@ -197,7 +240,8 @@ pub enum Tape {
     Frontier,
 }
 impl Tape {
-    fn slot(self) -> usize {
+    /// Position of this tape in a store's pair.
+    pub(crate) fn slot(self) -> usize {
         match self {
             Self::Component => 0,
             Self::Frontier => 1,
@@ -283,6 +327,3 @@ pub enum RoutingError<E> {
     #[error("invalid physical routing topology")]
     InvalidTopology,
 }
-
-#[cfg(test)]
-mod tests;

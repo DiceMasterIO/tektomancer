@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GazetteerPoint {
     /// The settlement's id (a decimal string).
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub id: u64,
     /// `hamlet`, `village`, `town` or `city`.

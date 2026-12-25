@@ -9,7 +9,8 @@
 //! domains are rotated by unrelated angles so no lattice axis shows, and
 //! every value is a pure function of the seed and the global position.
 
-use crate::fixed::{cos_sin_q14, hash2, isqrt128, round_div, TRIG_ONE};
+use crate::fixed::{cos_sin_q14, hash2, isqrt128, TRIG_ONE};
+use arda_core::fixed::round_ratio;
 
 /// One octave: wavelength, domain rotation (Q14 cos/sin), relative weight
 /// (Q12) and hash stream.
@@ -118,7 +119,7 @@ pub fn detail(
         let (v, dv) = stripes(seed, o, x_um, y_um, (gx, gy), base_slope);
         let d_mm = amp * profile(v, style.rib_q12) / TRIG_ONE;
         // d/ds of A·cos(2π·phase) along the unit cross direction, Q12.
-        let slope = i64::try_from(round_div(
+        let slope = i64::try_from(round_ratio(
             i128::from(amp) * i128::from(dv) * i128::from(TAU_Q12),
             i128::from(o.lambda_um / 1_000) * i128::from(TRIG_ONE),
         ))

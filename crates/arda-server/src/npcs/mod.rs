@@ -20,7 +20,7 @@ pub mod refs;
 
 use crate::error::{ServerError, ServerResult};
 use crate::people::people;
-use crate::routes::{blocking, params, parse, segments, Params, Segments};
+use crate::routes::{blocking, params, segments, value, Params, Segments};
 use crate::sheet_map::NpcAt;
 use crate::AppState;
 use arda_npc::{BuildingId, Npc, SettlementId};
@@ -43,9 +43,7 @@ fn only(q: &BTreeMap<String, String>, allowed: &[&str]) -> ServerResult<()> {
 }
 
 fn limit(q: &BTreeMap<String, String>) -> ServerResult<usize> {
-    let n = q
-        .get("limit")
-        .map_or(Ok(DEFAULT_LIMIT), |t| parse::<usize>("limit", t))?;
+    let n = value(q, "limit")?.unwrap_or(DEFAULT_LIMIT);
     if (1..=MAX_LIMIT).contains(&n) {
         Ok(n)
     } else {
@@ -53,12 +51,6 @@ fn limit(q: &BTreeMap<String, String>) -> ServerResult<usize> {
             "limit must be 1..={MAX_LIMIT}, not {n}"
         )))
     }
-}
-
-fn settlement(q: &BTreeMap<String, String>) -> ServerResult<Option<u64>> {
-    q.get("settlement")
-        .map(|t| parse::<u64>("settlement", t))
-        .transpose()
 }
 
 fn cursor(q: &BTreeMap<String, String>) -> ServerResult<Option<refs::Cursor>> {
@@ -82,7 +74,7 @@ pub fn filter(q: &BTreeMap<String, String>) -> ServerResult<Filter> {
             "cursor",
         ],
     )?;
-    let mut settlement = settlement(q)?;
+    let mut settlement = value(q, "settlement")?;
     let building = q
         .get("building")
         .map(|t| refs::parse_building(t, settlement))
@@ -105,10 +97,7 @@ pub fn filter(q: &BTreeMap<String, String>) -> ServerResult<Filter> {
         settlement,
         building,
         job: q.get("job").cloned(),
-        realm: q
-            .get("realm")
-            .map(|t| parse::<u64>("realm", t))
-            .transpose()?,
+        realm: value(q, "realm")?,
         notable,
         limit: limit(q)?,
         cursor: cursor(q)?,
@@ -138,7 +127,7 @@ async fn building(
     let p = segments(path, 1)?;
     let q = params(query)?;
     only(&q, &["settlement", "limit", "cursor"])?;
-    let (s, b) = refs::parse_building(&p[0], settlement(&q)?)?;
+    let (s, b) = refs::parse_building(&p[0], value(&q, "settlement")?)?;
     let f = Filter {
         settlement: Some(s),
         building: Some((b, link)),
@@ -224,7 +213,7 @@ pub(crate) async fn one(
     let q = params(query)?;
     only(&q, &["settlement"])?;
     let key = refs::parse_npc(&p[0])?;
-    let settlement = settlement(&q)?;
+    let settlement = value(&q, "settlement")?;
     blocking(state, move |s| {
         s.npc_response(&resolve(s, key, settlement)?, NpcAt::Root)
     })

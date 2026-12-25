@@ -11,32 +11,32 @@ pub enum EntityRef {
     /// An input settlement.
     Settlement {
         /// Settlement id.
-        #[serde(with = "crate::ids::str")]
+        #[serde(with = "arda_ids::u64_str")]
         #[cfg_attr(feature = "schema", schemars(with = "String"))]
         id: u64,
     },
     /// An input realm.
     Realm {
         /// Realm id.
-        #[serde(with = "crate::ids::str")]
+        #[serde(with = "arda_ids::u64_str")]
         #[cfg_attr(feature = "schema", schemars(with = "String"))]
         id: u64,
     },
     /// An input road.
     Road {
         /// Road id.
-        #[serde(with = "crate::ids::str")]
+        #[serde(with = "arda_ids::u64_str")]
         #[cfg_attr(feature = "schema", schemars(with = "String"))]
         id: u64,
     },
     /// A building of a settlement.
     Building {
         /// Settlement id.
-        #[serde(with = "crate::ids::str")]
+        #[serde(with = "arda_ids::u64_str")]
         #[cfg_attr(feature = "schema", schemars(with = "String"))]
         settlement: u64,
         /// Building id within the settlement.
-        #[serde(with = "crate::ids::str")]
+        #[serde(with = "arda_ids::u64_str")]
         #[cfg_attr(feature = "schema", schemars(with = "String"))]
         id: u64,
     },

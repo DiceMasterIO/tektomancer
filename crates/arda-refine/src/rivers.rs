@@ -317,6 +317,20 @@ fn hermite(seed: u64, tag: (i64, i64), a: &End, b: &End, pieces: &mut Vec<Piece>
     pieces.push(p);
 }
 
+/// The squares `(x0, x1, y0, y1)` that may lie within `reach` of the segment
+/// of `p` ending at point `i`.
+#[must_use]
+#[allow(clippy::cast_possible_truncation)] // squares fit i64
+pub fn segment_box(p: &Piece, i: usize, reach: f64) -> (i64, i64, i64, i64) {
+    let (a, b) = (p.pts[i - 1], p.pts[i]);
+    (
+        (a.0.min(b.0) - reach).floor() as i64,
+        (a.0.max(b.0) + reach).ceil() as i64,
+        (a.1.min(b.1) - reach).floor() as i64,
+        (a.1.max(b.1) + reach).ceil() as i64,
+    )
+}
+
 /// Signed distance from the square centre `q` (global square units) to the
 /// banks of segment `i - 1 → i` of `p`, and the fraction along it: the one
 /// formula the blocks rasterise water with and [`crate::water`] repeats.
@@ -523,44 +537,5 @@ fn cell_pieces_into(ctx: &Ctx, c: CellKey, out: &mut Vec<Piece>) {
 fn tag_discharge(out: &mut [Piece], from: usize, discharge_milli: u64) {
     for p in out.iter_mut().skip(from) {
         p.discharge_milli = discharge_milli;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crossings_are_symmetric_and_on_the_shared_edge() {
-        let a = CellKey::new(10, 20);
-        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1)] {
-            let b = a.offset(dx, dy);
-            let p = crossing(42, a, b);
-            assert_eq!(p, crossing(42, b, a));
-            if dx == 1 && dy == 0 {
-                assert_eq!(p.0, 11.0 * 64.0);
-                assert!(p.1 >= 20.0 * 64.0 + 16.0 && p.1 <= 20.0 * 64.0 + 48.0);
-            }
-        }
-    }
-
-    #[test]
-    fn thalweg_crossings_lie_on_the_line_between_the_thalwegs() {
-        let (a, b) = (CellKey::new(3, 4), CellKey::new(4, 4));
-        let pa = (3.0 * 64.0 + 40.0, 4.0 * 64.0 + 10.0);
-        let pb = (4.0 * 64.0 + 24.0, 4.0 * 64.0 + 50.0);
-        let x = edge_crossing(42, (a, Some(pa)), (b, Some(pb)));
-        assert_eq!(x, edge_crossing(42, (b, Some(pb)), (a, Some(pa))));
-        assert_eq!(x.0, 4.0 * 64.0);
-        // Halfway from a's thalweg (24 of 48 squares east).
-        assert!(
-            (x.1 - (4.0 * 64.0 + 10.0 + 40.0 * 24.0 / 48.0)).abs() < 1e-9,
-            "{x:?}"
-        );
-        // Without both thalwegs the hashed point stands.
-        assert_eq!(
-            edge_crossing(42, (a, None), (b, Some(pb))),
-            crossing(42, a, b)
-        );
     }
 }

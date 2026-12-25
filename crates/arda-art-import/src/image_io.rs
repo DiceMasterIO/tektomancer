@@ -50,7 +50,7 @@ fn image_err(path: &Path, message: &impl ToString) -> ImportError {
 
 fn read_png(path: &Path) -> ImportResult<RawImage> {
     let rgba = Rgba::read_png(path)?;
-    let has_alpha = rgba.data.as_chunks::<4>().0.iter().any(|p| p[3] < 255);
+    let has_alpha = rgba.pixels().iter().any(|p| p[3] < 255);
     let meta = png_text(path).map(|t| parse_meta(&t)).unwrap_or_default();
     Ok(RawImage {
         rgba,
@@ -171,37 +171,5 @@ fn comfy_graph(graph: &serde_json::Value, meta: &mut GenMeta) {
     }
     if !longest.is_empty() {
         meta.prompt = Some(longest);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn comfy_prompt_graph_yields_prompt_seed_and_model() {
-        let graph = r#"{
-            "3": {"class_type": "KSampler", "inputs": {"seed": 812734, "steps": 4}},
-            "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "flux1-schnell.safetensors"}},
-            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "top-down iron anvil, flat lighting"}},
-            "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "shadow"}}
-        }"#;
-        let meta = parse_meta(&[("prompt".into(), graph.into())]);
-        assert_eq!(meta.seed, Some(812_734));
-        assert_eq!(meta.model.as_deref(), Some("flux1-schnell.safetensors"));
-        assert_eq!(
-            meta.prompt.as_deref(),
-            Some("top-down iron anvil, flat lighting")
-        );
-    }
-
-    #[test]
-    fn a1111_parameters_are_read() {
-        let text =
-            "a barrel, top-down\nNegative prompt: shadow\nSteps: 20, Seed: 42, Model: sdxl_base";
-        let meta = parse_meta(&[("parameters".into(), text.into())]);
-        assert_eq!(meta.seed, Some(42));
-        assert_eq!(meta.model.as_deref(), Some("sdxl_base"));
-        assert_eq!(meta.prompt.as_deref(), Some("a barrel, top-down"));
     }
 }

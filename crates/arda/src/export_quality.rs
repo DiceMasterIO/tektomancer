@@ -1,9 +1,11 @@
 //! High-resolution PNG exports with bounded raster memory and final publication.
 
 use crate::{
+    area_origin,
     atlas::{atlas_terrain, FINE_READER_BYTES},
-    AreaImageScale, ExportError, ImageQuality, MapStyle, World,
+    Area, AreaImageScale, ExportError, ImageQuality, MapStyle, World,
 };
+use arda_core::{ShoreLayer, TerrainFileReader};
 use std::{
     fs::{File, OpenOptions},
     io::{BufWriter, Write},
@@ -27,7 +29,7 @@ pub fn export_area_with_quality(
     out: &Path,
     quality: ImageQuality,
 ) -> Result<PathBuf, ExportError> {
-    export_area_with_quality_and_style(world, ax, ay, out, quality, MapStyle::Classic)
+    export_area_with_overlay(world, ax, ay, out, quality, (MapStyle::Classic, None))
 }
 
 /// Exports an area PNG at a validated resolution and presentation.
@@ -62,28 +64,13 @@ pub fn export_area_with_overlay(
     (style, overlay): (MapStyle, Option<&dyn arda_render::BandOverlay>),
 ) -> Result<PathBuf, ExportError> {
     let area = world.read_area(ax, ay)?;
-    let coordinate = |value| {
-        u32::try_from(value).map_err(|_| arda_render::RenderError::ChannelGeometry {
-            reason: "area origin has a negative global coordinate",
-        })
-    };
-    let origin = arda_core::GlobalCell {
-        x: coordinate(ax)? * 512,
-        y: coordinate(ay)? * 512,
-    };
+    let origin = area_origin(ax, ay)?;
     let scale = if quality.pixels() == 512 {
         AreaImageScale::Preview
     } else {
         AreaImageScale::Custom(quality)
     };
-    let mut fine = match style {
-        MapStyle::Classic => None,
-        MapStyle::Atlas => world.fine_terrain(FINE_READER_BYTES)?,
-    };
-    let shore = match style {
-        MapStyle::Classic => None,
-        MapStyle::Atlas => world.shore()?,
-    };
+    let (mut fine, shore) = atlas_layers(world, style)?;
     let terrain = match style {
         MapStyle::Classic => None,
         MapStyle::Atlas => Some(atlas_terrain(
@@ -124,7 +111,8 @@ pub fn export_overview_with_quality(
     out: &Path,
     quality: ImageQuality,
 ) -> Result<PathBuf, ExportError> {
-    export_overview_with_quality_and_style(world, out, quality, MapStyle::Classic)
+    let plain = (MapStyle::Classic, OverviewLook::default());
+    export_overview_with_overlay(world, out, quality, plain, None)
 }
 
 /// Exports an overview PNG with the selected long edge and presentation.
@@ -138,7 +126,8 @@ pub fn export_overview_with_quality_and_style(
     quality: ImageQuality,
     style: MapStyle,
 ) -> Result<PathBuf, ExportError> {
-    export_overview_with_look(world, out, quality, style, OverviewLook::default())
+    let plain = (style, OverviewLook::default());
+    export_overview_with_overlay(world, out, quality, plain, None)
 }
 
 /// Opt-in looks of an overview render. The default draws exactly what
@@ -204,14 +193,7 @@ pub fn export_overview_with_overlay(
         None
     };
     let (width, height) = quality.overview_dimensions(manifest.areas_wide, manifest.areas_high)?;
-    let mut fine = match style {
-        MapStyle::Classic => None,
-        MapStyle::Atlas => world.fine_terrain(FINE_READER_BYTES)?,
-    };
-    let shore = match style {
-        MapStyle::Classic => None,
-        MapStyle::Atlas => world.shore()?,
-    };
+    let (mut fine, shore) = atlas_layers(world, style)?;
     let path = out.join("overview.png");
     publish_png(&path, |writer| match style {
         MapStyle::Classic => arda_render::write_overview_png_with_overlay(
@@ -234,30 +216,7 @@ pub fn export_overview_with_overlay(
                     fine.as_mut(),
                     shore.as_ref(),
                 )?;
-                let mut channels = arda_render::OverviewChannelContext::new(
-                    at,
-                    manifest.areas_wide,
-                    manifest.areas_high,
-                )?;
-                for y in (at.y - 1).max(0)..=(at.y + 1).min(manifest.areas_high - 1) {
-                    for x in (at.x - 1).max(0)..=(at.x + 1).min(manifest.areas_wide - 1) {
-                        if x == at.x && y == at.y {
-                            channels.add_area(at, area.objects())?;
-                            channels.add_braided(braided_cells(
-                                at,
-                                area.objects(),
-                                area.water(),
-                            ))?;
-                        } else {
-                            let here = arda_core::AreaCoord::new(x, y);
-                            let neighbor = world.read_area_objects(x, y)?;
-                            channels.add_area(here, &neighbor)?;
-                            let water = world.read_area_water(x, y)?;
-                            channels.add_braided(braided_cells(here, &neighbor, water.as_ref()))?;
-                        }
-                    }
-                }
-                let channels = channels.finish()?;
+                let channels = overview_channels(world, at, &area)?;
                 let (cells, _objects) = area.into_render_parts();
                 Ok((cells, terrain, channels))
             };
@@ -293,6 +252,45 @@ pub fn export_overview_with_overlay(
         }
     })?;
     Ok(path)
+}
+
+/// The fine terrain reader and stored shore classes an Atlas export shades
+/// from; a Classic export reads neither.
+fn atlas_layers(
+    world: &World,
+    style: MapStyle,
+) -> Result<(Option<TerrainFileReader<File>>, Option<ShoreLayer>), ExportError> {
+    Ok(match style {
+        MapStyle::Classic => (None, None),
+        MapStyle::Atlas => (world.fine_terrain(FINE_READER_BYTES)?, world.shore()?),
+    })
+}
+
+/// Connected channel geometry of the area at `at` (already loaded) and its
+/// saved neighbours.
+fn overview_channels(
+    world: &World,
+    at: arda_core::AreaCoord,
+    area: &Area,
+) -> Result<arda_render::OverviewChannelContext, ExportError> {
+    let manifest = world.manifest();
+    let mut channels =
+        arda_render::OverviewChannelContext::new(at, manifest.areas_wide, manifest.areas_high)?;
+    for y in (at.y - 1).max(0)..=(at.y + 1).min(manifest.areas_high - 1) {
+        for x in (at.x - 1).max(0)..=(at.x + 1).min(manifest.areas_wide - 1) {
+            if x == at.x && y == at.y {
+                channels.add_area(at, area.objects())?;
+                channels.add_braided(braided_cells(at, area.objects(), area.water()))?;
+            } else {
+                let here = arda_core::AreaCoord::new(x, y);
+                let neighbor = world.read_area_objects(x, y)?;
+                channels.add_area(here, &neighbor)?;
+                let water = world.read_area_water(x, y, &neighbor)?;
+                channels.add_braided(braided_cells(here, &neighbor, water.as_ref()))?;
+            }
+        }
+    }
+    Ok(channels.finish()?)
 }
 
 /// The smooth surface fields of the oblique look, from every saved area.
@@ -378,41 +376,4 @@ fn braided_cells(
             })
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn failed_stream_preserves_previous_export_and_removes_partial_file() {
-        let dir = std::env::temp_dir().join(format!("arda-export-failed-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let path = dir.join("overview.png");
-        std::fs::write(&path, b"previous complete PNG").unwrap();
-        let result = publish_png(&path, |writer| {
-            writer.write_all(b"partial").unwrap();
-            Err(arda_render::RenderError::Png.into())
-        });
-        assert!(result.is_err());
-        assert_eq!(std::fs::read(&path).unwrap(), b"previous complete PNG");
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn completed_stream_replaces_previous_export_without_leaving_temporary_files() {
-        let dir = std::env::temp_dir().join(format!("arda-export-complete-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let path = dir.join("overview.png");
-        std::fs::write(&path, b"previous").unwrap();
-        publish_png(&path, |writer| {
-            writer.write_all(b"complete").unwrap();
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"complete");
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
 }

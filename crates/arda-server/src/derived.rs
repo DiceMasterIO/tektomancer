@@ -2,7 +2,8 @@
 
 use crate::contract::coast::{AreaCoast, KindWindow, HALO_CELLS};
 use arda::Area;
-use arda_core::AREA_CELLS;
+use arda_core::{CellCoord, AREA_CELLS};
+use std::cmp::Reverse;
 use std::sync::Arc;
 
 const SIDE: usize = AREA_CELLS as usize;
@@ -55,26 +56,19 @@ pub fn kind_window(hood: &Neighbourhood) -> KindWindow {
     }
 }
 
-/// Cell → owning river segment. Where courses overlap (confluences), the
-/// highest Strahler order wins, then the lowest segment id.
-#[must_use]
-pub fn river_index(area: &Area) -> Vec<u32> {
-    let rivers = area.rivers();
+/// Per cell, 1 + the index in `items` of the one covering it, 0 when none;
+/// where items overlap, the highest `rank` wins.
+fn cover<T, R: Ord>(
+    items: &[T],
+    cells: impl Fn(&T) -> &[CellCoord],
+    rank: impl Fn(&T) -> R,
+) -> Vec<u32> {
     let mut of = vec![0_u32; SIDE * SIDE];
-    for (n, segment) in rivers.iter().enumerate() {
-        let Ok(tag) = u32::try_from(n + 1) else {
-            break;
-        };
-        for at in &segment.course {
+    for (tag, item) in (1_u32..).zip(items) {
+        for at in cells(item) {
             let slot = &mut of[at.index()];
-            let replace = match slot.checked_sub(1).and_then(|i| rivers.get(i as usize)) {
-                None => true,
-                Some(held) => {
-                    (segment.order, std::cmp::Reverse(segment.id))
-                        > (held.order, std::cmp::Reverse(held.id))
-                }
-            };
-            if replace {
+            let held = slot.checked_sub(1).and_then(|i| items.get(i as usize));
+            if held.is_none_or(|held| rank(item) > rank(held)) {
                 *slot = tag;
             }
         }
@@ -82,27 +76,17 @@ pub fn river_index(area: &Area) -> Vec<u32> {
     of
 }
 
+/// Cell → owning river segment. Where courses overlap (confluences), the
+/// highest Strahler order wins, then the lowest segment id.
+#[must_use]
+pub fn river_index(area: &Area) -> Vec<u32> {
+    cover(area.rivers(), |r| &r.course, |r| (r.order, Reverse(r.id)))
+}
+
 /// Cell → covering lake; the lowest lake id wins on overlap.
 #[must_use]
 pub fn lake_index(area: &Area) -> Vec<u32> {
-    let lakes = area.lakes();
-    let mut of = vec![0_u32; SIDE * SIDE];
-    for (n, lake) in lakes.iter().enumerate() {
-        let Ok(tag) = u32::try_from(n + 1) else {
-            break;
-        };
-        for at in &lake.cells {
-            let slot = &mut of[at.index()];
-            let replace = match slot.checked_sub(1).and_then(|i| lakes.get(i as usize)) {
-                None => true,
-                Some(held) => lake.id < held.id,
-            };
-            if replace {
-                *slot = tag;
-            }
-        }
-    }
-    of
+    cover(area.lakes(), |l| &l.cells, |l| Reverse(l.id))
 }
 
 /// Derives every per-area layer for the centre of `hood`.

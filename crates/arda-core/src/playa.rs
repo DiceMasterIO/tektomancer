@@ -1,7 +1,7 @@
 //! Dry floors of arid endorheic basins (recipe 7, logic/02 §world-water
 //! arid basins): the playa runs stored in `water.bin` layout version 2.
 
-use crate::water::AreaWater;
+use crate::formats::from_u8;
 
 /// Surface of a dry arid-basin floor (recipe 7, logic/02 §world-water arid
 /// basins): the playa around a terminal lake, or the whole floor of a
@@ -16,17 +16,7 @@ pub enum PanKind {
     Mudflat = 1,
 }
 
-impl PanKind {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        match v {
-            0 => Some(Self::SaltCrust),
-            1 => Some(Self::Mudflat),
-            _ => None,
-        }
-    }
-}
+from_u8!(PanKind: SaltCrust, Mudflat);
 
 /// A run of playa cells along one area row: cells `x0..x0 + len` of row `y`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -39,15 +29,4 @@ pub struct PanRun {
     pub len: u16,
     /// Surface.
     pub kind: PanKind,
-}
-
-impl AreaWater {
-    /// The playa surface of local cell `(x, y)`, if any. Lake cells hold
-    /// water, not a pan, whatever lies beneath.
-    #[must_use]
-    pub fn pan_at(&self, x: u16, y: u16) -> Option<PanKind> {
-        let i = self.pans.partition_point(|r| (r.y, r.x0) <= (y, x));
-        let r = self.pans[..i].last()?;
-        (r.y == y && x < r.x0.saturating_add(r.len)).then_some(r.kind)
-    }
 }

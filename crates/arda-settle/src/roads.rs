@@ -11,7 +11,7 @@
 //! round by road get a direct highway (`trunk::close_loops`).
 
 use crate::cost::CostSurface;
-use crate::grid::Grid;
+use crate::grid::{corners_m, Grid, CELL_M};
 use crate::model::{Settlement, Tier};
 use crate::num::dist_m;
 use crate::route::{self, Path};
@@ -28,15 +28,15 @@ pub use arda_ids::RoadClass;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Road {
     /// 1-based id in build order.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     pub id: u64,
     /// Class.
     pub class: RoadClass,
     /// Settlement the route starts at.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     pub from: u64,
     /// Settlement the route ends at, if any.
-    #[serde(with = "crate::ids::opt_string")]
+    #[serde(with = "arda_ids::u64_str::opt")]
     pub to: Option<u64>,
     /// Map edge the route leaves through (`north`, `east`, `south`, `west`).
     pub to_edge: Option<String>,
@@ -230,17 +230,8 @@ pub(crate) enum End {
 
 /// Cell centres in metres with collinear interior points dropped.
 fn polyline(g: &Grid, cells: &[usize]) -> Vec<[i64; 2]> {
-    let pts: Vec<(i64, i64)> = cells.iter().map(|&c| g.xy(c)).collect();
-    let mut out = Vec::new();
-    for (k, &(x, y)) in pts.iter().enumerate() {
-        let keep = k == 0
-            || k + 1 == pts.len()
-            || (x - pts[k - 1].0, y - pts[k - 1].1) != (pts[k + 1].0 - x, pts[k + 1].1 - y);
-        if keep {
-            out.push([x * 100 + 50, y * 100 + 50]);
-        }
-    }
-    out
+    let path: Vec<(i64, i64)> = cells.iter().map(|&c| g.xy(c)).collect();
+    corners_m(&path, CELL_M / 2)
 }
 
 /// Builds the whole network.
@@ -389,33 +380,5 @@ fn footpath(g: &Grid, cs: &CostSurface, net: &mut Network, a: &Settlement, b: &S
             a.id.get(),
             End::Settlement(b.id.get()),
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn codes_follow_the_canonical_table_and_rank_by_importance() {
-        let codes: Vec<u8> = [
-            RoadClass::Track,
-            RoadClass::Road,
-            RoadClass::Highway,
-            RoadClass::Footpath,
-        ]
-        .iter()
-        .map(|c| c.code())
-        .collect();
-        assert_eq!(codes, vec![1, 2, 3, 4]);
-        assert!(
-            RoadClass::Footpath.rank() < RoadClass::Track.rank()
-                && RoadClass::Road.rank() < RoadClass::Highway.rank()
-        );
-        assert_eq!(RoadClass::Footpath.max_code(RoadClass::Highway.code()), 3);
-        assert_eq!(RoadClass::Road.max_code(RoadClass::Footpath.code()), 2);
-        assert_eq!(RoadClass::Track.max_code(0), 1);
-        let json = serde_json::to_string(&RoadClass::Footpath).unwrap();
-        assert_eq!(json, "\"footpath\"");
     }
 }

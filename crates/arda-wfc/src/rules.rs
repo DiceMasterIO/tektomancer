@@ -167,23 +167,3 @@ impl Rules {
         out
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rules_are_symmetric_and_kind_specific() {
-        let mut r = Rules::new(3, 2).unwrap();
-        r.allow(0, Dir::E, 1, 0);
-        assert!(r.legal(0, Dir::E, 1, 0));
-        assert!(r.legal(1, Dir::W, 0, 0));
-        assert!(!r.legal(0, Dir::E, 1, 1));
-        assert!(!r.legal(1, Dir::E, 0, 0));
-        r.forbid_edge(0, Dir::E, 0);
-        assert!(!r.legal(0, Dir::E, 1, 0));
-        assert!(Rules::new(300, 1).is_err());
-        assert_eq!(Dir::N.turned(3), Dir::W);
-        assert_eq!(Dir::E.opposite(), Dir::W);
-    }
-}

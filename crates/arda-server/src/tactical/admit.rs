@@ -1,6 +1,7 @@
-//! Work admission for posted tactical layouts: limits the size checks do
-//! not see (review round 2 #1–#3).
+//! Admission of tactical layouts before a render: their size, the work the
+//! size checks do not see (review round 2 #1–#3), and the library.
 
+use super::Tactical;
 use crate::error::{ServerError, ServerResult};
 use arda_tactical::TacticalLayout;
 
@@ -16,12 +17,39 @@ pub const PLACEMENT_SLACK: u64 = 64;
 /// Lit pixels allowed per output pixel, summed over every free light.
 pub const LIGHT_WORK_PER_PX: u64 = 16;
 
+impl Tactical {
+    /// Checks size limits, then the layout against the library.
+    ///
+    /// # Errors
+    /// [`ServerError::PayloadTooLarge`] or [`ServerError::InvalidLayout`].
+    pub fn admit(&self, layout: &TacticalLayout, ppsq: u32) -> ServerResult<()> {
+        let squares = u64::from(layout.width) * u64::from(layout.height);
+        if squares > self.limits.max_squares {
+            return Err(ServerError::PayloadTooLarge(format!(
+                "{}x{} is {squares} squares; the limit is {}",
+                layout.width, layout.height, self.limits.max_squares
+            )));
+        }
+        let px = squares * u64::from(ppsq) * u64::from(ppsq);
+        if px > self.limits.max_render_px {
+            return Err(ServerError::PayloadTooLarge(format!(
+                "the render would be {px} px at ppsq {ppsq}; the limit is {}",
+                self.limits.max_render_px
+            )));
+        }
+        admit_work(layout, ppsq, px)?;
+        layout
+            .check(&self.library)
+            .map_err(|e| ServerError::InvalidLayout(e.to_string()))
+    }
+}
+
 /// Refuses layouts whose size limits pass but whose work does not: long
 /// names (cache-key and log bytes), unbounded placement counts, lights whose
 /// summed pools cover the image many times over, and positions far off the
 /// map (which overflow the compositor's pixel arithmetic). Refused, never
 /// trimmed (goal-prompt §8).
-pub(super) fn admit_work(layout: &TacticalLayout, ppsq: u32, px: u64) -> ServerResult<()> {
+fn admit_work(layout: &TacticalLayout, ppsq: u32, px: u64) -> ServerResult<()> {
     if layout.name.len() > MAX_NAME_BYTES || layout.name.chars().any(char::is_control) {
         return Err(ServerError::InvalidLayout(format!(
             "layout names are at most {MAX_NAME_BYTES} bytes without control characters"

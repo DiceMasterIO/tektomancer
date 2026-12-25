@@ -34,86 +34,38 @@ pub struct Kit {
     pub body: Rgb,
     /// Joint (quoin or post) colour.
     pub joint: Rgb,
-    /// Block length range as fractions of a square; zero means one beam.
-    pub block: (f32, f32),
     /// Wall height in feet (drop-shadow hint).
     pub height_ft: u16,
 }
 
-const fn kit(
-    name: &'static str,
-    thickness: f32,
-    body: Rgb,
-    joint: Rgb,
-    block: (f32, f32),
-    height_ft: u16,
-) -> Kit {
+const fn kit(name: &'static str, thickness: f32, body: Rgb, joint: Rgb, height_ft: u16) -> Kit {
     Kit {
         name,
         thickness,
         body,
         joint,
-        block,
         height_ft,
     }
 }
 
 /// Every placeholder kit.
 pub const ALL_KITS: [Kit; 8] = [
-    kit(
-        "stone",
-        0.26,
-        [150, 146, 136],
-        [176, 170, 156],
-        (0.14, 0.3),
-        10,
-    ),
-    kit("timber", 0.17, [128, 90, 56], [86, 60, 38], (0.0, 0.0), 9),
-    kit("wattle", 0.14, [156, 124, 78], [100, 72, 46], (0.0, 0.0), 6),
-    kit(
-        "palisade",
-        0.24,
-        [112, 84, 56],
-        [196, 164, 116],
-        (0.0, 0.0),
-        12,
-    ),
-    kit("hedge", 0.36, [72, 106, 46], [72, 106, 46], (0.0, 0.0), 6),
-    kit(
-        "drystone",
-        0.24,
-        [142, 136, 122],
-        [150, 144, 130],
-        (0.0, 0.0),
-        4,
-    ),
-    kit(
-        "city_wall",
-        0.5,
-        [150, 144, 132],
-        [172, 166, 152],
-        (0.12, 0.24),
-        25,
-    ),
+    kit("stone", 0.26, [150, 146, 136], [176, 170, 156], 10),
+    kit("timber", 0.17, [128, 90, 56], [86, 60, 38], 9),
+    kit("wattle", 0.14, [156, 124, 78], [100, 72, 46], 6),
+    kit("palisade", 0.24, [112, 84, 56], [196, 164, 116], 12),
+    kit("hedge", 0.36, [72, 106, 46], [72, 106, 46], 6),
+    kit("drystone", 0.24, [142, 136, 122], [150, 144, 130], 4),
+    kit("city_wall", 0.5, [150, 144, 132], [172, 166, 152], 25),
     // Natural cave rock (arda-dungeon): a thick band of rough dark stone.
-    kit("cave", 0.32, [92, 86, 78], [104, 98, 88], (0.0, 0.0), 12),
+    kit("cave", 0.32, [92, 86, 78], [104, 98, 88], 12),
 ];
 
 /// The two original kits (kept for callers of the first catalogue).
 pub const KITS: [Kit; 2] = [ALL_KITS[0], ALL_KITS[1]];
 
 /// Every role each placeholder kit provides.
-pub const ROLES: [WallRole; 9] = [
-    WallRole::Run,
-    WallRole::Door,
-    WallRole::Window,
-    WallRole::Gate,
-    WallRole::Corner,
-    WallRole::Tee,
-    WallRole::Cross,
-    WallRole::End,
-    WallRole::Post,
-];
+pub const ROLES: [WallRole; 9] = WallRole::ALL;
 
 const DOOR_WOOD: Rgb = [112, 74, 42];
 const IRON: Rgb = [58, 58, 62];

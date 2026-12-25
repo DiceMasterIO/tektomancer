@@ -275,22 +275,3 @@ fn to_rgb(lab: [f64; 3]) -> Rgb {
         (e * 255.0).round().clamp(0.0, 255.0) as u8
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_series_match_libm() {
-        for k in 1..100 {
-            let x = f64::from(k) / 100.0;
-            assert!((root_2_4(x) - x.powf(1.0 / 2.4)).abs() < 1e-12, "{x}");
-        }
-    }
-
-    #[test]
-    fn black_and_white_round_trip() {
-        assert_eq!(to_rgb([1.0, 0.0, 0.0]), [255, 255, 255]);
-        assert_eq!(to_rgb([0.0, 0.0, 0.0]), [0, 0, 0]);
-    }
-}

@@ -42,9 +42,16 @@ fn attrs(lib: &Library, seg: &WallSegment) -> Attrs {
     if kind.opens() {
         // Layouts carry no door state: everything starts closed, and a closed
         // door, gate or secret door is solid.
-        let mut a = closed(kind, seg.kit.clone());
-        a.locked = seg.has_tag(TAG_LOCKED);
-        return a;
+        return Attrs {
+            kind,
+            open: Some(false),
+            blocks_sight: true,
+            blocks_movement: true,
+            blocks_light: true,
+            cover: CoverLevel::Total,
+            kit: seg.kit.clone(),
+            locked: seg.has_tag(TAG_LOCKED),
+        };
     }
     let (sight, movement, cover) = match piece {
         Some(p) => (p.blocks_sight, p.blocks_movement, CoverLevel::from(p.cover)),
@@ -60,19 +67,6 @@ fn attrs(lib: &Library, seg: &WallSegment) -> Attrs {
         blocks_light: seg.blocks_light(lib),
         cover,
         kit: seg.kit.clone(),
-        locked: false,
-    }
-}
-
-fn closed(kind: WallKind, kit: String) -> Attrs {
-    Attrs {
-        kind,
-        open: Some(false),
-        blocks_sight: true,
-        blocks_movement: true,
-        blocks_light: true,
-        cover: CoverLevel::Total,
-        kit,
         locked: false,
     }
 }
@@ -164,25 +158,15 @@ impl Scene {
                 format!("a {:?} cannot open", w.kind),
             ));
         }
-        let a = if open {
-            Attrs {
-                kind: w.kind,
-                open: Some(true),
-                blocks_sight: false,
-                blocks_movement: false,
-                blocks_light: false,
-                cover: CoverLevel::None,
-                kit: String::new(),
-                locked: false,
-            }
+        w.open = Some(open);
+        w.blocks_sight = !open;
+        w.blocks_movement = !open;
+        w.blocks_light = !open;
+        w.cover = if open {
+            CoverLevel::None
         } else {
-            closed(w.kind, String::new())
+            CoverLevel::Total
         };
-        w.open = a.open;
-        w.blocks_sight = a.blocks_sight;
-        w.blocks_movement = a.blocks_movement;
-        w.blocks_light = a.blocks_light;
-        w.cover = a.cover;
         Ok(())
     }
 }

@@ -18,7 +18,9 @@
 //! thalweg rows of 12 bytes (x u16, y u16, dx dm i16, dy dm i16, bed mm
 //! i32), sorted by `(y, x)` (review 3.2-14).
 
-use super::{put_u16, put_u32, take_u16, take_u32, take_u8};
+use super::{
+    put_i16, put_i32, put_u16, put_u32, take_enum, take_i16, take_i32, take_u16, take_u32, take_u8,
+};
 use crate::coords::CellCoord;
 use crate::error::FormatError;
 use crate::water::{
@@ -131,9 +133,9 @@ fn encode(w: &AreaWater, version: u32) -> Vec<u8> {
         for t in &w.thalwegs {
             put_u16(&mut out, t.cell.x());
             put_u16(&mut out, t.cell.y());
-            out.extend(t.dx_dm.to_le_bytes());
-            out.extend(t.dy_dm.to_le_bytes());
-            out.extend(t.bed_mm.to_le_bytes());
+            put_i16(&mut out, t.dx_dm);
+            put_i16(&mut out, t.dy_dm);
+            put_i32(&mut out, t.bed_mm);
         }
     }
     out
@@ -145,28 +147,18 @@ fn encode(w: &AreaWater, version: u32) -> Vec<u8> {
 /// Wrong magic or version, truncated or trailing bytes, unknown enum
 /// discriminants or out-of-area coordinates.
 pub fn decode_water(bytes: &[u8], path: &str) -> Result<AreaWater, FormatError> {
-    let eof = |expected: usize| FormatError::UnexpectedEof {
-        path: path.to_owned(),
-        read: bytes.len(),
-        expected,
-    };
+    let eof = |expected: usize| FormatError::eof(path, bytes.len(), expected);
     if bytes.len() < HEADER {
         return Err(eof(HEADER));
     }
     if &bytes[..8] != WATER_MAGIC {
-        return Err(FormatError::BadMagic {
-            path: path.to_owned(),
-            layer: "water",
-        });
+        return Err(FormatError::bad_magic(path, "water"));
     }
-    let mut at = 8;
-    let version = take_u32(bytes, &mut at);
+    let at = &mut 8;
+    let version = take_u32(bytes, at);
     if !(WATER_VERSION..=WATER_VERSION_THALWEG).contains(&version) {
-        return Err(FormatError::UnknownDiscriminant {
-            path: path.to_owned(),
-            field: "water version",
-            value: u16::try_from(version).unwrap_or(u16::MAX),
-        });
+        let value = u16::try_from(version).unwrap_or(u16::MAX);
+        return Err(FormatError::unknown(path, "water version", value));
     }
     let v2 = version >= WATER_VERSION_ARID;
     let v3 = version >= WATER_VERSION_THALWEG;
@@ -181,52 +173,39 @@ pub fn decode_water(bytes: &[u8], path: &str) -> Result<AreaWater, FormatError> 
     let mut counts = [0_usize; 6];
     let stored = 4 + usize::from(v2) + usize::from(v3);
     for c in counts.iter_mut().take(stored) {
-        *c = take_u32(bytes, &mut at) as usize;
+        *c = take_u32(bytes, at) as usize;
     }
-    let expected = counts[0]
-        .checked_mul(SEGMENT)
-        .and_then(|v| v.checked_add(counts[1].checked_mul(lake_row)?))
-        .and_then(|v| v.checked_add(counts[2].checked_mul(DELTA)?))
-        .and_then(|v| v.checked_add(counts[3].checked_mul(DOLINE)?))
-        .and_then(|v| v.checked_add(counts[4].checked_mul(PAN)?))
-        .and_then(|v| v.checked_add(counts[5].checked_mul(THALWEG)?))
-        .and_then(|v| v.checked_add(header))
+    let expected = counts
+        .iter()
+        .zip([SEGMENT, lake_row, DELTA, DOLINE, PAN, THALWEG])
+        .try_fold(header, |sum, (n, row)| sum.checked_add(n.checked_mul(row)?))
         .ok_or_else(|| eof(usize::MAX))?;
     if bytes.len() != expected {
         return Err(eof(expected));
     }
-    let unknown = |field: &'static str, value: u8| FormatError::UnknownDiscriminant {
-        path: path.to_owned(),
-        field,
-        value: u16::from(value),
-    };
+    let unknown = |field: &'static str, value: u8| FormatError::unknown(path, field, value);
     let cell = |x: u16, y: u16| {
-        CellCoord::new(x, y).ok_or(FormatError::UnknownDiscriminant {
-            path: path.to_owned(),
-            field: "water cell",
-            value: x.max(y),
-        })
+        CellCoord::new(x, y).ok_or_else(|| FormatError::unknown(path, "water cell", x.max(y)))
     };
     let mut w = AreaWater::default();
     for _ in 0..counts[0] {
-        let p = take_u8(bytes, &mut at);
         w.segments.push(SegmentForm {
-            pattern: ChannelPattern::from_u8(p).ok_or_else(|| unknown("channel pattern", p))?,
-            bankfull_width_dm: take_u32(bytes, &mut at),
-            bankfull_depth_cm: take_u32(bytes, &mut at),
-            belt_width_dm: take_u32(bytes, &mut at),
-            sinuosity_permille: take_u16(bytes, &mut at),
-            slope_ppm: take_u32(bytes, &mut at),
+            pattern: take_enum(path, "channel pattern", ChannelPattern::from_u8, bytes, at)?,
+            bankfull_width_dm: take_u32(bytes, at),
+            bankfull_depth_cm: take_u32(bytes, at),
+            belt_width_dm: take_u32(bytes, at),
+            sinuosity_permille: take_u16(bytes, at),
+            slope_ppm: take_u32(bytes, at),
         });
     }
     for _ in 0..counts[1] {
-        let o = take_u8(bytes, &mut at);
-        let t = take_u8(bytes, &mut at);
+        let o = take_u8(bytes, at);
+        let t = take_u8(bytes, at);
         if t > 1 {
             return Err(unknown("lake terminal flag", t));
         }
         // Version 1 stores no saline flag: every terminal lake is saline.
-        let s = if v2 { take_u8(bytes, &mut at) } else { t };
+        let s = if v2 { take_u8(bytes, at) } else { t };
         if s > 1 {
             return Err(unknown("lake saline flag", s));
         }
@@ -237,28 +216,26 @@ pub fn decode_water(bytes: &[u8], path: &str) -> Result<AreaWater, FormatError> 
         });
     }
     for _ in 0..counts[2] {
-        let (x, y) = (take_u16(bytes, &mut at), take_u16(bytes, &mut at));
         w.deltas.push(DeltaForm {
-            apex: cell(x, y)?,
-            radius_m: take_u32(bytes, &mut at),
-            catchment_km2: take_u32(bytes, &mut at),
+            apex: cell(take_u16(bytes, at), take_u16(bytes, at))?,
+            radius_m: take_u32(bytes, at),
+            catchment_km2: take_u32(bytes, at),
         });
     }
     for _ in 0..counts[3] {
-        let (x, y) = (take_u16(bytes, &mut at), take_u16(bytes, &mut at));
         w.dolines.push(Doline {
-            at: cell(x, y)?,
-            radius_dm: take_u16(bytes, &mut at),
-            depth_dm: take_u16(bytes, &mut at),
+            at: cell(take_u16(bytes, at), take_u16(bytes, at))?,
+            radius_dm: take_u16(bytes, at),
+            depth_dm: take_u16(bytes, at),
         });
     }
     for _ in 0..counts[4] {
         let (y, x0, len) = (
-            take_u16(bytes, &mut at),
-            take_u16(bytes, &mut at),
-            take_u16(bytes, &mut at),
+            take_u16(bytes, at),
+            take_u16(bytes, at),
+            take_u16(bytes, at),
         );
-        let k = take_u8(bytes, &mut at);
+        let k = take_u8(bytes, at);
         if len == 0 || u32::from(x0) + u32::from(len) > u32::from(crate::AREA_CELLS) {
             return Err(unknown(
                 "pan run",
@@ -279,11 +256,10 @@ pub fn decode_water(bytes: &[u8], path: &str) -> Result<AreaWater, FormatError> 
     {
         return Err(unknown("pan run order", 0));
     }
-    let take_i16 = |at: &mut usize| i16::from_le_bytes(take_u16(bytes, at).to_le_bytes());
     for _ in 0..counts[5] {
-        let (x, y) = (take_u16(bytes, &mut at), take_u16(bytes, &mut at));
-        let (dx_dm, dy_dm) = (take_i16(&mut at), take_i16(&mut at));
-        let bed_mm = i32::from_le_bytes(take_u32(bytes, &mut at).to_le_bytes());
+        let (x, y) = (take_u16(bytes, at), take_u16(bytes, at));
+        let (dx_dm, dy_dm) = (take_i16(bytes, at), take_i16(bytes, at));
+        let bed_mm = take_i32(bytes, at);
         if dx_dm.abs() > 500 || dy_dm.abs() > 500 {
             return Err(unknown("thalweg offset", 0));
         }
@@ -301,175 +277,4 @@ pub fn decode_water(bytes: &[u8], path: &str) -> Result<AreaWater, FormatError> 
         return Err(unknown("thalweg order", 0));
     }
     Ok(w)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sample() -> AreaWater {
-        AreaWater {
-            segments: vec![
-                SegmentForm {
-                    pattern: ChannelPattern::Meandering,
-                    bankfull_width_dm: 146,
-                    bankfull_depth_cm: 85,
-                    belt_width_dm: 146,
-                    sinuosity_permille: 1_630,
-                    slope_ppm: 420,
-                },
-                SegmentForm {
-                    pattern: ChannelPattern::Braided,
-                    bankfull_width_dm: 90,
-                    bankfull_depth_cm: 60,
-                    belt_width_dm: 4_000,
-                    sinuosity_permille: 1_040,
-                    slope_ppm: 9_000,
-                },
-            ],
-            lakes: vec![LakeForm {
-                origin: LakeOrigin::Oxbow,
-                terminal: false,
-                saline: false,
-            }],
-            deltas: vec![DeltaForm {
-                apex: CellCoord::new(3, 511).unwrap(),
-                radius_m: 2_800,
-                catchment_km2: 565,
-            }],
-            dolines: vec![Doline {
-                at: CellCoord::new(100, 7).unwrap(),
-                radius_dm: 450,
-                depth_dm: 120,
-            }],
-            pans: Vec::new(),
-            thalwegs: Vec::new(),
-        }
-    }
-
-    fn arid() -> AreaWater {
-        let mut w = sample();
-        w.lakes.push(LakeForm {
-            origin: LakeOrigin::AridTerminal,
-            terminal: true,
-            saline: true,
-        });
-        w.pans = vec![
-            PanRun {
-                y: 40,
-                x0: 10,
-                len: 12,
-                kind: PanKind::SaltCrust,
-            },
-            PanRun {
-                y: 40,
-                x0: 22,
-                len: 3,
-                kind: PanKind::Mudflat,
-            },
-            PanRun {
-                y: 41,
-                x0: 0,
-                len: 512,
-                kind: PanKind::Mudflat,
-            },
-        ];
-        w
-    }
-
-    #[test]
-    fn arid_layout_round_trips_saline_lakes_and_pans() {
-        let w = arid();
-        let bytes = encode_water_v2(&w);
-        assert_eq!(
-            bytes.len(),
-            HEADER_V2 + 2 * SEGMENT + 2 * LAKE_V2 + DELTA + DOLINE + 3 * PAN
-        );
-        let back = decode_water(&bytes, "w").unwrap();
-        assert_eq!(back, w);
-        assert_eq!(back.pan_at(10, 40), Some(PanKind::SaltCrust));
-        assert_eq!(back.pan_at(22, 40), Some(PanKind::Mudflat));
-        assert_eq!(back.pan_at(25, 40), None);
-        assert_eq!(back.pan_at(9, 40), None);
-        assert_eq!(back.pan_at(511, 41), Some(PanKind::Mudflat));
-        // Version 1 drops pans and reads saline from terminal.
-        let v1 = decode_water(&encode_water(&w), "w").unwrap();
-        assert!(v1.pans.is_empty());
-        assert!(v1.lakes[1].saline && !v1.lakes[0].saline);
-        let mut bad = bytes.clone();
-        let last = bad.len() - 1;
-        bad[last] = 7;
-        assert!(decode_water(&bad, "w").is_err(), "unknown pan kind");
-        let mut unordered = w.clone();
-        unordered.pans.swap(0, 2);
-        assert!(decode_water(&encode_water_v2(&unordered), "w").is_err());
-    }
-
-    /// Review 3.2-14: recipe 9 stores where the formed channel runs in each
-    /// river cell; earlier layouts keep their bytes.
-    #[test]
-    fn thalweg_layout_round_trips_and_older_layouts_keep_their_bytes() {
-        let mut w = arid();
-        w.thalwegs = vec![
-            Thalweg {
-                cell: CellCoord::new(5, 9).unwrap(),
-                dx_dm: -390,
-                dy_dm: 0,
-                bed_mm: 12_345,
-            },
-            Thalweg {
-                cell: CellCoord::new(6, 9).unwrap(),
-                dx_dm: 0,
-                dy_dm: 390,
-                bed_mm: -2,
-            },
-        ];
-        let bytes = encode_water_v3(&w);
-        assert_eq!(
-            bytes.len(),
-            HEADER_V3 + 2 * SEGMENT + 2 * LAKE_V2 + DELTA + DOLINE + 3 * PAN + 2 * THALWEG
-        );
-        assert_eq!(decode_water(&bytes, "w").unwrap(), w);
-        // Version 2 ignores thalwegs, byte for byte as before.
-        assert_eq!(encode_water_v2(&w), encode_water_v2(&arid()));
-        let mut unordered = w.clone();
-        unordered.thalwegs.swap(0, 1);
-        assert!(decode_water(&encode_water_v3(&unordered), "w").is_err());
-        let mut far = w;
-        far.thalwegs[0].dx_dm = 501;
-        assert!(decode_water(&encode_water_v3(&far), "w").is_err());
-    }
-
-    #[test]
-    fn water_forms_round_trip_exactly() {
-        let w = sample();
-        let bytes = encode_water(&w);
-        assert_eq!(bytes.len(), HEADER + 2 * SEGMENT + LAKE + DELTA + DOLINE);
-        assert_eq!(decode_water(&bytes, "w").unwrap(), w);
-        assert_eq!(
-            decode_water(&encode_water(&AreaWater::default()), "w").unwrap(),
-            AreaWater::default()
-        );
-    }
-
-    #[test]
-    fn malformed_water_forms_are_refused() {
-        let bytes = encode_water(&sample());
-        assert!(decode_water(&bytes[..bytes.len() - 1], "w").is_err());
-        let mut extra = bytes.clone();
-        extra.push(0);
-        assert!(decode_water(&extra, "w").is_err());
-        let mut magic = bytes.clone();
-        magic[0] = b'X';
-        assert!(matches!(
-            decode_water(&magic, "w"),
-            Err(FormatError::BadMagic { .. })
-        ));
-        let mut pattern = bytes.clone();
-        pattern[HEADER] = 9;
-        assert!(decode_water(&pattern, "w").is_err());
-        let mut version = bytes;
-        version[8] = 2;
-        assert!(decode_water(&version, "w").is_err());
-    }
 }

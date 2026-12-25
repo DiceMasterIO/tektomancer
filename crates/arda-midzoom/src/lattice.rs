@@ -7,7 +7,7 @@
 
 use crate::refine::refine_nodes_for;
 use crate::source::FINE_UM;
-use crate::tile::{shade_pixel, MARGIN_NODES};
+use crate::tile::{node_span, shade_pixel};
 use crate::water::WindowWater;
 use crate::world::{ReliefWorld, AREA_UM};
 use crate::MidzoomError;
@@ -62,12 +62,8 @@ pub fn world_lattice(
         at(origin.0, w - 1, world_w) - FINE_FRAME_OFFSET_UM,
         at(origin.1, h - 1, world_h) - FINE_FRAME_OFFSET_UM,
     );
-    let i0 = lx0.div_euclid(s) - MARGIN_NODES;
-    let j0 = ly0.div_euclid(s) - MARGIN_NODES;
-    let nw = usize::try_from(lx1.div_euclid(s) + MARGIN_NODES + 1 - i0)
-        .map_err(|_| MidzoomError::Window("lattice width".into()))?;
-    let nh = usize::try_from(ly1.div_euclid(s) + MARGIN_NODES + 1 - j0)
-        .map_err(|_| MidzoomError::Window("lattice height".into()))?;
+    let (i0, nw) = node_span((lx0, lx1), s, "lattice width")?;
+    let (j0, nh) = node_span((ly0, ly1), s, "lattice height")?;
     let heights = refine_nodes_for(rw.terrain(), (i0, j0, nw, nh), n, 4 * step_um)?;
     // The water geometry relief tiles draw with (logic/17 §water), so the
     // grade's land and water match the tactical map's.

@@ -42,19 +42,6 @@ pub fn water_limit(balance: f64) -> f64 {
     ((balance * 256.0 - f64::from(CANOPY_DRY_Q8)) / f64::from(CANOPY_WET_SPAN_Q8)).clamp(0.0, 1.0)
 }
 
-/// Vegetation potential, Q12: the canopy warmth (`growth_q12`) and water
-/// allow before slope and patchiness.
-#[must_use]
-pub fn veg_potential_q12(growth_q12: i64, moisture_index_q8: i32) -> i64 {
-    growth_q12.clamp(0, ONE) * water_limit_q12(moisture_index_q8) / ONE
-}
-
-/// The `f64` mirror of [`veg_potential_q12`].
-#[must_use]
-pub fn veg_potential(growth: f64, balance: f64) -> f64 {
-    growth.clamp(0.0, 1.0) * water_limit(balance)
-}
-
 /// Bare-rock exposure, Q12, of ground sloping `slope_milli` milli-degrees
 /// under a canopy of `veg_q12` (the world's forest density) and tree growth
 /// `growth_q12`.
@@ -109,33 +96,3 @@ pub const MARSH_WETNESS: (f64, f64) = (0.5, 0.7);
 /// Water balance where ground starts to read arid, and where it is dry
 /// steppe (the refiner's aridity).
 pub const ARID_BALANCE: (f64, f64) = (0.75, 0.35);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn vegetation_holds_soil_on_steeper_ground() {
-        // Open, frost-free ground: half rock at 35°.
-        assert_eq!(rock_q12(35_000, 0, ONE), ONE / 2);
-        // A closed canopy holds soil to 45°.
-        assert_eq!(rock_q12(35_000, ONE, ONE), 0);
-        assert_eq!(rock_q12(45_000, ONE, ONE), ONE / 2);
-        // Above the tree line frost bares it from 27°.
-        assert_eq!(rock_q12(27_000, 0, 0), ONE / 2);
-        assert!((rock(45.0, 1.0, 1.0) - 0.5).abs() < 1e-12);
-        assert!((rock(27.0, 0.0, 0.0) - 0.5).abs() < 1e-12);
-        // World rock cover: open ground from 38°, as before recipe 9.
-        assert!(rock_q12(37_500, 0, ONE) < ROCK_COVER_Q12);
-        assert!(rock_q12(38_500, 0, ONE) >= ROCK_COVER_Q12);
-    }
-
-    #[test]
-    fn potential_needs_both_warmth_and_water() {
-        assert_eq!(veg_potential_q12(ONE, 256), ONE);
-        assert_eq!(veg_potential_q12(0, 768), 0);
-        assert_eq!(veg_potential_q12(ONE, 60), 0);
-        assert!((veg_potential(1.0, 1.0) - 1.0).abs() < 1e-12);
-        assert!((water_limit(0.5) - water_limit_q12(128) as f64 / 4_096.0).abs() < 1e-3);
-    }
-}

@@ -46,7 +46,7 @@ pub struct RosterEntry {
 }
 
 /// The population of one settlement. Full [`Npc`] records are stored for
-/// notables only; any commoner is regenerated on demand with [`crate::npc`].
+/// notables only; any commoner is regenerated on demand with [`fn@crate::npc`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Population {
     /// Settlement.
@@ -138,22 +138,5 @@ impl Population {
         }
         out.sort();
         out
-    }
-
-    /// Head count per job key, in first-seen order.
-    #[must_use]
-    pub fn job_counts(&self) -> Vec<(String, u32)> {
-        let mut counts = vec![0u32; self.job_keys.len()];
-        for r in &self.roster {
-            if let Some(c) = counts.get_mut(usize::from(r.job)) {
-                *c += 1;
-            }
-        }
-        self.job_keys
-            .iter()
-            .cloned()
-            .zip(counts)
-            .filter(|&(_, c)| c > 0)
-            .collect()
     }
 }

@@ -17,7 +17,9 @@
 mod draw;
 
 use crate::error::SceneError;
-use crate::types::{BlockerKind, CoverLevel, Movement, Obscurement, RegionKind, Scene, WallKind};
+use crate::types::{
+    BlockerKind, CoverLevel, Edge, Movement, Obscurement, RegionKind, Scene, Sq, WallKind,
+};
 use arda_tactical::Rgba;
 use draw::Pen;
 
@@ -25,153 +27,210 @@ use draw::Pen;
 ///
 /// # Errors
 /// `ppsq` outside 8–256, or an image too large.
-#[allow(clippy::cast_precision_loss)]
 pub fn scene_debug_image(scene: &Scene, ppsq: u32) -> Result<Rgba, SceneError> {
     if !(8..=256).contains(&ppsq) {
         return Err(SceneError::Options(format!("ppsq {ppsq} is outside 8–256")));
     }
-    let (w, h) = (scene.width, scene.height);
-    let (pw, ph) = (
-        w.checked_mul(ppsq).filter(|v| *v <= 16384),
-        h.checked_mul(ppsq).filter(|v| *v <= 16384),
-    );
-    let (Some(pw), Some(ph)) = (pw, ph) else {
+    let side = |squares: u32| squares.checked_mul(ppsq).filter(|v| *v <= 16384);
+    let (Some(pw), Some(ph)) = (side(scene.width), side(scene.height)) else {
         return Err(SceneError::Options("image larger than 16384 px".into()));
     };
     let mut img = Rgba::filled(pw, ph, [255, 255, 255, 255]);
-    let mut pen = Pen(&mut img);
-    let s = ppsq as f32;
-    let px = |v: u32| v as f32 * s;
-
-    for y in 0..h {
-        for x in 0..w {
-            let i = y as usize * w as usize + x as usize;
-            let m = scene.movement.get(i).copied().unwrap_or_default();
-            let (x0, y0) = (px(x), px(y));
-            pen.rect(x0, y0, x0 + s, y0 + s, fill(m));
-            let e = scene.elevation_ft.get(i).copied().unwrap_or(0);
-            // Higher ground darker brown, lower ground bluer: 4 alpha per foot.
-            let shade = u8::try_from((i32::from(e).abs() * 4).min(160)).unwrap_or(0);
-            let tint = if e >= 0 { [90, 50, 10] } else { [20, 40, 90] };
-            pen.rect(x0, y0, x0 + s, y0 + s, [tint[0], tint[1], tint[2], shade]);
-            if m == Movement::Difficult {
-                hatch(&mut pen, x0, y0, s);
-            }
-            match scene.obscured.get(i) {
-                Some(Obscurement::Light) => pen.rect(x0, y0, x0 + s, y0 + s, [40, 140, 40, 50]),
-                Some(Obscurement::Heavy) => pen.rect(x0, y0, x0 + s, y0 + s, [30, 30, 30, 120]),
-                _ => {}
-            }
-            let pips = match scene.cover.get(i) {
-                Some(CoverLevel::Half) => 1,
-                Some(CoverLevel::ThreeQuarters) => 2,
-                Some(CoverLevel::Total) => 3,
-                _ => 0,
-            };
-            for p in 0..pips {
-                let o = s * (0.08 + 0.16 * p as f32);
-                pen.rect(
-                    x0 + o,
-                    y0 + s * 0.08,
-                    x0 + o + s * 0.12,
-                    y0 + s * 0.2,
-                    [170, 20, 20, 255],
-                );
-            }
-            let climb = scene.climb.get(i).copied().unwrap_or(0);
-            climb_bars(&mut pen, climb, x0, y0, s);
-        }
-    }
-    let t = (s / 32.0).max(1.0);
-    for x in 0..=w {
-        pen.line((px(x), 0.0), (px(x), px(h)), 1.0, [0, 0, 0, 40]);
-    }
-    for y in 0..=h {
-        pen.line((0.0, px(y)), (px(w), px(y)), 1.0, [0, 0, 0, 40]);
-    }
-    for r in &scene.regions {
-        let c = match r.kind {
-            RegionKind::Difficult => [110, 110, 20, 230],
-            RegionKind::ShallowWater => [40, 120, 200, 230],
-            RegionKind::DeepWater => [10, 40, 120, 230],
-        };
-        for ring in &r.rings {
-            let pts: Vec<(f32, f32)> = ring.iter().map(|p| (px(p[0]), px(p[1]))).collect();
-            for k in 0..pts.len() {
-                pen.line(pts[k], pts[(k + 1) % pts.len()], t * 1.5, c);
-            }
-        }
-    }
-    for b in &scene.vision_blockers {
-        let pts: Vec<(f32, f32)> = b.polygon.iter().map(|p| (p[0] * s, p[1] * s)).collect();
-        let (f, e) = match b.kind {
-            BlockerKind::Canopy => ([30, 120, 30, 40], [20, 90, 20, 220]),
-            BlockerKind::Prop => ([120, 40, 160, 60], [100, 20, 140, 230]),
-        };
-        pen.polygon(&pts, f, e, t * 1.5);
-    }
-    for wall in &scene.walls {
-        let (c, th) = match (wall.kind, wall.open) {
-            (WallKind::Wall, _) => ([20, 20, 20, 255], 4.0),
-            (WallKind::Window, _) => ([0, 190, 220, 255], 3.0),
-            (WallKind::Door, Some(true)) => ([40, 180, 40, 255], 3.0),
-            (WallKind::Door, _) => ([140, 80, 20, 255], 4.0),
-            (WallKind::Gate, _) => ([240, 130, 0, 255], 4.0),
-            (WallKind::Secret, _) => ([220, 0, 200, 255], 4.0),
-        };
-        for pair in wall.points.windows(2) {
-            let a = (px(pair[0][0]), px(pair[0][1]));
-            let b = (px(pair[1][0]), px(pair[1][1]));
-            let inset = if wall.kind.opens() { s * 0.12 } else { 0.0 };
-            let (a, b) = shrink(a, b, inset);
-            pen.line(a, b, t * th, c);
-        }
-    }
-    for l in &scene.lights {
-        let c = (l.x * s, l.y * s);
-        pen.circle(
-            c,
-            f32::from(l.bright_ft) / 5.0 * s,
-            t * 2.0,
-            0.0,
-            [230, 190, 0, 230],
-        );
-        pen.circle(
-            c,
-            f32::from(l.dim_ft) / 5.0 * s,
-            t * 1.5,
-            s * 0.3,
-            [230, 120, 0, 200],
-        );
-        pen.disc(c, s * 0.12, [230, 170, 0, 255]);
-    }
-    let hints = &scene.spawn_hints;
-    for q in &hints.open {
-        pen.disc(
-            (px(q.0) + s * 0.5, px(q.1) + s * 0.5),
-            s * 0.06,
-            [90, 90, 90, 200],
-        );
-    }
-    for e in &hints.entrances {
-        for q in &e.squares {
-            let c = (px(q.0) + s * 0.5, px(q.1) + s * 0.5);
-            pen.circle(c, s * 0.22, t * 1.5, 0.0, [0, 150, 140, 255]);
-        }
-    }
-    for x in &hints.exits {
-        let (a, b) = (x.from, x.to);
-        let (mut x0, mut y0, mut x1, mut y1) = (px(a.0), px(a.1), px(b.0) + s, px(b.1) + s);
-        let band = s * 0.15;
-        match x.edge {
-            crate::types::Edge::N => y1 = y0 + band,
-            crate::types::Edge::S => y0 = y1 - band,
-            crate::types::Edge::W => x1 = x0 + band,
-            crate::types::Edge::E => x0 = x1 - band,
-        }
-        pen.rect(x0, y0, x1, y1, [0, 150, 140, 150]);
-    }
+    let mut view = View {
+        scene,
+        pen: Pen(&mut img),
+        s: ppsq as f32,
+    };
+    view.squares();
+    view.grid();
+    view.regions();
+    view.blockers();
+    view.walls();
+    view.lights();
+    view.hints();
     Ok(img)
+}
+
+/// A scene being drawn, one layer per method.
+struct View<'a> {
+    scene: &'a Scene,
+    pen: Pen<'a>,
+    /// Pixels per square.
+    s: f32,
+}
+
+impl View<'_> {
+    /// The pixel of grid line `v`.
+    fn px(&self, v: u32) -> f32 {
+        v as f32 * self.s
+    }
+
+    /// The width of a fine line.
+    fn thin(&self) -> f32 {
+        (self.s / 32.0).max(1.0)
+    }
+
+    /// The centre of a square, in pixels.
+    fn centre(&self, q: Sq) -> (f32, f32) {
+        (self.px(q.0) + self.s * 0.5, self.px(q.1) + self.s * 0.5)
+    }
+
+    /// Movement, elevation, obscurement, cover and climbs per square.
+    fn squares(&mut self) {
+        let (scene, s) = (self.scene, self.s);
+        for y in 0..scene.height {
+            for x in 0..scene.width {
+                let i = y as usize * scene.width as usize + x as usize;
+                let m = scene.movement.get(i).copied().unwrap_or_default();
+                let (x0, y0) = (self.px(x), self.px(y));
+                let pen = &mut self.pen;
+                let mut wash = |c| pen.rect(x0, y0, x0 + s, y0 + s, c);
+                wash(movement_colour(m));
+                let e = scene.elevation_ft.get(i).copied().unwrap_or(0);
+                // Higher ground darker brown, lower ground bluer: 4 alpha per foot.
+                let shade = u8::try_from((i32::from(e).abs() * 4).min(160)).unwrap_or(0);
+                let tint = if e >= 0 { [90, 50, 10] } else { [20, 40, 90] };
+                wash([tint[0], tint[1], tint[2], shade]);
+                if m == Movement::Difficult {
+                    hatch(&mut self.pen, x0, y0, s);
+                }
+                match scene.obscured.get(i) {
+                    Some(Obscurement::Light) => {
+                        self.pen.rect(x0, y0, x0 + s, y0 + s, [40, 140, 40, 50]);
+                    }
+                    Some(Obscurement::Heavy) => {
+                        self.pen.rect(x0, y0, x0 + s, y0 + s, [30, 30, 30, 120]);
+                    }
+                    _ => {}
+                }
+                let pips = match scene.cover.get(i) {
+                    Some(CoverLevel::Half) => 1,
+                    Some(CoverLevel::ThreeQuarters) => 2,
+                    Some(CoverLevel::Total) => 3,
+                    _ => 0,
+                };
+                for p in 0..pips {
+                    let o = s * (0.08 + 0.16 * p as f32);
+                    self.pen.rect(
+                        x0 + o,
+                        y0 + s * 0.08,
+                        x0 + o + s * 0.12,
+                        y0 + s * 0.2,
+                        [170, 20, 20, 255],
+                    );
+                }
+                let climb = scene.climb.get(i).copied().unwrap_or(0);
+                climb_bars(&mut self.pen, climb, x0, y0, s);
+            }
+        }
+    }
+
+    fn grid(&mut self) {
+        let (w, h) = (self.scene.width, self.scene.height);
+        let (right, bottom) = (self.px(w), self.px(h));
+        for x in (0..=w).map(|x| self.px(x)).collect::<Vec<_>>() {
+            self.pen.line((x, 0.0), (x, bottom), 1.0, [0, 0, 0, 40]);
+        }
+        for y in (0..=h).map(|y| self.px(y)).collect::<Vec<_>>() {
+            self.pen.line((0.0, y), (right, y), 1.0, [0, 0, 0, 40]);
+        }
+    }
+
+    fn regions(&mut self) {
+        let t = self.thin() * 1.5;
+        for r in &self.scene.regions {
+            let c = match r.kind {
+                RegionKind::Difficult => [110, 110, 20, 230],
+                RegionKind::ShallowWater => [40, 120, 200, 230],
+                RegionKind::DeepWater => [10, 40, 120, 230],
+            };
+            for ring in &r.rings {
+                let pts: Vec<(f32, f32)> = ring
+                    .iter()
+                    .map(|p| (self.px(p[0]), self.px(p[1])))
+                    .collect();
+                for k in 0..pts.len() {
+                    self.pen.line(pts[k], pts[(k + 1) % pts.len()], t, c);
+                }
+            }
+        }
+    }
+
+    fn blockers(&mut self) {
+        let (s, t) = (self.s, self.thin() * 1.5);
+        for b in &self.scene.vision_blockers {
+            let pts: Vec<(f32, f32)> = b.polygon.iter().map(|p| (p[0] * s, p[1] * s)).collect();
+            let (fill, edge) = match b.kind {
+                BlockerKind::Canopy => ([30, 120, 30, 40], [20, 90, 20, 220]),
+                BlockerKind::Prop => ([120, 40, 160, 60], [100, 20, 140, 230]),
+            };
+            self.pen.polygon(&pts, fill, edge, t);
+        }
+    }
+
+    fn walls(&mut self) {
+        let t = self.thin();
+        for wall in &self.scene.walls {
+            let (c, th) = match (wall.kind, wall.open) {
+                (WallKind::Wall, _) => ([20, 20, 20, 255], 4.0),
+                (WallKind::Window, _) => ([0, 190, 220, 255], 3.0),
+                (WallKind::Door, Some(true)) => ([40, 180, 40, 255], 3.0),
+                (WallKind::Door, _) => ([140, 80, 20, 255], 4.0),
+                (WallKind::Gate, _) => ([240, 130, 0, 255], 4.0),
+                (WallKind::Secret, _) => ([220, 0, 200, 255], 4.0),
+            };
+            let inset = if wall.kind.opens() {
+                self.s * 0.12
+            } else {
+                0.0
+            };
+            for pair in wall.points.windows(2) {
+                let [a, b] = [pair[0], pair[1]].map(|p| (self.px(p[0]), self.px(p[1])));
+                let (a, b) = shrink(a, b, inset);
+                self.pen.line(a, b, t * th, c);
+            }
+        }
+    }
+
+    fn lights(&mut self) {
+        let (s, t) = (self.s, self.thin());
+        for l in &self.scene.lights {
+            let c = (l.x * s, l.y * s);
+            let radius = |ft: u16| f32::from(ft) / 5.0 * s;
+            let (bright, dim) = (radius(l.bright_ft), radius(l.dim_ft));
+            self.pen.circle(c, bright, t * 2.0, 0.0, [230, 190, 0, 230]);
+            self.pen
+                .circle(c, dim, t * 1.5, s * 0.3, [230, 120, 0, 200]);
+            self.pen.disc(c, s * 0.12, [230, 170, 0, 255]);
+        }
+    }
+
+    /// Spawn hints: open squares, entrances and exits.
+    fn hints(&mut self) {
+        let (s, t) = (self.s, self.thin());
+        let hints = &self.scene.spawn_hints;
+        for q in &hints.open {
+            let c = self.centre(*q);
+            self.pen.disc(c, s * 0.06, [90, 90, 90, 200]);
+        }
+        for q in hints.entrances.iter().flat_map(|e| &e.squares) {
+            let c = self.centre(*q);
+            self.pen
+                .circle(c, s * 0.22, t * 1.5, 0.0, [0, 150, 140, 255]);
+        }
+        for x in &hints.exits {
+            let (mut x0, mut y0) = (self.px(x.from.0), self.px(x.from.1));
+            let (mut x1, mut y1) = (self.px(x.to.0) + s, self.px(x.to.1) + s);
+            let band = s * 0.15;
+            match x.edge {
+                Edge::N => y1 = y0 + band,
+                Edge::S => y0 = y1 - band,
+                Edge::W => x1 = x0 + band,
+                Edge::E => x0 = x1 - band,
+            }
+            self.pen.rect(x0, y0, x1, y1, [0, 150, 140, 150]);
+        }
+    }
 }
 
 /// Renders the debug view as PNG bytes.
@@ -179,11 +238,14 @@ pub fn scene_debug_image(scene: &Scene, ppsq: u32) -> Result<Rgba, SceneError> {
 /// # Errors
 /// As [`scene_debug_image`], or PNG encoding failure.
 pub fn scene_debug_png(scene: &Scene, ppsq: u32) -> Result<Vec<u8>, SceneError> {
-    let img = scene_debug_image(scene, ppsq)?;
-    draw::encode_png(&img).map_err(SceneError::Png)
+    let mut out = Vec::new();
+    scene_debug_image(scene, ppsq)?
+        .encode_png(&mut out)
+        .map_err(|e| SceneError::Png(e.to_string()))?;
+    Ok(out)
 }
 
-fn fill(m: Movement) -> [u8; 4] {
+fn movement_colour(m: Movement) -> [u8; 4] {
     match m {
         Movement::Normal => [236, 230, 212, 255],
         Movement::Difficult => [214, 204, 150, 255],

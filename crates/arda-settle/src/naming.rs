@@ -102,7 +102,7 @@ impl<'a> Naming<'a> {
         }
     }
 
-    /// The recipe of the local speech at a cell (what [`Naming::lang_at`]
+    /// The recipe of the local speech at a cell (what `lang_at`
     /// builds), written beside each settlement record for the NPC stage.
     #[must_use]
     pub fn tongue_at(&self, x: i64, y: i64) -> Tongue {
@@ -162,18 +162,17 @@ pub struct Named {
     pub gazetteer: Vec<GazetteerFeature>,
 }
 
-/// Names rivers, peaks, settlements, crossings, passes, realms and regions.
+/// Names rivers, peaks, settlements, crossings (given with their cells),
+/// passes, realms and regions.
 ///
 /// # Errors
 /// [`SettleError::Reserve`] when a raster cannot be allocated.
-#[allow(clippy::too_many_arguments)]
 pub fn name_world(
     g: &Grid,
     seed: u64,
     cultures: &CultureMap,
     settlements: &mut [Settlement],
-    crossings: &mut [Crossing],
-    crossing_cells: &[usize],
+    (crossings, crossing_cells): (&mut [Crossing], &[usize]),
     passes: &mut [Pass],
     realms: &mut [Realm],
 ) -> Result<Named, SettleError> {

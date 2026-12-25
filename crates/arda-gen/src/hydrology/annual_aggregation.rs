@@ -49,13 +49,8 @@ pub struct CellBudget {
     pub runoff: Litres,
 }
 
-/// Sums monthly evaporation; evaluating evaporation at annual mean temperature is not equivalent.
-#[must_use]
-pub fn cell_budget(rain: RainfallMm, evaporation_um: &[u32; 12]) -> CellBudget {
-    cell_budget_with(RunoffModel::HalfRain, rain, evaporation_um)
-}
-
-/// [`cell_budget`] with the land loss of `model` (recipe 9: Budyko).
+/// Sums monthly evaporation, with the land loss of `model` (recipe 9: Budyko);
+/// evaluating evaporation at annual mean temperature is not equivalent.
 #[must_use]
 pub fn cell_budget_with(
     model: RunoffModel,
@@ -76,8 +71,6 @@ pub fn cell_budget_with(
 /// Nonbasin terrestrial sources pass directly to their actual exterior destination.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct DirectSource {
-    /// Number of nonmarine contributing cells.
-    pub cells: u32,
     /// Annual precipitation.
     pub precipitation: Litres,
     /// Annual effective land loss.
@@ -126,10 +119,6 @@ fn add(a: u128, b: u128) -> Result<u128> {
         .ok_or(AggregationError::Overflow)
 }
 fn source_add(source: &mut DirectSource, b: CellBudget) -> Result<()> {
-    source.cells = source
-        .cells
-        .checked_add(1)
-        .ok_or(AggregationError::Overflow)?;
     source.precipitation.0 = add(source.precipitation.0, b.precipitation.0)?;
     source.land_loss.0 = add(source.land_loss.0, b.land_loss.0)?;
     source.runoff.0 = add(source.runoff.0, b.runoff.0)?;
@@ -143,16 +132,10 @@ pub struct Aggregation {
     pub nodes: Vec<AnnualNode>,
     /// Ordered by node, physical bed and immutable owner.
     pub bands: Vec<AnnualBand>,
-    /// Full catchment cell counts, parallel to nodes; internal nodes remain zero.
-    pub catchment_cells: Vec<u32>,
     /// Direct terrestrial ocean export.
     pub sea: DirectSource,
     /// Direct terrestrial domain export.
     pub domain: DirectSource,
-    /// Connected marine cells omitted from terrestrial sources.
-    pub marine_cells: u32,
-    /// Counted node, cell, ancestor and final-band operations.
-    pub operations: u64,
 }
 
 /// Owns only admitted summaries and grouped bands; it never stores an annual fine-cell array.
@@ -160,11 +143,9 @@ pub struct Aggregator {
     extent: Extent,
     nodes: Vec<AnnualNode>,
     parents: Vec<Option<usize>>,
-    counts: Vec<u32>,
     bands: BTreeMap<(usize, i32, BasinId), AnnualBand>,
     sea: DirectSource,
     domain: DirectSource,
-    marine: u32,
     next: u32,
     operations: u64,
     limits: AggregationLimits,
@@ -252,17 +233,14 @@ impl Aggregator {
             {
                 return Err(AggregationError::Invalid("child count"));
             }
-            counts[i] = 0;
         }
         Ok(Self {
             extent,
             nodes,
             parents,
-            counts,
             bands: BTreeMap::new(),
             sea: DirectSource::default(),
             domain: DirectSource::default(),
-            marine: 0,
             next: 0,
             operations,
             limits,
@@ -301,7 +279,7 @@ impl Aggregator {
         self.tick()?;
         let index = super::routing::CellIndex::new(self.next, self.extent)
             .ok_or(AggregationError::Invalid("too many cells"))?;
-        if self.extent.coordinates(index) != (cell.at.x, cell.at.y) {
+        if self.extent.cell(index) != cell.at {
             return Err(AggregationError::Invalid("cell order or coverage"));
         }
         self.next += 1;
@@ -309,10 +287,6 @@ impl Aggregator {
             if cell.bed.raw() > 0 {
                 return Err(AggregationError::Invalid("positive marine bed"));
             }
-            self.marine = self
-                .marine
-                .checked_add(1)
-                .ok_or(AggregationError::Overflow)?;
             return Ok(());
         }
         let b = cell_budget_with(self.runoff, cell.rain, &cell.evaporation_um);
@@ -337,9 +311,6 @@ impl Aggregator {
         n.local_precipitation.0 = add(n.local_precipitation.0, b.precipitation.0)?;
         n.local_land_loss.0 = add(n.local_land_loss.0, b.land_loss.0)?;
         n.local_runoff.0 = add(n.local_runoff.0, b.runoff.0)?;
-        self.counts[leaf] = self.counts[leaf]
-            .checked_add(1)
-            .ok_or(AggregationError::Overflow)?;
         let mut node = leaf;
         let mut steps = 0;
         loop {
@@ -421,10 +392,8 @@ impl Aggregator {
         let mut rows = self.bands.into_iter().peekable();
         for (i, node) in self.nodes.iter_mut().enumerate() {
             let start = bands.len();
-            while rows.peek().is_some_and(|((owner, _, _), _)| *owner == i) {
-                if let Some((_, band)) = rows.next() {
-                    bands.push(band);
-                }
+            while let Some((_, band)) = rows.next_if(|((node, _, _), _)| *node == i) {
+                bands.push(band);
             }
             node.bands = start..bands.len();
         }
@@ -434,15 +403,15 @@ impl Aggregator {
         Ok(Aggregation {
             nodes: self.nodes,
             bands,
-            catchment_cells: self.counts,
             sea: self.sea,
             domain: self.domain,
-            marine_cells: self.marine,
-            operations: self.operations,
         })
     }
 }
 
 #[cfg(test)]
-#[path = "annual_aggregation_tests.rs"]
-mod tests;
+#[test]
+fn a_sum_stops_at_the_annual_bound() {
+    assert_eq!(add(MAX_ANNUAL - 1, 1), Ok(MAX_ANNUAL));
+    assert_eq!(add(MAX_ANNUAL, 1), Err(AggregationError::Overflow));
+}

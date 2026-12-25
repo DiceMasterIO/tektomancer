@@ -1,0 +1,71 @@
+200 application/json GET /v1/npc/12901117751307732419  9ab06cfa70515b5b7120a0a8d7e7b9a203d58521e61ba2df6b014edd0fe629d5
+200 application/json GET /v1/npc/12901117751307732419?settlement=46  9ab06cfa70515b5b7120a0a8d7e7b9a203d58521e61ba2df6b014edd0fe629d5
+404 not_found GET /v1/npc/12901117751307732419?settlement=47  c536e778b64cf278b08497a902fba2de1e1524eb0eb99bf7ca8937902b7016d3
+400 bad_request GET /v1/npc/12901117751307732419?town=46  17924cae7c334ee3ce14f97ae762242c84b590274bc32b4c6a9b096377cad459
+200 application/json GET /v1/npc/46.7.0  9ab06cfa70515b5b7120a0a8d7e7b9a203d58521e61ba2df6b014edd0fe629d5
+200 application/json GET /v1/npc/46.24.5  9d8ab57eb398c35eb9fdc13e3d56d87c73c629bda93c855456849b4c7a587214
+404 not_found GET /v1/npc/46.24.6  08de7f2212fbfa8e3265c0d84c524df86f675c1b16d255a0b31bb74ec19db381
+200 application/json GET /v1/npc/46.24.5?settlement=46  9d8ab57eb398c35eb9fdc13e3d56d87c73c629bda93c855456849b4c7a587214
+400 bad_request GET /v1/npc/46.24.5?settlement=47  6428b9c316ea10d5590bc06ce778e2a78d0c1fd428a56a743cb56cef583f9eb7
+404 not_found GET /v1/npc/46.999999.0  fc9ddf70d4bb75634886078dfdcd4fc0e990d635eb872406170031b45880e554
+404 not_found GET /v1/npc/718.1.0  4cbf31e1225279e3c811449ed8836423f086bc31ee60639baae1a7b258ac7d62
+400 bad_request GET /v1/npc/46.x.0  cef57ed22bb80d338863f60cbe2dcdd8fc4b8d02a0bb333df91bcb1b4aadac73
+400 bad_request GET /v1/npc/46.1  57623a48aeb170a447c3a9a89c1f0afdc5324d87508b395d6eb80002d5b9dd7b
+400 bad_request GET /v1/npc/46..1  5d5a877e91ec7e6babb38e9427b0c7ed656727087dd35ca54052c675605b2816
+400 bad_request GET /v1/npc/46.1.0.0  9f659986e56474244cdca9e1bf5ab2f48c56dc336699dc9b7d35b7e0fcfb8f3c
+400 bad_request GET /v1/npc/46.1.4294967296  25a272cb679d8a51624679c5993a32bcf0443fc9abdb9dac4f8050f233cbedb9
+404 not_found GET /v1/npc/12345  38d8aa5536a24364bea7b0f95c7620f11c6f5b0381fdc47d9b7b6b8bd310b695
+200 application/json GET /v1/npcs?settlement=638&limit=11  1fefdc95847dd30293f71225862b7549ad0646180f5d513af890341870189095
+200 application/json GET /v1/npcs?settlement=638&limit=12  a0732d37ce28fb15bc639017bd3a3bf34edb233865155fac901244429f8ba176
+200 application/json GET /v1/npcs?settlement=638&cursor=638.11  a55ecb6013d21a265f33faeeff5435ebae4eeb6f3b431e95048e813ede407973
+200 application/json GET /v1/npcs?settlement=638&cursor=638.12  2c59e245a8632d2164ae16cc6a4c3e75ea8d8571bf10f8c65512fd9e7448d526
+400 bad_request GET /v1/npcs?settlement=638&cursor=1.0  e7b643ee7d6d79734c39f086feed565ea1c57e16451c3e1495afb371bb70d43f
+200 application/json GET /v1/npcs?settlement=638&realm=9  0b6c2afdf9df8cf4b1845144f13f426e97974bbeb7dca8eab26f58b4f5d8c955
+200 application/json GET /v1/npcs?settlement=638&notable=0&job=herder  c566c2575286b9b34364d4768debb5cc5fec245fb53bbc151881d83aaf7797f6
+200 application/json GET /v1/npcs?settlement=638&notable=true  ffd265da7d30ec6bc7cc7d7d49b5ca0457330fd79c9533006bb013514d99a12f
+200 application/json GET /v1/npcs?building=46.7&limit=200  b7be8e2e87f235faa44cee1355fdb4c1dae26852faa151c6afd7f5f911bf1397
+200 application/json GET /v1/npcs?settlement=46&building=7&limit=1  232818d65051a47791700e690a22b7d840b38eb9b04936d2bbc4815aa9387885
+200 application/json GET /v1/npcs?realm=2&notable=1&limit=1&cursor=10.0  ded8389cd18d56eab4cfab02e64621b4bdebd86bc0b4f13a32b20551d152c25b
+200 application/json GET /v1/npcs?job=astronaut&cursor=10.0  fcef63d68196371851a210948a28105b333868fc644e54b2992f1ffa3c6c3e45
+200 application/json GET /v1/npcs?job=astronaut&cursor=703.0  f241326894ea6fa9b3d8feeb2fb1a15379ba91a5231cb2e6e4705d35b4bc1127
+404 not_found GET /v1/npcs?settlement=718  4cbf31e1225279e3c811449ed8836423f086bc31ee60639baae1a7b258ac7d62
+400 bad_request GET /v1/npcs?limit=0  997aca14da8bfef82ef1a633515c1297da0e8ccaefdf178bd623495e75610ca8
+400 bad_request GET /v1/npcs?limit=201  ea0729345ff9abd248aeb76a084446a758de3726658869b8a748f98dfeb2c3c9
+400 bad_request GET /v1/npcs?notable=maybe  c84a83cd1debf7cf06783ff47002dbc5cd27026724d402a943f63853ab5ecd3c
+400 bad_request GET /v1/npcs?building=5  ae40e4000d4d7c39a8c37cb52d5e97b40c5b4139a0f4cce95527fed759b1db5a
+400 bad_request GET /v1/npcs?colour=red  8fa6d78125777e479a8709dcffc86d04313aaa3a2fea174759c4a0ec1ea2f95d
+400 bad_request GET /v1/npcs?cursor=7  57c09768a0fa023c709393b33e53e35d7ffa6d5368864031b1f6b009591387ee
+400 bad_request GET /v1/npcs?cursor=a.1  8778e2facfd7e07a3ceab199c7614c58e7c9ba797ecc23879fe77b202ed9ffae
+200 application/json GET /v1/buildings/46.24/residents  14074f8936fac80f50b51c91f63bc53048ee4d0a5a312b53add9d37ad496f68f
+200 application/json GET /v1/buildings/46.24/residents?limit=5  ef80a03a4b88ddad03099bc1c9150758a9c2019a7e1a9e06b921e20036bb6175
+200 application/json GET /v1/buildings/24/residents?settlement=46&cursor=46.0&limit=1  fa0b6a81175a23ee338e0c837ce9b1ba0b4bfdd7eb07c7c41fea2ed57e2c881c
+200 application/json GET /v1/buildings/46.7/workers?limit=200  b7be8e2e87f235faa44cee1355fdb4c1dae26852faa151c6afd7f5f911bf1397
+200 application/json GET /v1/buildings/46.24/workers  c928b188934aabcc607e20d8f8c64b920a787cd4771d9bb16de1aa4e445b56a7
+400 bad_request GET /v1/buildings/46.24/residents?settlement=47  27a094339ef113479f4e6eff92b15758512926db42f67c14e2224b54934de4ba
+400 bad_request GET /v1/buildings/46.24/residents?job=x  c14d0a2230c0df24104ed7481c48560bd2c3ed080e7be6a002dcc80bf303a298
+404 not_found GET /v1/buildings/46.999999/residents  7b5f99581e847b9d222a66f869bd92df305b67458a3cb903f4b03238b3f1c86f
+404 not_found GET /v1/buildings/46.999999/workers  7b5f99581e847b9d222a66f869bd92df305b67458a3cb903f4b03238b3f1c86f
+400 bad_request GET /v1/buildings/24/residents  96bbfa3532290fbee248401f98fded5bbab6f60b4eb201938c79f11abc139cc0
+400 bad_request GET /v1/buildings/46.x/residents  9b94f9f6b75bab5454b1166cd8e6bc145bf61a626f81a3bb9dd33740913075e6
+200 application/json GET /v1/npc/demo  beacf5d0a1b865f0cd28945b30e1f34503616dbdb7f86bf0d512a314cae51190
+404 not_found GET /v1/npc/demo/12345  1b907faf065fd3dde6c19a346fc1e6dc8d7b62b107e1d7f6511ab08ada33969d
+400 bad_request GET /v1/npc/demo/7.1.0  6b8793d62294b40b32b468871803a7995b37cc3e09b21a8383d03b73bfde76de
+200 application/json POST /v1/npc/generate {}  34c967b7a177d25ec447800320b3cf0171d46a2bc912626149c27bc857e295ca
+200 application/json POST /v1/npc/generate {"job":"smith","ancestry":"dwarf","seed":"7"}  ff384f5896df0e063d76dfc75e5014bd337bd0740994cd4d8185d6557871a8b9
+200 application/json POST /v1/npc/generate {"office":"reeve","notable":true,"sex":"female"}  d15a68694fab4bb2bc4b95aa4812de824a0c0019189252b45ab4d8bd31d6434f
+200 application/json POST /v1/npc/generate {"rank":"gentry","tier":"town","culture":"coastal"}  ec0ddbb29100f0a21df2fc60cc843ba9f3f00d92a7b7b545e7811013a0e1e3a4
+200 application/json POST /v1/npc/generate {"settlement_id":"1","job":"farmer"}  fb565d2044ed65e4766309eee1dd4c1e1fbe93be6328c7eb2f59dde45ff51771
+404 not_found POST /v1/npc/generate {"settlement_id":"718"}  4cbf31e1225279e3c811449ed8836423f086bc31ee60639baae1a7b258ac7d62
+400 bad_request POST /v1/npc/generate {"settlement_id":"x"}  cba03d897c6aa6991c2c8ab08715a8c492d7f13bf03932d2cb8b5d74af81eca9
+400 bad_request POST /v1/npc/generate {"seed":"-1"}  0eaade35e8c12900d5155b6dc559974aa14f8c92055c6b673aff695eca860b5f
+400 bad_request POST /v1/npc/generate {"seed":7}  460471b4c69673a7abc07e6e75dd40549a6301a02b8512cc1e362d95645bec9f
+400 bad_request POST /v1/npc/generate {"colour":"red"}  ea508a7162dfcd6093f83ba39dc83b1ff149ad618e89ee7b5f84640ffa921a12
+400 bad_request POST /v1/npc/generate {"job":"astronaut"}  a9531a716a3a8ce5503b248a0b0f8eebfcb9af6053027ced83e236c0fd0d35e8
+422 unsatisfiable POST /v1/npc/generate {"job":"farmhand","notable":true}  a5c49b4a056f4d90262703d8ed037b26859660b1e730c8506ef01bcda80d8722
+200 application/json POST /v1/npc/population @market-town  a52fbe2325302b33444d7ec403e33a6613be1ee2848d3fd5e171f1cf7702152c
+400 bad_request POST /v1/npc/population @market-town /world_seed "-1"  43086c7b9ebb266ad4b68267f8f7a90169495c22250d2936b8b12e6d786203dc
+400 bad_request POST /v1/npc/population @market-town /settlement/population 50000  24eda75dadb6d7eced0cf755d08b188f0f67f5d9dc6fff9a185d77bf39cd6e9a
+413 payload_too_large POST /v1/npc/population @market-town /settlement/population 50001  ee891dcb13b8b13a0ff19b984966182a475d9bcf91b7de6aec53590da2a7d15b
+400 bad_request POST /v1/npc/population @inn*20000  48d15244449ca631d627558fe79858ec61fca883d8b2d1d649a83c6e154c9836
+413 payload_too_large POST /v1/npc/population @inn*20001  2941d32b76973f7ef101bc0ce1f48a1ea0c90635373deaab4263bdf4d5bfa51c
+400 bad_request POST /v1/npc/population {"world_seed":1}  a663aa5f97d096cb663ef9242362fd5b861f9eb3aca08b1f9128731d5539db8a

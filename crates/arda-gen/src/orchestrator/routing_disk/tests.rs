@@ -1,205 +1,131 @@
-use super::super::routing::{route_and_own, Limits, MemoryPages};
 use super::*;
-struct Temp(PathBuf);
-impl Temp {
-    fn new() -> Self {
-        use std::sync::atomic::{AtomicU32, Ordering};
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "arda-routing-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-fn limits(e: Extent, cache_pages: u64) -> DiskLimits {
-    DiskLimits {
-        cache_bytes: (cache_pages + 1) * CACHE_CHARGE,
-        scratch_bytes: DiskRoutingStore::scratch_required(e),
-        io_bytes: 1_000_000_000,
-        io_operations: 1_000_000,
-    }
+use crate::orchestrator::tests::fixtures::{flipped, refusal};
+use crate::temp::Temp;
+use std::fs;
+
+/// 900 cells: three full pages and 132 records of a fourth.
+fn extent() -> Extent {
+    Extent::new(300, 3).unwrap()
 }
 
-#[test]
-fn one_page_cache_and_larger_cache_match_memory_and_persist_identical_records() {
-    let extent = Extent::new(17, 35).unwrap();
-    let heights: Vec<i32> = (0..extent.cells())
-        .map(|i| if i == 593 { 0 } else { 100 })
-        .collect();
-    let marine = vec![false; heights.len()];
-    let mut memory = MemoryPages::new(extent, &heights, &marine, 1_000_000).unwrap();
-    route_and_own(&mut memory, Limits::for_extent(extent)).unwrap();
-    let mut outputs = Vec::new();
-    for capacity in [1, 8] {
-        let temp = Temp::new();
-        let mut disk = DiskRoutingStore::create(
-            &temp.0,
-            extent,
-            heights.iter().map(|&h| CellRecord::prepared(h, false)),
-            limits(extent, capacity),
-        )
-        .unwrap();
-        route_and_own(&mut disk, Limits::for_extent(extent)).unwrap();
-        for raw in 0..extent.cells() {
-            let i = CellIndex::new(raw, extent).unwrap();
-            assert_eq!(disk.read(i).unwrap(), memory.read(i).unwrap());
-        }
-        disk.flush().unwrap();
-        let bytes = std::fs::read(disk.records_path()).unwrap();
-        for page in 0..heights.len().div_ceil(PAGE_CELLS) {
-            assert_eq!(
-                &bytes[32 + page * 4096..32 + (page + 1) * 4096],
-                &memory.encode_page(page).unwrap()
-            );
-        }
-        outputs.push(bytes);
-    }
-    assert_eq!(outputs[0], outputs[1]);
+fn at(raw: u32) -> CellIndex {
+    CellIndex::new(raw, extent()).unwrap()
 }
 
-#[test]
-fn reservations_fail_before_files_and_io_budget_fails_explicitly() {
-    let e = Extent::new(2, 2).unwrap();
-    let temp = Temp::new();
-    let mut l = limits(e, 1);
-    l.scratch_bytes -= 1;
-    assert!(matches!(
-        DiskRoutingStore::create(&temp.0, e, [CellRecord::prepared(0, false); 4], l),
-        Err(DiskError::Limit("scratch bytes"))
-    ));
-    assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 0);
-    l = limits(e, 1);
-    l.io_bytes = 31;
-    assert!(matches!(
-        DiskRoutingStore::create(&temp.0, e, [CellRecord::prepared(0, false); 4], l),
-        Err(DiskError::Limit("I/O bytes"))
-    ));
-    assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 0);
-    l = limits(e, 1);
-    l.io_operations = 0;
-    assert!(matches!(
-        DiskRoutingStore::create(&temp.0, e, [CellRecord::prepared(0, false); 4], l),
-        Err(DiskError::Limit("I/O operations"))
-    ));
-    assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 0);
-}
-
-#[test]
-fn tapes_reuse_capacity_but_never_expose_unwritten_entries() {
-    let e = Extent::new(2, 2).unwrap();
-    let temp = Temp::new();
-    let mut disk = DiskRoutingStore::create(
-        &temp.0,
-        e,
-        [CellRecord::prepared(0, false); 4],
-        limits(e, 1),
-    )
-    .unwrap();
-    for i in 0..4 {
-        disk.push(Tape::Component, CellIndex::new(i, e).unwrap())
-            .unwrap();
-    }
-    assert!(disk
-        .push(Tape::Component, CellIndex::new(0, e).unwrap())
-        .is_err());
-    for i in (0..4).rev() {
-        assert_eq!(disk.get(Tape::Component, i).unwrap().raw(), i);
-    }
-    disk.clear(Tape::Component).unwrap();
-    assert!(disk.get(Tape::Component, 0).is_err());
-    disk.push(Tape::Component, CellIndex::new(3, e).unwrap())
-        .unwrap();
-    assert_eq!(disk.get(Tape::Component, 0).unwrap().raw(), 3);
-    assert!(disk.get(Tape::Component, 1).is_err());
-}
-
-#[test]
-fn changed_terrain_and_corrupt_records_are_refused() {
-    let e = Extent::new(2, 2).unwrap();
-    let temp = Temp::new();
-    let mut disk = DiskRoutingStore::create(
-        &temp.0,
-        e,
-        [CellRecord::prepared(0, false); 4],
-        limits(e, 1),
-    )
-    .unwrap();
-    let at = CellIndex::new(0, e).unwrap();
-    assert!(matches!(
-        disk.write(at, CellRecord::prepared(1, false)),
-        Err(DiskError::Invalid("immutable terrain"))
-    ));
-    disk.flush().unwrap();
-    let mut file = OpenOptions::new()
-        .write(true)
-        .open(disk.records_path())
-        .unwrap();
-    file.seek(SeekFrom::Start(32 + 14)).unwrap();
-    file.write_all(&[1]).unwrap();
-    assert!(matches!(
-        disk.read(at),
-        Err(DiskError::Invalid("stored record"))
-    ));
-}
-
-fn owned_record(extent: Extent, at: CellIndex) -> CellRecord {
+/// A dry cell at height zero that is its own terminal.
+fn owned(at: CellIndex, extent: Extent) -> CellRecord {
     let mut bytes = CellRecord::prepared(0, false).encode();
     bytes[8..12].copy_from_slice(&at.raw().to_le_bytes());
     CellRecord::decode(bytes, extent, at).unwrap()
 }
 
-#[test]
-fn failed_dirty_eviction_keeps_the_current_cached_value() {
-    let extent = Extent::new(300, 1).unwrap();
-    let temp = Temp::new();
-    let mut disk = DiskRoutingStore::create(
-        &temp.0,
-        extent,
-        [CellRecord::prepared(0, false); 300],
-        limits(extent, 1),
-    )
-    .unwrap();
-    let first = CellIndex::new(0, extent).unwrap();
-    let changed = owned_record(extent, first);
-    disk.write(first, changed).unwrap();
-    disk.meter.limits.io_bytes = disk.work().bytes;
-    assert!(matches!(
-        disk.read(CellIndex::new(299, extent).unwrap()),
-        Err(DiskError::Limit("I/O bytes"))
-    ));
-    assert_eq!(disk.read(first).unwrap(), changed);
-    assert_eq!(disk.fifo.iter().copied().collect::<Vec<_>>(), [0]);
-    assert!(disk.cache[&0].dirty);
+type Cells = Vec<Result<CellRecord, u8>>;
+
+fn cells(count: usize) -> Cells {
+    vec![Ok(CellRecord::prepared(0, false)); count]
+}
+
+fn create(directory: &Path, cells: Cells) -> Result<DiskRoutingStore, CreateError<u8>> {
+    let limits = DiskLimits {
+        cache_bytes: 3 * CACHE_CHARGE,
+        scratch_bytes: DiskRoutingStore::scratch_required(extent()),
+        io_bytes: 1 << 30,
+        io_operations: 1 << 20,
+    };
+    DiskRoutingStore::try_create(directory, extent(), cells, limits)
 }
 
 #[test]
-fn failed_flush_keeps_remaining_dirty_pages_and_fifo_consistent() {
-    let extent = Extent::new(300, 1).unwrap();
-    let temp = Temp::new();
-    let mut disk = DiskRoutingStore::create(
-        &temp.0,
-        extent,
-        [CellRecord::prepared(0, false); 300],
-        limits(extent, 2),
-    )
-    .unwrap();
-    let first = CellIndex::new(0, extent).unwrap();
-    let last = CellIndex::new(299, extent).unwrap();
-    disk.write(first, owned_record(extent, first)).unwrap();
-    let changed = owned_record(extent, last);
-    disk.write(last, changed).unwrap();
-    disk.meter.limits.io_bytes = disk.work().bytes + PAGE_BYTES as u128;
-    assert!(matches!(disk.flush(), Err(DiskError::Limit("I/O bytes"))));
-    assert_eq!(disk.cache.len(), 1);
-    assert_eq!(disk.fifo.iter().copied().collect::<Vec<_>>(), [1]);
-    assert_eq!(disk.read(last).unwrap(), changed);
-    assert!(disk.cache[&1].dirty);
+fn records_survive_page_eviction() {
+    let dir = Temp::new();
+    let mut store = create(&dir, cells(900)).unwrap();
+    for cell in (0..900).map(|i| at(i * 271 % 900)) {
+        store.write(cell, owned(cell, extent())).unwrap();
+        assert!(store.cache.len() <= 2);
+    }
+    assert_eq!(store.cache.len(), 2);
+    store.flush().unwrap();
+    assert!(store.cache.is_empty());
+    // Pages that were only read are not written back.
+    store.records.file = fs::File::open(dir.join("routing.pages")).unwrap();
+    for cell in extent().indices() {
+        assert_eq!(store.read(cell).unwrap(), owned(cell, extent()));
+    }
+}
+
+/// One bad record spoils its whole page, and unused records must stay blank.
+#[test]
+fn a_damaged_page_is_refused() {
+    let dir = Temp::new();
+    let mut store = create(&dir, cells(900)).unwrap();
+    let intact = fs::read(dir.join("routing.pages")).unwrap();
+    let reserved = flipped(&intact, std::iter::once(32 + 17 * 16 + 14)).map(|bytes| (bytes, 0));
+    let unused = flipped(&intact, 32 + 900 * 16..32 + 1_024 * 16);
+    for (damaged, cell) in reserved.chain(unused.map(|bytes| (bytes, 899))) {
+        fs::write(dir.join("routing.pages"), damaged).unwrap();
+        assert!(refusal(store.read(at(cell))).starts_with("invalid"));
+    }
+}
+
+#[test]
+fn terrain_cannot_change() {
+    let dir = Temp::new();
+    let mut store = create(&dir, cells(900)).unwrap();
+    let larger = Extent::new(301, 3).unwrap();
+    let foreign = CellIndex::new(900, larger).unwrap();
+    for (record, reason) in [
+        (CellRecord::prepared(1, false), "immutable terrain"),
+        (CellRecord::prepared(0, true), "immutable terrain"),
+        (owned(foreign, larger), "replacement record"),
+    ] {
+        assert!(refusal(store.write(at(0), record)).ends_with(reason));
+    }
+    assert!(store.read(foreign).is_err());
+    assert!(store.push(Tape::Component, foreign).is_err());
+    // The sea floods fresh, low cells, each once.
+    store.mark_marine(at(0)).unwrap();
+    assert_eq!(store.read(at(0)).unwrap(), CellRecord::prepared(0, true));
+    store.write(at(1), owned(at(1), extent())).unwrap();
+    assert!(store.mark_marine(at(0)).is_err() && store.mark_marine(at(1)).is_err());
+    let hills = vec![Ok(CellRecord::prepared(1, false)); 900];
+    let mut hills = create(&Temp::new(), hills).unwrap();
+    assert!(hills.mark_marine(at(0)).is_err());
+}
+
+#[test]
+fn a_tape_exposes_only_what_was_pushed() {
+    let dir = Temp::new();
+    let mut store = create(&dir, cells(900)).unwrap();
+    let [tape, other] = [Tape::Component, Tape::Frontier];
+    for cell in extent().indices() {
+        store.push(tape, cell).unwrap();
+    }
+    assert!(refusal(store.push(tape, at(0))).contains("exceeded"));
+    for raw in (0..900).rev() {
+        assert_eq!(store.get(tape, raw).unwrap(), at(raw));
+    }
+    assert_eq!((store.len(tape), store.len(other)), (900, 0));
+    store.clear(tape).unwrap();
+    assert!(store.get(tape, 0).is_err());
+    store.push(tape, at(3)).unwrap();
+    assert_eq!(store.get(tape, 0).unwrap(), at(3));
+    assert!(store.get(tape, 1).is_err());
+    fs::write(dir.join("component.tape"), 900_u32.to_le_bytes()).unwrap();
+    assert!(refusal(store.get(tape, 0)).ends_with("stored tape ordinal"));
+}
+
+#[test]
+fn a_store_needs_a_complete_fresh_source() {
+    let (mut failing, mut routed) = (cells(901), cells(900));
+    failing[900] = Err(7);
+    routed[7] = Ok(owned(at(7), extent()));
+    for (cells, reason) in [
+        (failing, "routing prepared source failed"),
+        (cells(899), "too few prepared records"),
+        (cells(901), "too many prepared records"),
+        (routed, "prepared record is not fresh"),
+    ] {
+        let refused = refusal(create(&Temp::new(), cells));
+        assert!(refused.ends_with(reason), "{refused}");
+    }
 }

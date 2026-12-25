@@ -15,12 +15,6 @@
 use crate::raster::Rgba;
 use rayon::prelude::*;
 
-/// Grades the canvas in place.
-pub fn warm(canvas: &mut Rgba) {
-    let (w, h) = (canvas.width, canvas.height);
-    warm_clipped(canvas, [0, 0, w, h]);
-}
-
 /// Grades pixels `[x0, y0, x1, y1)` in place; each pixel on its own.
 pub fn warm_clipped(canvas: &mut Rgba, [x0, y0, x1, y1]: [u32; 4]) {
     let w = canvas.width as usize;
@@ -60,18 +54,4 @@ pub fn warm_clipped(canvas: &mut Rgba, [x0, y0, x1, y1]: [u32; 4]) {
                 }
             }
         });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn grading_warms_neutral_grey_and_keeps_alpha() {
-        let mut img = Rgba::filled(4, 4, [128, 128, 128, 255]);
-        warm(&mut img);
-        let p = img.get(1, 1);
-        assert!(p[0] > p[1] && p[1] > p[2], "{p:?}");
-        assert_eq!(p[3], 255);
-    }
 }

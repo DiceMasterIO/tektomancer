@@ -156,19 +156,7 @@ pub fn grade_all(
 fn vocabulary(base: &[Catalog]) -> TagVocabulary {
     let mut v = TagVocabulary::default();
     for c in base {
-        let b = &c.vocabulary;
-        for (dst, src) in [
-            (&mut v.biome, &b.biome),
-            (&mut v.culture, &b.culture),
-            (&mut v.wealth, &b.wealth),
-            (&mut v.function, &b.function),
-        ] {
-            for t in src {
-                if !dst.contains(t) {
-                    dst.push(t.clone());
-                }
-            }
-        }
+        v.merge(&c.vocabulary);
     }
     if base.is_empty() {
         let s = |l: &[&str]| l.iter().map(|x| (*x).to_string()).collect();
@@ -198,10 +186,6 @@ fn asset_issues(p: &Processed, vocab: &TagVocabulary, ppsq: u32) -> Vec<String> 
         .collect()
 }
 
-fn write_png(img: &arda_tactical::Rgba, path: &Path) -> ImportResult<()> {
-    img.write_png(path).map_err(ImportError::from)
-}
-
 /// Writes the library, validates it alone and stacked over the base, and
 /// writes `report.md`, `report.json` and the optional contact sheet.
 ///
@@ -224,14 +208,12 @@ pub fn write(
     for p in &mut done {
         let issues = asset_issues(p, &vocab, ctx.ppsq);
         let status = if issues.is_empty() {
-            write_png(&p.img, &out.join(&p.asset.image))?;
+            p.img.write_png(&out.join(&p.asset.image))?;
             assets.push(p.asset.clone());
             Status::Imported
         } else {
-            write_png(
-                &p.img,
-                &out.join("rejected").join(format!("{}.png", p.asset.id)),
-            )?;
+            p.img
+                .write_png(&out.join("rejected").join(format!("{}.png", p.asset.id)))?;
             p.flags.extend(
                 issues
                     .into_iter()
@@ -298,7 +280,7 @@ pub fn write(
                 report: r,
             })
             .collect();
-        write_png(&contact::sheet(&entries), sheet)?;
+        contact::sheet(&entries).write_png(sheet)?;
     }
     Ok(report)
 }

@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import type { AreaLakes, AreaRivers, CellSample, WorldInfo } from "@arda";
 import { BIN_LEGEND, type BinAreaColumns } from "../api/areaBin.ts";
 import { describeError, type ArdaClient } from "../api/client.ts";
+import { Checkbox } from "../components/Checkbox.tsx";
+import { LegendBar } from "../components/LegendBar.tsx";
 import { areaToCell, areasHigh, areasWide } from "../geo/coords.ts";
+import { hashQuery } from "../hash.ts";
 import { useAsync } from "../hooks.ts";
-import { FIELDS, paintField, rgbCss, type FieldName, type Legend } from "../render/heatmap.ts";
+import { FIELDS, paintField, type FieldName, type Legend } from "../render/heatmap.ts";
+import { paintLakes, paintRivers } from "../render/water.ts";
 import { CellInspector } from "./CellInspector.tsx";
 
 interface AreaData {
@@ -17,7 +21,7 @@ interface AreaData {
 const OVERLAY_SCALE = 3;
 
 function areaFromHash(world: WorldInfo): { ax: number; ay: number } {
-  const q = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+  const q = hashQuery();
   const clamp = (v: string | null, max: number) => {
     const n = Number(v);
     return Number.isInteger(n) && n >= 0 && n < max ? n : 0;
@@ -79,28 +83,9 @@ export function AreaView({ client, world }: { client: ArdaClient; world: WorldIn
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (showLakes) {
-      ctx.fillStyle = "rgba(40, 110, 200, 0.85)";
-      for (const lake of lakes.lakes) {
-        for (const [gx, gy] of lake.cells) ctx.fillRect((gx - cells.gx0) * s, (gy - cells.gy0) * s, s, s);
-      }
-    }
-    if (showRivers) {
-      ctx.strokeStyle = "rgba(20, 90, 220, 0.95)";
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      for (const r of rivers.rivers) {
-        const pts = r.course;
-        const first = pts[0];
-        if (!first) continue;
-        ctx.lineWidth = (0.7 + 0.3 * Math.min(8, r.order)) * s;
-        ctx.beginPath();
-        ctx.moveTo((first[0] - cells.gx0 + 0.5) * s, (first[1] - cells.gy0 + 0.5) * s);
-        if (pts.length === 1) ctx.lineTo((first[0] - cells.gx0 + 0.5) * s + 0.1, (first[1] - cells.gy0 + 0.5) * s);
-        for (const [gx, gy] of pts.slice(1)) ctx.lineTo((gx - cells.gx0 + 0.5) * s, (gy - cells.gy0 + 0.5) * s);
-        ctx.stroke();
-      }
-    }
+    const at = { gx0: cells.gx0, gy0: cells.gy0, scale: s };
+    if (showLakes) paintLakes(ctx, lakes, at);
+    if (showRivers) paintRivers(ctx, rivers, at);
   }, [data, showRivers, showLakes]);
 
   const cellAt = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -124,27 +109,26 @@ export function AreaView({ client, world }: { client: ArdaClient; world: WorldIn
   })();
 
   const g = hover ? areaToCell(world, ax, ay, hover.cx, hover.cy) : null;
+  const areas = Array.from({ length: areasHigh(world) }, (_, y) => Array.from({ length: areasWide(world) }, (_, x) => ({ x, y }))).flat();
 
   return (
     <div className="split">
       <div className="area-main">
         <div className="toolbar">
           <div className="area-picker" aria-label="Area picker" style={{ gridTemplateColumns: `repeat(${areasWide(world)}, 1.6rem)` }}>
-            {Array.from({ length: areasHigh(world) }, (_, y) =>
-              Array.from({ length: areasWide(world) }, (_, x) => (
-                <button
-                  key={`${x},${y}`}
-                  type="button"
-                  className={x === ax && y === ay ? "active" : ""}
-                  title={`area ${x},${y}`}
-                  onClick={() => {
-                    setArea({ ax: x, ay: y });
-                  }}
-                >
-                  {x},{y}
-                </button>
-              )),
-            )}
+            {areas.map(({ x, y }) => (
+              <button
+                key={`${x},${y}`}
+                type="button"
+                className={x === ax && y === ay ? "active" : ""}
+                title={`area ${x},${y}`}
+                onClick={() => {
+                  setArea({ ax: x, ay: y });
+                }}
+              >
+                {x},{y}
+              </button>
+            ))}
           </div>
           <label>
             Area{" "}
@@ -156,13 +140,11 @@ export function AreaView({ client, world }: { client: ArdaClient; world: WorldIn
               }}
               data-testid="area-select"
             >
-              {Array.from({ length: areasHigh(world) }, (_, y) =>
-                Array.from({ length: areasWide(world) }, (_, x) => (
-                  <option key={`${x},${y}`} value={`${x},${y}`}>
-                    {x},{y}
-                  </option>
-                )),
-              )}
+              {areas.map(({ x, y }) => (
+                <option key={`${x},${y}`} value={`${x},${y}`}>
+                  {x},{y}
+                </option>
+              ))}
             </select>
           </label>
           <label>
@@ -181,26 +163,12 @@ export function AreaView({ client, world }: { client: ArdaClient; world: WorldIn
               ))}
             </select>
           </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={showRivers}
-              onChange={(e) => {
-                setShowRivers(e.target.checked);
-              }}
-            />{" "}
+          <Checkbox checked={showRivers} onChange={setShowRivers}>
             rivers
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={showLakes}
-              onChange={(e) => {
-                setShowLakes(e.target.checked);
-              }}
-            />{" "}
+          </Checkbox>
+          <Checkbox checked={showLakes} onChange={setShowLakes}>
             lakes
-          </label>
+          </Checkbox>
           {data.state === "ok" && (
             <span className="muted">
               {data.value.rivers.rivers.length} river segments · {data.value.lakes.lakes.length} lakes
@@ -250,47 +218,6 @@ export function AreaView({ client, world }: { client: ArdaClient; world: WorldIn
           }}
         />
       )}
-    </div>
-  );
-}
-
-function LegendBar({ legend, field }: { legend: Legend; field: FieldName }) {
-  if (legend.kind === "categories") {
-    return (
-      <div className="legend">
-        {legend.categories?.map((c) => (
-          <span key={c.label} className="swatch">
-            <i style={{ background: rgbCss(c.colour) }} />
-            {c.label}
-          </span>
-        ))}
-        <span className="swatch">
-          <i style={{ background: "rgb(38,78,128)" }} />
-          sea
-        </span>
-      </div>
-    );
-  }
-  const stops = legend.stops ?? [];
-  const gradient = `linear-gradient(to right, ${stops.map(rgbCss).join(", ")})`;
-  const unit = FIELDS[field].unit;
-  return (
-    <div className="legend">
-      <span>
-        {legend.min?.toFixed(1)} {unit}
-      </span>
-      <span className="gradient" style={{ background: gradient }} />
-      <span>
-        {legend.max?.toFixed(1)} {unit}
-      </span>
-      <span className="swatch">
-        <i style={{ background: "rgb(38,78,128)" }} />
-        sea
-      </span>
-      <span className="swatch">
-        <i style={{ background: "rgb(64,120,176)" }} />
-        lake
-      </span>
     </div>
   );
 }

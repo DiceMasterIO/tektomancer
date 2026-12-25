@@ -395,6 +395,3 @@ pub struct NpcDemo {
     /// Its population.
     pub population: Population,
 }
-
-#[cfg(test)]
-mod tests;

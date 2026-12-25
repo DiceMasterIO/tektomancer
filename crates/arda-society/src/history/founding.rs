@@ -7,13 +7,13 @@
 //! site quality and grows with distance — a Dijkstra over "years", which
 //! guarantees nobody is founded before the neighbour that settled it.
 
-use super::{event, EventKind, Timeline};
+use super::{templated_event, EventKind, Timeline};
 use crate::ctx::Ctx;
 use crate::input::{Function, Tier};
 use crate::num::{i32_of, i64_of};
 use crate::refs::EntityRef;
 use crate::rng::{hash, Stream};
-use crate::text::{pick_fill, Slots};
+use crate::text::Slots;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -24,8 +24,6 @@ pub struct Founding {
     pub year: Vec<i32>,
     /// Neighbour whose settlers founded it; `None` for roots.
     pub parent: Vec<Option<usize>>,
-    /// Site score, per node.
-    pub score: Vec<i64>,
     /// Founding event id (provisional), per node.
     pub event: Vec<u32>,
 }
@@ -121,17 +119,8 @@ pub fn found(ctx: &Ctx<'_>, tl: &mut Timeline) -> Founding {
             "founding_root"
         };
         let t = &ctx.t.history;
-        let title = pick_fill(
-            t.titles.get(key).map_or(&[][..], Vec::as_slice),
-            &mut rng,
-            &slots,
-        );
-        let text = pick_fill(
-            t.events.get(key).map_or(&[][..], Vec::as_slice),
-            &mut rng,
-            &slots,
-        );
-        let mut e = event(EventKind::Founding, years[i], title, text);
+        let kind = EventKind::Founding;
+        let mut e = templated_event(t, kind, years[i], (key, key), &slots, &mut rng);
         e.settlements.push(s.id);
         if let Some(p) = parent[i] {
             e.settlements.push(ctx.s(p).id);
@@ -142,7 +131,6 @@ pub fn found(ctx: &Ctx<'_>, tl: &mut Timeline) -> Founding {
     Founding {
         year: years,
         parent,
-        score,
         event: events,
     }
 }

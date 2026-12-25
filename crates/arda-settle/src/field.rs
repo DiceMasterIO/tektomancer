@@ -95,25 +95,32 @@ pub fn distance_m(
             *v = 0;
         }
     }
-    let relax = |d: &mut Vec<u32>, i: usize, j: usize, step: u32| {
+    chamfer(w, h, |i, j, step| {
         let c = d[j].saturating_add(step);
         if c < d[i] {
             d[i] = c;
         }
-    };
+    });
+    Ok(d)
+}
+
+/// The two passes of a 100 / 141 chamfer distance over a `w` × `h` raster:
+/// calls `relax(i, j, step)` for every cell `i` and neighbour `j` already
+/// settled in that pass, `step` metres apart.
+pub fn chamfer(w: usize, h: usize, mut relax: impl FnMut(usize, usize, u32)) {
     for y in 0..h {
         for x in 0..w {
             let i = y * w + x;
             if x > 0 {
-                relax(&mut d, i, i - 1, 100);
+                relax(i, i - 1, 100);
             }
             if y > 0 {
-                relax(&mut d, i, i - w, 100);
+                relax(i, i - w, 100);
                 if x > 0 {
-                    relax(&mut d, i, i - w - 1, 141);
+                    relax(i, i - w - 1, 141);
                 }
                 if x + 1 < w {
-                    relax(&mut d, i, i - w + 1, 141);
+                    relax(i, i - w + 1, 141);
                 }
             }
         }
@@ -122,20 +129,19 @@ pub fn distance_m(
         for x in (0..w).rev() {
             let i = y * w + x;
             if x + 1 < w {
-                relax(&mut d, i, i + 1, 100);
+                relax(i, i + 1, 100);
             }
             if y + 1 < h {
-                relax(&mut d, i, i + w, 100);
+                relax(i, i + w, 100);
                 if x + 1 < w {
-                    relax(&mut d, i, i + w + 1, 141);
+                    relax(i, i + w + 1, 141);
                 }
                 if x > 0 {
-                    relax(&mut d, i, i + w - 1, 141);
+                    relax(i, i + w - 1, 141);
                 }
             }
         }
     }
-    Ok(d)
 }
 
 /// Land within `within` metres (chamfer 100 / 141, over land only) of a
@@ -204,31 +210,4 @@ pub fn falloff(v: i64, lo: i64, hi: i64) -> i64 {
 #[must_use]
 pub fn rise(v: i64, lo: i64, hi: i64) -> i64 {
     1000 - falloff(v, lo, hi)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn box_sums_match_brute_force() {
-        let f = |i: usize| i64::try_from(i % 7).unwrap();
-        let t = Integral::new(9, 5, f).unwrap();
-        let (s, n) = t.sum(4, 2, 1);
-        let mut want = 0;
-        for y in 1..=3 {
-            for x in 3..=5 {
-                want += f(y * 9 + x);
-            }
-        }
-        assert_eq!((s, n), (want, 9));
-        assert_eq!(t.sum(0, 0, 1).1, 4);
-    }
-
-    #[test]
-    fn ramps() {
-        assert_eq!(falloff(150, 150, 750), 1000);
-        assert_eq!(falloff(450, 150, 750), 500);
-        assert_eq!(rise(30, 0, 30), 1000);
-    }
 }

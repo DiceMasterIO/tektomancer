@@ -14,9 +14,6 @@
 //! JSON schema is documented in `crates/arda-scene/README.md`.
 
 #![deny(unsafe_code)]
-// `code-prefs.md` §Q1 bans unwrap/expect *outside* `#[cfg(test)]`.
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
-
 pub mod debug;
 pub mod error;
 pub mod index;
@@ -24,7 +21,6 @@ pub mod los;
 pub mod path;
 pub mod regions;
 pub mod rle;
-pub mod serde_str;
 pub mod sidecar;
 pub mod spawn;
 pub mod squares;

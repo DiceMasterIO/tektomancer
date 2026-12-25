@@ -91,7 +91,35 @@ pub struct Failure {
     pub rejected: u8,
 }
 
-impl Problem<'_> {
+fn even(_: usize, _: usize) -> u32 {
+    1
+}
+
+impl<'a> Problem<'a> {
+    /// A `w`×`h` problem over `domains` and `edges` with even weights, no
+    /// anchors, no limits and a zero seed and key.
+    #[must_use]
+    pub fn new(
+        rules: &'a Rules,
+        w: usize,
+        h: usize,
+        domains: Vec<TileSet>,
+        edges: Vec<[u8; 4]>,
+    ) -> Self {
+        Self {
+            rules,
+            w,
+            h,
+            domains,
+            edges,
+            weight: &even,
+            anchors: Vec::new(),
+            limits: Vec::new(),
+            seed: 0,
+            key: [0; 3],
+        }
+    }
+
     pub(crate) fn neighbour(&self, i: usize, d: Dir) -> Option<usize> {
         let (x, y) = (i % self.w, i / self.w);
         match d {

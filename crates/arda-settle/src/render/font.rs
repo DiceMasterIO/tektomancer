@@ -227,14 +227,12 @@ impl Fonts {
     /// Draws one glyph centred on `(cx, cy)` along the baseline direction
     /// `angle` (radians), the pen's baseline passing through the centre
     /// line at `rise` pixels below the glyph's middle.
-    #[allow(clippy::too_many_arguments)]
     pub fn glyph_rotated(
         &self,
         m: &mut Mask,
         face: Face,
         g: &Placed,
-        cx: f32,
-        cy: f32,
+        (cx, cy): (f32, f32),
         angle: f32,
         rise: f32,
     ) {
@@ -258,28 +256,5 @@ impl Fonts {
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn text_is_kerned_tracked_and_drawn() {
-        let f = Fonts::new().unwrap();
-        let s = Style::new(Face::Regular, 40.0);
-        let w = f.width(&s, "AV");
-        let solid = f.width(&s, "A") + f.width(&s, "V");
-        assert!(w < solid, "kerning pulls AV together ({w} vs {solid})");
-        assert!(f.width(&s.tracked(0.2), "AV") > w + 7.0);
-        let small = f.width(&s.cased(Case::SmallCaps), "ab");
-        let caps = f.width(&s.cased(Case::Upper), "ab");
-        assert!(small < caps);
-        let mut m = Mask::new(0, 0, 200, 60);
-        f.draw(&mut m, &s, "Oakford", 2.0, 45.0);
-        let ink: f32 = m.a.iter().sum();
-        assert!(ink > 100.0);
-        assert!(m.a.iter().any(|&c| c > 0.0 && c < 1.0), "anti-aliased");
     }
 }

@@ -307,6 +307,11 @@ pub struct Tables {
     pub names: NameTable,
 }
 
+/// The list under `key`; empty when the table has none.
+pub(crate) fn entries<'a, T>(table: &'a BTreeMap<String, Vec<T>>, key: &str) -> &'a [T] {
+    table.get(key).map_or(&[], Vec::as_slice)
+}
+
 /// Event and lore templates, split out of `history.json` for size.
 #[derive(Deserialize)]
 struct HistoryText {

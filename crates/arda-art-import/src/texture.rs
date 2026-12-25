@@ -10,9 +10,10 @@
     clippy::cast_possible_wrap
 )]
 
-use crate::cleanup::crop;
+use crate::cleanup::crop_to_aspect;
 use crate::ops::{box_blur, luma, resize, to_u8};
 use arda_tactical::catalog::Footprint;
+use arda_tactical::noise::smoothstep;
 use arda_tactical::validate::seam_ratio;
 use arda_tactical::Rgba;
 
@@ -40,17 +41,7 @@ pub fn prepare(raw: &Rgba, fp: Footprint, ppsq: u32, structured: bool) -> Textur
     let mut flags = Vec::new();
     let mut img = opaque(raw, &mut fixes);
     // Centre-crop to the tile's aspect, then resample to the tile.
-    let (sw, sh) = (img.width, img.height);
-    let (cw, ch) = if u64::from(sw) * u64::from(th) > u64::from(sh) * u64::from(tw) {
-        ((u64::from(sh) * u64::from(tw) / u64::from(th)) as u32, sh)
-    } else {
-        (sw, (u64::from(sw) * u64::from(th) / u64::from(tw)) as u32)
-    };
-    if (cw, ch) != (sw, sh) {
-        let (x0, y0) = ((sw - cw) / 2, (sh - ch) / 2);
-        img = crop(&img, (x0, y0, x0 + cw, y0 + ch));
-        fixes.push(format!("centre-cropped {sw}x{sh} to {cw}x{ch}"));
-    }
+    img = crop_to_aspect(img, tw, th, &mut fixes);
     if (img.width, img.height) != (tw, th) {
         fixes.push(format!(
             "resized {}x{} → {tw}x{th} (Mitchell filter)",
@@ -100,7 +91,7 @@ pub fn prepare(raw: &Rgba, fp: Footprint, ppsq: u32, structured: bool) -> Textur
 
 /// Composites any transparency over the mean colour.
 fn opaque(raw: &Rgba, fixes: &mut Vec<String>) -> Rgba {
-    let px = raw.data.as_chunks::<4>().0;
+    let px = raw.pixels();
     if px.iter().all(|p| p[3] == 255) {
         return raw.clone();
     }
@@ -108,7 +99,7 @@ fn opaque(raw: &Rgba, fixes: &mut Vec<String>) -> Rgba {
     let mean: [u64; 3] =
         std::array::from_fn(|c| px.iter().map(|p| u64::from(p[c])).sum::<u64>() / n);
     let mut out = raw.clone();
-    for p in out.data.as_chunks_mut::<4>().0.iter_mut() {
+    for p in out.pixels_mut().iter_mut() {
         let a = u64::from(p[3]);
         for c in 0..3 {
             p[c] = ((u64::from(p[c]) * a + mean[c] * (255 - a)) / 255) as u8;
@@ -119,11 +110,6 @@ fn opaque(raw: &Rgba, fixes: &mut Vec<String>) -> Rgba {
     out
 }
 
-fn smoothstep(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// Blends the image with a copy rolled by half a tile, whose wrap seams lie
 /// in the middle. The original dominates the interior and the rolled copy
 /// the borders, so the wrap is continuous; the blend is variance
@@ -131,7 +117,7 @@ fn smoothstep(t: f32) -> f32 {
 pub fn offset_blend(img: &mut Rgba) {
     let (w, h) = (img.width, img.height);
     let band = (w.min(h) / 4).max(1) as f32;
-    let px = img.data.as_chunks::<4>().0;
+    let px = img.pixels();
     let n = px.len().max(1) as f32;
     let mean: [f32; 3] =
         std::array::from_fn(|c| px.iter().map(|p| f32::from(p[c])).sum::<f32>() / n);
@@ -205,13 +191,7 @@ fn blend_columns(img: &mut Rgba) {
 fn flatten(img: &mut Rgba, wrap: bool) -> (f32, f32) {
     let (w, h) = (img.width as usize, img.height as usize);
     let r = (w.min(h) / 12).max(2);
-    let lum: Vec<f32> = img
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| luma(*p))
-        .collect();
+    let lum: Vec<f32> = img.pixels().iter().map(|p| luma(*p)).collect();
     let mut low = lum.clone();
     box_blur(&mut low, w, h, r, wrap);
     let n = low.len().max(1) as f32;
@@ -221,46 +201,13 @@ fn flatten(img: &mut Rgba, wrap: bool) -> (f32, f32) {
         (v.iter().map(|x| (x - m) * (x - m)).sum::<f32>() / n).sqrt() / m.max(1.0)
     };
     let before = spread(&low);
-    for (i, p) in img.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+    for (i, p) in img.pixels_mut().iter_mut().enumerate() {
         let gain = (1.0 + FLATTEN * (mean / low[i].max(1.0) - 1.0)).clamp(0.6, 1.67);
         for v in p.iter_mut().take(3) {
             *v = to_u8(f32::from(*v) * gain);
         }
     }
-    let mut after: Vec<f32> = img
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| luma(*p))
-        .collect();
+    let mut after: Vec<f32> = img.pixels().iter().map(|p| luma(*p)).collect();
     box_blur(&mut after, w, h, r, wrap);
     (before, spread(&after))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A non-tileable gradient with fine noise.
-    fn ramp(w: u32, h: u32) -> Rgba {
-        let mut img = Rgba::new(w, h);
-        for y in 0..h {
-            for x in 0..w {
-                let n = arda_tactical::noise::hash2(3, i64::from(x), i64::from(y)) % 24;
-                let v = (40 + x * 120 / w + y * 60 / h) as u8 + n as u8;
-                img.set(x, y, [v, v / 2 + 40, 30, 255]);
-            }
-        }
-        img
-    }
-
-    #[test]
-    fn natural_and_structured_textures_end_up_tileable() {
-        for structured in [false, true] {
-            let t = prepare(&ramp(300, 200), Footprint { w: 2, h: 2 }, 32, structured);
-            assert_eq!((t.img.width, t.img.height), (64, 64));
-            assert!(seam_ratio(&t.img) < 2.0, "{structured}: {:?}", t.fixes);
-        }
-    }
 }

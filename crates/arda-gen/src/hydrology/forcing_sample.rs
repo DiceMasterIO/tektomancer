@@ -1,10 +1,8 @@
 //! Immutable area-sized climate windows; shared coordinates determine all samples.
 use super::budget::BudgetError;
-use super::forcing::{
-    apportion, daylight_factor_q24, hamon_um, profile_year, LatitudeMilli, Month, PeriodForcing,
-    YearForcing,
-};
+use super::forcing::{apportion, profile_year, LatitudeMilli, Month, PeriodForcing, YearForcing};
 use crate::continent::{climate::ContinentClimate, ContinentGrid};
+use arda_core::fixed::round_ratio;
 use arda_core::hydrology::HydrologyDomain;
 use arda_core::{AreaCoord, GlobalCell, KmCoord, LatitudeBand, RainfallMm, TempCentiC};
 
@@ -149,10 +147,8 @@ impl ForcingWindow {
                 0
             };
             let t = i32::from(p.temperature.raw()) - mean + i32::from(annual.raw()) + adjustment;
-            let temperature =
-                TempCentiC::new(i16::try_from(t).map_err(|_| bad("physical monthly temperature"))?);
-            p.temperature = temperature;
-            p.evaporation_um = hamon_um(temperature, daylight_factor_q24(lat, Month::ALL[m])?)?;
+            let t = i16::try_from(t).map_err(|_| bad("physical monthly temperature"))?;
+            *p = PeriodForcing::at(lat, Month::ALL[m], p.precip_um, TempCentiC::new(t))?;
         }
         Ok(year)
     }
@@ -194,110 +190,10 @@ impl ForcingWindow {
         let lat = latitude(self.band, at.y, self.world_height)?;
         let mut periods = [PeriodForcing::default(); 12];
         for m in 0..12 {
-            let t = if tn[m] >= 0 {
-                (tn[m] + 50) / 100
-            } else {
-                -((-tn[m] + 50) / 100)
-            };
-            let temperature =
-                TempCentiC::new(i16::try_from(t).map_err(|_| bad("interpolated temperature"))?);
-            periods[m] = PeriodForcing {
-                precip_um: rain[m],
-                temperature,
-                evaporation_um: hamon_um(temperature, daylight_factor_q24(lat, Month::ALL[m])?)?,
-            };
+            let t = i16::try_from(round_ratio(tn[m], 100))
+                .map_err(|_| bad("interpolated temperature"))?;
+            periods[m] = PeriodForcing::at(lat, Month::ALL[m], rain[m], TempCentiC::new(t))?;
         }
         Ok(YearForcing { periods })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn window(origin_x: u16, width: u16) -> ForcingWindow {
-        let mut nodes = Vec::new();
-        for y in 0..2_u32 {
-            for x in u32::from(origin_x)..u32::from(origin_x + width) {
-                let mut year = YearForcing::default();
-                year.periods[0].precip_um = 600_000 + 200_000 * x + 100_000 * y;
-                nodes.push(year);
-            }
-        }
-        ForcingWindow {
-            origin: KmCoord::new(origin_x, 0),
-            width,
-            height: 2,
-            world_width: 3,
-            world_height: 2,
-            domain: HydrologyDomain {
-                width_cells: 512,
-                height_cells: 512,
-                exported_areas_wide: 1,
-                exported_areas_high: 1,
-            },
-            band: LatitudeBand::new(35, 55),
-            nodes,
-        }
-    }
-    #[test]
-    fn physical_annual_temperature_changes_evaporation_without_rain_drift() {
-        let w = window(0, 3);
-        let at = GlobalCell { x: 12, y: 5 };
-        let cold = w
-            .sample_with_annual_temperature(at, TempCentiC::new(-650))
-            .unwrap();
-        let warm = w
-            .sample_with_annual_temperature(at, TempCentiC::new(650))
-            .unwrap();
-        assert_eq!(
-            cold.periods
-                .iter()
-                .map(|p| i32::from(p.temperature.raw()))
-                .sum::<i32>(),
-            -650 * 12
-        );
-        assert_eq!(
-            warm.periods
-                .iter()
-                .map(|p| i32::from(p.temperature.raw()))
-                .sum::<i32>(),
-            650 * 12
-        );
-        assert_eq!(
-            cold.periods.map(|p| p.precip_um),
-            warm.periods.map(|p| p.precip_um)
-        );
-        assert!(
-            warm.periods.iter().map(|p| p.evaporation_um).sum::<u32>()
-                > cold.periods.iter().map(|p| p.evaporation_um).sum::<u32>()
-        );
-    }
-    #[test]
-    fn affine_annual_rain_survives_every_fine_offset() {
-        let w = window(0, 3);
-        for y in 0..10 {
-            for x in 0..20 {
-                let year = w.sample(GlobalCell { x, y }).unwrap();
-                let sum = year.periods.iter().map(|p| p.precip_um).sum::<u32>();
-                assert_eq!(sum, 600_000 + 20_000 * x + 10_000 * y);
-            }
-        }
-    }
-    #[test]
-    fn overlapping_worker_windows_return_identical_global_forcing() {
-        let a = window(0, 3);
-        let b = window(1, 2);
-        let p = GlobalCell { x: 12, y: 5 };
-        assert_eq!(a.sample(p).unwrap(), b.sample(p).unwrap());
-        assert!(b.sample(GlobalCell { x: 0, y: 0 }).is_err());
-    }
-    #[test]
-    fn exported_overshoot_uses_the_coarse_rim_without_fabricating_zero_rain() {
-        let w = window(0, 3);
-        assert_eq!(
-            w.sample(GlobalCell { x: 29, y: 19 }).unwrap(),
-            w.sample(GlobalCell { x: 511, y: 511 }).unwrap()
-        );
-        assert!(w.sample(GlobalCell { x: 512, y: 0 }).is_err());
     }
 }

@@ -43,7 +43,7 @@ pub struct Accumulator {
 impl Accumulator {
     /// Adds every pixel of an image, weighted by alpha.
     pub fn add_image(&mut self, img: &Rgba) {
-        for p in img.data.as_chunks::<4>().0 {
+        for p in img.pixels() {
             self.add(*p, f64::from(p[3]) / 255.0);
         }
     }
@@ -111,7 +111,7 @@ impl Grade {
 
     /// Applies the grade to every pixel (alpha untouched).
     pub fn apply(&self, img: &mut Rgba) {
-        for p in img.data.as_chunks_mut::<4>().0.iter_mut() {
+        for p in img.pixels_mut().iter_mut() {
             if p[3] == 0 {
                 continue;
             }
@@ -145,34 +145,4 @@ pub fn palette_stats(colours: &[[u8; 3]]) -> Option<Stats> {
 #[must_use]
 pub fn mean_rgb(s: &Stats) -> [u8; 3] {
     rgb(s.mean).map(to_u8)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn opponent_round_trips() {
-        let p = [200, 120, 40, 255];
-        let back = rgb(opponent(p));
-        for c in 0..3 {
-            assert!((back[c] - f32::from(p[c])).abs() < 1e-3);
-        }
-    }
-
-    #[test]
-    fn full_strength_moves_the_mean_to_the_target() {
-        let mut acc = Accumulator::default();
-        let mut img = Rgba::filled(4, 4, [200, 200, 200, 255]);
-        img.set(0, 0, [180, 180, 180, 255]);
-        acc.add_image(&img);
-        let src = acc.stats().unwrap();
-        let tgt = palette_stats(&[[90, 110, 60], [110, 130, 70]]).unwrap();
-        let g = Grade::new(src, tgt, 1.0);
-        g.apply(&mut img);
-        let mut after = Accumulator::default();
-        after.add_image(&img);
-        let m = after.stats().unwrap().mean;
-        assert!((m[0] - tgt.mean[0]).abs() < 1.5, "{m:?} vs {:?}", tgt.mean);
-    }
 }

@@ -23,6 +23,7 @@ use rayon::prelude::*;
 
 use super::drainage::{neighbour, FIXED};
 use super::lattice::{alloc, Lattice};
+use super::level_noise::{turned, TURN_23_BACK, TURN_37};
 use super::FormationError;
 use crate::noise::value_noise;
 
@@ -40,14 +41,8 @@ pub const STEP_MAX_MM: i64 = 5;
 /// cheap corridors are narrow and drainage gathers into them.
 #[must_use]
 pub fn step_cost_mm(seed: u64, xm: i64, ym: i64) -> i64 {
-    let (ax, ay) = (
-        ((xm * 3_271 - ym * 2_465) / 4_096) as i32,
-        ((xm * 2_465 + ym * 3_271) / 4_096) as i32,
-    );
-    let (bx, by) = (
-        ((xm * 3_770 + ym * 1_600) / 4_096) as i32,
-        ((-xm * 1_600 + ym * 3_770) / 4_096) as i32,
-    );
+    let (ax, ay) = turned(xm, ym, TURN_37);
+    let (bx, by) = turned(xm, ym, TURN_23_BACK);
     let v = i64::from(value_noise(seed ^ 0xF1A7, ax, ay, 2_400)) * 2
         + i64::from(value_noise(seed ^ 0xF1A8, bx, by, 900));
     // v spans ±3 × 32768 but rarely leaves ±1.5 × 32768: map that to
@@ -130,116 +125,4 @@ pub fn regrade(g: &mut Lattice, flags: &[u8], seed: u64) -> Result<usize, Format
         }
     }
     Ok(regraded)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::drainage::{fill, receivers, upstream_order, SELF};
-    use super::*;
-
-    /// A 20 x 10 km flat valley floor at 60 m (a fill: 2 mm per step to an
-    /// outlet at the east end), walled by hills.
-    fn valley() -> (Lattice, Vec<u8>) {
-        let (w, h) = (513, 257);
-        let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let wall = (y as i32 - 128).abs() > 100;
-                g.z[y * w + x] = if x + 1 == w {
-                    -5_000
-                } else if wall {
-                    90_000 + (y as i32 - 128).abs() * 100
-                } else {
-                    60_000
-                };
-            }
-        }
-        let mut flags = vec![0; w * h];
-        for y in 0..h {
-            flags[y * w + w - 1] = FIXED;
-        }
-        let (mut next, mut closed) = (vec![0; w * h], vec![0; w * h]);
-        // The floor is a closed flat: the fill grades it to the east.
-        for y in 0..h {
-            let i = y * w + w - 2;
-            if (y as i32 - 128).abs() <= 100 {
-                g.z[i] = 59_000;
-            }
-        }
-        fill(&mut g.z, w, h, &flags, 2, &mut next, &mut closed).unwrap();
-        (g, flags)
-    }
-
-    fn drains(g: &Lattice, flags: &[u8]) -> bool {
-        let (w, h) = (g.width, g.height);
-        (0..w * h).all(|i| {
-            let (x, y) = (i % w, i / w);
-            flags[i] != 0
-                || x == 0
-                || y == 0
-                || x + 1 == w
-                || y + 1 == h
-                || (0..8).any(|k| neighbour(i, w, h, k).is_some_and(|j| g.z[j] < g.z[i]))
-        })
-    }
-
-    /// Longest run of identical D8 steps along the largest trunk.
-    fn straightest_run(g: &Lattice, flags: &[u8]) -> usize {
-        let (w, h) = (g.width, g.height);
-        let mut rcv = vec![0_u8; w * h];
-        receivers(&g.z, w, h, flags, 0, 0, &mut rcv);
-        let (mut indeg, mut order) = (vec![0_u8; w * h], vec![0_u32; w * h]);
-        upstream_order(&rcv, w, h, &mut indeg, &mut order);
-        let mut area = vec![1_u32; w * h];
-        for &i in &order {
-            let i = i as usize;
-            if rcv[i] != SELF {
-                let r = super::super::drainage::receiver_index(i, w, h, rcv[i]);
-                area[r] += area[i];
-            }
-        }
-        let mut best = 0;
-        for i in 0..w * h {
-            if area[i] < 2_000 || rcv[i] == SELF {
-                continue;
-            }
-            let (mut run, mut cur) = (0, i);
-            while rcv[cur] == rcv[i] && area[cur] >= 2_000 {
-                run += 1;
-                cur = super::super::drainage::receiver_index(cur, w, h, rcv[cur]);
-            }
-            best = best.max(run);
-        }
-        best
-    }
-
-    #[test]
-    fn a_fill_flat_drains_along_wandering_trunks() {
-        let (mut g, flags) = valley();
-        assert!(drains(&g, &flags));
-        let before = straightest_run(&g, &flags);
-        let n = regrade(&mut g, &flags, 7).unwrap();
-        assert!(n > 100_000, "the floor is regraded: {n}");
-        assert!(drains(&g, &flags), "every cell still drains");
-        let after = straightest_run(&g, &flags);
-        // Before: the fill's geodesics run straight for most of the valley.
-        assert!(before >= 200, "straight fill geodesics: {before}");
-        assert!(after * 3 < before, "trunks wander: {after} vs {before}");
-        // The floor stays a plain: under 3 m of relief over 20 km.
-        let floor: Vec<i32> = (0..g.width * g.height)
-            .filter(|&i| g.z[i] > 0 && g.z[i] < 80_000)
-            .map(|i| g.z[i])
-            .collect();
-        let (lo, hi) = (floor.iter().min().unwrap(), floor.iter().max().unwrap());
-        assert!(hi - lo < 3_000, "relief {} mm", hi - lo);
-    }
-
-    #[test]
-    fn step_costs_stay_in_range_and_vary() {
-        let costs: Vec<i64> = (0..400).map(|k| step_cost_mm(3, k * 97, k * 53)).collect();
-        assert!(costs
-            .iter()
-            .all(|&c| (STEP_MIN_MM..=STEP_MAX_MM).contains(&c)));
-        assert!(costs.iter().any(|&c| c <= 2) && costs.iter().any(|&c| c >= 4));
-    }
 }

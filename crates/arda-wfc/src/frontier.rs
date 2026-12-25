@@ -76,32 +76,3 @@ impl Frontier {
         self.heap.pop().map(|Reverse(e)| e)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn queue_holds_each_cell_once() {
-        let mut q = WorkQueue::new(4);
-        q.push(2);
-        q.push(2);
-        q.push(1);
-        assert_eq!(q.pop(), Some(2));
-        q.push(2);
-        assert_eq!((q.pop(), q.pop(), q.pop()), (Some(1), Some(2), None));
-    }
-
-    #[test]
-    fn frontier_orders_by_count_then_priority() {
-        let mut f = Frontier::new();
-        f.push(3, 1, 0);
-        f.push(2, 9, 1);
-        f.push(2, 4, 2);
-        f.push(1, 0, 3);
-        assert_eq!(f.pop(), Some((2, 4, 2)));
-        assert_eq!(f.pop(), Some((2, 9, 1)));
-        assert_eq!(f.pop(), Some((3, 1, 0)));
-        assert_eq!(f.pop(), None);
-    }
-}

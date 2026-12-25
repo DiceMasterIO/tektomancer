@@ -10,7 +10,7 @@
 //! furrows) keep their alignment and only cross-fade between variants,
 //! whose layouts match.
 //!
-//! Natural variants are flattened when the set is built ([`flatten`]):
+//! Natural variants are flattened when the set is built (`flatten`):
 //! most of their low-frequency tone is removed so the cells never show as
 //! a checker of lighter and darker squares, and one variant covers a
 //! region of 3 × 3 cells.
@@ -101,15 +101,9 @@ fn flatten(img: &Rgba, mean: [f32; 3], strength: f32) -> Rgba {
     }
     let mut out = img.clone();
     for ch in 0..3 {
-        let plane: Vec<f32> = img
-            .data
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|p| f32::from(p[ch]))
-            .collect();
+        let plane: Vec<f32> = img.pixels().iter().map(|p| f32::from(p[ch])).collect();
         let low = blur_wrap(&plane, w, h, r);
-        for (i, px) in out.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        for (i, px) in out.pixels_mut().iter_mut().enumerate() {
             let v = plane[i] - strength * (low[i] - mean[ch]);
             px[ch] = v.round().clamp(0.0, 255.0) as u8;
         }
@@ -121,7 +115,7 @@ fn mean_of(variants: &[Rgba]) -> [f32; 3] {
     let mut sum = [0.0f64; 3];
     let mut n = 0u64;
     for img in variants {
-        for p in img.data.as_chunks::<4>().0 {
+        for p in img.pixels() {
             for (s, v) in sum.iter_mut().zip(p) {
                 *s += f64::from(*v);
             }
@@ -153,7 +147,7 @@ impl KeyTextures {
         for img in &variants {
             let mut own = [0.0f64; 3];
             let mut k = 0u64;
-            for p in img.data.as_chunks::<4>().0 {
+            for p in img.pixels() {
                 for ((s, o), v) in sum.iter_mut().zip(&mut own).zip(p) {
                     *s += f64::from(*v);
                     *o += f64::from(*v);
@@ -328,7 +322,7 @@ pub(super) fn axis_weights(f: f32) -> [(i64, f32); 2] {
     if g >= BAND / 2.0 {
         [(0, 1.0), (side, 0.0)]
     } else {
-        let t = super::field::smooth(0.5 - g / BAND);
+        let t = crate::noise::smooth(0.5 - g / BAND);
         [(0, 1.0 - t), (side, t)]
     }
 }
@@ -403,37 +397,4 @@ pub fn sample_finish(
         (tex.mean[1] + acc[1] * k).clamp(0.0, 255.0),
         (tex.mean[2] + acc[2] * k).clamp(0.0, 255.0),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn solid(v: u8) -> Rgba {
-        Rgba::filled(8, 8, [v, v, v, 255])
-    }
-
-    #[test]
-    fn far_apart_structured_variants_are_finishes_and_a_finish_is_exact() {
-        let near = KeyTextures::new("test", vec![solid(100), solid(110)], true);
-        assert!(!near.finishes, "a 10-luma spread is one surface");
-        let loose = KeyTextures::new("test", vec![solid(60), solid(160)], false);
-        assert!(!loose.finishes, "natural textures keep their cells");
-        let boards = KeyTextures::new("test", vec![solid(60), solid(160)], true);
-        assert!(boards.finishes);
-        let frame = Frame {
-            ppsq: 4,
-            origin: (0, 0),
-        };
-        let cells = CellTable::new(&boards, 7, &frame, 8, 8);
-        for py in 0..32 {
-            for px in 0..32 {
-                for v in 0..2 {
-                    let c = sample_finish(&boards, &cells, &frame, (px, py), (0.0, 0.0), Some(v));
-                    let want = if v == 0 { 60.0 } else { 160.0 };
-                    assert!((c[0] - want).abs() < 1e-3, "{px},{py}: {c:?}");
-                }
-            }
-        }
-    }
 }

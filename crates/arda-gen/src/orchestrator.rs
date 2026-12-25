@@ -8,11 +8,7 @@
 pub(crate) mod annual_source;
 pub(crate) mod child_links;
 mod ecology9;
-#[cfg(test)]
-mod entrypoint_tests;
 mod error;
-#[cfg(test)]
-mod error_chain_tests;
 mod final_writes;
 mod fine_delivery;
 pub mod fine_formation;
@@ -28,8 +24,6 @@ pub use fine_delivery::{
 use fine_input::FineInputError;
 pub(crate) mod flow_disk;
 mod generation_limits;
-#[cfg(test)]
-mod generation_limits_tests;
 pub(crate) mod global_output;
 pub(crate) mod prepared_files;
 pub(crate) mod publication;
@@ -38,31 +32,31 @@ pub(crate) mod shared_solve;
 mod water_forms;
 
 use crate::area::prepare::{prepare_area_terrain, SharedTerrain};
-use crate::continent::bundles::bundle_for;
-use crate::continent::climate::climate;
-use crate::continent::hydrology::{extract_rivers, hydrology};
-use crate::continent::{generate_continent_attempt, Continent};
+use crate::continent::{
+    aridity::climate_recipe7,
+    climate::{climate, climate_smoothed_rain},
+    climate9::climate_recipe9,
+    generate_continent_attempt,
+    hydrology::{extract_rivers, hydrology},
+    Continent, ContinentGrid,
+};
+use crate::formation::water::WaterFeatures;
 use crate::hydrology::fine_flow::FlowStore;
+use crate::hydrology::physics::SolvePhysics;
 use crate::hydrology::routing::RoutingStore;
 pub use crate::hydrology::types::HydrologyLimits;
 use crate::hydrology::{area_output, final_index, prepared_codec, prepared_domain, routing, types};
-use arda_core::formats::hydrology::{BasinNodeRow, FixedRecord, TABLE_HEADER_BYTES};
-use arda_core::hydrology::{
-    AnnualCatchment, BasinId, GlobalLake, GlobalReach, HydrologyMetadata, SharedCrossing,
-};
 use arda_core::{
-    encode_cells, encode_continent_objects, encode_objects, encode_overview, AreaCells, AreaCoord,
-    AreaObjects, ContinentCell, ContinentObjects, ContinentOverview, ContinentRiver,
-    DischargeMilli, GenerateConfig, Manifest, RainfallMm, TempCentiC, ValidationStats,
+    FineTerrainDescriptor, GenerateConfig, Manifest, TerrainFileReader, ValidationStats,
     FORMAT_VERSION,
 };
 use publication::{PublicationError, WorldOutput};
-use std::path::{Path, PathBuf};
+use std::{fs::File, path::Path};
 use thiserror::Error;
 
-use error::publication_error;
 pub use error::GenError;
-use final_writes::{create_private, write_area, write_file, FinalWrites};
+use error::{publication_error, write_error};
+use final_writes::{create_private, write_area, write_continent, AreaForms, FinalWrites};
 
 /// Validation rerolls before the batch gives up (`logic/01` §Q9).
 const CONTINENT_ATTEMPTS: u8 = 5;
@@ -70,10 +64,25 @@ const CONTINENT_ATTEMPTS: u8 = 5;
 /// Acceptable land fraction, per mille (`logic/01` step 9).
 const LAND_FRACTION_GATE: std::ops::RangeInclusive<u16> = 250..=900;
 
+/// The step-9 land gate (`logic/01` §Q9): the candidate's land fraction, or
+/// the check it fails.
+fn land_gate(candidate: &ContinentGrid) -> Result<u16, String> {
+    let land = candidate.land_fraction_permille();
+    if LAND_FRACTION_GATE.contains(&land) {
+        Ok(land)
+    } else {
+        Err(format!(
+            "land fraction {land} per mille outside {}..={}",
+            LAND_FRACTION_GATE.start(),
+            LAND_FRACTION_GATE.end()
+        ))
+    }
+}
+
 /// The step-9 river gate (`logic/01` §Q9, feature 03 §Q7): a continent
 /// needs at least one major river that reaches the sea, i.e. one whose
 /// `feeds` is `None` rather than a downstream junction.
-fn river_gate(rivers: &[ContinentRiver]) -> Result<(), String> {
+fn river_gate(rivers: &[arda_core::ContinentRiver]) -> Result<(), String> {
     if rivers.iter().any(|r| r.feeds.is_none()) {
         Ok(())
     } else {
@@ -113,55 +122,29 @@ pub fn generate_world_with_limits(
 /// configuration, recipe version and attempt, declared in `descriptor`. The
 /// file checksum binds geometry and heights; it does not verify that provenance.
 /// A rejected field is an error, never a reroll to
-/// a different terrain source. The accepted field is copied into the world.
+/// a different terrain source. The accepted field is copied into the world,
+/// with each area's river and lake forms if formation shaped any in this run
+/// (`areas/<ax>_<ay>/water.bin`, logic/02 §world-water).
 ///
 /// # Errors
 /// Source coverage/checksum, resource, continent validation or hydrology failures
 /// leave no completed manifest. Occupied output directories are never replaced.
-pub fn generate_world_from_fine_terrain(
-    seed: u64,
-    descriptor: arda_core::FineTerrainDescriptor,
-    config: GenerateConfig,
-    source: &Path,
-    out: &Path,
-    limits: HydrologyLimits,
-) -> Result<Manifest, GenError> {
-    if !(1..=arda_core::FINE_TERRAIN_LATEST_RECIPE_VERSION).contains(&descriptor.recipe_version) {
-        return Err(GenError::Validation {
-            check: "unsupported fine terrain source recipe".into(),
-        });
-    }
-    generate_world_inner(seed, config, out, limits, Some((source, descriptor)), None)
-}
-
-/// [`generate_world_from_fine_terrain`] for a field formed in this run,
-/// also publishing each area's river and lake forms from what formation
-/// shaped (`areas/<ax>_<ay>/water.bin`, logic/02 §world-water).
-///
-/// # Errors
-/// As [`generate_world_from_fine_terrain`].
 pub fn generate_world_from_formed_terrain(
     seed: u64,
-    descriptor: arda_core::FineTerrainDescriptor,
+    descriptor: FineTerrainDescriptor,
     config: GenerateConfig,
     source: &Path,
     out: &Path,
     limits: HydrologyLimits,
-    water: &crate::formation::water::WaterFeatures,
+    water: Option<&WaterFeatures>,
 ) -> Result<Manifest, GenError> {
     if !(1..=arda_core::FINE_TERRAIN_LATEST_RECIPE_VERSION).contains(&descriptor.recipe_version) {
         return Err(GenError::Validation {
             check: "unsupported fine terrain source recipe".into(),
         });
     }
-    generate_world_inner(
-        seed,
-        config,
-        out,
-        limits,
-        Some((source, descriptor)),
-        Some(water),
-    )
+    let fine = Some((source, descriptor));
+    generate_world_inner(seed, config, out, limits, fine, water)
 }
 
 fn generate_world_inner(
@@ -169,9 +152,12 @@ fn generate_world_inner(
     config: GenerateConfig,
     out: &Path,
     limits: HydrologyLimits,
-    fine: Option<(&Path, arda_core::FineTerrainDescriptor)>,
-    water: Option<&crate::formation::water::WaterFeatures>,
+    fine: Option<(&Path, FineTerrainDescriptor)>,
+    water: Option<&WaterFeatures>,
 ) -> Result<Manifest, GenError> {
+    // Every rule below that depends on the terrain recipe reads this version;
+    // zero is legacy terrain.
+    let recipe = fine.map_or(0, |(_, descriptor)| descriptor.recipe_version);
     let fine_admission = fine
         .map(|(path, _)| fine_world::admit(path, config, limits))
         .transpose()?;
@@ -194,79 +180,14 @@ fn generate_world_inner(
         )?),
         _ => None,
     };
-
-    // Tier 1: continent, single-threaded, with the step-9 validation gates
-    // — land fraction, then a sea-reaching river — and their deterministic
-    // reroll ladder (`logic/01` §Q9). Climate, hydrology, and rivers are
-    // pure functions of the grid, so building them here, once a candidate
-    // clears the land gate, lets the river gate inspect them; on
-    // acceptance the same context threads to the area fan-out and
-    // persistence below, with no second computation.
-    let mut accepted: Option<(Continent, u16, Vec<ContinentRiver>)> = None;
-    let mut last_check = String::new();
-    let attempts = if fine.is_some() {
-        1
-    } else {
-        CONTINENT_ATTEMPTS
-    };
-    for attempt in 0..attempts {
-        let candidate = if let Some(reader) = &mut fine_reader {
-            fine_input::continent(
-                reader,
-                config,
-                admission.reservations.continent_preparation_bytes,
-            )?
-        } else {
-            generate_continent_attempt(seed, config, attempt)
-        };
-        let land = candidate.land_fraction_permille();
-        if !LAND_FRACTION_GATE.contains(&land) {
-            last_check = format!(
-                "land fraction {land} per mille outside {}..={}",
-                LAND_FRACTION_GATE.start(),
-                LAND_FRACTION_GATE.end()
-            );
-            continue;
-        }
-
-        let recipe = fine.map_or(0, |(_, d)| d.recipe_version);
-        let clim = if recipe >= 9 {
-            // logic/01 §recipe-9 climate: steady-state rain sweeps.
-            crate::continent::climate9::climate_recipe9(&candidate, config.latitude_band())
-        } else if recipe >= 7 {
-            // logic/01 §Q6 subtropical highs (recipe 7): the dry Hadley belt.
-            crate::continent::aridity::climate_recipe7(&candidate, config.latitude_band())
-        } else if recipe >= 5 {
-            crate::continent::climate::climate_smoothed_rain(&candidate, config.latitude_band())
-        } else {
-            climate(&candidate, config.latitude_band())
-        };
-        let hydro = hydrology(&candidate, &clim);
-        let rivers = extract_rivers(&candidate, &hydro);
-        if let Err(check) = river_gate(&rivers) {
-            // logic/01 §Q9: deterministic reroll — a land-passing continent
-            // with no sea-reaching river is rejected too, and the ladder
-            // continues.
-            last_check = check;
-            continue;
-        }
-
-        accepted = Some((
-            Continent {
-                grid: candidate,
-                climate: clim,
-                hydrology: hydro,
-            },
-            land,
-            rivers,
-        ));
-        break;
-    }
-    let Some((continent, land, rivers)) = accepted else {
-        return Err(GenError::Validation {
-            check: format!("{last_check} after {attempts} candidate(s)"),
-        });
-    };
+    let preparation_bytes = admission.reservations.continent_preparation_bytes;
+    let (continent, land, rivers) = accept_continent(
+        seed,
+        config,
+        recipe,
+        fine_reader.as_mut(),
+        preparation_bytes,
+    )?;
 
     // Prepare every modeled cell, including cropped physical fringe tiles. Final
     // workers consume the completed shared state and never read another area's output.
@@ -277,11 +198,7 @@ fn generate_world_inner(
     let terrain = if let Some(reader) = &mut fine_reader {
         SharedTerrain::from_heights(
             admission.domain,
-            fine_input::prepared_heights(
-                reader,
-                config,
-                admission.reservations.continent_preparation_bytes,
-            )?,
+            fine_input::prepared_heights(reader, config, preparation_bytes)?,
         )?
     } else {
         SharedTerrain::build(seed, &continent, admission.domain)?
@@ -290,17 +207,11 @@ fn generate_world_inner(
     let mut writer =
         prepared_files::PreparedWriter::new(&prepared_dir, admission.domain, admission.prepared)?;
     for entry in admission.domain.entries() {
-        let bundle = bundle_for(seed, &continent, entry.area);
-        let prepared = prepare_area_terrain(&terrain, &continent, &bundle, entry.valid)?;
+        let prepared = prepare_area_terrain(&terrain, &continent, entry.area, entry.valid)?;
         writer.write(&prepared)?;
     }
     drop(terrain);
     let mut prepared = writer.finish()?;
-    // logic/02 §fine-formation recipe 9: the recipe also sets the shared
-    // solve's runoff, HAND and flat-routing rules.
-    let physics = crate::hydrology::physics::SolvePhysics::for_recipe(
-        fine.map_or(0, |(_, d)| d.recipe_version),
-    );
     let mut shared = shared_solve::solve_with(
         &mut prepared,
         &continent.grid,
@@ -308,36 +219,21 @@ fn generate_world_inner(
         config,
         &solve_dir,
         admission.shared,
-        physics,
+        SolvePhysics::for_recipe(recipe),
     )?;
     if shared.routing.extent() != admission.extent || shared.flow.extent() != admission.extent {
         return Err(GenError::AdmittedDomain);
     }
-    let domain = arda_core::hydrology::HydrologyDomain {
-        width_cells: admission.domain.width(),
-        height_cells: admission.domain.height(),
-        exported_areas_wide: u32::try_from(config.areas_wide())
-            .map_err(|_| GenError::InvalidOutputPath)?,
-        exported_areas_high: u32::try_from(config.areas_high())
-            .map_err(|_| GenError::InvalidOutputPath)?,
-    };
     let index = final_index::build(
         &mut shared.routing,
         &mut shared.flow,
-        domain,
+        admission.domain.hydrology(),
         &shared.nodes,
         &shared.solution.leaf_net,
         admission.index,
     )
     .map_err(GenError::Index)?;
-    let coords: Vec<AreaCoord> = config.area_coords().collect();
-    // logic/02 §world-water publication: forms are written after every
-    // area, once lake origins found in any area are known.
-    let mut forms = Vec::new();
-    let mut origins = std::collections::BTreeMap::new();
-    // Recipe 9 also stores where the formed channel runs in each river cell
-    // (review 3.2-14), read from the copied fine terrain.
-    let recipe_version = fine.map_or(0, |(_, d)| d.recipe_version);
+
     // Where the world lies for the climate-to-biome rules (the manifest's
     // `biome_frame`): recipe 9 shifts its tree and snow lines with latitude.
     let band = config.latitude_band();
@@ -346,23 +242,12 @@ fn generate_world_inner(
         band.north_deg,
         config.size_km().height.saturating_mul(10),
     )
-    .with_seasons(recipe_version >= 9);
-    let mut thalweg_reader = if water.is_some() && recipe_version >= 9 {
-        let path = out.join(arda_core::formats::manifest::FINE_TERRAIN_PATH);
-        Some(
-            arda_core::TerrainFileReader::open(
-                std::fs::File::open(&path).map_err(|source| GenError::Write {
-                    path: path.display().to_string(),
-                    source,
-                })?,
-                1 << 20,
-            )
-            .map_err(fine_input::FineInputError::from)?,
-        )
-    } else {
-        None
-    };
-    for &area in &coords {
+    .with_seasons(recipe >= 9);
+    let mut forms = water
+        .map(|features| AreaForms::open(features, recipe, out))
+        .transpose()?;
+    let mut area_count = 0;
+    for area in config.area_coords() {
         let tile = prepared.tile(area)?;
         let (mut cells, objects) = area_output::compose_recipe(
             tile,
@@ -371,55 +256,25 @@ fn generate_world_inner(
             &index,
             &shared.lakes,
             admission.area,
-            recipe_version,
+            recipe,
         )
         .map_err(GenError::Area)?;
         // Ground ecology (moisture, canopy, cover) reads only saved climate,
         // relief and drainage, so it applies to legacy terrain as well as to
         // fine recipe >= 4. Fine recipes 1-3 replay their published bytes and
         // keep the grass/marsh-only composition (logic/02 §ground material).
-        if fine.is_none_or(|(_, descriptor)| descriptor.recipe_version >= 4) {
-            fine_materials::apply(&mut cells, seed, area, recipe_version, biome_frame);
+        if recipe == 0 || recipe >= 4 {
+            fine_materials::apply(&mut cells, seed, area, recipe, biome_frame);
         }
         write_area(area, &cells, &objects, &output, &mut writes)?;
-        if let Some(features) = water {
-            let mut w = water_forms::area_water(
-                area,
-                &cells,
-                &objects,
-                features,
-                &shared.lakes,
-                &mut origins,
-            );
-            if let Some(reader) = &mut thalweg_reader {
-                let mut node = |x_um: i64, y_um: i64| {
-                    reader
-                        .sample(arda_core::TerrainPoint { x_um, y_um })
-                        .ok()
-                        .flatten()
-                        .map(arda_core::HeightMm::raw)
-                };
-                w.thalwegs = water_forms::thalwegs(area, &objects, &mut node);
-            }
-            let ids: Vec<_> = objects.lakes.iter().map(|l| l.global_id).collect();
-            forms.push((area, ids, w));
+        if let Some(forms) = &mut forms {
+            forms.add(area, &cells, &objects, &shared.lakes);
         }
+        area_count += 1;
     }
-    for (area, ids, mut w) in forms {
-        water_forms::resolve_origins(&mut w, &ids, &origins);
-        let path = Path::new("areas").join(area.dir_name()).join("water.bin");
-        // Recipe 7 adds saline flags and playas (layout version 2); recipe 6
-        // keeps writing version 1 byte for byte.
-        let bytes = if recipe_version >= 9 {
-            arda_core::encode_water_v3(&w)
-        } else if recipe_version >= 7 {
-            arda_core::encode_water_v2(&w)
-        } else {
-            arda_core::encode_water(&w)
-        };
-        write_file(&output, &path, &bytes, &mut writes)?;
+    if let Some(forms) = forms {
+        forms.write(&output, &mut writes)?;
     }
-    drop(thalweg_reader);
     writes.global(&shared, &index)?;
     global_output::write(&output, &mut shared, &index)?;
     // Completed flow/receiver caches and all file readers must close before scratch
@@ -436,46 +291,9 @@ fn generate_world_inner(
     drop(prepared);
     drop(index);
 
-    // Continent layer (feature 02): rivers were already extracted above,
-    // during the step-9 gate, and are reused here, not recomputed. The
-    // manifest is written LAST, the completion stamp.
     let river_count = u32::try_from(rivers.len()).unwrap_or(u32::MAX);
-
-    let (cw, ch) = (continent.grid.width(), continent.grid.height());
-    let mut cells = Vec::with_capacity(usize::try_from(cw * ch).unwrap_or(0));
-    for y in 0..ch {
-        for x in 0..cw {
-            let i = usize::try_from(y * cw + x).unwrap_or(0);
-            cells.push(ContinentCell {
-                height: continent.grid.get(x, y),
-                temperature: TempCentiC::new(continent.climate.temperature[i]),
-                rainfall: RainfallMm::new(continent.climate.rainfall[i]),
-                regime: continent.climate.regime[i],
-                downstream: (continent.hydrology.downstream_dir[i] != arda_core::NO_DOWNSTREAM)
-                    .then_some(continent.hydrology.downstream_dir[i]),
-                catchment_km2: continent.hydrology.catchment_km2[i],
-                discharge: DischargeMilli::new(continent.hydrology.discharge_l_s[i]),
-            });
-        }
-    }
-    let overview = ContinentOverview {
-        width: cw,
-        height: ch,
-        cells,
-    };
-    write_file(
-        &output,
-        &Path::new("continent").join("overview.bin"),
-        &encode_overview(&overview),
-        &mut writes,
-    )?;
-    write_file(
-        &output,
-        &Path::new("continent").join("objects.bin"),
-        &encode_continent_objects(&ContinentObjects { rivers }),
-        &mut writes,
-    )?;
-
+    write_continent(&continent, rivers, &output, &mut writes)?;
+    // The manifest is written last, as the completion stamp.
     let manifest = Manifest {
         fine_terrain: fine.map(|(_, descriptor)| descriptor),
         format_version: FORMAT_VERSION,
@@ -486,7 +304,7 @@ fn generate_world_inner(
         areas_high: config.areas_high(),
         stats: ValidationStats {
             land_fraction_permille: land,
-            area_count: u32::try_from(coords.len()).unwrap_or(u32::MAX),
+            area_count,
             settlement_count: 0,
             named_river_count: 0,
             river_count,
@@ -496,5 +314,65 @@ fn generate_world_inner(
     Ok(manifest)
 }
 
+/// Tier 1: the first candidate continent past the step-9 gates, with its land
+/// fraction and rivers (`logic/01` §Q9).
+///
+/// Legacy terrain rerolls deterministically; a supplied fine terrain is its
+/// one candidate. Climate, hydrology and rivers are pure functions of the
+/// grid, so what the river gate inspects is what the areas and the continent
+/// layer then use, with no second computation.
+fn accept_continent(
+    seed: u64,
+    config: GenerateConfig,
+    recipe: u16,
+    mut fine: Option<&mut TerrainFileReader<File>>,
+    preparation_bytes: u64,
+) -> Result<(Continent, u16, Vec<arda_core::ContinentRiver>), GenError> {
+    let band = config.latitude_band();
+    let attempts = if fine.is_some() {
+        1
+    } else {
+        CONTINENT_ATTEMPTS
+    };
+    let mut last_check = String::new();
+    for attempt in 0..attempts {
+        let grid = match &mut fine {
+            Some(reader) => fine_input::continent(reader, config, preparation_bytes)?,
+            None => generate_continent_attempt(seed, config, attempt),
+        };
+        let land = match land_gate(&grid) {
+            Ok(land) => land,
+            Err(check) => {
+                last_check = check;
+                continue;
+            }
+        };
+        let climate = match recipe {
+            // logic/01 §recipe-9 climate: steady-state rain sweeps.
+            9.. => climate_recipe9(&grid, band),
+            // logic/01 §Q6 subtropical highs (recipe 7): the dry Hadley belt.
+            7 | 8 => climate_recipe7(&grid, band),
+            5 | 6 => climate_smoothed_rain(&grid, band),
+            _ => climate(&grid, band),
+        };
+        let hydrology = hydrology(&grid, &climate);
+        let rivers = extract_rivers(&grid, &hydrology);
+        match river_gate(&rivers) {
+            Ok(()) => {
+                let continent = Continent {
+                    grid,
+                    climate,
+                    hydrology,
+                };
+                return Ok((continent, land, rivers));
+            }
+            Err(check) => last_check = check,
+        }
+    }
+    Err(GenError::Validation {
+        check: format!("{last_check} after {attempts} candidate(s)"),
+    })
+}
+
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

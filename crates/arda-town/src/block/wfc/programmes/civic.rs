@@ -7,9 +7,7 @@ use crate::plan::Building;
 
 /// The `temple` programme.
 pub(crate) fn temple(b: &Building) -> Programme {
-    let area = b.rect.w() * b.rect.h();
-    let big = |a: i64| area >= a;
-    crate::block::wfc::programme::temple(b.function == F::Temple && big(100))
+    crate::block::wfc::programme::temple(b.function == F::Temple && b.rect.area() >= 100)
 }
 
 /// The `library` programme: bookshelves around every wall, and in a large

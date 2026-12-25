@@ -54,12 +54,6 @@ struct Edge {
     bend_m: i64,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(super) struct ValleyStats {
-    pub edges: u64,
-    pub lowered_samples: u64,
-}
-
 fn splitmix(mut x: u64) -> u64 {
     x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
     x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -67,14 +61,17 @@ fn splitmix(mut x: u64) -> u64 {
     x ^ (x >> 31)
 }
 
+/// Whole doublings of the smallest carved catchment.
+fn octaves(catchment: u32) -> u32 {
+    (catchment / MIN_CATCHMENT_KM2).max(1).ilog2()
+}
+
 fn depth_mm(catchment: u32) -> i64 {
-    let octaves = 31 - (catchment / MIN_CATCHMENT_KM2).max(1).leading_zeros();
-    4_000 + 2_000 * i64::from(octaves.min(13))
+    4_000 + 2_000 * i64::from(octaves(catchment).min(13))
 }
 
 fn radius_m(catchment: u32) -> i64 {
-    let octaves = 31 - (catchment / MIN_CATCHMENT_KM2).max(1).leading_zeros();
-    300 + 55 * i64::from(octaves.min(10))
+    300 + 55 * i64::from(octaves(catchment).min(10))
 }
 
 fn normal_q16(dx_m: i64, dy_m: i64) -> (i64, i64) {
@@ -304,7 +301,7 @@ pub(super) fn carve(
     grid: &ContinentGrid,
     hydro: &ContinentHydrology,
     seed: u64,
-) -> Result<ValleyStats, ValleyError> {
+) -> Result<(), ValleyError> {
     let mut source = TerrainFileReader::open(File::open(source_path)?, 1 << 20)?;
     if source.origin() != (TerrainPoint { x_um: 0, y_um: 0 }) || source.spacing_um() != SPACING_UM {
         return Err(ValleyError::Geometry);
@@ -341,22 +338,13 @@ pub(super) fn carve(
     let mut row = Vec::new();
     row.try_reserve_exact(row_len)
         .map_err(|_| ValleyError::Allocation)?;
-    let mut stats = ValleyStats {
-        edges: edges.len() as u64,
-        lowered_samples: 0,
-    };
     for y in 0..height {
         input.read_exact(&mut raw)?;
         row.clear();
         let y_m = i64::from(y) * i64::from(SPACING_UM) / 1_000_000;
         let by = usize::try_from(y_m / KM_M).map_err(|_| ValleyError::Geometry)?;
-        for x in 0..width {
-            let i = usize::try_from(x).map_err(|_| ValleyError::Allocation)?;
-            let old = i32::from_le_bytes(
-                raw[i * 4..i * 4 + 4]
-                    .try_into()
-                    .map_err(|_| ValleyError::Geometry)?,
-            );
+        for (x, old) in (0..width).zip(raw.as_chunks::<4>().0) {
+            let old = i32::from_le_bytes(*old);
             let x_m = i64::from(x) * i64::from(SPACING_UM) / 1_000_000;
             let bx = usize::try_from(x_m / KM_M).map_err(|_| ValleyError::Geometry)?;
             let mut next = old;
@@ -365,15 +353,58 @@ pub(super) fn carve(
                     next = carve_sample(next, x_m, y_m, edges[edge as usize]);
                 }
             }
-            stats.lowered_samples += u64::from(next < old);
             row.push(HeightMm::new(next));
         }
         writer.write_row(&row)?;
     }
     let mut output = writer.finish()?;
     output.flush()?;
-    Ok(stats)
+    Ok(())
 }
 
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+    use crate::continent::{climate::climate, hydrology::hydrology};
+    use crate::orchestrator::tests::fixtures::{refusal, terrain};
+    use arda_core::LatitudeBand;
+
+    /// Channels wander on plains, and hold their course where the ground
+    /// rises 30 m within a kilometre and at the edge of the world.
+    #[test]
+    fn wandering_fades_on_slopes_and_borders() {
+        for (rise, x, expected) in [
+            (0, 5, 4_096),
+            (17_500, 5, 2_048),
+            (30_000, 5, 0),
+            (0, 2, 4_096 * 2 / 5),
+            (0, 0, 0),
+        ] {
+            let mut heights = vec![300_000; 121];
+            heights[5 * 11 + 1 + usize::try_from(x).unwrap()] += rise;
+            let grid = ContinentGrid::from_heights(11, 11, heights).unwrap();
+            assert_eq!(displacement_q12(&grid, x, 5), expected, "{rise} {x}");
+        }
+    }
+
+    #[test]
+    fn foreign_drainage_is_refused() {
+        let dir = crate::temp::Temp::new();
+        let [before, after] = ["before", "after"].map(|name| dir.join(name));
+        let grid = ContinentGrid::from_heights(8, 8, vec![1; 64]).unwrap();
+        let drainage = hydrology(&grid, &climate(&grid, LatitudeBand::new(35, 55)));
+        let [mut short, mut far] = [drainage.clone(), drainage.clone()];
+        short.filled.pop();
+        (far.downstream[63], far.catchment_km2[63]) = (Some(20), 64);
+        for (spacing, nodes, drainage) in [
+            (SPACING_UM, 208, &short),
+            (SPACING_UM, 208, &far),
+            (SPACING_UM, 179, &drainage),
+            (SPACING_UM + 1, 208, &drainage),
+        ] {
+            terrain(&before, [0, 0], spacing, [nodes; 2], |_, _| 1);
+            let refused = refusal(carve(&before, &after, &grid, drainage, 1));
+            assert!(refused.ends_with("geometry disagree"), "{refused}");
+        }
+    }
+}

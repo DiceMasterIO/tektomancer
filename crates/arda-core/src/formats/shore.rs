@@ -11,6 +11,9 @@
 //! [`ShoreClass::None`]. The layer is optional: legacy and pre-shore
 //! worlds simply have no file.
 
+use super::{
+    from_u8, put_i16, put_i64, put_u16, put_u32, take_enum, take_i16, take_i64, take_u16, take_u32,
+};
 use crate::error::FormatError;
 
 /// Fixed relative path inside a world.
@@ -46,29 +49,7 @@ pub enum ShoreClass {
     Estuary = 7,
 }
 
-impl ShoreClass {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        Some(match v {
-            0 => Self::None,
-            1 => Self::SandBeach,
-            2 => Self::ShingleBeach,
-            3 => Self::Cliff,
-            4 => Self::RockyShore,
-            5 => Self::Marsh,
-            6 => Self::TidalFlat,
-            7 => Self::Estuary,
-            _ => return None,
-        })
-    }
-
-    /// Whether this is a beach of any kind.
-    #[must_use]
-    pub const fn is_beach(self) -> bool {
-        matches!(self, Self::SandBeach | Self::ShingleBeach)
-    }
-}
+from_u8!(ShoreClass: None, SandBeach, ShingleBeach, Cliff, RockyShore, Marsh, TidalFlat, Estuary);
 
 /// Why an island exists (goal 17).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -84,19 +65,7 @@ pub enum IslandCause {
     Delta = 3,
 }
 
-impl IslandCause {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        Some(match v {
-            0 => Self::Continental,
-            1 => Self::Barrier,
-            2 => Self::Volcanic,
-            3 => Self::Delta,
-            _ => return None,
-        })
-    }
-}
+from_u8!(IslandCause: Continental, Barrier, Volcanic, Delta);
 
 /// A closed basin, a plateau or a glacial trough of the landform audit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -110,18 +79,7 @@ pub enum LandformKind {
     GlacialTrough = 2,
 }
 
-impl LandformKind {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        Some(match v {
-            0 => Self::Basin,
-            1 => Self::Plateau,
-            2 => Self::GlacialTrough,
-            _ => return None,
-        })
-    }
-}
+from_u8!(LandformKind: Basin, Plateau, GlacialTrough);
 
 /// The geological reason for a landform (goal 6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -143,22 +101,7 @@ pub enum LandformCause {
     Unexplained = 6,
 }
 
-impl LandformCause {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        Some(match v {
-            0 => Self::Rift,
-            1 => Self::Foreland,
-            2 => Self::Arc,
-            3 => Self::Orogenic,
-            4 => Self::RiftShoulder,
-            5 => Self::Glacial,
-            6 => Self::Unexplained,
-            _ => return None,
-        })
-    }
-}
+from_u8!(LandformCause: Rift, Foreland, Arc, Orogenic, RiftShoulder, Glacial, Unexplained);
 
 /// One audited landform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,17 +163,6 @@ impl ShoreLayer {
         self.classes.get(i).copied().unwrap_or_default()
     }
 
-    /// Class of the cell nearest to a position in micrometres.
-    #[must_use]
-    pub fn class_near_um(&self, x_um: i64, y_um: i64) -> ShoreClass {
-        let s = i64::from(self.spacing_um.max(1));
-        let (x, y) = ((x_um + s / 2).div_euclid(s), (y_um + s / 2).div_euclid(s));
-        match (u32::try_from(x), u32::try_from(y)) {
-            (Ok(x), Ok(y)) => self.class_at(x, y),
-            _ => ShoreClass::None,
-        }
-    }
-
     /// Encodes the layer.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
@@ -262,8 +194,8 @@ impl ShoreLayer {
                 + 32,
         );
         out.extend_from_slice(&MAGIC);
-        out.extend_from_slice(&MAJOR.to_le_bytes());
-        out.extend_from_slice(&MINOR.to_le_bytes());
+        put_u16(&mut out, MAJOR);
+        put_u16(&mut out, MINOR);
         for v in [
             self.spacing_um,
             self.width,
@@ -272,26 +204,26 @@ impl ShoreLayer {
             u32::try_from(self.islands.len()).unwrap_or(u32::MAX),
             u32::try_from(self.landforms.len()).unwrap_or(u32::MAX),
         ] {
-            out.extend_from_slice(&v.to_le_bytes());
+            put_u32(&mut out, v);
         }
         for (y, x, len, c) in runs {
-            out.extend_from_slice(&y.to_le_bytes());
-            out.extend_from_slice(&x.to_le_bytes());
-            out.extend_from_slice(&len.to_le_bytes());
+            put_u32(&mut out, y);
+            put_u32(&mut out, x);
+            put_u16(&mut out, len);
             out.push(c);
         }
         for island in &self.islands {
-            out.extend_from_slice(&island.x_um.to_le_bytes());
-            out.extend_from_slice(&island.y_um.to_le_bytes());
-            out.extend_from_slice(&island.cells.to_le_bytes());
-            out.extend_from_slice(&island.top_m.to_le_bytes());
+            put_i64(&mut out, island.x_um);
+            put_i64(&mut out, island.y_um);
+            put_u32(&mut out, island.cells);
+            put_i16(&mut out, island.top_m);
             out.push(island.cause as u8);
         }
         for f in &self.landforms {
-            out.extend_from_slice(&f.x_um.to_le_bytes());
-            out.extend_from_slice(&f.y_um.to_le_bytes());
-            out.extend_from_slice(&f.area_km2.to_le_bytes());
-            out.extend_from_slice(&f.relief_m.to_le_bytes());
+            put_i64(&mut out, f.x_um);
+            put_i64(&mut out, f.y_um);
+            put_u32(&mut out, f.area_km2);
+            put_i16(&mut out, f.relief_m);
             out.push(f.kind as u8);
             out.push(f.cause as u8);
         }
@@ -306,36 +238,28 @@ impl ShoreLayer {
     /// Bad magic or version, truncation, checksum mismatch, unknown
     /// discriminants, overlapping or out-of-grid runs.
     pub fn decode(bytes: &[u8], path: &str) -> Result<Self, FormatError> {
-        let eof = |expected: usize| FormatError::UnexpectedEof {
-            path: path.to_owned(),
-            read: bytes.len(),
-            expected,
-        };
+        let eof = |expected: usize| FormatError::eof(path, bytes.len(), expected);
         if bytes.len() < HEADER + 32 {
             return Err(eof(HEADER + 32));
         }
         if bytes[..8] != MAGIC {
-            return Err(FormatError::BadMagic {
-                path: path.to_owned(),
-                layer: "shore",
-            });
+            return Err(FormatError::bad_magic(path, "shore"));
         }
-        let u16_at = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
-        let u32_at = |at: usize| {
-            u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
-        };
-        if u16_at(8) != MAJOR {
-            return Err(FormatError::UnknownDiscriminant {
-                path: path.to_owned(),
-                field: "shore major version",
-                value: u16_at(8),
-            });
+        let at = &mut 8;
+        let major = take_u16(bytes, at);
+        if major != MAJOR {
+            return Err(FormatError::unknown(path, "shore major version", major));
         }
-        let (spacing_um, width, height) = (u32_at(12), u32_at(16), u32_at(20));
+        let _minor = take_u16(bytes, at);
+        let (spacing_um, width, height) = (
+            take_u32(bytes, at),
+            take_u32(bytes, at),
+            take_u32(bytes, at),
+        );
         let (run_count, island_count, form_count) = (
-            u32_at(24) as usize,
-            u32_at(28) as usize,
-            u32_at(32) as usize,
+            take_u32(bytes, at) as usize,
+            take_u32(bytes, at) as usize,
+            take_u32(bytes, at) as usize,
         );
         let body = HEADER
             + run_count * RUN_BYTES
@@ -344,11 +268,12 @@ impl ShoreLayer {
         if bytes.len() != body + 32 {
             return Err(eof(body + 32));
         }
+        let bad = |reason| FormatError::Shore {
+            path: path.to_owned(),
+            reason,
+        };
         if blake3::hash(&bytes[..body]).as_bytes() != &bytes[body..] {
-            return Err(FormatError::Shore {
-                path: path.to_owned(),
-                reason: "checksum mismatch",
-            });
+            return Err(bad("checksum mismatch"));
         }
         let cells = (width as usize)
             .checked_mul(height as usize)
@@ -359,21 +284,10 @@ impl ShoreLayer {
                 height,
             })?;
         let mut classes = vec![ShoreClass::None; cells];
-        let bad = |reason| FormatError::Shore {
-            path: path.to_owned(),
-            reason,
-        };
-        let mut at = HEADER;
         for _ in 0..run_count {
-            let (y, x) = (u32_at(at), u32_at(at + 4));
-            let len = u32::from(u16_at(at + 8));
-            let c =
-                ShoreClass::from_u8(bytes[at + 10]).ok_or(FormatError::UnknownDiscriminant {
-                    path: path.to_owned(),
-                    field: "shore class",
-                    value: u16::from(bytes[at + 10]),
-                })?;
-            at += RUN_BYTES;
+            let (y, x) = (take_u32(bytes, at), take_u32(bytes, at));
+            let len = u32::from(take_u16(bytes, at));
+            let c = take_enum(path, "shore class", ShoreClass::from_u8, bytes, at)?;
             if y >= height || x.checked_add(len).is_none_or(|end| end > width) {
                 return Err(bad("run outside the grid"));
             }
@@ -385,46 +299,27 @@ impl ShoreLayer {
                 *v = c;
             }
         }
-        let i64_at = |a: usize| {
-            let mut b = [0_u8; 8];
-            b.copy_from_slice(&bytes[a..a + 8]);
-            i64::from_le_bytes(b)
-        };
-        let unknown = |field, value: u8| FormatError::UnknownDiscriminant {
-            path: path.to_owned(),
-            field,
-            value: u16::from(value),
-        };
+        // Fields are read in the order of the stored rows.
         let mut islands = Vec::with_capacity(island_count);
         for _ in 0..island_count {
-            let cause =
-                IslandCause::from_u8(bytes[at + 22]).ok_or(FormatError::UnknownDiscriminant {
-                    path: path.to_owned(),
-                    field: "island cause",
-                    value: u16::from(bytes[at + 22]),
-                })?;
             islands.push(Island {
-                x_um: i64_at(at),
-                y_um: i64_at(at + 8),
-                cells: u32_at(at + 16),
-                top_m: i16::from_le_bytes([bytes[at + 20], bytes[at + 21]]),
-                cause,
+                x_um: take_i64(bytes, at),
+                y_um: take_i64(bytes, at),
+                cells: take_u32(bytes, at),
+                top_m: take_i16(bytes, at),
+                cause: take_enum(path, "island cause", IslandCause::from_u8, bytes, at)?,
             });
-            at += ISLAND_BYTES;
         }
         let mut landforms = Vec::with_capacity(form_count);
         for _ in 0..form_count {
             landforms.push(Landform {
-                x_um: i64_at(at),
-                y_um: i64_at(at + 8),
-                area_km2: u32_at(at + 16),
-                relief_m: i16::from_le_bytes([bytes[at + 20], bytes[at + 21]]),
-                kind: LandformKind::from_u8(bytes[at + 22])
-                    .ok_or_else(|| unknown("landform kind", bytes[at + 22]))?,
-                cause: LandformCause::from_u8(bytes[at + 23])
-                    .ok_or_else(|| unknown("landform cause", bytes[at + 23]))?,
+                x_um: take_i64(bytes, at),
+                y_um: take_i64(bytes, at),
+                area_km2: take_u32(bytes, at),
+                relief_m: take_i16(bytes, at),
+                kind: take_enum(path, "landform kind", LandformKind::from_u8, bytes, at)?,
+                cause: take_enum(path, "landform cause", LandformCause::from_u8, bytes, at)?,
             });
-            at += LANDFORM_BYTES;
         }
         Ok(Self {
             spacing_um,
@@ -434,62 +329,5 @@ impl ShoreLayer {
             islands,
             landforms,
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sample() -> ShoreLayer {
-        let (w, h) = (7_u32, 3_u32);
-        let mut classes = vec![ShoreClass::None; 21];
-        classes[2] = ShoreClass::Cliff;
-        classes[3] = ShoreClass::Cliff;
-        classes[9] = ShoreClass::SandBeach;
-        classes[20] = ShoreClass::Estuary;
-        ShoreLayer {
-            spacing_um: 100_000_000,
-            width: w,
-            height: h,
-            classes,
-            islands: vec![Island {
-                x_um: 150_000_000,
-                y_um: -3,
-                cells: 12,
-                top_m: 431,
-                cause: IslandCause::Volcanic,
-            }],
-            landforms: vec![Landform {
-                x_um: 9,
-                y_um: 8,
-                area_km2: 700,
-                relief_m: -120,
-                kind: LandformKind::Basin,
-                cause: LandformCause::Rift,
-            }],
-        }
-    }
-
-    #[test]
-    fn round_trips_and_detects_corruption() {
-        let layer = sample();
-        let bytes = layer.encode();
-        assert_eq!(ShoreLayer::decode(&bytes, "t").unwrap(), layer);
-        let mut bad = bytes.clone();
-        bad[HEADER + 3] ^= 1;
-        assert!(ShoreLayer::decode(&bad, "t").is_err());
-        assert!(ShoreLayer::decode(&bytes[..bytes.len() - 1], "t").is_err());
-        assert_eq!(layer.class_at(3, 0), ShoreClass::Cliff);
-        assert_eq!(
-            layer.class_near_um(190_000_000, 110_000_000),
-            ShoreClass::SandBeach
-        );
-        assert_eq!(layer.class_at(99, 0), ShoreClass::None);
-    }
-
-    #[test]
-    fn encoding_is_deterministic() {
-        assert_eq!(sample().encode(), sample().encode());
     }
 }

@@ -7,6 +7,7 @@ pub mod annual_transfers;
 pub mod area_output;
 pub mod budget;
 pub mod budyko;
+pub(crate) mod external_sort;
 pub mod extraction;
 pub mod final_index;
 pub mod fine_flow;
@@ -27,28 +28,9 @@ pub mod prepared_domain;
 pub mod private_rows;
 pub mod routing;
 pub mod saddles;
+pub(crate) mod scratch;
 pub mod types;
 pub mod witness_binding;
 pub use types::{HydrologyError, PreparedExtent, PreparedTerrain};
 #[cfg(test)]
-mod annual_integration_tests;
-#[cfg(test)]
-mod annual_records_tests;
-#[cfg(test)]
-mod annual_topology_tests;
-#[cfg(test)]
-mod annual_transfers_tests;
-#[cfg(test)]
-mod extraction_tests;
-#[cfg(test)]
-mod final_index_tests;
-#[cfg(test)]
-mod fine_flow_tests;
-#[cfg(test)]
-mod flow_metrics_tests;
-#[cfg(test)]
-mod hierarchy_tests;
-#[cfg(test)]
-mod memory_flow;
-#[cfg(test)]
-mod witness_binding_tests;
+mod tests;

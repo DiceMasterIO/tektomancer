@@ -9,10 +9,11 @@
 //! realm of the cell under it), and the line masks are placed in
 //! whole-image coordinates with the dash pattern measured from each
 //! polyline's start. So strips, bands and slippy tiles of one image join
-//! without a seam (`tests/band.rs`).
+//! without a seam (`tests/it/render.rs`).
 
 use super::mask::{chaikin, Mask};
 use super::palette::Palette;
+use super::roadlayer::Line;
 use super::View;
 use crate::canvas::{Canvas, Rgb};
 use crate::output::RealmsFile;
@@ -42,18 +43,11 @@ pub const BAND_ALPHA: f32 = 1.0;
 /// Dash, gap, dot, gap at scale 1, pixels.
 pub const DASH_DOT: [f32; 4] = [8.0, 3.0, 1.2, 3.0];
 
-/// One smoothed border polyline in whole-image pixels.
-#[derive(Debug, Clone)]
-struct Border {
-    pts: Vec<(f32, f32)>,
-    bbox: [f32; 4],
-}
-
 /// Realm bands and border lines, ready to paint onto any window.
 #[derive(Debug, Clone)]
 pub struct PoliticalLayer {
     palette: Palette,
-    borders: Vec<Border>,
+    borders: Vec<Line>,
     /// Every border segment `(p, q)`.
     segs: Vec<((f32, f32), (f32, f32))>,
     /// Bucket side, pixels (at least the band width).
@@ -94,16 +88,7 @@ impl PoliticalLayer {
                 // realms is the same line whichever lists it first.
                 let pts: Vec<(f32, f32)> = key.iter().map(|&m| whole.px(m)).collect();
                 let pts = chaikin(&pts, 3);
-                let mut bbox = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
-                for p in &pts {
-                    bbox = [
-                        bbox[0].min(p.0),
-                        bbox[1].min(p.1),
-                        bbox[2].max(p.0),
-                        bbox[3].max(p.1),
-                    ];
-                }
-                borders.push(Border { pts, bbox });
+                borders.push(Line::new(pts));
             }
         }
         let band = band_width(v);

@@ -3,12 +3,12 @@
 use super::fine_flow::{FlowMetrics, FlowRecord, FlowStore};
 use super::flow_adjacency::{self, AdjacencyError, MetricEdge};
 use super::routing::{CellIndex, CellRecord, Receiver, RoutingStore, Tape};
-use arda_core::hydrology::{BasinId, GlobalLake};
+use arda_core::hydrology::{BasinId, GlobalLake, CHANNEL_DISCHARGE, YEAR_SECONDS};
 
 mod stages;
 
-/// Annual litres giving the first 40 L/s channel; no rounded per-edge comparisons.
-pub const CHANNEL_ANNUAL: u64 = 40 * 31_536_000;
+/// Annual litres giving the first channel; no rounded per-edge comparisons.
+pub const CHANNEL_ANNUAL: u64 = CHANNEL_DISCHARGE * YEAR_SECONDS;
 /// Admission for summaries; routing/flow page and tape storage is separately admitted.
 #[derive(Debug, Clone, Copy)]
 pub struct MetricsLimits {
@@ -27,16 +27,8 @@ pub struct MetricsLimits {
 pub struct MetricsWork {
     /// Counted logical work, including conservative adjacency reservations.
     pub operations: u64,
-    /// Fixed-size incident queries.
-    pub adjacency_queries: u64,
     /// Dry nodes plus one node per connected lake.
     pub nodes: u64,
-    /// Directed outgoing lake edges in the bounded index.
-    pub lake_edges: u64,
-    /// Dry cells whose scalar annual amount reaches the channel threshold.
-    pub channel_cells: u64,
-    /// Greatest completed stream order, including retained lake order.
-    pub max_order: u8,
 }
 /// A failed private pass publishes no final metrics or area output.
 #[derive(Debug, thiserror::Error)]
@@ -132,11 +124,6 @@ impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
     }
     fn incident(&mut self, at: CellIndex) -> Result<[Option<MetricEdge>; 9], R::Error, F::Error> {
         self.tick(flow_adjacency::MAX_RECORD_READS)?;
-        self.work.adjacency_queries = self
-            .work
-            .adjacency_queries
-            .checked_add(1)
-            .ok_or(MetricsError::Overflow)?;
         flow_adjacency::incident(self.routing, self.flow, at).map_err(MetricsError::Adjacency)
     }
     fn lake(&mut self, id: BasinId) -> Result<usize, R::Error, F::Error> {
@@ -152,13 +139,9 @@ impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
         }
         Err(MetricsError::Invalid("unknown wet lake"))
     }
-    fn index(&self, raw: u32) -> Result<CellIndex, R::Error, F::Error> {
-        CellIndex::new(raw, self.routing.extent()).ok_or(MetricsError::Invalid("cell index"))
-    }
     fn validate_fresh(&mut self) -> Result<(), R::Error, F::Error> {
-        for raw in 0..self.routing.extent().cells() {
+        for at in self.routing.extent().indices() {
             self.tick(1)?;
-            let at = self.index(raw)?;
             let terrain = self.terrain(at)?;
             let row = self.read(at)?;
             if row.metrics
@@ -230,27 +213,14 @@ fn stream_order(maximum: u8, ties: u64, starts: bool) -> Option<u8> {
 /// Drainage follows zero original edges as well as positive final edges, with
 /// connected lakes collapsed before stream-order propagation. There is no
 /// downstream reconvergence in the contracted underlying tree. HAND stops at
-/// standing water and exterior; it never crosses a collapsed lake
-/// ([`run_with`] can anchor it on the standing water instead).
+/// standing water and exterior; it never crosses a collapsed lake. With
+/// `hand_to_water` (recipe 9, review 3.2-6) a dry cell that drains into a lake
+/// or the sea, with no channel nearer, takes that standing water as its HAND
+/// reference instead of none.
 ///
 /// # Errors
 /// Rejects mismatched extents, nonfresh scratch, bad memberships/adjacency, graph
 /// cycles, arithmetic overflow, allocation and explicit RAM/count/work limits.
-pub fn run<R: RoutingStore, F: FlowStore>(
-    routing: &mut R,
-    flow: &mut F,
-    lakes: &[GlobalLake],
-    limits: MetricsLimits,
-) -> Result<MetricsWork, R::Error, F::Error> {
-    run_with(routing, flow, lakes, limits, false)
-}
-
-/// [`run`]; with `hand_to_water` (recipe 9, review 3.2-6) a dry cell that
-/// drains into a lake or the sea, with no channel nearer, takes that
-/// standing water as its HAND reference instead of none.
-///
-/// # Errors
-/// As [`run`].
 pub fn run_with<R: RoutingStore, F: FlowStore>(
     routing: &mut R,
     flow: &mut F,

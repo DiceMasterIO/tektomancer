@@ -9,20 +9,13 @@ use super::shape::MAX_PATH;
 use super::{Found, Thresholds};
 use crate::features::Peak;
 use crate::grid::{Grid, CELL_M};
+use crate::sets::Sets;
 use arda_names::PlaceKind;
 
 /// Deepest saddle between two summits of one range, millimetres.
 const SADDLE_MM: i32 = 1_300_000;
 /// Cells between height samples along a link.
 const STEP: i64 = 5;
-
-fn find(parent: &mut [usize], mut i: usize) -> usize {
-    while parent[i] != i {
-        parent[i] = parent[parent[i]];
-        i = parent[i];
-    }
-    i
-}
 
 /// Whether the ridge between two summits holds up.
 fn linked(g: &Grid, a: &Peak, b: &Peak, link_cells: i64) -> bool {
@@ -43,19 +36,17 @@ fn linked(g: &Grid, a: &Peak, b: &Peak, link_cells: i64) -> bool {
 #[must_use]
 pub fn ranges(g: &Grid, peaks: &[Peak], t: &Thresholds) -> Vec<Found> {
     let link_cells = t.range_link_m / CELL_M;
-    let mut parent: Vec<usize> = (0..peaks.len()).collect();
+    let mut sets = Sets::new(peaks.len());
     for i in 0..peaks.len() {
         for j in i + 1..peaks.len() {
             if linked(g, &peaks[i], &peaks[j], link_cells) {
-                let (a, b) = (find(&mut parent, i), find(&mut parent, j));
-                parent[a.max(b)] = a.min(b);
+                sets.join(i, j);
             }
         }
     }
     let mut groups: Vec<Vec<usize>> = vec![Vec::new(); peaks.len()];
     for i in 0..peaks.len() {
-        let r = find(&mut parent, i);
-        groups[r].push(i);
+        groups[sets.root(i)].push(i);
     }
     let mut out: Vec<(usize, Found)> = groups
         .into_iter()

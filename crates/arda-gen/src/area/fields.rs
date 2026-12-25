@@ -9,10 +9,8 @@
 //! variance from sim paths, and a float here would agree with itself on one
 //! platform while breaking the cross-platform golden gate.
 
-use super::water::WaterGrid;
-use arda_core::{CellCoord, AREA_CELLS};
-
-const N: i32 = AREA_CELLS as i32;
+use super::N;
+use crate::continent::erode::NEIGHBOURS;
 
 /// Floodplain band, from height above the nearest watercourse.
 ///
@@ -65,88 +63,6 @@ pub const fn floodplain(hand_mm: u32) -> Floodplain {
     }
 }
 
-fn coord(x: i32, y: i32) -> Option<CellCoord> {
-    CellCoord::new(u16::try_from(x).ok()?, u16::try_from(y).ok()?)
-}
-
-/// Height above the nearest downstream watercourse, plus how much water
-/// that watercourse carries.
-///
-/// The second field exists so `Cover::Marsh` can ask not just "how far
-/// above a channel is this?" but "is that channel a river?" — see
-/// [`MARSH_MIN_DISCHARGE_MILLI`].
-pub struct Hand {
-    /// Millimetres above the channel this cell drains to; `u32::MAX`
-    /// where the path leaves the tile before meeting one.
-    pub above_mm: Vec<u32>,
-    /// Discharge of that channel in thousandth-cumecs, 0 where none was
-    /// reached. A channel cell carries 0 here: it is the watercourse, not
-    /// beside one.
-    pub carried_milli: Vec<u64>,
-}
-
-/// Height above the nearest downstream watercourse, in millimetres.
-///
-/// Found by following the drainage tree, per the artifact. A channel cell
-/// is itself at the watercourse and stores 0. A cell whose path leaves the
-/// tile, or cycles, before meeting a channel stores [`u32::MAX`] — feature
-/// 01 spec R9: "A cell whose path leaves the tile before meeting a channel
-/// stores `u16::MAX`" (the `u32` here is millimetres, downshifted to
-/// decimetres and clamped to `u16` at `compose`). Before discharge-driven
-/// initiation (feature 03) this branch was unreachable in practice —
-/// 300-cell channels made every tile dense with channels — so it returned
-/// 0 like a channel cell; a genuinely arid tile can now have no channel at
-/// all, and every one of its cells hit this path, so the distinction from
-/// an actual channel cell (also 0) now matters: conflating the two made
-/// `floodplain` classify boundless dry land as `Marsh`.
-///
-/// Clamped at zero when found: routing happens on the filled surface while
-/// heights are raw, so a cell inside a basin can sit *below* the channel it
-/// drains to.
-#[must_use]
-pub fn hand(heights: &[i32], water: &WaterGrid) -> Hand {
-    let count = (N * N) as usize;
-    let mut out = vec![0u32; count];
-    let mut carried = vec![0u64; count];
-
-    for y in 0..N {
-        for x in 0..N {
-            let Some(at) = coord(x, y) else { continue };
-            if water.is_channel(at) {
-                continue;
-            }
-            let mut cursor = at;
-            let mut hops = 0u32;
-            let found = loop {
-                match water.downstream_of(cursor) {
-                    Some(next) => {
-                        cursor = next;
-                        hops += 1;
-                        if water.is_channel(cursor) {
-                            break true;
-                        }
-                        if hops > (N * N) as u32 {
-                            break false; // cycle guard; the tree forbids it
-                        }
-                    }
-                    None => break false,
-                }
-            };
-            out[at.index()] = if found {
-                carried[at.index()] = water.discharge_at(cursor);
-                let diff = i64::from(heights[at.index()]) - i64::from(heights[cursor.index()]);
-                u32::try_from(diff.max(0)).unwrap_or(u32::MAX)
-            } else {
-                u32::MAX
-            };
-        }
-    }
-    Hand {
-        above_mm: out,
-        carried_milli: carried,
-    }
-}
-
 /// Topographic wetness index, 0-255.
 ///
 /// The artifact's description is "how much land drains through a cell with
@@ -175,7 +91,7 @@ pub fn slope_and_aspect(heights: &[i32], x: i32, y: i32) -> (u16, u16) {
     let here = heights[(y * N + x) as usize];
     let mut best: Option<(i64, i32, i32)> = None;
 
-    for (dx, dy) in super::fill::NEIGHBOURS {
+    for (dx, dy) in NEIGHBOURS {
         let (nx, ny) = (x + dx, y + dy);
         if nx < 0 || ny < 0 || nx >= N || ny >= N {
             continue;
@@ -237,119 +153,17 @@ const fn bearing_deg(dx: i32, dy: i32) -> u16 {
 mod tests {
     use super::*;
 
+    /// Sixteen for each doubling of the drained cells, over the slope in degrees.
     #[test]
-    fn floodplain_bands_match_the_artifact() {
-        // "under about a metre it is marsh, under two and a half it floods,
-        // and the terrace two to fifteen metres up is dry"
-        assert_eq!(floodplain(0), Floodplain::Marsh);
-        assert_eq!(floodplain(999), Floodplain::Marsh);
-        assert_eq!(floodplain(1_000), Floodplain::Floods);
-        assert_eq!(floodplain(2_499), Floodplain::Floods);
-        assert_eq!(floodplain(2_500), Floodplain::Terrace);
-        assert_eq!(floodplain(15_000), Floodplain::Terrace);
-        assert_eq!(floodplain(15_001), Floodplain::Dry);
-        // Fix 1 (round-1 review): `hand`'s no-channel-below sentinel must
-        // fall through every band into `Dry`, not wrap or land in `Marsh`.
-        assert_eq!(floodplain(u32::MAX), Floodplain::Dry);
-    }
-
-    #[test]
-    fn atan_table_matches_the_float_result() {
-        // Within a tenth of a degree across the whole range.
-        for i in 0..=20 {
-            let grad = i * 1000;
-            let want = (f64::from(grad) / 10_000.0).atan().to_degrees() * 1000.0;
-            let got = f64::from(atan_milli_deg(i64::from(grad)));
-            assert!(
-                (got - want).abs() < 120.0,
-                "grad {grad}: got {got}, want {want}"
-            );
+    fn wetness_grows_with_drainage_on_gentle_ground() {
+        for (drainage, slope, expected) in [
+            (1_024, 1_000, 160),
+            (10, 500, 96),
+            (1 << 16, 1_000, 255),
+            (0, 0, 0),
+            (2, 0, 255),
+        ] {
+            assert_eq!(wetness(drainage, slope), expected, "{drainage} {slope}");
         }
-    }
-
-    #[test]
-    fn a_flat_cell_has_no_slope_and_no_aspect() {
-        let heights = vec![1_000; (N * N) as usize];
-        assert_eq!(slope_and_aspect(&heights, 100, 100), (0, 0));
-    }
-
-    #[test]
-    fn aspect_points_downhill() {
-        let mut heights = vec![1_000; (N * N) as usize];
-        // Drop the eastern neighbour: downslope bearing should be 90.
-        heights[(100 * N + 101) as usize] = 0;
-        let (slope, aspect) = slope_and_aspect(&heights, 100, 100);
-        assert_eq!(aspect, 90);
-        assert!(slope > 0);
-    }
-
-    #[test]
-    fn wetness_rises_with_drainage_and_falls_with_slope() {
-        assert!(wetness(10_000, 500) > wetness(10, 500));
-        assert!(wetness(10_000, 500) > wetness(10_000, 5_000));
-    }
-
-    #[test]
-    fn wetness_survives_a_flat_cell() {
-        // Slope zero must not divide by zero.
-        let _ = wetness(1_000, 0);
-    }
-
-    #[test]
-    fn hand_stores_the_sentinel_when_no_cell_ever_reaches_a_channel() {
-        // Fix 1 (round-1 review of feature 03): before discharge-driven
-        // initiation, "path never meets a channel" was unreachable in
-        // practice (300-cell channels made every tile dense with them), so
-        // `hand` returning 0 for it was indistinguishable from a real
-        // channel cell. Discharge-driven initiation (§Q4) makes a
-        // channel-less tile possible by design (an arid tile with
-        // `discharge < 40` L/s everywhere) — synthesized here by reusing a
-        // real seed's relief and drainage tree (not hand-rolled) but
-        // zeroing its rainfall patch and dropping any entering river, so
-        // no cell anywhere in the tile ever reaches the 40 L/s threshold.
-        use crate::area::{area_rainfall, fill, water};
-        use crate::continent::build_continent;
-        use crate::continent::bundles::{bundle_for, PATCH_KM};
-        use arda_core::{AreaCoord, GenerateConfig};
-
-        let c = build_continent(42, GenerateConfig::MICRO, 0);
-        let mut b = bundle_for(42, &c, AreaCoord::new(0, 1));
-        b.entering.clear();
-        b.rainfall_km = vec![0u16; PATCH_KM * PATCH_KM];
-
-        let r = crate::area::relief::relief(42, &c.grid, &b);
-        let heights: Vec<i32> = (0..(N * N) as usize)
-            .filter_map(|i| {
-                let i = i32::try_from(i).ok()?;
-                Some(r.get(coord(i % N, i / N)?))
-            })
-            .collect();
-        assert!(heights.iter().any(|&h| h > 0), "fixture must have land");
-
-        let filled = fill::fill(&heights, &b);
-        let rain = area_rainfall(&b);
-        assert!(
-            rain.iter().all(|&mm| mm == 0),
-            "a zeroed rainfall patch must resample to zero everywhere"
-        );
-        let w = water::water(&filled, &b, &rain);
-        assert!(
-            (0..N)
-                .flat_map(|y| (0..N).map(move |x| (x, y)))
-                .filter_map(|(x, y)| coord(x, y))
-                .all(|at| !w.is_channel(at)),
-            "zero rainfall and no entering river must leave the whole tile without a channel"
-        );
-
-        let out = hand(&heights, &w).above_mm;
-        assert!(
-            out.iter().all(|&mm| mm == u32::MAX),
-            "every cell's path leaves the tile without meeting a channel, so every cell — \
-             channel or not — must store the sentinel, never the old 0"
-        );
-
-        // And the consequence this fix restores: such a cell must not be
-        // misclassified as Marsh.
-        assert_eq!(floodplain(out[0]), Floodplain::Dry);
     }
 }

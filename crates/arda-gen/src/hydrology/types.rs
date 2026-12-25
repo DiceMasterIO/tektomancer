@@ -1,6 +1,6 @@
 //! Shared physical-terrain preparation contracts and generation resource limits.
 use super::budget::BudgetError;
-use arda_core::{AreaCoord, BasinId, HeightMm, RainfallMm};
+use arda_core::{AreaCoord, HeightMm, RainfallMm};
 use thiserror::Error;
 
 /// Actual domain sides which can seed marine connectivity.
@@ -58,14 +58,6 @@ pub enum HydrologyError {
     /// The checked water-budget kernel rejected an operation.
     #[error(transparent)]
     Budget(#[from] BudgetError),
-    /// The annual solver exhausted its counted event allowance.
-    #[error("basin {basin:?} exceeded event allowance {allowed}")]
-    EventBudgetExceeded {
-        /// Canonical basin associated with the exhausted event work.
-        basin: BasinId,
-        /// Maximum allowed counted events.
-        allowed: u64,
-    },
     /// A checked memory, scratch or I/O reservation exceeds its allowance.
     #[error("{stage} requires {requested} bytes or operations, limit {limit}")]
     ResourceLimit {

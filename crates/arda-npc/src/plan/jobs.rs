@@ -68,8 +68,7 @@ impl Plan<'_> {
             };
             while let Some(&p) = pool.get(*cursor) {
                 *cursor += 1;
-                let bound = plan.bound.get(p).is_some_and(Option::is_some);
-                if !taken[p] && !bound && (!mature || plan.mature(p)) {
+                if !taken[p] && !plan.held(p) && (!mature || plan.mature(p)) {
                     taken[p] = true;
                     return Some(p);
                 }
@@ -313,68 +312,78 @@ impl Plan<'_> {
             .tier
             .notables
             .map(|n| usize::try_from(n).unwrap_or(usize::MAX));
-        let held = |plan: &Self, p: usize| plan.bound.get(p).is_some_and(Option::is_some);
         let total = (0..self.people.len())
             .filter(|&p| self.people[p].notable)
             .count();
         let mut notables: Vec<usize> = (0..self.people.len())
-            .filter(|&p| self.people[p].notable && !held(self, p))
+            .filter(|&p| self.people[p].notable && !self.held(p))
             .collect();
         if total > max {
             let keep = max.saturating_sub(total - notables.len());
-            let rank = |p: usize| {
-                let person = &self.people[p];
-                let job = self.data.job(person.job).map(|j| j.leader).unwrap_or(false);
-                let (importance, wealth) = person.workplace.map_or((0, 0), |b| {
-                    (
-                        self.workplace(b).map_or(0, |w| w.importance),
-                        self.buildings[b].wealth,
-                    )
-                });
-                (std::cmp::Reverse((job, importance, wealth)), p)
-            };
-            notables.sort_by_key(|&p| rank(p));
-            for &p in notables.iter().skip(keep) {
-                self.people[p].notable = false;
-            }
+            self.demote_notables(&mut notables, keep);
         } else if total < min {
-            let mut heads: Vec<(u64, usize)> = (0..self.people.len())
-                .filter(|&p| {
-                    let person = &self.people[p];
-                    !person.notable
-                        && person.slot.is_none()
-                        && person.role == Role::Head
-                        && self.mature(p)
-                })
-                .map(|p| (self.person_key(p).hash("promote"), p))
-                .collect();
-            heads.sort_unstable();
-            let titles = &self.tier.promote;
-            let mut civic = self.civic_count();
-            let mut cursor = 0;
-            for &(_, p) in heads.iter().take(min - total) {
-                let pick = (0..titles.len())
-                    .map(|k| (cursor + k) % titles.len())
-                    .find_map(|k| {
-                        let job = match titles[k].as_str() {
-                            KEEP_LAND_JOB => self.people[p].job,
-                            title => title,
-                        };
-                        let is_civic = self.data.job(job).ok()?.category == "government";
-                        (!is_civic || civic < self.civic_cap()).then_some((k, job, is_civic))
-                    });
-                let Some((k, job, is_civic)) = pick else {
-                    break;
-                };
-                cursor = k + 1;
-                civic += usize::from(is_civic);
-                let person = &mut self.people[p];
-                if person.job != job {
-                    person.job = job;
-                    person.workplace = Some(person.building);
-                }
-                person.notable = true;
+            self.promote_heads(min - total)?;
+        }
+        Ok(())
+    }
+
+    /// Demotes all but the `keep` most important of `notables`.
+    fn demote_notables(&mut self, notables: &mut [usize], keep: usize) {
+        let rank = |p: usize| {
+            let person = &self.people[p];
+            let job = self.data.job(person.job).map(|j| j.leader).unwrap_or(false);
+            let (importance, wealth) = person.workplace.map_or((0, 0), |b| {
+                (
+                    self.workplace(b).map_or(0, |w| w.importance),
+                    self.buildings[b].wealth,
+                )
+            });
+            (std::cmp::Reverse((job, importance, wealth)), p)
+        };
+        notables.sort_by_key(|&p| rank(p));
+        for &p in notables.iter().skip(keep) {
+            self.people[p].notable = false;
+        }
+    }
+
+    /// Promotes up to `wanted` mature household heads to notables.
+    fn promote_heads(&mut self, wanted: usize) -> Result<(), NpcError> {
+        let mut heads: Vec<(u64, usize)> = (0..self.people.len())
+            .filter(|&p| {
+                let person = &self.people[p];
+                !person.notable
+                    && person.slot.is_none()
+                    && person.role == Role::Head
+                    && self.mature(p)
+            })
+            .map(|p| (self.person_key(p).hash("promote"), p))
+            .collect();
+        heads.sort_unstable();
+        let titles = &self.tier.promote;
+        let mut civic = self.civic_count();
+        let mut cursor = 0;
+        for &(_, p) in heads.iter().take(wanted) {
+            let pick = (0..titles.len())
+                .map(|k| (cursor + k) % titles.len())
+                .find_map(|k| {
+                    let job = match titles[k].as_str() {
+                        KEEP_LAND_JOB => self.people[p].job,
+                        title => title,
+                    };
+                    let is_civic = self.data.job(job).ok()?.category == "government";
+                    (!is_civic || civic < self.civic_cap()).then_some((k, job, is_civic))
+                });
+            let Some((k, job, is_civic)) = pick else {
+                break;
+            };
+            cursor = k + 1;
+            civic += usize::from(is_civic);
+            let person = &mut self.people[p];
+            if person.job != job {
+                person.job = job;
+                person.workplace = Some(person.building);
             }
+            person.notable = true;
         }
         Ok(())
     }

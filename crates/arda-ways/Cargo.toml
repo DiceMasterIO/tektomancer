@@ -18,5 +18,8 @@ thiserror.workspace = true
 [[example]]
 name = "crossings"
 
+[dev-dependencies]
+blake3.workspace = true
+
 [lints]
 workspace = true

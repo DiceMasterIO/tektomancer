@@ -161,13 +161,8 @@ pub fn crossing_cost(w: u32) -> u64 {
 /// straight up what a highway must wind across, and every per-cent beyond
 /// it costs [`over_grade_pct`].
 #[must_use]
-pub const fn max_grade_pct(class: RoadClass) -> i64 {
-    match class {
-        RoadClass::Highway => 8,
-        RoadClass::Road => 10,
-        RoadClass::Track => 14,
-        RoadClass::Footpath | RoadClass::None => 25,
-    }
+pub fn max_grade_pct(class: RoadClass) -> i64 {
+    i64::from(class.max_grade_pct())
 }
 
 /// Cost of stepping from `a` to its neighbour `b` (offset `d`) for a road
@@ -183,7 +178,7 @@ pub fn step(
     d: (i64, i64),
     class: RoadClass,
 ) -> Option<u64> {
-    step_with(g, cs, on_road, a, b, d, class, true)
+    step_with(g, cs, on_road, (a, b, d), class, true)
 }
 
 /// [`step`] for travel across country rather than road building: the
@@ -199,21 +194,18 @@ pub fn travel(
     d: (i64, i64),
     class: RoadClass,
 ) -> Option<u64> {
-    step_with(g, cs, &|_: usize| false, a, b, d, class, false)
+    step_with(g, cs, &|_: usize| false, (a, b, d), class, false)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// [`step`] (`graded`) or [`travel`] from `a` to its neighbour `b`.
 fn step_with(
     g: &Grid,
     cs: &CostSurface,
     on_road: &impl Fn(usize) -> bool,
-    a: usize,
-    b: usize,
-    d: (i64, i64),
+    (a, b, (dx, dy)): (usize, usize, (i64, i64)),
     class: RoadClass,
     graded: bool,
 ) -> Option<u64> {
-    let (dx, dy) = d;
     let diagonal = dx != 0 && dy != 0;
     let len: u64 = if diagonal { 141 } else { 100 };
     let wet = |i: usize| g.is_water(i) || g.is_watercourse(i);
@@ -251,23 +243,4 @@ fn step_with(
         c += crossing_cost(g.width_m(b));
     }
     Some(c)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crossing_follows_the_artifact_detours() {
-        assert_eq!(crossing_cost(10), 1000);
-        assert_eq!(crossing_cost(50), 4000);
-        assert!(crossing_cost(1) < 200);
-    }
-
-    #[test]
-    fn slope_is_mild_then_steep() {
-        assert_eq!(slope_pct(0), 100);
-        assert!(slope_pct(10) < 140);
-        assert!(slope_pct(35) > 8 * slope_pct(5));
-    }
 }

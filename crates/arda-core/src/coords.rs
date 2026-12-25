@@ -100,33 +100,6 @@ impl KmCoord {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_cell_is_exactly_sixty_four_squares() {
-        assert_eq!(SQUARE_SIZE_UM, 1_562_500);
-        assert_eq!(
-            SQUARE_SIZE_UM * i64::from(BLOCK_SQUARES),
-            i64::from(CELL_SIZE_M) * 1_000_000
-        );
-    }
-
-    #[test]
-    fn cell_coord_rejects_out_of_bounds() {
-        assert!(CellCoord::new(511, 511).is_some());
-        assert!(CellCoord::new(512, 0).is_none());
-        assert!(CellCoord::new(0, 512).is_none());
-    }
-
-    #[test]
-    fn cell_coord_index_is_row_major() {
-        let c = CellCoord::new(3, 2).unwrap();
-        assert_eq!(c.index(), 2 * 512 + 3);
-    }
-}
-
 /// Absolute coordinate on the shared 100 m terrain grid.
 ///
 /// Domain-specific bounds are checked against `HydrologyDomain`; this type

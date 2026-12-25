@@ -4,6 +4,7 @@
 
 use crate::files::{self, SocietyFiles, NOTABLES_FILE, SOCIETY_FILE};
 use crate::notables::Notables;
+use crate::plans::{draw_apart, PlanCache};
 use crate::shared::SharedSource;
 use crate::town;
 use crate::PeopleError;
@@ -11,34 +12,17 @@ use arda_npc::{BuildingSpec, Generator, NotableSlot, Npc, NpcId, Population, Set
 use arda_refine::Source;
 use arda_society::Society;
 use arda_town::TownPlan;
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 
-/// Town plans kept in memory, at most.
-pub const PLAN_CACHE: usize = 64;
-/// Bytes of town plans held in memory: cached ([`plan_bytes`] each) and
-/// being drawn ([`plan_estimate`] each, reserved before drawing). A
-/// village's plan is a few MB; a default-size world's largest city holds a
-/// half-gigabyte square grid, so the count alone does not bound memory.
-/// The most recently drawn plan stays even when it alone is larger, and a
-/// plan whose estimate alone is larger is drawn when no other is.
-pub const PLAN_CACHE_BYTES: u64 = 768 << 20;
-/// [`plan_estimate`]'s bytes a person.
-pub const PLAN_BYTES_PER_PERSON: u64 = 8 << 10;
-/// [`plan_estimate`]'s bytes for any plan.
-pub const PLAN_FLOOR_BYTES: u64 = 16 << 20;
+pub use crate::plans::{
+    plan_bytes, plan_estimate, PLAN_BYTES_PER_PERSON, PLAN_CACHE, PLAN_CACHE_BYTES,
+    PLAN_FLOOR_BYTES,
+};
 
-/// The bytes reserved while `s`'s plan is drawn: [`PLAN_BYTES_PER_PERSON`]
-/// a person plus [`PLAN_FLOOR_BYTES`]. Seed-42 plans stay under it: MICRO
-/// hamlets to 5.6 MB, villages to 16.1 MB, towns and cities 4 to 7.3 KiB
-/// a person; the default-size world's largest city, 91,535 people, is
-/// 509 MB against 767 MB.
-#[must_use]
-pub fn plan_estimate(s: &arda_settle::model::Settlement) -> u64 {
-    u64::from(s.population) * PLAN_BYTES_PER_PERSON + PLAN_FLOOR_BYTES
-}
 /// Population skeletons kept in memory (a city's is a few MB).
 const GENERATOR_CACHE: usize = 16;
 
@@ -62,116 +46,6 @@ impl BuildingSource {
     }
 }
 
-/// Settlement id to (last-use tick, plan, [`plan_bytes`]).
-type PlanCache = BTreeMap<u64, (u64, Arc<Option<TownPlan>>, u64)>;
-
-/// The plan cache and the bytes reserved by plans being drawn.
-struct Plans {
-    tick: u64,
-    cache: PlanCache,
-    drawing: u64,
-    /// Settlements whose plan is being drawn now: another caller waits for
-    /// that draw instead of drawing the same plan again (a cold block's
-    /// town and fields layers ask for the same plans at once).
-    in_flight: BTreeSet<u64>,
-    /// [`PLAN_CACHE_BYTES`], or a test's smaller budget.
-    budget: u64,
-}
-
-impl Plans {
-    /// Evicts least recently used plans (sparing the newest when `spare`)
-    /// while the cache holds too many, or it and the draws, plus `extra`,
-    /// reserve more than the budget.
-    fn evict(&mut self, extra: u64, spare: bool) {
-        let floor = usize::from(spare);
-        while self.cache.len() > floor
-            && (self.cache.len() > PLAN_CACHE
-                || cache_bytes(&self.cache) + self.drawing + extra > self.budget)
-        {
-            let oldest = self.cache.iter().min_by_key(|(_, e)| e.0).map(|(k, _)| *k);
-            if let Some(k) = oldest {
-                self.cache.remove(&k);
-            }
-        }
-    }
-}
-
-/// Runs `draw` (a plan draw, parallel inside) in a pool of its own, from a
-/// thread outside every rayon pool. [`World::plan`] can wait for another
-/// draw's reservation, so a draw must never run where that wait can be
-/// stacked on top of it: a rayon worker drawing, or helping a draw, steals
-/// other jobs while it joins, and one of them may be a `plan` call that
-/// waits for the very draw below it on the same stack. The draw pool runs
-/// only draw work, and a plain thread waits for it without stealing.
-fn draw_apart<T: Send>(draw: impl FnOnce() -> T + Send) -> Result<T, PeopleError> {
-    static POOL: std::sync::OnceLock<Option<rayon::ThreadPool>> = std::sync::OnceLock::new();
-    let pool = POOL
-        .get_or_init(|| {
-            rayon::ThreadPoolBuilder::new()
-                .thread_name(|i| format!("arda-plan-{i}"))
-                .build()
-                .ok()
-        })
-        .as_ref()
-        .ok_or_else(|| PeopleError::World("the plan-drawing threads could not start".into()))?;
-    Ok(std::thread::scope(|scope| {
-        scope
-            .spawn(|| pool.install(draw))
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-    }))
-}
-
-/// A draw's reservation, released when dropped (also on failure).
-struct Reserved<'a> {
-    world: &'a World,
-    bytes: u64,
-    /// The settlement being drawn, no longer in flight once dropped.
-    id: u64,
-}
-
-impl Drop for Reserved<'_> {
-    fn drop(&mut self) {
-        let mut g = self
-            .world
-            .plans
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        g.drawing = g.drawing.saturating_sub(self.bytes);
-        g.in_flight.remove(&self.id);
-        drop(g);
-        self.world.drawn.notify_all();
-    }
-}
-
-/// Resident bytes charged for a town plan: its square grid exactly (it is
-/// not serialised) plus twice its JSON for everything else.
-#[must_use]
-pub fn plan_bytes(plan: &TownPlan) -> u64 {
-    /// Counts bytes written, keeping none.
-    struct Count(u64);
-    impl std::io::Write for Count {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0 += buf.len() as u64;
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let g = &plan.grid;
-    let grid = std::mem::size_of_val(g.kind.as_slice())
-        + std::mem::size_of_val(g.street.as_slice())
-        + std::mem::size_of_val(g.plot.as_slice())
-        + std::mem::size_of_val(g.building.as_slice())
-        + std::mem::size_of_val(g.height.as_slice())
-        + std::mem::size_of_val(g.slope.as_slice())
-        + std::mem::size_of_val(g.depth.as_slice());
-    let mut json = Count(0);
-    // Serialising into a counter cannot fail; a failure charges the grid.
-    let _ = serde_json::to_writer(&mut json, plan);
-    (grid as u64).saturating_add(json.0.saturating_mul(2))
-}
 type GeneratorCache = BTreeMap<u64, (u64, Arc<Generator<'static>>)>;
 
 /// A world with its `society/` directory.
@@ -186,14 +60,10 @@ pub struct World {
     /// (review 3.3-10).
     pub notables: Option<Notables>,
     society_index: BTreeMap<u64, usize>,
-    plans: Mutex<Plans>,
-    /// Signalled when a draw releases its reservation.
-    drawn: Condvar,
+    plans: PlanCache,
     generators: Mutex<(u64, GeneratorCache)>,
     /// Population skeletons built so far (cache misses of [`World::generator`]).
     skeletons_built: AtomicU64,
-    /// The largest [`plan_bytes`] drawn since opening.
-    largest_plan: AtomicU64,
     /// Settlements whose plan, drawn again here, does not match the plan
     /// their stored notables were generated in (review 3.3-5).
     stale_plans: Mutex<BTreeSet<u64>>,
@@ -206,10 +76,6 @@ impl std::fmt::Debug for World {
             .field("society", &self.society.is_some())
             .finish_non_exhaustive()
     }
-}
-
-fn cache_bytes(cache: &PlanCache) -> u64 {
-    cache.values().map(|e| e.2).fold(0, u64::saturating_add)
 }
 
 impl World {
@@ -250,17 +116,9 @@ impl World {
             society,
             notables,
             society_index,
-            plans: Mutex::new(Plans {
-                tick: 0,
-                cache: BTreeMap::new(),
-                drawing: 0,
-                in_flight: BTreeSet::new(),
-                budget: PLAN_CACHE_BYTES,
-            }),
-            drawn: Condvar::new(),
+            plans: PlanCache::new(),
             generators: Mutex::new((0, BTreeMap::new())),
             skeletons_built: AtomicU64::new(0),
-            largest_plan: AtomicU64::new(0),
             stale_plans: Mutex::new(BTreeSet::new()),
         })
     }
@@ -269,12 +127,6 @@ impl World {
     #[must_use]
     pub fn seed(&self) -> u64 {
         self.src.seed()
-    }
-
-    fn lock_plans(&self) -> Result<std::sync::MutexGuard<'_, Plans>, PeopleError> {
-        self.plans
-            .lock()
-            .map_err(|_| PeopleError::World("plan cache poisoned".into()))
     }
 
     /// The settlement's town plan (cached), or `None` without one.
@@ -288,55 +140,15 @@ impl World {
     /// Unknown settlement, record or world failures.
     pub fn plan(&self, id: u64) -> Result<Arc<Option<TownPlan>>, PeopleError> {
         let (s, record) = self.files.settlement(id)?;
-        let estimate = plan_estimate(s);
-        let reserved = {
-            let mut g = self.lock_plans()?;
-            loop {
-                g.tick += 1;
-                let tick = g.tick;
-                if let Some(hit) = g.cache.get_mut(&id) {
-                    hit.0 = tick;
-                    return Ok(Arc::clone(&hit.1));
-                }
-                if !g.in_flight.contains(&id) {
-                    g.evict(estimate, false);
-                    if g.drawing == 0 || cache_bytes(&g.cache) + g.drawing + estimate <= g.budget {
-                        g.drawing += estimate;
-                        g.in_flight.insert(id);
-                        break Reserved {
-                            world: self,
-                            bytes: estimate,
-                            id,
-                        };
-                    }
-                }
-                g = self
-                    .drawn
-                    .wait(g)
-                    .map_err(|_| PeopleError::World("plan cache poisoned".into()))?;
+        self.plans.get_or_draw(id, plan_estimate(s), || {
+            let mut plan =
+                draw_apart(|| town::plan(&self.src, s, record, &self.files.roads.roads))??;
+            if let (Some(p), Some(society)) = (plan.as_mut(), self.society.as_ref()) {
+                town::read_history(p, society);
             }
-        };
-        let mut plan = draw_apart(|| town::plan(&self.src, s, record, &self.files.roads.roads))??;
-        if let (Some(p), Some(society)) = (plan.as_mut(), self.society.as_ref()) {
-            town::read_history(p, society);
-        }
-        self.check_plan(id, plan.as_ref())?;
-        let bytes = plan.as_ref().map_or(0, plan_bytes);
-        self.largest_plan.fetch_max(bytes, Ordering::Relaxed);
-        let plan = Arc::new(plan);
-        {
-            let mut g = self.lock_plans()?;
-            g.tick += 1;
-            let tick = g.tick;
-            g.cache.insert(id, (tick, Arc::clone(&plan), bytes));
-            // The plan now stands in for this draw's reservation, which
-            // goes when `reserved` drops; the newest entry is spared.
-            g.drawing = g.drawing.saturating_sub(estimate);
-            g.evict(0, true);
-            g.drawing += estimate;
-        }
-        drop(reserved);
-        Ok(plan)
+            self.check_plan(id, plan.as_ref())?;
+            Ok(plan)
+        })
     }
 
     /// Sum of the cached plans' [`plan_bytes`].
@@ -344,15 +156,13 @@ impl World {
     /// # Errors
     /// A poisoned cache.
     pub fn cached_plan_bytes(&self) -> Result<u64, PeopleError> {
-        Ok(cache_bytes(&self.lock_plans()?.cache))
+        self.plans.cached_bytes()
     }
 
     /// Replaces [`PLAN_CACHE_BYTES`] for this world (tests of the bound).
     #[doc(hidden)]
     pub fn set_plan_budget(&self, bytes: u64) {
-        if let Ok(mut g) = self.lock_plans() {
-            g.budget = bytes;
-        }
+        self.plans.set_budget(bytes);
     }
 
     /// Bytes reserved by plans being drawn now.
@@ -360,102 +170,13 @@ impl World {
     /// # Errors
     /// A poisoned cache.
     pub fn drawing_plan_bytes(&self) -> Result<u64, PeopleError> {
-        Ok(self.lock_plans()?.drawing)
+        self.plans.drawing_bytes()
     }
 
     /// The largest [`plan_bytes`] drawn since opening, cached or not.
     #[must_use]
     pub fn largest_plan_drawn(&self) -> u64 {
-        self.largest_plan.load(Ordering::Relaxed)
-    }
-
-    /// Draws and caches the plans of the most populous settlements of the
-    /// tiers `keep` selects, with their interior salts, so the first
-    /// tactical request near a town or city does not wait for its plan
-    /// (goal 50). Plans are drawn most populous first, in batches drawn
-    /// together (each plan still parallel inside) until the cache holds
-    /// half its count or half its bytes ([`PLAN_CACHE_BYTES`]). A batch is
-    /// the longest run of the next plans (at least one) that reads at most
-    /// `max_areas` distinct areas ([`World::plan_areas`]), has at most one
-    /// plan per rayon thread, and whose [`plan_estimate`]s fit the budget
-    /// beside the cache, so its draws need not wait for each other.
-    /// Failures are skipped: a plan that cannot be drawn fails again,
-    /// visibly, on request.
-    pub fn warm_plans(
-        &self,
-        keep: impl Fn(arda_settle::model::Tier) -> bool + Sync,
-        max_areas: usize,
-    ) {
-        use rayon::prelude::*;
-        let mut todo: Vec<_> = self
-            .files
-            .settlements
-            .settlements
-            .iter()
-            .filter(|s| keep(s.tier))
-            .map(|s| {
-                let reads = self.plan_areas(s);
-                (s.population, s.id.get(), plan_estimate(s), reads)
-            })
-            .collect();
-        todo.sort_unstable_by_key(|&(p, id, _, _)| (std::cmp::Reverse(p), id));
-        todo.truncate(PLAN_CACHE / 2);
-        let threads = rayon::current_num_threads().max(1);
-        let mut rest = todo.as_slice();
-        while !rest.is_empty() {
-            let room = match self.cached_plan_bytes() {
-                Ok(bytes) if bytes < PLAN_CACHE_BYTES / 2 => PLAN_CACHE_BYTES - bytes,
-                _ => break,
-            };
-            let mut areas = BTreeSet::new();
-            let (mut n, mut estimate) = (0, 0_u64);
-            for (_, _, bytes, reads) in rest {
-                let joined: BTreeSet<_> = areas.union(reads).copied().collect();
-                let more = estimate + bytes;
-                if n > 0 && (joined.len() > max_areas || n >= threads || more > room) {
-                    break;
-                }
-                (areas, estimate) = (joined, more);
-                n += 1;
-            }
-            let (batch, later) = rest.split_at(n);
-            batch.par_iter().for_each(|&(_, id, _, _)| {
-                if let Ok(plan) = self.plan(id) {
-                    if let Some(b) = plan.as_ref().as_ref().and_then(|p| p.buildings.first()) {
-                        let _ = plan.as_ref().as_ref().map(|p| p.interior_salt(b));
-                    }
-                }
-            });
-            rest = later;
-        }
-    }
-
-    /// [`Self::warm_plans`] for the towns and cities.
-    pub fn warm_towns(&self, max_areas: usize) {
-        use arda_settle::model::Tier;
-        self.warm_plans(|t| matches!(t, Tier::Town | Tier::City), max_areas);
-    }
-
-    /// The areas, as (column, row), whose cells drawing `s`'s plan reads:
-    /// those within its plan radius plus the terrain margin
-    /// ([`town::TERRAIN_MARGIN_M`]) and one cell.
-    #[must_use]
-    pub fn plan_areas(&self, s: &arda_settle::model::Settlement) -> BTreeSet<(i64, i64)> {
-        use crate::terrain::CELL_M;
-        let reach = town::plan_radius_for(s) + town::TERRAIN_MARGIN_M + CELL_M;
-        let (w, h) = self.src.cells_wide_high();
-        let per_area = i64::from(arda_core::AREA_CELLS);
-        // World metres fit i64 and f64 exactly.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-        let area = |m: i64, d: f64, cells: i64| {
-            let cell = ((m as f64 + d) / CELL_M).floor() as i64;
-            cell.clamp(0, cells - 1).div_euclid(per_area)
-        };
-        let (x0, x1) = (area(s.x_m, -reach, w), area(s.x_m, reach, w));
-        let (y0, y1) = (area(s.y_m, -reach, h), area(s.y_m, reach, h));
-        (y0..=y1)
-            .flat_map(|ay| (x0..=x1).map(move |ax| (ax, ay)))
-            .collect()
+        self.plans.largest_drawn()
     }
 
     /// The settlement's profile for the NPC generator (adapter A2: the
@@ -465,7 +186,7 @@ impl World {
     /// Unknown settlement or a record that does not fit.
     pub fn profile(&self, id: u64) -> Result<SettlementProfile, PeopleError> {
         let (_, record) = self.files.settlement(id)?;
-        serde_json::from_value(record.clone())
+        SettlementProfile::deserialize(record)
             .map_err(|e| PeopleError::format(&self.files.dir.join("settlements.json"), e))
     }
 
@@ -521,7 +242,7 @@ impl World {
     }
 
     /// The settlement's population skeleton, built once and kept (the
-    /// [`GENERATOR_CACHE`] most recently used), so looking up one commoner
+    /// `GENERATOR_CACHE` most recently used), so looking up one commoner
     /// does not rebuild the whole settlement each time (review 3.3-10).
     ///
     /// # Errors

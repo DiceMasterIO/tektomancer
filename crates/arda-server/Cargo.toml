@@ -48,8 +48,6 @@ tower-http = { version = "0.6", features = ["cors"] }
 ts-rs = "12"
 
 [dev-dependencies]
-arda-names.workspace = true
-tokio = { version = "1", features = ["io-util"] }
 http-body-util = "0.1"
 jsonschema = { version = "0.58", default-features = false }
 sha2 = "0.11"

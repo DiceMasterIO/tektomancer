@@ -19,15 +19,15 @@ pub struct Tongue {
     /// The culture's preset.
     pub preset: Preset,
     /// Seed of the culture's standard language.
-    #[serde(with = "crate::ids")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub language_seed: u64,
     /// Seed of the world's shared substrate tongue.
-    #[serde(with = "crate::ids")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub substrate_seed: u64,
     /// Seed of the dialect map of the culture region.
-    #[serde(with = "crate::ids")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub dialect_seed: u64,
     /// Width of the dialect map, in the caller's units (cells).
@@ -64,30 +64,5 @@ impl Tongue {
     pub fn language_of(&self, standard: &Language) -> Language {
         DialectMap::new(standard, self.dialect_seed, self.width, self.height)
             .dialect_at(self.x, self.y)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_tongue_round_trips_and_rebuilds_the_same_language() {
-        let t = Tongue {
-            preset: Preset::Heartland,
-            language_seed: u64::MAX,
-            substrate_seed: 3,
-            dialect_seed: 4,
-            width: 1000,
-            height: 2000,
-            x: 400,
-            y: 1500,
-        };
-        let j = serde_json::to_value(&t).unwrap();
-        assert_eq!(j["language_seed"], "18446744073709551615");
-        assert_eq!(j["preset"], "heartland");
-        let back: Tongue = serde_json::from_value(j).unwrap();
-        assert_eq!(back, t);
-        assert_eq!(back.language(), t.language());
     }
 }

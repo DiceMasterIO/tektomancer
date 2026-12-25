@@ -6,6 +6,7 @@
 
 use crate::coords::CellCoord;
 use crate::fixed::{DischargeMilli, HeightMm};
+use crate::formats::from_u8;
 use crate::hydrology::{AreaHydrologyContext, BasinId, ChannelEdge, ReachId};
 
 /// How a river segment stops.
@@ -27,21 +28,7 @@ pub enum Terminus {
     Divergence = 5,
 }
 
-impl Terminus {
-    /// Decodes a stored discriminant.
-    #[must_use]
-    pub const fn from_u8(v: u8) -> Option<Self> {
-        match v {
-            0 => Some(Self::Junction),
-            1 => Some(Self::Sea),
-            2 => Some(Self::Lake),
-            3 => Some(Self::OffTile),
-            4 => Some(Self::Basin),
-            5 => Some(Self::Divergence),
-            _ => None,
-        }
-    }
-}
+from_u8!(Terminus: Junction, Sea, Lake, OffTile, Basin, Divergence);
 
 /// One watercourse reach: source or junction, downstream to the next
 /// junction, the sea, a lake, or the tile edge (artifact, Water).

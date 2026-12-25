@@ -10,6 +10,7 @@ use crate::{town, PeopleError};
 use arda_npc::Generator;
 use arda_refine::Source;
 use arda_society::WorldSettlements;
+use serde::Deserialize;
 use std::path::Path;
 
 /// What a build produced.
@@ -94,7 +95,7 @@ pub fn compute(world_dir: &Path) -> Result<Built, PeopleError> {
         };
         let plan_fingerprint =
             (source == BuildingSource::Plan).then(|| town::fingerprint(&buildings));
-        let profile: arda_npc::SettlementProfile = serde_json::from_value(record.clone())
+        let profile = arda_npc::SettlementProfile::deserialize(record)
             .map_err(|e| PeopleError::format(&dir.join("settlements.json"), e))?;
         let slots: Vec<_> = soc.roles.iter().map(slot).collect();
         let pop = Generator::with_notables(seed, &profile, &buildings, &slots)?.population()?;

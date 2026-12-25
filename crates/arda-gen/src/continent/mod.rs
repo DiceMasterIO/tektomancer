@@ -6,7 +6,6 @@
 
 mod area_detail;
 pub mod aridity;
-pub mod bundles;
 pub mod climate;
 pub mod climate9;
 pub mod coast;
@@ -15,10 +14,8 @@ pub mod hydrology;
 pub mod margins;
 pub mod plates;
 pub(crate) mod structural_relief;
+pub mod surface;
 pub mod tectonics;
-
-#[cfg(test)]
-mod terrain_tests;
 
 use crate::noise::fbm;
 use arda_core::{GenerateConfig, HeightMm};
@@ -87,12 +84,17 @@ impl ContinentGrid {
         self.height
     }
 
+    /// Row-major index of a cell; out-of-range coordinates clamp to the edge.
+    pub(crate) fn index(&self, x: i32, y: i32) -> usize {
+        let cx = x.clamp(0, self.width - 1);
+        let cy = y.clamp(0, self.height - 1);
+        usize::try_from(cy * self.width + cx).unwrap_or(0)
+    }
+
     /// Elevation at a cell; out-of-range coordinates clamp to the edge.
     #[must_use]
     pub fn get(&self, x: i32, y: i32) -> HeightMm {
-        let cx = x.clamp(0, self.width - 1);
-        let cy = y.clamp(0, self.height - 1);
-        HeightMm::new(self.height_mm[usize::try_from(cy * self.width + cx).unwrap_or(0)])
+        HeightMm::new(self.height_mm[self.index(x, y)])
     }
 
     /// Land cells per thousand (`logic/01` step 9 gate).
@@ -101,6 +103,28 @@ impl ContinentGrid {
         let land = self.height_mm.iter().filter(|&&h| h > 0).count();
         let total = self.height_mm.len().max(1);
         u16::try_from(land * 1000 / total).unwrap_or(1000)
+    }
+}
+
+/// `passes` separable box blurs of half-width `r` cells over a `w x h` field:
+/// the edges clamp and each mean truncates.
+fn box_blur(field: &mut [i64], w: i32, h: i32, r: i32, passes: u32) {
+    let idx = |x: i32, y: i32| usize::try_from(y * w + x).unwrap_or(0);
+    let norm = i64::from(2 * r + 1);
+    let mut rows = field.to_vec();
+    for _ in 0..passes {
+        for y in 0..h {
+            for x in 0..w {
+                let along = (-r..=r).map(|d| field[idx((x + d).clamp(0, w - 1), y)]);
+                rows[idx(x, y)] = along.sum::<i64>() / norm;
+            }
+        }
+        for y in 0..h {
+            for x in 0..w {
+                let across = (-r..=r).map(|d| rows[idx(x, (y + d).clamp(0, h - 1))]);
+                field[idx(x, y)] = across.sum::<i64>() / norm;
+            }
+        }
     }
 }
 
@@ -150,9 +174,8 @@ pub fn build_continent(seed: u64, config: GenerateConfig, attempt: u8) -> Contin
 /// step-9 gate is regenerated deterministically rather than randomly
 /// (`logic/01` §Q9).
 #[must_use]
-#[allow(clippy::cast_possible_wrap)]
 pub fn generate_continent_attempt(seed: u64, config: GenerateConfig, attempt: u8) -> ContinentGrid {
-    generate_continent_attempt_with_profile(seed, config, attempt, false)
+    generate_with_profile(seed, config, attempt, Profile::Legacy)
 }
 
 /// Fine-source macro geography for one deterministic validation attempt.
@@ -164,7 +187,7 @@ pub fn generate_continent_attempt_fine(
     config: GenerateConfig,
     attempt: u8,
 ) -> ContinentGrid {
-    generate_continent_attempt_with_profile(seed, config, attempt, true)
+    generate_with_profile(seed, config, attempt, Profile::Fine)
 }
 
 /// Recipe-5 macro geography: the fine tectonic profile with elliptical,
@@ -175,35 +198,34 @@ pub fn generate_continent_attempt_formed(
     config: GenerateConfig,
     attempt: u8,
 ) -> ContinentGrid {
-    generate_continent_attempt_with_profile_zones(seed, config, attempt, true, true)
+    generate_with_profile(seed, config, attempt, Profile::Formed)
+}
+
+/// The macro geography a continent is generated with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Profile {
+    /// Legacy terrain, byte for byte.
+    Legacy,
+    /// The fine source: segmented mountain crests and continuous rift floors.
+    Fine,
+    /// Recipe 5 on: [`Profile::Fine`] with elliptical, jittered crust zones,
+    /// continuous drift directions and curved plate margins.
+    Formed,
 }
 
 #[allow(clippy::cast_possible_wrap)]
-fn generate_continent_attempt_with_profile(
+fn generate_with_profile(
     seed: u64,
     config: GenerateConfig,
     attempt: u8,
-    fine: bool,
-) -> ContinentGrid {
-    generate_continent_attempt_with_profile_zones(seed, config, attempt, fine, false)
-}
-
-#[allow(clippy::cast_possible_wrap)]
-fn generate_continent_attempt_with_profile_zones(
-    seed: u64,
-    config: GenerateConfig,
-    attempt: u8,
-    fine: bool,
-    round: bool,
+    profile: Profile,
 ) -> ContinentGrid {
     let vis_w = config.size_km().width as i32;
     let vis_h = config.size_km().height as i32;
 
     // Step 1: plates on a domain twice the visible continent.
-    let sim = SimExtent {
-        width: (vis_w * 2 / SIM_CELL_KM).max(8),
-        height: (vis_h * 2 / SIM_CELL_KM).max(8),
-    };
+    let sim = SimExtent::around(vis_w, vis_h);
+    let round = profile == Profile::Formed;
     let plates = if round {
         plates::seed_plates_round(seed, sim, attempt)
     } else {
@@ -211,28 +233,15 @@ fn generate_continent_attempt_with_profile_zones(
     };
 
     // Step 2: coupled tectonics.
-    let uplift = if fine {
-        if round {
-            tectonics::run_tectonics_formed(seed, &plates, sim, SKELETON_STEPS)
-        } else {
-            tectonics::run_tectonics_fine(seed, &plates, sim, SKELETON_STEPS)
-        }
-    } else {
-        tectonics::run_tectonics(seed, &plates, sim, SKELETON_STEPS)
-    };
+    let uplift = tectonics::run(seed, &plates, sim, SKELETON_STEPS, profile);
 
     // Step 3: isostasy plus accumulated uplift, on the 4 km grid.
     // Crust is sampled through a warped Voronoi so plate boundaries are not
     // straight lines, then blurred into a shelf gradient so the continent
     // meets the ocean over tens of kilometres rather than one 4 km cell.
-    let binary: Vec<i32> = (0..sim.height)
-        .flat_map(|y| (0..sim.width).map(move |x| (x, y)))
-        .map(|(x, y)| {
-            let id = if round {
-                plates::plate_of_warped_round(seed, &plates, x, y)
-            } else {
-                plates::plate_of_warped(seed, &plates, x, y)
-            };
+    let binary: Vec<i32> = plates::owners(seed, &plates, sim, round)
+        .into_iter()
+        .map(|id| {
             let continental = plates
                 .iter()
                 .find(|p| p.id == id)
@@ -268,8 +277,7 @@ fn generate_continent_attempt_with_profile_zones(
 
     // Step 4: upsample to the 1 km working grid, noise-refined. The visible
     // continent is the centre of the domain.
-    let off_x = (sim.width * SIM_CELL_KM - vis_w) / 2;
-    let off_y = (sim.height * SIM_CELL_KM - vis_h) / 2;
+    let (off_x, off_y) = sim.margin_km(vis_w, vis_h);
 
     let mut height_mm = Vec::with_capacity(usize::try_from(vis_w * vis_h).unwrap_or(0));
     for y in 0..vis_h {
@@ -341,10 +349,3 @@ fn sample_coarse(coarse: &[i32], sim: SimExtent, km_x: i32, km_y: i32) -> i32 {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-#[path = "../orchestrator/annual_source_tests.rs"]
-mod annual_source_tests;
-#[cfg(test)]
-#[path = "../orchestrator/shared_solve_tests.rs"]
-mod shared_solve_tests;

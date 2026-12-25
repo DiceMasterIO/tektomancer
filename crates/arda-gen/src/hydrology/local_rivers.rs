@@ -1,5 +1,6 @@
 //! Bounded area-local IDs over an exclusive set of already extracted channel cells.
 use super::extraction::{CellEnd, OwnedChannelCell};
+use arda_core::hydrology::CHANNEL_DISCHARGE;
 use arda_core::{AreaCoord, CellCoord, RiverSegment, Terminus};
 
 const CELLS: usize = 512 * 512;
@@ -60,7 +61,7 @@ pub fn compose<E>(
             || row.at.x / 512 != ax
             || row.at.y / 512 != ay
             || row.order == 0
-            || row.discharge.raw() < 40
+            || row.discharge.raw() < CHANNEL_DISCHARGE
             || row.width_dm == 0
         {
             return Err(LocalRiverError::Invalid("owned cell extent/count/metrics"));

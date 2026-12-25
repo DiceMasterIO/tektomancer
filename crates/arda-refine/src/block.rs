@@ -5,18 +5,19 @@ use crate::borders::{corner_star, solve_line, LineCorner, Star, StarCorner};
 use crate::classes::{Class, Mask, COUNT};
 use crate::context::{Ctx, N};
 use crate::error::RefineError;
-use crate::fixed::{classify, vertex_masks, Fixed, FixedSquare};
-use crate::grid::span;
-use crate::grid::Grid;
-use crate::prior::{Prior, SHARPNESS};
+use crate::fixed::{classify, vertex_masks, Fixed};
+use crate::grid::{span, Grid};
+use crate::prior::{Ground, Prior, SHARPNESS};
 use crate::rules::{CoverRule, SquareRules};
 use crate::scatter::{scatter, Item, Kind};
 use crate::shape::{shapes, Shape};
 use crate::source::{CellKey, Source};
 use crate::terrain::{physical, slopes, Phys, Water};
-use crate::tiles::dominant_land;
-use crate::trails::{trails, Way, TRAIL};
+use crate::tiles::{dominant_land, Corners};
+use crate::trails::{trails, Trails, Way, TRAIL};
 use crate::wfc::{solve, Problem};
+use arda_core::water::PanKind;
+use std::collections::BTreeSet;
 
 /// Squares per block side.
 pub const SIDE: usize = 64;
@@ -106,16 +107,6 @@ fn vertex_scores(
     let corners = [(x - 1, y - 1), (x, y - 1), (x - 1, y), (x, y)];
     let around = corners.map(|(a, b)| *phys.clamped(a, b));
     let forms = corners.map(|(a, b)| *shape.clamped(a, b));
-    let form = Shape {
-        hollow: forms.iter().map(|f| f.hollow).sum::<f64>() / 4.0,
-        talus: forms.iter().map(|f| f.talus).sum::<f64>() / 4.0,
-    };
-    let slope = around.iter().map(|p| p.slope_deg).sum::<f64>() / 4.0;
-    let north = around.iter().map(|p| p.north).sum::<f64>() / 4.0;
-    let river = around
-        .iter()
-        .map(|p| p.river_d)
-        .fold(f64::INFINITY, f64::min);
     let local = if crate::square_signals::applies(ctx) {
         let e = crate::ecology::eco(ctx, &around[3], forms[3], x as f64, y as f64);
         crate::square_signals::Local {
@@ -128,7 +119,20 @@ fn vertex_scores(
     } else {
         crate::square_signals::Local::CELL
     };
-    let mut s = prior.scores(ctx, x as f64, y as f64, slope, north, river, form, local);
+    let ground = Ground {
+        slope: around.iter().map(|p| p.slope_deg).sum::<f64>() / 4.0,
+        north: around.iter().map(|p| p.north).sum::<f64>() / 4.0,
+        river_d: around
+            .iter()
+            .map(|p| p.river_d)
+            .fold(f64::INFINITY, f64::min),
+        shape: Shape {
+            hollow: forms.iter().map(|f| f.hollow).sum::<f64>() / 4.0,
+            talus: forms.iter().map(|f| f.talus).sum::<f64>() / 4.0,
+        },
+        local,
+    };
+    let mut s = prior.scores(ctx, x as f64, y as f64, &ground);
     let water = Class::Water.bit();
     if mask & water != 0 && mask != water {
         // A bank corner: favour the bank classes so the margin shows.
@@ -145,9 +149,38 @@ fn vertex_scores(
     s
 }
 
+/// The corner lattice of a block: what each corner may be and how well each
+/// class suits it.
 struct Lattice {
     masks: Grid<Mask>,
     scores: Grid<[f64; COUNT]>,
+}
+
+/// The solved classes along the block's four sides, their ends included.
+struct Borders {
+    north: Vec<Class>,
+    south: Vec<Class>,
+    west: Vec<Class>,
+    east: Vec<Class>,
+    /// Whether a side fell back to the relaxed fill.
+    relaxed: bool,
+}
+
+impl Borders {
+    /// The class of corner `(i, j)` when it lies on a side.
+    fn at(&self, i: usize, j: usize) -> Option<Class> {
+        if j == 0 {
+            Some(self.north[i])
+        } else if j == SIDE {
+            Some(self.south[i])
+        } else if i == 0 {
+            Some(self.west[j])
+        } else if i == SIDE {
+            Some(self.east[j])
+        } else {
+            None
+        }
+    }
 }
 
 impl Lattice {
@@ -184,6 +217,128 @@ impl Lattice {
             [diag(1, -1), diag(1, 1), diag(-1, 1), diag(-1, -1)],
         )
     }
+
+    /// Solves the borders of the block at `(x0, y0)`: its corners with their
+    /// arms first (one star per corner, shared by the four blocks there),
+    /// then each side between the stars at its ends, always in increasing
+    /// order.
+    fn borders(&self, x0: i64, y0: i64) -> Borders {
+        let n = span(SIDE);
+        let star = |dx: i64, dy: i64| self.star(x0 + dx * n, y0 + dy * n);
+        let (nw, ne, sw, se) = (star(0, 0), star(1, 0), star(0, 1), star(1, 1));
+        let row = |y: i64| (0..=n).map(|i| (x0 + i, y)).collect::<Vec<_>>();
+        let col = |x: i64| (0..=n).map(|j| (x, y0 + j)).collect::<Vec<_>>();
+        // Arms: 0 north, 1 east, 2 south, 3 west.
+        let side = |pts: &[(i64, i64)], horizontal: bool, a: &Star, b: &Star| {
+            let mut line = self.line(pts, horizontal);
+            // Along the side: the arm leaving the first star, the arm
+            // entering the last. Across it (side a, side b): the
+            // perpendicular arms.
+            let (from, to, sa, sb) = if horizontal {
+                (1, 3, 0, 2)
+            } else {
+                (2, 0, 3, 1)
+            };
+            let last = line.len() - 1;
+            line[1].mask = a.arms[from].bit();
+            line[last - 1].mask = b.arms[to].bit();
+            line[0].side_a = a.arms[sa].bit();
+            line[0].side_b = a.arms[sb].bit();
+            line[last].side_a = b.arms[sa].bit();
+            line[last].side_b = b.arms[sb].bit();
+            solve_line(&line, a.centre, b.centre)
+        };
+        let (north, ok_n) = side(&row(y0), true, &nw, &ne);
+        let (south, ok_s) = side(&row(y0 + n), true, &sw, &se);
+        let (west, ok_w) = side(&col(x0), false, &nw, &sw);
+        let (east, ok_e) = side(&col(x0 + n), false, &ne, &se);
+        Borders {
+            north,
+            south,
+            west,
+            east,
+            relaxed: !(ok_n && ok_s && ok_w && ok_e),
+        }
+    }
+
+    /// The fill of the block at `(x0, y0)` inside its `borders`.
+    fn problem(
+        &self,
+        (x0, y0): (i64, i64),
+        borders: &Borders,
+        seed: u64,
+        cell: CellKey,
+    ) -> Problem {
+        let n = SIDE + 1;
+        let corners = (0..n).flat_map(|j| (0..n).map(move |i| (i, j)));
+        let (masks, weights) = corners
+            .map(|(i, j)| {
+                let (x, y) = (x0 + span(i), y0 + span(j));
+                let mask = match borders.at(i, j) {
+                    Some(c) => c.bit(),
+                    None => *self.masks.clamped(x, y),
+                };
+                #[allow(clippy::cast_possible_truncation)]
+                let weight = |s: f64| crate::math::exp(SHARPNESS * s) as f32;
+                (mask, self.scores.clamped(x, y).map(weight))
+            })
+            .unzip();
+        Problem {
+            n,
+            masks,
+            weights,
+            seed,
+            key: (cell.x, cell.y),
+        }
+    }
+}
+
+/// The ground key of square `(x, y)`: its fixed feature, else a trail, a
+/// playa floor or the land its four `corners` share.
+fn ground_key(
+    ctx: &Ctx,
+    ways: &Trails,
+    fixed: Fixed,
+    corners: Corners,
+    depth: u8,
+    (x, y): (i64, i64),
+) -> &'static str {
+    match fixed {
+        Fixed::Water if depth > WADE_FT => "water_deep",
+        Fixed::Water => "water_shallow",
+        Fixed::Cliff => Class::Cliff.ground_key(),
+        Fixed::Shore(k) => k.ground_key(),
+        Fixed::Open if depth == 0 && ways.at(x, y) != Way::None => TRAIL,
+        // logic/09 §arid basins (recipe 7): dry playa floors are salt crust
+        // with mudflat margins; nothing grows there.
+        Fixed::Open => match ctx.pan_square(x as f64 + 0.5, y as f64 + 0.5) {
+            Some(PanKind::SaltCrust) => "salt_crust",
+            Some(PanKind::Mudflat) => "mudflat",
+            None => dominant_land(corners).unwrap_or(Class::Mud).ground_key(),
+        },
+    }
+}
+
+/// Everything scattered in and just around the block at `(x0, y0)`.
+fn scattered(
+    ctx: &Ctx,
+    phys: &Grid<Phys>,
+    shape: &Grid<Shape>,
+    ways: &Trails,
+    (x0, y0): (f64, f64),
+) -> Vec<Item> {
+    let around = (x0 - 2.0, y0 - 2.0, x0 + 66.0, y0 + 66.0);
+    let mut all = scatter(ctx, phys, shape, ways, around);
+    // Bare playa: no plants or rocks on salt crust and mudflat.
+    all.retain(|it| ctx.pan_square(it.x, it.y).is_none());
+    // Snap to the layout's 1/64 square before anything reads a position, so
+    // the rules, the window filter and the placement agree on an item's
+    // square (review 3.4-10: 1.58 % of items shifted a square).
+    for it in &mut all {
+        it.x = snap64(it.x);
+        it.y = snap64(it.y);
+    }
+    all
 }
 
 /// Refines the block of `cell`.
@@ -194,102 +349,23 @@ pub fn refine(src: &dyn Source, cell: CellKey) -> Result<Block, RefineError> {
     let ctx = Ctx::gather(src, cell)?;
     let (x0, y0) = (cell.x * N, cell.y * N);
     let pieces = crate::rivers::pieces(&ctx);
-    let side = SIDE + 2 * MARGIN;
     let m = span(MARGIN);
-    let mut phys = physical(&ctx, &pieces, x0 - m, y0 - m, side);
+    let mut phys = physical(&ctx, &pieces, x0 - m, y0 - m, SIDE + 2 * MARGIN);
     slopes(&mut phys);
     let shape = shapes(&phys, x0 - 2, y0 - 2, SIDE + 4);
     let ways = trails(&ctx);
 
-    let mut fixed: Grid<FixedSquare> = Grid::new(
-        x0 - 2,
-        y0 - 2,
-        SIDE + 4,
-        SIDE + 4,
-        FixedSquare {
-            fixed: Fixed::Open,
-            mask: 0,
-        },
-    );
-    for (i, (x, y)) in fixed.coords().collect::<Vec<_>>().into_iter().enumerate() {
-        fixed.data[i] = classify(&ctx, x, y, phys.clamped(x, y));
-    }
+    let fixed = Grid::from_fn(x0 - 2, y0 - 2, SIDE + 4, SIDE + 4, |x, y| {
+        classify(&ctx, x, y, phys.clamped(x, y))
+    });
     let masks = vertex_masks(&fixed);
     let prior = Prior::new(&ctx);
-    let mut scores = Grid::new(x0 - 1, y0 - 1, SIDE + 3, SIDE + 3, [0.0; COUNT]);
-    for (i, (x, y)) in scores.coords().collect::<Vec<_>>().into_iter().enumerate() {
-        scores.data[i] = vertex_scores(&ctx, &prior, (&phys, &shape), *masks.clamped(x, y), x, y);
-    }
-    let lat = Lattice { masks, scores };
-
-    // Fixed borders: block corners with their arms first (one star per
-    // corner, shared by the four blocks there), then each edge between the
-    // stars at its ends, always in increasing order.
-    let n = span(SIDE);
-    let star = |dx: i64, dy: i64| lat.star(x0 + dx * n, y0 + dy * n);
-    let (nw, ne, sw, se) = (star(0, 0), star(1, 0), star(0, 1), star(1, 1));
-    let row = |y: i64| (0..=n).map(|i| (x0 + i, y)).collect::<Vec<_>>();
-    let col = |x: i64| (0..=n).map(|j| (x, y0 + j)).collect::<Vec<_>>();
-    // Arms: 0 north, 1 east, 2 south, 3 west.
-    let edge = |pts: &[(i64, i64)], horizontal: bool, a: &Star, b: &Star| {
-        let mut line = lat.line(pts, horizontal);
-        // Along the edge: the arm leaving the first star, the arm entering
-        // the last. Across it (side a, side b): the perpendicular arms.
-        let (from, to, sa, sb) = if horizontal {
-            (1, 3, 0, 2)
-        } else {
-            (2, 0, 3, 1)
-        };
-        let last = line.len() - 1;
-        line[1].mask = a.arms[from].bit();
-        line[last - 1].mask = b.arms[to].bit();
-        line[0].side_a = a.arms[sa].bit();
-        line[0].side_b = a.arms[sb].bit();
-        line[last].side_a = b.arms[sa].bit();
-        line[last].side_b = b.arms[sb].bit();
-        solve_line(&line, a.centre, b.centre)
-    };
-    let (north, ok_n) = edge(&row(y0), true, &nw, &ne);
-    let (south, ok_s) = edge(&row(y0 + n), true, &sw, &se);
-    let (west, ok_w) = edge(&col(x0), false, &nw, &sw);
-    let (east, ok_e) = edge(&col(x0 + n), false, &ne, &se);
-
-    let side = SIDE + 1;
-    let mut problem = Problem {
-        n: side,
-        masks: vec![0; side * side],
-        weights: vec![[0.0; COUNT]; side * side],
-        seed: ctx.seed,
-        key: (cell.x, cell.y),
-    };
-    for j in 0..side {
-        for i in 0..side {
-            let (x, y) = (x0 + span(i), y0 + span(j));
-            let k = j * side + i;
-            problem.masks[k] = *lat.masks.clamped(x, y);
-            #[allow(clippy::cast_possible_truncation)]
-            let w = lat
-                .scores
-                .clamped(x, y)
-                .map(|s| crate::math::exp(SHARPNESS * s) as f32);
-            problem.weights[k] = w;
-            let border = if j == 0 {
-                Some(north[i])
-            } else if j == SIDE {
-                Some(south[i])
-            } else if i == 0 {
-                Some(west[j])
-            } else if i == SIDE {
-                Some(east[j])
-            } else {
-                None
-            };
-            if let Some(c) = border {
-                problem.masks[k] = c.bit();
-            }
-        }
-    }
-    let sol = solve(&problem);
+    let scores = Grid::from_fn(x0 - 1, y0 - 1, SIDE + 3, SIDE + 3, |x, y| {
+        vertex_scores(&ctx, &prior, (&phys, &shape), *masks.clamped(x, y), x, y)
+    });
+    let lattice = Lattice { masks, scores };
+    let borders = lattice.borders(x0, y0);
+    let sol = solve(&lattice.problem((x0, y0), &borders, ctx.seed, cell));
 
     let mut block = Block {
         cell,
@@ -299,83 +375,40 @@ pub fn refine(src: &dyn Source, cell: CellKey) -> Result<Block, RefineError> {
         depth_ft: Vec::with_capacity(SIDE * SIDE),
         dryness: Vec::with_capacity(SIDE * SIDE),
         fixed: Vec::with_capacity(SIDE * SIDE),
-        corners: sol.classes.clone(),
+        corners: sol.classes,
         items: Vec::new(),
-        halo: Grid::new(x0 - 1, y0 - 1, SIDE + 2, SIDE + 2, (0, 0)),
-        rules: Vec::with_capacity(SIDE * SIDE),
-        relaxed: sol.relaxed || !(ok_n && ok_s && ok_w && ok_e),
+        halo: Grid::from_fn(x0 - 1, y0 - 1, SIDE + 2, SIDE + 2, |x, y| {
+            let p = phys.clamped(x, y);
+            (contour_ft(p.elev_m), depth_ft(p))
+        }),
+        rules: Vec::new(),
+        relaxed: sol.relaxed || borders.relaxed,
         attempts: sol.attempts,
         repairs: sol.repairs,
     };
-    for (i, (x, y)) in block
-        .halo
-        .coords()
-        .collect::<Vec<_>>()
-        .into_iter()
-        .enumerate()
-    {
-        let p = phys.clamped(x, y);
-        block.halo.data[i] = (contour_ft(p.elev_m), depth_ft(p));
-    }
+    let row = SIDE + 1;
     for j in 0..SIDE {
         for i in 0..SIDE {
             let (x, y) = (x0 + span(i), y0 + span(j));
             let p = phys.clamped(x, y);
             let f = fixed.clamped(x, y).fixed;
-            let c = [
-                sol.classes[j * side + i],
-                sol.classes[j * side + i + 1],
-                sol.classes[(j + 1) * side + i + 1],
-                sol.classes[(j + 1) * side + i],
-            ];
+            let nw = j * row + i;
+            let c = [nw, nw + 1, nw + row + 1, nw + row].map(|k| block.corners[k]);
             let d = depth_ft(p);
-            let key = match f {
-                Fixed::Water if d > WADE_FT => "water_deep",
-                Fixed::Water => "water_shallow",
-                Fixed::Cliff => Class::Cliff.ground_key(),
-                Fixed::Shore(k) => k.ground_key(),
-                Fixed::Open if d == 0 && ways.at(x, y) != Way::None => TRAIL,
-                Fixed::Open => {
-                    // logic/09 §arid basins (recipe 7): dry playa floors are
-                    // salt crust with mudflat margins; nothing grows there.
-                    #[allow(clippy::cast_precision_loss)]
-                    match ctx.pan_square(x as f64 + 0.5, y as f64 + 0.5) {
-                        Some(arda_core::water::PanKind::SaltCrust) => "salt_crust",
-                        Some(arda_core::water::PanKind::Mudflat) => "mudflat",
-                        None => dominant_land(c).unwrap_or(Class::Mud).ground_key(),
-                    }
-                }
-            };
-            block.ground.push(key);
+            block.ground.push(ground_key(&ctx, &ways, f, c, d, (x, y)));
             block.elevation_ft.push(contour_ft(p.elev_m));
             block.depth_ft.push(d);
             block.dryness.push(dryness(&ctx, x, y));
             block.fixed.push(f);
         }
     }
-    let x0f = x0 as f64;
-    let y0f = y0 as f64;
-    let mut all = scatter(
-        &ctx,
-        &phys,
-        &shape,
-        &ways,
-        (x0f - 2.0, y0f - 2.0, x0f + 66.0, y0f + 66.0),
-    );
-    // Bare playa: no plants or rocks on salt crust and mudflat.
-    all.retain(|it| ctx.pan_square(it.x, it.y).is_none());
-    // Snap to the layout's 1/64 square before anything reads a position, so
-    // the rules, the window filter and the placement agree on an item's
-    // square (review 3.4-10: 1.58 % of items shifted a square).
-    for it in &mut all {
-        it.x = snap64(it.x);
-        it.y = snap64(it.y);
-    }
-    let illegal: std::collections::BTreeSet<usize> = sol.illegal.iter().copied().collect();
+    let (x0, y0) = (x0 as f64, y0 as f64);
+    let all = scattered(&ctx, &phys, &shape, &ways, (x0, y0));
+    let illegal: BTreeSet<usize> = sol.illegal.iter().copied().collect();
     block.rules = crate::output::square_rules(&block, &all, &illegal);
     block.items = all
         .into_iter()
-        .filter(|it| it.x >= x0f && it.x < x0f + 64.0 && it.y >= y0f && it.y < y0f + 64.0)
+        .filter(|it| it.x >= x0 && it.x < x0 + 64.0 && it.y >= y0 && it.y < y0 + 64.0)
         .collect();
     Ok(block)
 }

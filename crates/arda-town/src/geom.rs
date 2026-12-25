@@ -4,7 +4,7 @@
 //! result is bit-identical across platforms (goal-prompt §8, determinism).
 
 use serde::{Deserialize, Serialize};
-use std::ops::{Add, Mul, Neg, Sub};
+use std::ops::{Add, Mul, Neg, Range, Sub};
 
 /// A point or vector in world metres.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -343,35 +343,53 @@ pub fn crossings(p: &[Vec2], q: &[Vec2]) -> Vec<Vec2> {
     out
 }
 
+/// The corners `(lo, hi)` of the box around `points`.
+#[must_use]
+pub fn bounds(points: &[Vec2]) -> (Vec2, Vec2) {
+    let lo = points.iter().fold(v2(f64::MAX, f64::MAX), |a, p| {
+        v2(a.x.min(p.x), a.y.min(p.y))
+    });
+    let hi = points.iter().fold(v2(f64::MIN, f64::MIN), |a, p| {
+        v2(a.x.max(p.x), a.y.max(p.y))
+    });
+    (lo, hi)
+}
+
+/// `ring` with its first point repeated at the end, to walk it as a polyline.
+#[must_use]
+pub fn closed(ring: &[Vec2]) -> Vec<Vec2> {
+    ring.iter().chain(ring.first()).copied().collect()
+}
+
+/// The maximal runs of set flags, as index ranges in order.
+pub fn runs(flags: &[bool]) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut start = 0;
+    flags.chunk_by(|a, b| a == b).filter_map(move |c| {
+        let run = start..start + c.len();
+        start = run.end;
+        c[0].then_some(run)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn sine_matches_std_closely() {
+    fn portable_maths_matches_std() {
         for i in -40..40 {
             let t = f64::from(i) * 0.37;
             let (s, c) = sin_cos(t);
-            assert!((s - t.sin()).abs() < 1e-9, "sin {t}");
-            assert!((c - t.cos()).abs() < 1e-9, "cos {t}");
-        }
-    }
-
-    #[test]
-    fn atan2_matches_std() {
-        for i in -20..20 {
+            assert!(
+                (s - t.sin()).abs() < 1e-9 && (c - t.cos()).abs() < 1e-9,
+                "{t}"
+            );
             for j in -20..20 {
                 let (y, x) = (f64::from(i) * 0.7, f64::from(j) * 0.3);
-                if x == 0.0 && y == 0.0 {
-                    continue;
-                }
-                assert!((atan2(y, x) - y.atan2(x)).abs() < 1e-7, "{y} {x}");
+                let zero = x == 0.0 && y == 0.0;
+                assert!(zero || (atan2(y, x) - y.atan2(x)).abs() < 1e-7, "{y} {x}");
             }
         }
-    }
-
-    #[test]
-    fn projection_and_inside() {
         let line = [v2(0.0, 0.0), v2(10.0, 0.0), v2(10.0, 10.0)];
         let (d, s) = project(&line, v2(12.0, 5.0));
         assert!((d - 2.0).abs() < 1e-9 && (s - 15.0).abs() < 1e-9);

@@ -56,16 +56,3 @@ fn simplify(p: &[(i64, i64)]) -> Vec<(i64, i64)> {
         .map(|i| p[i])
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rectangle_and_ell() {
-        let rect: Vec<_> = (0..3).flat_map(|x| (0..2).map(move |y| (x, y))).collect();
-        assert_eq!(outline(&rect).len(), 4);
-        let ell = vec![(0, 0), (0, 1), (1, 1)];
-        assert_eq!(outline(&ell).len(), 6);
-    }
-}

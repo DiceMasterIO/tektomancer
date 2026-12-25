@@ -9,19 +9,19 @@
 #![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 
 use crate::noise::{fbm, value};
-use crate::placeholders::material::{drift, heading, painted, stone, wood, Rng};
+use crate::placeholders::material::{drift, end_grain, heading, painted, spoke, stone, wood, Rng};
 use crate::placeholders::paint::{capsule, circle, mix, polygon, taper, tone, Rgb};
 use crate::placeholders::relief::{bevel, dome, Bounds, Relief, INK, SOFT_INK};
 
 /// A natural rock centred at `c` with radius `rad`.
 pub fn rock(r: &mut Relief, seed: u64, c: (f32, f32), rad: f32, base: Rgb, z0: f32, moss: bool) {
     let mut rng = Rng::new(seed);
-    let n = 7 + (rng.next_u64() % 3) as usize;
+    let n = 7 + (rng.next_u64() % 3) as u32;
     let spin = rng.f();
     let squash = rng.range(0.7, 1.0);
     let pts: Vec<(f32, f32)> = (0..n)
         .map(|i| {
-            let (dx, dy) = heading(spin + (i as f32 + rng.range(-0.3, 0.3)) / n as f32);
+            let (dx, dy) = spoke(&mut rng, spin, i, n);
             let rr = rad * rng.range(0.78, 1.0);
             (c.0 + dx * rr, c.1 + dy * rr * squash)
         })
@@ -153,13 +153,7 @@ pub fn fallen_log(r: &mut Relief, seed: u64) {
             c
         }
     };
-    let (ax, ay, bx, by) = (a.0, a.1, b.0, b.1);
-    let axis = move |x: f32, y: f32| {
-        let (vx, vy) = (bx - ax, by - ay);
-        let t = (((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)).clamp(0.0, 1.0);
-        let (dx, dy) = (x - ax - vx * t, y - ay - vy * t);
-        (dx * dx + dy * dy).sqrt()
-    };
+    let axis = capsule(a.0, a.1, b.0, b.1, 0.0);
     r.part(
         Bounds::span(a.0, a.1, b.0, b.1, rad),
         capsule(a.0, a.1, b.0, b.1, rad),
@@ -179,17 +173,10 @@ pub fn fallen_log(r: &mut Relief, seed: u64) {
         INK,
     );
     let end = (b.0, b.1);
-    let rings = move |x: f32, y: f32, _d: f32| {
-        let d = ((x - end.0) * (x - end.0) + (y - end.1) * (y - end.1)).sqrt();
-        tone(
-            [196, 160, 110],
-            if (d / 2.4).fract() < 0.3 { 0.84 } else { 1.0 },
-        )
-    };
     r.part(
         Bounds::around(end.0, end.1, rad),
         crate::placeholders::paint::ellipse(end.0, end.1, rad * 0.35, rad * 0.92),
-        rings,
+        end_grain(end, [196, 160, 110], 2.4, 0.3, 0.84),
         bevel(14.0, 4.0, 3.0),
         SOFT_INK,
     );
@@ -218,17 +205,10 @@ pub fn stump(r: &mut Relief, seed: u64) {
         bevel(6.0, 6.0, 4.0),
         INK,
     );
-    let rings = move |x: f32, y: f32, _d: f32| {
-        let d = ((x - c.0) * (x - c.0) + (y - c.1) * (y - c.1)).sqrt();
-        tone(
-            [192, 156, 108],
-            if (d / 3.0).fract() < 0.28 { 0.82 } else { 1.0 },
-        )
-    };
     r.part(
         Bounds::around(c.0, c.1, s * 0.2),
         circle(c.0, c.1, s * 0.17),
-        rings,
+        end_grain(c, [192, 156, 108], 3.0, 0.28, 0.82),
         bevel(12.0, 1.5, 3.0),
         SOFT_INK,
     );

@@ -28,9 +28,44 @@ pub struct Fitted {
     pub flags: Vec<String>,
 }
 
+impl Fitted {
+    /// The blank, flagged result of a cut-out with nothing opaque.
+    fn nothing_left(tw: u32, th: u32) -> Self {
+        Self {
+            img: Rgba::new(tw, th),
+            fixes: Vec::new(),
+            flags: vec!["nothing left after background removal".into()],
+        }
+    }
+}
+
 /// How far an aspect ratio is from a target, as a ratio ≥ 1.
 fn mismatch(a: f32, target: f32) -> f32 {
     (a / target).max(target / a)
+}
+
+fn aspect(img: &Rgba) -> f32 {
+    img.width as f32 / img.height as f32
+}
+
+/// Turns `obj` a quarter when a non-square footprint matches it better that
+/// way by more than the factor `bias`.
+fn turn_to_match(
+    obj: Rgba,
+    fp: Footprint,
+    target: f32,
+    bias: f32,
+    fixes: &mut Vec<String>,
+) -> Rgba {
+    let a = aspect(&obj);
+    if fp.w == fp.h || mismatch(1.0 / a, target) * bias >= mismatch(a, target) {
+        return obj;
+    }
+    fixes.push(format!(
+        "turned 90° to match the {}x{} footprint",
+        fp.w, fp.h
+    ));
+    obj.rotated(1)
 }
 
 /// Crops a cut-out to its silhouette, turns it a quarter if that matches
@@ -42,12 +77,7 @@ pub fn fit_cutout(img: &Rgba, fp: Footprint, ppsq: u32, allow_turn: bool) -> Fit
     let mut fixes = Vec::new();
     let mut flags = Vec::new();
     let Some(b) = bbox(img) else {
-        flags.push("nothing left after background removal".into());
-        return Fitted {
-            img: Rgba::new(tw, th),
-            fixes,
-            flags,
-        };
+        return Fitted::nothing_left(tw, th);
     };
     let mut obj = crop(img, b);
     if (b.2 - b.0, b.3 - b.1) != (img.width, img.height) {
@@ -57,16 +87,8 @@ pub fn fit_cutout(img: &Rgba, fp: Footprint, ppsq: u32, allow_turn: bool) -> Fit
         ));
     }
     let target = tw as f32 / th as f32;
-    let aspect = |o: &Rgba| o.width as f32 / o.height as f32;
-    if allow_turn
-        && fp.w != fp.h
-        && mismatch(1.0 / aspect(&obj), target) * 1.25 < mismatch(aspect(&obj), target)
-    {
-        obj = obj.rotated(1);
-        fixes.push(format!(
-            "turned 90° to match the {}x{} footprint",
-            fp.w, fp.h
-        ));
+    if allow_turn {
+        obj = turn_to_match(obj, fp, target, 1.25, &mut fixes);
     }
     let m = mismatch(aspect(&obj), target);
     if m > 1.6 {
@@ -107,7 +129,7 @@ fn fill_scale(obj: &Rgba, tw: u32, th: u32) -> f32 {
 /// Scales `obj` by `scale` (Mitchell, with a filter margin) and centres it
 /// on a transparent `tw × th` canvas.
 fn scale_centred(obj: &Rgba, scale: f32, tw: u32, th: u32) -> Rgba {
-    let padded = pad_by(obj, FILTER_PAD);
+    let padded = place_centred(obj, obj.width + 2 * FILTER_PAD, obj.height + 2 * FILTER_PAD);
     let pw = ((padded.width as f32 * scale).round() as u32).max(1);
     let ph = ((padded.height as f32 * scale).round() as u32).max(1);
     let scaled = resize(&padded, pw, ph, false);
@@ -134,12 +156,7 @@ pub fn fit_vegetation(img: &Rgba, fp: Footprint, ppsq: u32) -> Fitted {
     let mut fixes = Vec::new();
     let mut flags = Vec::new();
     let Some(b) = bbox(img) else {
-        flags.push("nothing left after background removal".into());
-        return Fitted {
-            img: Rgba::new(tw, th),
-            fixes,
-            flags,
-        };
+        return Fitted::nothing_left(tw, th);
     };
     let obj = crop(img, b);
     let frame = (tw as f32 / img.width as f32).min(th as f32 / img.height as f32);
@@ -191,23 +208,11 @@ pub fn fit_fill(img: &Rgba, fp: Footprint, ppsq: u32) -> Fitted {
     let mut fixes = Vec::new();
     let mut flags = Vec::new();
     let Some(b) = bbox(img) else {
-        flags.push("nothing left after background removal".into());
-        return Fitted {
-            img: Rgba::new(tw, th),
-            fixes,
-            flags,
-        };
+        return Fitted::nothing_left(tw, th);
     };
     let mut obj = crop(img, b);
     let target = tw as f32 / th as f32;
-    let aspect = |o: &Rgba| o.width as f32 / o.height as f32;
-    if fp.w != fp.h && mismatch(1.0 / aspect(&obj), target) < mismatch(aspect(&obj), target) {
-        obj = obj.rotated(1);
-        fixes.push(format!(
-            "turned 90° to match the {}x{} footprint",
-            fp.w, fp.h
-        ));
-    }
+    obj = turn_to_match(obj, fp, target, 1.0, &mut fixes);
     let m = mismatch(aspect(&obj), target);
     if m > 1.4 {
         flags.push(format!(
@@ -258,16 +263,6 @@ pub fn fit_canvas(img: &Rgba, ppsq: u32) -> Fitted {
     }
 }
 
-fn pad_by(img: &Rgba, p: u32) -> Rgba {
-    let mut out = Rgba::new(img.width + 2 * p, img.height + 2 * p);
-    for y in 0..img.height {
-        for x in 0..img.width {
-            out.set(x + p, y + p, img.get(x, y));
-        }
-    }
-    out
-}
-
 /// Centres `img` on a transparent `w × h` canvas, clipping if larger.
 #[must_use]
 pub fn place_centred(img: &Rgba, w: u32, h: u32) -> Rgba {
@@ -283,112 +278,4 @@ pub fn place_centred(img: &Rgba, w: u32, h: u32) -> Rgba {
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A `side`-px frame with an opaque `w × h` block at its centre.
-    fn framed(side: u32, w: u32, h: u32) -> Rgba {
-        let mut img = Rgba::new(side, side);
-        let (x0, y0) = ((side - w) / 2, (side - h) / 2);
-        for y in y0..y0 + h {
-            for x in x0..x0 + w {
-                img.set(x, y, [60, 110, 40, 255]);
-            }
-        }
-        img
-    }
-
-    /// Width and height of the opaque (alpha ≥ 128) part of `img`.
-    fn extent(img: &Rgba) -> (u32, u32) {
-        let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
-        for y in 0..img.height {
-            for x in 0..img.width {
-                if img.get(x, y)[3] >= 128 {
-                    (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
-                }
-            }
-        }
-        (x1.saturating_sub(x0), y1.saturating_sub(y0))
-    }
-
-    const SQ2: Footprint = Footprint { w: 2, h: 2 };
-
-    #[test]
-    fn vegetation_keeps_the_drawn_size() {
-        // A sapling drawn at half the frame and an oak drawn at 90 % of it.
-        let small = fit_vegetation(&framed(400, 200, 200), SQ2, 64);
-        let big = fit_vegetation(&framed(400, 360, 360), SQ2, 64);
-        assert_eq!((small.img.width, small.img.height), (128, 128));
-        let (sw, sh) = extent(&small.img);
-        let (bw, _) = extent(&big.img);
-        assert!(
-            (63..=65).contains(&sw) && (63..=65).contains(&sh),
-            "{sw}x{sh}"
-        );
-        assert!((114..=117).contains(&bw), "{bw}");
-        assert!(small.flags.is_empty() && big.flags.is_empty());
-        // The plain cut-out fit makes both the same size.
-        let a = extent(&fit_cutout(&framed(400, 200, 200), SQ2, 64, true).img);
-        let b = extent(&fit_cutout(&framed(400, 360, 360), SQ2, 64, true).img);
-        assert_eq!(a, b);
-    }
-
-    #[test]
-    fn vegetation_never_exceeds_the_footprint() {
-        let f = fit_vegetation(&framed(400, 400, 400), SQ2, 64);
-        let (w, h) = extent(&f.img);
-        assert!(w <= 122 && h <= 122, "{w}x{h}");
-        for x in 0..128 {
-            assert_eq!(f.img.get(x, 0)[3], 0);
-            assert_eq!(f.img.get(0, x)[3], 0);
-        }
-        assert!(f.fixes.iter().any(|s| s.contains("shrunk to fit")));
-    }
-
-    #[test]
-    fn tiny_vegetation_is_flagged() {
-        let f = fit_vegetation(&framed(400, 120, 120), SQ2, 64);
-        assert!(
-            f.flags.iter().any(|s| s.starts_with("tiny")),
-            "{:?}",
-            f.flags
-        );
-        let (w, _) = extent(&f.img);
-        assert!((37..=40).contains(&w), "{w}");
-    }
-
-    #[test]
-    fn vegetation_on_a_non_square_footprint_fits_like_a_cut_out() {
-        let img = framed(400, 300, 100);
-        let fp = Footprint { w: 2, h: 1 };
-        assert_eq!(
-            fit_vegetation(&img, fp, 32).img,
-            fit_cutout(&img, fp, 32, true).img
-        );
-    }
-
-    #[test]
-    fn empty_vegetation_is_flagged() {
-        let f = fit_vegetation(&Rgba::new(50, 50), SQ2, 32);
-        assert_eq!((f.img.width, f.img.height), (64, 64));
-        assert!(!f.flags.is_empty());
-    }
-
-    #[test]
-    fn a_tall_object_turns_into_a_wide_footprint() {
-        let mut img = Rgba::new(100, 300);
-        for y in 20..280 {
-            for x in 20..80 {
-                img.set(x, y, [90, 60, 30, 255]);
-            }
-        }
-        let f = fit_cutout(&img, Footprint { w: 2, h: 1 }, 32, true);
-        assert_eq!((f.img.width, f.img.height), (64, 32));
-        assert!(f.fixes.iter().any(|s| s.contains("turned")));
-        assert_eq!(f.img.get(32, 16)[3], 255);
-        assert_eq!(f.img.get(0, 0)[3], 0);
-    }
 }

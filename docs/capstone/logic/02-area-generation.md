@@ -74,14 +74,12 @@ detail from that immutable cache. Samples beyond the true modeled rectangle use
 the canonical regional interpolator, not a clamped cache edge. No extra dense
 array is allocated. Radius-ten D8 fallbacks number 60(W+H)−400 for W,H≥10,
 bounded by 0.1875N for admitted axes W,H≥640. Eight cache reads per cell and
-fallback interpolation add under 16N bounded visits/evaluations. Public bundle
-sampling adds under 49N using the retained bound on tiles and entering-river
-windows. That local-detail correction raised the initial work allowance from
+fallback interpolation add under 16N bounded visits/evaluations. That local-detail correction raised the initial work allowance from
 256N to 512N at the time. The current structural-relief addition raises it to 640N;
 the shared duration is now 160 steps. The 53N dense owned-memory accounting
 remains unchanged because the added gate reuses the coarse/uplift array.
 This admission convention counts bounded source visits/cubic evaluations, not
-individual machine instructions. Sources: `continent/bundles.rs`,
+individual machine instructions. Sources:
 `continent/area_detail.rs`, `area/prepare.rs`, `area/evolution.rs`.
 
 ### Structural relief and shared duration — installed 2026-09-23
@@ -92,8 +90,8 @@ delta to the initial physical bed. At absolute 100 m cell coordinates `(x,y)`,
 10×value_noise(seed⊕detail_salt,x,y,40)`. The two lattice spacings are 8 and
 4 km, not their dominant wavelengths; the raw magnitude is at most 1,081,344 mm.
 The same fixed seed and absolute coordinates are used from any area. Source:
-[structural_relief.rs:9](../../../crates/arda-gen/src/continent/structural_relief.rs:9),
-[structural_relief.rs:22](../../../crates/arda-gen/src/continent/structural_relief.rs:22).
+[surface.rs:50](../../../crates/arda-gen/src/continent/surface.rs:50),
+[structural_relief.rs:23](../../../crates/arda-gen/src/continent/structural_relief.rs:23).
 
 Compute a nearby coarse range across the center and eight samples at offsets
 `(±50,0)`, `(0,±50)` and `(±35,±35)` fine cells, approximately 5 km away. Its
@@ -103,58 +101,27 @@ i32. When the previous initial height or the center coarse height is nonpositive
 leave that initial height unchanged. Positive land can cross zero; the later
 shared physical ocean/annual-water solve classifies the resulting bed, with no
 shoreline clamp. The unperturbed coarse field still drives uplift. Source:
-[structural_relief.rs:30](../../../crates/arda-gen/src/continent/structural_relief.rs:30),
-[structural_relief.rs:52](../../../crates/arda-gen/src/continent/structural_relief.rs:52),
-[prepare.rs:39](../../../crates/arda-gen/src/area/prepare.rs:39).
+[structural_relief.rs:53](../../../crates/arda-gen/src/continent/structural_relief.rs:53),
+[structural_relief.rs:66](../../../crates/arda-gen/src/continent/structural_relief.rs:66),
+[prepare.rs:40](../../../crates/arda-gen/src/area/prepare.rs:40).
 
-`boundary_height` computes this initial sample directly. Shared preparation
+`refine_height` and the structural rule compute this initial sample. Shared preparation
 reuses its existing dense coarse/uplift field for gate samples inside the modeled
 rectangle; outside samples use the same direct coarse interpolator rather than
 clamping to a tile or modeled edge. No extra dense field is allocated. Shared
-evolution then runs 160 iterations; the separate tile-only diagnostic kernel
-retains its 40-step constant. Declared terrain work is
+evolution then runs 160 iterations. Declared terrain work is
 `N×(640 + 160×(184 + 8×9 + 8×ceil(log2 N)))` bounded units, where N is the
 modeled fine-cell count; the default whole-generation admission is
 4,685,132,212,727 units under the unchanged 2^48 default cap. Terrain memory
 remains 53N owned bytes plus headers. Sources:
-[bundles.rs:30](../../../crates/arda-gen/src/continent/bundles.rs:30),
-[prepare.rs:104](../../../crates/arda-gen/src/area/prepare.rs:104),
-[evolution.rs:20](../../../crates/arda-gen/src/area/evolution.rs:20),
-[evolution.rs:98](../../../crates/arda-gen/src/area/evolution.rs:98),
+[erode.rs:165](../../../crates/arda-gen/src/continent/erode.rs:165),
+[evolution.rs:21](../../../crates/arda-gen/src/area/evolution.rs:21),
+[evolution.rs:116](../../../crates/arda-gen/src/area/evolution.rs:116),
 [admission receipt](../features/2026-09-23-terrain-corrections/EXPERIMENTS.md#integer-regional-relief-probe).
-
-**Legacy outside-neighbor correction — installed and verified in candidate05.**
-The area-only water API must read the physical cell at the requested adjacent
-absolute coordinate. Existing `TileBundle.north` and `.west` describe the area's
-own first row/column; they remain unchanged for canonical seam/pinning callers.
-Add separately sampled north/west outside strips at local `y=-1` / `x=-1` and
-four outside corners at `(-1,-1)`, `(512,-1)`, `(-1,512)`, `(512,512)`. Existing
-south/east samples already describe local `y=512` / `x=512` and are reused.
-Sample the same canonical `boundary_height` used by the adjacent legacy tile's
-pinned rim. Routing handles the complete D8 neighbor ring and refuses coordinates
-beyond it; it must not substitute the source edge height for its neighbor.
-Preserve existing entry fluxes, erosion, noise, surfaces and thresholds. The
-shared world solver reads its full domain directly and does not consume these
-legacy outside samples. Sources: `continent/bundles.rs`, `area/water.rs`, and
-`features/2026-09-07-area-water-terrain-realism/verification/terrain-correction/legacy-seam-c05-diagnosis.md`.
-
-**Legacy outside-neighbor admission.** One sequential bundle adds two 512-i32
-allocations, four inline i32 corners and two vector headers: 4,160 owned bytes
-on the 64-bit target. These fit the existing 128 MiB preparation allowance;
-the writer does not retain the bundle and the samples add no persisted bytes.
-For modeled cells N and tiles T including fringe, supported axes W,H≥640 imply
-T≤N/65,536. Charging 256 bounded transitions for each of the 1,028 new samples
-costs at most 4.015625N, fitting the former initial 256N work allowance after the existing
-shared sampling/initialization bound of at most 240N. The fixed-loop derivation
-and unchanged-stage scope are retained in
-`features/2026-09-07-area-water-terrain-realism/verification/terrain-correction/legacy-neighbor-admission-review.md`.
-These are logical transitions, not CPU instruction or elapsed-time estimates;
-changing sequential preparation or the sampler requires revisiting the bounds.
 
 Published areas come from **shared physical evolution and preparation → one shared annual
 water solve → immutable area composition**. An exported area has 512 × 512
-cells of 100 m; its final water cannot be generated independently from a tile
-bundle. This section is the current behavior. Earlier prescriptions and dated
+cells of 100 m; its final water cannot be generated for one tile alone. This section is the current behavior. Earlier prescriptions and dated
 observations below remain historical/deferred, and do not override these Steps
 or Invariants. Golden and physical-water checks for the installed correction
 are recorded in [testing](../06-testing.md); reference-quality visual acceptance remains open. The three old visual findings were re-measured on recipes 7 and 8 on 2026-10-13 (`crates/arda/examples/terrain_findings`; see `changelog.d/2026-10-13-terrain-recheck.md`): parallel-ravine lattices, angular coasts and rectangular regional basins are absent, with the 100 m raster stair as the stated limit; near-straight 10 km river reaches that lean to the axes remain a measured, unexplained signal (OI-03).
@@ -164,20 +131,15 @@ are recorded in [testing](../06-testing.md); reference-quality visual acceptance
 The batch has accepted its continent and admitted the complete domain and
 resource capacities. All modeled fine cells, including private fringe cells,
 must be prepared before the shared solve; all shared stages must finish before
-final areas are composed. `area::generate_area` remains a typed local diagnostic
-API, including its old coarse inflows and lake filters. The public world
-orchestrator uses `SharedTerrain::build`, `prepare_area_terrain`, `shared_solve::solve` and
-`area_output::compose` instead. Source:
-[orchestrator.rs:406](../../../crates/arda-gen/src/orchestrator.rs:406),
-[area/mod.rs:658](../../../crates/arda-gen/src/area/mod.rs:658).
+final areas are composed. The world orchestrator uses `SharedTerrain::build`,
+`prepare_area_terrain`, `shared_solve::solve` and `area_output::compose_recipe`.
+Source:
+[orchestrator.rs:272](../../../crates/arda-gen/src/orchestrator.rs:272).
 
-Canonical preparation consumes coarse relief and bundle coordinates, rainfall and
-temperature reference. Coarse entering rivers, filled routing and basin patches
-do not seed shared physical evolution or published annual water. They remain
-inputs to the tile-only local diagnostic API (`crates/arda-gen/src/area/prepare.rs:39`,
-`crates/arda-gen/src/area/prepare.rs:115`, `crates/arda-gen/src/orchestrator.rs:412`,
-`crates/arda-gen/src/area/water.rs:199`). The 1 km stage now retains hillslope
-creep only; stream-power incision belongs to the existing shared 100 m evolution.
+Canonical preparation consumes coarse relief, rainfall and a temperature
+reference (`crates/arda-gen/src/area/prepare.rs`). The 1 km stage retains
+hillslope creep only; stream-power incision belongs to the shared 100 m
+evolution.
 
 ## Steps
 
@@ -191,11 +153,10 @@ creep only; stream-power incision belongs to the existing shared 100 m evolution
    Their amplitude follows the local regional relief rule above; height alone
    does not increase roughness or prescribe a lake district. The subsequent
    structural rule above may move initially positive land below zero.
-   Neighbor bundle boundaries naming the same absolute sample agree, rather
+   Neighboring samples naming the same absolute cell agree, rather
    than forcing every pair of adjacent cell centers to have equal heights.
    Source: [prepared_domain.rs:42](../../../crates/arda-gen/src/hydrology/prepared_domain.rs:42),
-   [bundles.rs:31](../../../crates/arda-gen/src/continent/bundles.rs:31),
-   [terrain_interpolation.rs:38](../../../crates/arda-gen/src/terrain_interpolation.rs:38).
+   [terrain_interpolation.rs:31](../../../crates/arda-gen/src/terrain_interpolation.rs:31).
 2. **Evolve the physical bed, then freeze it.** The 160-step shared erosion loop
    fixes only the true modeled outer rim. Uplift, catchments, creep and collapse
    cross every publication boundary without a taper. Uplift is driven by coarse
@@ -217,7 +178,7 @@ creep only; stream-power incision belongs to the existing shared 100 m evolution
    reference. No filled routing elevations are written as physical terrain.
    Source: [evolution.rs](../../../crates/arda-gen/src/area/evolution.rs),
    [mfd.rs:1](../../../crates/arda-gen/src/area/mfd.rs:1),
-   [prepare.rs:44](../../../crates/arda-gen/src/area/prepare.rs:44).
+   [prepare.rs:45](../../../crates/arda-gen/src/area/prepare.rs:45).
 3. **Resolve one fine marine mask and physical routing authority.** Flood D8
    connectivity through nonpositive cells from the modeled outer rim. A
    disconnected negative bed remains nonmarine. Physical receivers descend in
@@ -228,9 +189,9 @@ creep only; stream-power incision belongs to the existing shared 100 m evolution
    do not invent storage. Neither area rims nor corners close an otherwise
    connected basin. Source:
    [ocean.rs:96](../../../crates/arda-gen/src/hydrology/ocean.rs:96),
-   [routing.rs:93](../../../crates/arda-gen/src/hydrology/routing.rs:93),
+   [routing.rs:140](../../../crates/arda-gen/src/hydrology/routing.rs:140),
    [routing.rs:486](../../../crates/arda-gen/src/hydrology/routing.rs:486),
-   [shared_solve.rs:428](../../../crates/arda-gen/src/orchestrator/shared_solve.rs:428).
+   [shared_solve.rs:368](../../../crates/arda-gen/src/orchestrator/shared_solve.rs:368).
 4. **Select a representative annual water extent.** Finalize temperature from
    the prepared reference using signed physical elevation on nonmarine cells
    and sea-level lapse on marine cells. Let `P` be a cell's annual precipitation
@@ -246,7 +207,7 @@ creep only; stream-power incision belongs to the existing shared 100 m evolution
    groundwater exchange or a snow-state simulation. Geometric volume follows
    from physical bed and representative surface separately. Source:
    [temperature.rs:51](../../../crates/arda-gen/src/area/temperature.rs:51),
-   [annual_aggregation.rs:51](../../../crates/arda-gen/src/hydrology/annual_aggregation.rs:51),
+   [annual_aggregation.rs:52](../../../crates/arda-gen/src/hydrology/annual_aggregation.rs:52),
    [annual.rs:537](../../../crates/arda-gen/src/hydrology/annual.rs:537).
 5. **Apply explicit flat-band and integer-surface rules.** Select the dry,
    partially supported, fully paid or spill case using the Branches rules below.
@@ -265,8 +226,8 @@ creep only; stream-power incision belongs to the existing shared 100 m evolution
    for height-above-river follows the shortest directed route, stops at standing
    water/exterior (recipe 9 measures to the standing water itself: lake
    surface or sea level), and resolves ties canonically. Source:
-   [annual_transfers.rs:108](../../../crates/arda-gen/src/hydrology/annual_transfers.rs:108),
-   [fine_flow.rs:439](../../../crates/arda-gen/src/hydrology/fine_flow.rs:439),
+   [annual_transfers.rs:103](../../../crates/arda-gen/src/hydrology/annual_transfers.rs:103),
+   [stages.rs:219](../../../crates/arda-gen/src/hydrology/fine_flow/stages.rs:219),
    [flow_metrics.rs:564](../../../crates/arda-gen/src/hydrology/flow_metrics.rs:564),
    [extraction.rs:178](../../../crates/arda-gen/src/hydrology/extraction.rs:178).
 7. **Compose immutable final areas and explain cross-area water.** Global
@@ -282,10 +243,10 @@ creep only; stream-power incision belongs to the existing shared 100 m evolution
    sets cover to bare on water and grass/marsh on land; the ground-material
    pass (§Ground material) then derives moisture, canopy and the final land
    cover for legacy terrain and fine recipe ≥ 4. Source:
-   [final_index.rs:137](../../../crates/arda-gen/src/hydrology/final_index.rs:137),
-   [hydrology.rs:238](../../../crates/arda-core/src/hydrology.rs:238),
-   [area_output.rs:289](../../../crates/arda-gen/src/hydrology/area_output.rs:289),
-   [shared_compose.rs:125](../../../crates/arda-gen/src/area/shared_compose.rs:125).
+   [final_index.rs:140](../../../crates/arda-gen/src/hydrology/final_index.rs:140),
+   [hydrology.rs:214](../../../crates/arda-core/src/hydrology.rs:214),
+   [area_output.rs:316](../../../crates/arda-gen/src/hydrology/area_output.rs:316),
+   [shared_compose.rs:118](../../../crates/arda-gen/src/area/shared_compose.rs:118).
 
 ## Branches
 
@@ -309,7 +270,7 @@ Source: [annual.rs:578](../../../crates/arda-gen/src/hydrology/annual.rs:578),
 On topology, forcing, arithmetic, resource or I/O error, the batch fails with the original typed
 cause and leaves an unloadable partial directory. A clean rerun is required;
 panic-only failure and independent tile resume are not the public contract.
-Source: [orchestrator.rs:449](../../../crates/arda-gen/src/orchestrator.rs:449),
+Source: [final_writes.rs:194](../../../crates/arda-gen/src/orchestrator/final_writes.rs:194),
 [publication.rs:118](../../../crates/arda-gen/src/orchestrator/publication.rs:118).
 
 The same whole-batch limits described in the current continent chapter apply:
@@ -325,7 +286,7 @@ cells/objects with copies of relevant authoritative global water records.
 Complete area/global/continent outputs and required flushes precede closing
 scratch handles and publishing the manifest last. Current batch execution is
 sequential for preparation and area composition.
-Source: [orchestrator.rs:449](../../../crates/arda-gen/src/orchestrator.rs:449),
+Source: [final_writes.rs:194](../../../crates/arda-gen/src/orchestrator/final_writes.rs:194),
 [publication.rs:118](../../../crates/arda-gen/src/orchestrator/publication.rs:118).
 
 ## Invariants
@@ -359,8 +320,8 @@ global hydrology records. Step 7's immutable composition supplies these fields;
 shared IDs/crossings and exact source/flux accounts remain authoritative beyond
 the local tile. Publication is a whole-world outcome, not an independent area
 resume point. Source:
-[shared_compose.rs:125](../../../crates/arda-gen/src/area/shared_compose.rs:125),
-[area_output.rs:289](../../../crates/arda-gen/src/hydrology/area_output.rs:289).
+[shared_compose.rs:118](../../../crates/arda-gen/src/area/shared_compose.rs:118),
+[area_output.rs:316](../../../crates/arda-gen/src/hydrology/area_output.rs:316).
 
 ## Fine recipe-5 to recipe-9 formation
 
@@ -433,7 +394,7 @@ the CLI default; default recipe 9: `arda_core::FINE_TERRAIN_RECIPE_VERSION`,
 `--recipe 7` reproduces the v0.4–v0.8 default worlds exactly, `--recipe 6`
 v0.2–v0.3 worlds. Manifests may name any recipe up to
 `arda_core::FINE_TERRAIN_LATEST_RECIPE_VERSION` (9). Unknown numbers are refused before any
-output. The gate is `tests/golden_recipes.rs`: MICRO seed 42 with recipes 5
+output. The gate is `tests/golden_world.rs`: MICRO seed 42 with recipes 5
 and 6 must match the v0.1 and v0.2.0 terrain, area, hydrology and Atlas 4K
 overview hashes, and recipes 7, 8 and 9 their own first releases. The latitude band is
 `arda generate --latitude SOUTH,NORTH` (default 35,55); it only changes
@@ -539,8 +500,7 @@ axis-aligned 8 km and 4 km lattices: it shapes only legacy terrain
 reads it (fine worlds form their bed by formation, whose level noise recipe 9
 rotates, review 3.1-4).
 
-Fields and ecology, measured on MICRO seed 42 at recipe 9 before and after
-(`arda-refine` `tests/review_measures.rs`): seam land cells whose slope is
+Fields and ecology, measured on MICRO seed 42 at recipe 9 before and after: seam land cells whose slope is
 off the steepest descent across the edge by more than 0.5° 32.6 % → 0.0 %;
 stored aspects 8 values → 360; plain cells (under 2°) whose wetness differs
 from their four neighbours' mean by more than 30: 36.8 % → 0.4 %. The same
@@ -651,7 +611,7 @@ Recipe 5 builds its macro geography with `generate_continent_attempt_formed`. It
 
 ### §fine-formation plate drift
 
-Recipe-5 tectonics (`run_tectonics_formed`) keeps each plate's shared drift speed but gives it one of 64 hash-chosen headings, in 1/16-cell units. Integer drift in {−2..2}² moved plates only along axes or diagonals, which swept collision belts into parallelograms with axis-aligned sides: the boxy inland sea.
+Recipe-5 tectonics (`tectonics::run` with `Profile::Formed`) keeps each plate's shared drift speed but gives it one of 64 hash-chosen headings, in 1/16-cell units. Integer drift in {−2..2}² moved plates only along axes or diagonals, which swept collision belts into parallelograms with axis-aligned sides: the boxy inland sea.
 
 ### §fine-formation macro warp
 
@@ -695,7 +655,7 @@ divide a smooth band (crest roughness 0.32 of its flanks; the gate is 0.40).
 
 ### §fine-formation margins
 
-Recipe-5 formation replays the plate drift of `run_tectonics_formed` without its uplift (`continent::margins`). For every 4 km simulation cell it records how close each kind of boundary has been over the 20 steps, weighted toward recent steps: **collision** (continent–continent, closing), **arc** (ocean–continent, closing), **island arc** (ocean–ocean, closing, on the overriding plate chosen by a per-pair hash) and **rift** (opening). Proximity is a cubic belt out to 24 km, 0–255. The macro heights are unchanged, so earlier recipes and the continent stay byte-identical.
+Recipe-5 formation replays the plate drift of `Profile::Formed` tectonics without its uplift (`continent::margins`). For every 4 km simulation cell it records how close each kind of boundary has been over the 20 steps, weighted toward recent steps: **collision** (continent–continent, closing), **arc** (ocean–continent, closing), **island arc** (ocean–ocean, closing, on the overriding plate chosen by a per-pair hash) and **rift** (opening). Proximity is a cubic belt out to 24 km, 0–255. The macro heights are unchanged, so earlier recipes and the continent stay byte-identical.
 
 - **Margin activity** per macro cell is the strongest convergence of any kind.
 - **Volcanic island arcs** (goal 17): at the final step's arc axes (ocean–ocean arcs, and the continental edge of ocean–continent arcs), where both the macro surface and its margin profile lie at least 1 km deep, at least 20 km inside the domain, stratovolcano cones rise on the 1 km macro lattice: summits 300–1,400 m, base radius 9–15 km; a straight subaerial cone from the summit to a shore at 0.35 R and submarine flanks `floor × (1 − (1 − s)²)` beyond it (a concave `(1 − r/R)²` cone from a 1–4 km deep floor stood above sea only within 0.4 km of its summit, and every full-size seed-42 summit ended under water); at least 18 km apart, with about a third of axis cells skipped so arcs have gaps. Their flanks count as full relief, so formation erodes them as mountains. Seed-42 MICRO has none (its only arc axes sit near passive shelves); where no subduction reaches deep ocean, no volcanic islands form.
@@ -1165,7 +1125,7 @@ Tactical output retains
 sampled land blocks at stride 64 in both axes and the current 24-tile fill;
 it is not full tactical coverage or a completed asset expansion. Source:
 [fine_materials.rs](../../../crates/arda-gen/src/orchestrator/fine_materials.rs),
-[orchestrator.rs:300](../../../crates/arda-gen/src/orchestrator.rs:300).
+[orchestrator.rs:222](../../../crates/arda-gen/src/orchestrator.rs:222).
 
 ## Retained earlier design and dated observations
 
@@ -1233,6 +1193,10 @@ None — creates `areas/<ax>_<ay>/` (cells + objects, `mockup/02-world-layout.md
 - Failure: none defined beyond process death — inputs were validated upstream; a panic on one tile halts the batch naming the tile (assumed).
 
 ### Observed — climate-driven water stage (2026-08-27, feature 03)
+
+**Superseded.** This describes the tile-only water stage, replaced by the shared
+world solve and removed on 2026-12-22. The 40 L/s threshold, the discharge rule
+and the no-watercourse height still hold in the shared solve.
 
 The Steps section's two long-standing prescriptions are now actually
 implemented rather than approximated: entering rivers really are "sealed in at
