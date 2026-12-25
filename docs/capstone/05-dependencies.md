@@ -59,7 +59,7 @@ Shared declarations sit in `[workspace.dependencies]` (`Cargo.toml:11`); the 21 
 | `tower-http` (`cors`) | 0.6 (`crates/tektomancer-server/Cargo.toml:47`) | 0.6.11 | MIT | CORS layer restricted to local origins (`crates/tektomancer-server/src/routes.rs:108`) |
 | `ts-rs` | 12 (`crates/tektomancer-server/Cargo.toml:48`) | 12.0.1 | MIT | TypeScript bindings for the viewer (`crates/tektomancer-server/src/bindings.rs:44`) |
 | `image-webp` | 0.2 (`crates/tektomancer-server/Cargo.toml:35`) | 0.2.4 | MIT OR Apache-2.0 | WebP encoding of tactical images (`crates/tektomancer-server/src/tactical/images.rs:143`) |
-| `jpeg-decoder` (no default features) | 0.3 (`crates/tektomancer-art-import/Cargo.toml:12`) | 0.3.1 | MIT OR Apache-2.0 | Reads raw JPEG art (`crates/tektomancer-art-import/src/image_io.rs:64`) |
+| `jpeg-decoder` (no default features, `platform_independent`) | 0.3 (`crates/tektomancer-art-import/Cargo.toml:13`) | 0.3.1 | MIT OR Apache-2.0 | Reads raw JPEG art (`crates/tektomancer-art-import/src/image_io.rs:64`) |
 | `toml` | 0.8 (`crates/tektomancer-art-import/Cargo.toml:18`) | 0.8.2 | MIT OR Apache-2.0 | Parses `import.toml` manifests (`crates/tektomancer-art-import/src/manifest.rs:163`) |
 
 ### Recorded picks reconciled

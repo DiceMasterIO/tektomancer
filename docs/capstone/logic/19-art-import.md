@@ -244,7 +244,7 @@ After `import` returns, the CLI prints to stdout: `<out>: N imported, N rejected
 
 ### §imp-determinism
 
-Files are processed in sorted order; per-asset work runs in parallel with rayon, and results are zipped back in plan order (`crates/tektomancer-art-import/src/lib.rs:118-131`). Raster maths is single-threaded `f32`/integer (`crates/tektomancer-art-import/src/ops.rs:1-5`); ComfyUI graph nodes are visited in sorted order (`crates/tektomancer-art-import/src/image_io.rs:146-147`). Observed: two runs give byte-identical library files and contact sheets (`crates/tektomancer-art-import/tests/it/pinned.rs` pins every output).
+Files are processed in sorted order; per-asset work runs in parallel with rayon, and results are zipped back in plan order (`crates/tektomancer-art-import/src/lib.rs:118-131`). Raster maths is single-threaded `f32`/integer (`crates/tektomancer-art-import/src/ops.rs:1-5`); JPEGs are read by the decoder's portable path (feature `platform_independent`), because its SSSE3 path rounds differently from the one ARM machines use; ComfyUI graph nodes are visited in sorted order (`crates/tektomancer-art-import/src/image_io.rs:146-147`). Observed: two runs give byte-identical library files and contact sheets (`crates/tektomancer-art-import/tests/it/pinned.rs` pins every output).
 
 ## Steps
 
