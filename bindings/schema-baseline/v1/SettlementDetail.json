@@ -407,7 +407,7 @@
       ]
     },
     "Function": {
-      "description": "What a settlement lives on (`arda-npc` `SettlementFunction`).",
+      "description": "What a settlement lives on (`tektomancer-npc` `SettlementFunction`).",
       "oneOf": [
         {
           "const": "farming",
@@ -897,7 +897,7 @@
           "type": "boolean"
         },
         "culture": {
-          "description": "Culture key (`arda-npc` `data/content/cultures.json`).",
+          "description": "Culture key (`tektomancer-npc` `data/content/cultures.json`).",
           "type": "string"
         },
         "functions": {
@@ -1150,7 +1150,7 @@
       "type": "object"
     },
     "Tier": {
-      "description": "Settlement size class (`arda-npc` `Tier`).",
+      "description": "Settlement size class (`tektomancer-npc` `Tier`).",
       "oneOf": [
         {
           "const": "hamlet",
@@ -1257,7 +1257,7 @@
   "properties": {
     "record": {
       "$ref": "#/$defs/Settlement",
-      "description": "The `arda-settle` record."
+      "description": "The `tektomancer-settle` record."
     },
     "society": {
       "anyOf": [
@@ -1268,7 +1268,7 @@
           "type": "null"
         }
       ],
-      "description": "Its `arda-society` record, or `null` when the society layer has none."
+      "description": "Its `tektomancer-society` record, or `null` when the society layer has none."
     }
   },
   "required": [

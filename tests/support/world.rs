@@ -7,23 +7,23 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The world as `arda generate` leaves it. Tests only read it.
+/// The world as `tektomancer generate` leaves it. Tests only read it.
 pub fn plain() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        shared("micro42", "arda", |dir| {
-            let (size, limits) = (arda::GenerateConfig::MICRO, Default::default());
-            arda::generate_from_fine_source(42, size, dir, limits).unwrap();
+        shared("micro42", "tektomancer", |dir| {
+            let (size, limits) = (tektomancer::GenerateConfig::MICRO, Default::default());
+            tektomancer::generate_from_fine_source(42, size, dir, limits).unwrap();
         })
     })
 }
 
 /// The directory `target/test-worlds/<name>`, which the first test program to
 /// ask fills with `build`. Its stamp names the code of the crate `maker` and
-/// of all it uses, so a change there builds it again. `ARDA_TEST_WORLDS` names
+/// of all it uses, so a change there builds it again. `TEKTOMANCER_TEST_WORLDS` names
 /// another parent directory, whose worlds are used as they are.
 pub fn shared(name: &str, maker: &str, build: impl FnOnce(&Path)) -> PathBuf {
-    if let Some(given) = std::env::var_os("ARDA_TEST_WORLDS") {
+    if let Some(given) = std::env::var_os("TEKTOMANCER_TEST_WORLDS") {
         return Path::new(&given).join(name);
     }
     let root = workspace();

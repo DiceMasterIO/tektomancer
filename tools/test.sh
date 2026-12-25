@@ -18,14 +18,14 @@ if [ "${1:-}" = --all ]; then exec "${all[@]}"; fi
 base="$(git merge-base "${1:-HEAD}" HEAD)"
 changed="$(git diff --name-only "$base"; git ls-files --others --exclude-standard)"
 
-worlds=arda-workspace-tests # tests/, the package at the root
+worlds=tektomancer-workspace-tests # tests/, the package at the root
 crates=""
 while IFS= read -r path; do
   case "$path" in
     crates/*/*.md | docs/* | apps/* | site/* | *.md) ;;
     crates/*/*) path="${path#crates/}"; crates+="${path%%/*} " ;;
-    assets/tactical/*) crates+="arda-tactical " ;;
-    bindings/* | contract-kit/*) crates+="arda-server " ;;
+    assets/tactical/*) crates+="tektomancer-tactical " ;;
+    bindings/* | contract-kit/*) crates+="tektomancer-server " ;;
     tests/support/* | Cargo.toml | Cargo.lock | rust-toolchain.toml)
       if [ "$list" = 1 ]; then echo "everything ($path changed)"; exit 0; fi
       exec "${all[@]}" ;;
@@ -39,7 +39,7 @@ affected="$(for crate in $(tr ' ' '\n' <<<"$crates" | sort -u); do
   if [ -f "crates/$crate/Cargo.toml" ] || [ "$crate" = "$worlds" ]; then
     cargo tree --workspace --invert "$crate" --edges all --prefix none --format '{p}'
   fi
-done | awk '/^arda/ {print $1}' | sort -u)"
+done | awk '/^tektomancer/ {print $1}' | sort -u)"
 if [ "$list" = 1 ]; then echo "$affected"; exit 0; fi
 
 status=0
@@ -55,9 +55,9 @@ fi
 is() { grep -qx "$1" <<<"$affected"; }
 if is "$worlds"; then
   skip=()
-  if ! is arda && [[ " $crates" != *" $worlds "* ]]; then
+  if ! is tektomancer && [[ " $crates" != *" $worlds "* ]]; then
     skip=(-- --skip recipe_ --skip the_legacy_world)
-    if ! is arda-refine; then skip+=(--skip arid_recipe7); fi
+    if ! is tektomancer-refine; then skip+=(--skip arid_recipe7); fi
   fi
   cargo test -p "$worlds" --all-features ${skip[@]+"${skip[@]}"} || status=1
 fi

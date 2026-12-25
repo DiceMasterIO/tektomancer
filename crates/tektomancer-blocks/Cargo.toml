@@ -1,0 +1,30 @@
+[package]
+name = "tektomancer-blocks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "World-derived tactical blocks for tektomancer: tektomancer-refine terrain composed with ways, fields and town overlays"
+
+[dependencies]
+tektomancer.workspace = true
+tektomancer-refine.workspace = true
+tektomancer-scene.workspace = true
+tektomancer-tactical.workspace = true
+tektomancer-ways.workspace = true
+tektomancer-fields.workspace = true
+tektomancer-town.workspace = true
+tektomancer-ids.workspace = true
+tektomancer-people.workspace = true
+tektomancer-settle.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+tektomancer-core.workspace = true
+blake3.workspace = true
+
+[lints]
+workspace = true

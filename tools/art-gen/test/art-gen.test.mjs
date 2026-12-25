@@ -125,7 +125,7 @@ const idGrammar = {
 const layers = ["ground", "water", "floor", "prop", "wall", "canopy"];
 const covers = ["none", "half", "three_quarters", "total"];
 
-test("every id uses a known class and arda-art-import's naming", () => {
+test("every id uses a known class and tektomancer-art-import's naming", () => {
   for (const [id, a] of Object.entries(pack.assets)) {
     assert.ok(Object.hasOwn(idGrammar, a.class), `${id}: unknown class ${a.class}`);
     assert.match(id, idGrammar[a.class], id);
@@ -276,7 +276,7 @@ test("import.toml escapes prompts and carries provenance", () => {
         model: "gpt-image-2",
         footprint: [1, 1],
         projectId: "01J",
-        template: "arda-prop",
+        template: "tektomancer-prop",
         at: "now",
       },
     ],
@@ -289,7 +289,7 @@ test("import.toml escapes prompts and carries provenance", () => {
   assert.match(text, /^model = "gpt-image-2"$/m);
   assert.match(text, /^tool = "Slopify \(openai-image\)"$/m);
   const meta = importToml(
-    [{ file: "prop.barrel__alt1.png", prompt: "p", provider: "codex-image", model: "gpt-6-astra", footprint: [1, 1], projectId: "01K", template: "arda-prop", at: "now", meta: pack.assets["prop.barrel.alt1"] }],
+    [{ file: "prop.barrel__alt1.png", prompt: "p", provider: "codex-image", model: "gpt-6-astra", footprint: [1, 1], projectId: "01K", template: "tektomancer-prop", at: "now", meta: pack.assets["prop.barrel.alt1"] }],
     { licence: "CC0-1.0" },
   );
   assert.match(meta, /^layer = "prop"$/m);
@@ -333,7 +333,7 @@ test("dry runs print payloads without touching the network", () => {
     ["ground.grass.0", "ground.grass.1", "ground.grass.2"],
   );
   assert.equal(out.payloads[0].path, "/api/projects/batch");
-  assert.equal(out.templates["arda-ground"].body, pack.templates["arda-ground"].body);
+  assert.equal(out.templates["tektomancer-ground"].body, pack.templates["tektomancer-ground"].body);
   const all = dryRun(runs["all walls"]);
   const walls = Object.values(pack.assets).filter((a) => a.class === "wall").length;
   assert.equal(all.payloads.flatMap((p) => p.body.items).length, walls);
@@ -446,13 +446,13 @@ test("batchBody keeps every stage but Images off", () => {
   assert.equal(body.draft.sources.article, "off");
   assert.equal(body.draft.sources.images, "generate");
   assert.equal(body.draft.reference, undefined);
-  assert.deepEqual(body.draft.imagePrompts, [{ name: "arda-prop", number: 1 }]);
+  assert.deepEqual(body.draft.imagePrompts, [{ name: "tektomancer-prop", number: 1 }]);
 });
 
 test("Slopify's admission refuses what the limits forbid (the harness can fail)", { skip }, () => {
   const { payloads, templates } = dryRun(["--only", "prop.anvil"]);
   const input = code.batchSchema.parse({ ...payloads[0].body, requestId: crypto.randomUUID() });
-  const template = templates["arda-prop"].body;
+  const template = templates["tektomancer-prop"].body;
   const requiredSlots = code.collectFields(["prop.anvil"], [template]).map((f) => f.name);
   const long = { ...input.draft, title: "prop.anvil", values: { ...input.items[0].values, Detail: "x".repeat(201) } };
   assert.equal(code.admit({ draft: long, staged: [], requiredSlots }).ok, false);
@@ -463,14 +463,14 @@ test("Slopify's admission refuses what the limits forbid (the harness can fail)"
 });
 
 test("batches carry an image reviewer that remakes failed images, unless turned off", () => {
-  const asset = { id: "wall.city_wall.door", template: "arda-wall", format: "1:1", values: { Shape: "x" } };
+  const asset = { id: "wall.city_wall.door", template: "tektomancer-wall", format: "1:1", values: { Shape: "x" } };
   const on = batchBody([asset], parseOptions([]));
   assert.deepEqual(
     { ...on.draft.reviews, stages: undefined },
     { provider: "claude-code", model: "opus", retries: 2, stages: undefined },
   );
   assert.equal(on.draft.reviews.stages.images.mode, "redo");
-  assert.equal(on.draft.reviews.stages.images.prompt, "arda-asset-review");
+  assert.equal(on.draft.reviews.stages.images.prompt, "tektomancer-asset-review");
   const flag = batchBody([asset], parseOptions(["--review-mode", "flag", "--reviewer", "codex", "--reviewer-model", "gpt-6-astra", "--reviewer-thinking", "high", "--review-retries", "4"]));
   assert.deepEqual(
     { ...flag.draft.reviews, stages: undefined },
@@ -518,7 +518,7 @@ test("tier 6 holds the effect sets and the damage props, three or more takes eac
   }
   for (const [id, a] of effects) {
     assert.deepEqual(a.footprint, [2, 2], id);
-    assert.equal(a.template, "arda-effect", id);
+    assert.equal(a.template, "tektomancer-effect", id);
     assert.ok(["texture", "decal"].includes(a.kind), id);
     assert.ok(["luminance", "source"].includes(a.alpha), id);
     assert.deepEqual(a.tags.free, [`effect:${a.kind}`], id);

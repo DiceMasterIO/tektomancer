@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { describeError, isNotAvailable, type ArdaClient } from "../api/client.ts";
+import { describeError, isNotAvailable, type TektomancerClient } from "../api/client.ts";
 import type { TacticalLayoutDto, TacticalLayouts, TacticalLayoutSummary } from "../api/tactical.ts";
 import { CacheCorner } from "../components/CacheCorner.tsx";
 import { Checkbox } from "../components/Checkbox.tsx";
@@ -19,7 +19,7 @@ function LoadError({ what, error }: { what: string; error: unknown }) {
     <div className="notice unavailable" data-testid="tactical-unavailable">
       <h2>Not available on this server</h2>
       <p>
-        {what} is not offered by this arda-server (<code>{describeError(error)}</code>).
+        {what} is not offered by this tektomancer-server (<code>{describeError(error)}</code>).
       </p>
       <p className="muted">
         The tactical endpoints (<code>/v1/tactical/layouts</code>, <code>/v1/tactical/layout/&#123;name&#125;</code>, its <code>.png</code> and
@@ -29,7 +29,7 @@ function LoadError({ what, error }: { what: string; error: unknown }) {
   );
 }
 
-export function TacticalView({ client }: { client: ArdaClient }) {
+export function TacticalView({ client }: { client: TektomancerClient }) {
   const list = useAsync((signal) => client.tacticalLayouts({ signal }), [client]);
   const [chosen, setChosen] = useState<string | null>(null);
 
@@ -72,7 +72,7 @@ export function TacticalView({ client }: { client: ArdaClient }) {
   );
 }
 
-function LayoutViewer({ client, listing, summary }: { client: ArdaClient; listing: TacticalLayouts; summary: TacticalLayoutSummary }) {
+function LayoutViewer({ client, listing, summary }: { client: TektomancerClient; listing: TacticalLayouts; summary: TacticalLayoutSummary }) {
   const layout = useAsync((signal) => client.tacticalLayout(summary.name, { signal }), [client, summary.name]);
   if (layout.state === "loading") return <p className="notice">Loading layout {summary.name}…</p>;
   if (layout.state === "error") return <LoadError what={`Layout “${summary.name}”`} error={layout.error} />;
@@ -82,7 +82,7 @@ function LayoutViewer({ client, listing, summary }: { client: ArdaClient; listin
 type SourceChoice = "tiles" | "png";
 
 /** Loads the whole-map PNG as a blob URL, for the PNG source and the tile fallback. */
-function usePngUrl(client: ArdaClient, name: string, ppsq: number, enabled: boolean, record: ReturnType<typeof useImageLog>["record"]) {
+function usePngUrl(client: TektomancerClient, name: string, ppsq: number, enabled: boolean, record: ReturnType<typeof useImageLog>["record"]) {
   const [state, setState] = useState<{ key: string; url: string } | { key: string; error: string } | null>(null);
   const key = `${name}@${ppsq}`;
   useEffect(() => {
@@ -105,7 +105,7 @@ function LayoutMap({
   summary,
   layout,
 }: {
-  client: ArdaClient;
+  client: TektomancerClient;
   listing: TacticalLayouts;
   summary: TacticalLayoutSummary;
   layout: TacticalLayoutDto;

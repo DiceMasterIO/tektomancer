@@ -20,8 +20,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "paths": {
-      "@arda": ["../../bindings/ts/arda/index.ts"],
-      "@arda/*": ["../../bindings/ts/arda/*"]
+      "@tektomancer": ["../../bindings/ts/tektomancer/index.ts"],
+      "@tektomancer/*": ["../../bindings/ts/tektomancer/*"]
     }
   },
   "include": ["src"]

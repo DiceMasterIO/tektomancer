@@ -3,7 +3,7 @@
 //! platform. New behaviour goes behind a new recipe (logic/02 §fine-formation
 //! recipes).
 //!
-//! `ARDA_BLESS=1` rewrites the files; read the diff. Recipe 5 is the output of
+//! `TEKTOMANCER_BLESS=1` rewrites the files; read the diff. Recipe 5 is the output of
 //! v0.1 and must never be blessed again.
 #![allow(clippy::unwrap_used)]
 
@@ -19,10 +19,12 @@ mod society;
 #[path = "support/temp.rs"]
 mod temp;
 
-use arda::{FineDeliveryLimits, GenerateConfig, ImageQuality, MapStyle, OverviewLook, World};
 use society::world;
 use std::fs;
 use std::path::Path;
+use tektomancer::{
+    FineDeliveryLimits, GenerateConfig, ImageQuality, MapStyle, OverviewLook, World,
+};
 use temp::Temp;
 
 const MICRO: GenerateConfig = GenerateConfig::MICRO;
@@ -44,7 +46,7 @@ fn digests(dir: &Path) -> Vec<String> {
 fn check(name: &str, lines: &[String]) {
     let path = world::workspace().join(format!("tests/golden/{name}.txt"));
     let found = lines.join("\n");
-    if std::env::var_os("ARDA_BLESS").is_some() {
+    if std::env::var_os("TEKTOMANCER_BLESS").is_some() {
         fs::write(&path, &found).unwrap();
     }
     let pinned = fs::read_to_string(&path).unwrap();
@@ -55,7 +57,7 @@ fn check(name: &str, lines: &[String]) {
 fn the_legacy_world_is_pinned() {
     let dir = Temp::new();
     let at = dir.join("world");
-    arda::generate(42, MICRO, &at).unwrap();
+    tektomancer::generate(42, MICRO, &at).unwrap();
     check("micro-42", &digests(&at));
 }
 
@@ -63,7 +65,7 @@ fn the_legacy_world_is_pinned() {
 fn check_recipe(version: u16) {
     let dir = Temp::new();
     let (at, limits) = (dir.join("world"), FineDeliveryLimits::default());
-    let manifest = arda::generate_from_fine_recipe(42, MICRO, &at, limits, version).unwrap();
+    let manifest = tektomancer::generate_from_fine_recipe(42, MICRO, &at, limits, version).unwrap();
     let fine = manifest.fine_terrain.unwrap();
     assert_eq!((fine.recipe_version, fine.attempt), (version, 0));
     let mut lines = digests(&at);
@@ -72,7 +74,7 @@ fn check_recipe(version: u16) {
     let world = World::load(&at).unwrap();
     let overview = |px, style, oblique| {
         let (size, look) = (ImageQuality::new(px).unwrap(), OverviewLook { oblique });
-        arda::export_overview_with_look(&world, &dir, size, style, look)
+        tektomancer::export_overview_with_look(&world, &dir, size, style, look)
     };
     let read = |png| fs::read(png).unwrap();
     let atlas = read(overview(4_096, MapStyle::Atlas, false).unwrap());
@@ -115,7 +117,7 @@ fn unknown_recipes_write_nothing() {
     let dir = Temp::new();
     for version in [0, 1, 3, 10] {
         let (at, limits) = (dir.join("world"), FineDeliveryLimits::default());
-        let refused = arda::generate_from_fine_recipe(42, MICRO, &at, limits, version);
+        let refused = tektomancer::generate_from_fine_recipe(42, MICRO, &at, limits, version);
         assert!(refused.unwrap_err().to_string().contains("recipe"));
         assert!(!at.exists(), "recipe {version}");
     }

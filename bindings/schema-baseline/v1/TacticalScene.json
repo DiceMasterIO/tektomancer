@@ -216,7 +216,7 @@
       ]
     },
     "Runs": {
-      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`arda_scene::Grid`).",
+      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`tektomancer_scene::Grid`).",
       "items": {
         "maxItems": 2,
         "minItems": 2,
@@ -235,7 +235,7 @@
       "type": "array"
     },
     "Runs2": {
-      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`arda_scene::Grid`).",
+      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`tektomancer_scene::Grid`).",
       "items": {
         "maxItems": 2,
         "minItems": 2,
@@ -257,7 +257,7 @@
       "type": "array"
     },
     "Runs3": {
-      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`arda_scene::Grid`).",
+      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`tektomancer_scene::Grid`).",
       "items": {
         "maxItems": 2,
         "minItems": 2,
@@ -276,7 +276,7 @@
       "type": "array"
     },
     "Runs4": {
-      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`arda_scene::Grid`).",
+      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`tektomancer_scene::Grid`).",
       "items": {
         "maxItems": 2,
         "minItems": 2,
@@ -295,7 +295,7 @@
       "type": "array"
     },
     "Runs5": {
-      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`arda_scene::Grid`).",
+      "description": "A row-major per-square layer as runs `[[count, value], …]`, expanding to\n`width × height` values (`tektomancer_scene::Grid`).",
       "items": {
         "maxItems": 2,
         "minItems": 2,
@@ -318,7 +318,7 @@
     },
     "SceneDto": {
       "additionalProperties": false,
-      "description": "`arda-scene` `Scene` format 1: everything the game needs to run a map.",
+      "description": "`tektomancer-scene` `Scene` format 1: everything the game needs to run a map.",
       "properties": {
         "climb": {
           "$ref": "#/$defs/Runs2",
@@ -826,7 +826,7 @@
     },
     "scene": {
       "$ref": "#/$defs/SceneDto",
-      "description": "The `arda-scene` scene (format 1), described by [`SceneDto`]."
+      "description": "The `tektomancer-scene` scene (format 1), described by [`SceneDto`]."
     },
     "tactical_format": {
       "description": "Envelope version ([`SCENE_FORMAT`]).",

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArdaClient, describeError } from "./api/client.ts";
+import { TektomancerClient, describeError } from "./api/client.ts";
 import { HealthIndicator } from "./components/HealthIndicator.tsx";
 import { initialApiBase, saveApiBase } from "./config.ts";
 import { AreaView } from "./views/AreaView.tsx";
@@ -23,7 +23,7 @@ export function App() {
   const [base, setBase] = useState(initialApiBase);
   const [draft, setDraft] = useState(base);
   const [view, setView] = useState<ViewName>(viewFromHash);
-  const client = useMemo(() => new ArdaClient(base), [base]);
+  const client = useMemo(() => new TektomancerClient(base), [base]);
   const world = useAsync((signal) => client.world({ signal }), [client]);
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function App() {
   }, []);
 
   const apply = () => {
-    const next = new ArdaClient(draft).base;
+    const next = new TektomancerClient(draft).base;
     saveApiBase(next);
     setBase(next);
     setDraft(next);
@@ -46,7 +46,7 @@ export function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <strong className="brand">Arda viewer</strong>
+        <strong className="brand">Tektomancer viewer</strong>
         <nav className="tabs" aria-label="Views">
           {VIEWS.map((v) => (
             <a key={v} href={`#/${v}`} className={v === view ? "tab active" : "tab"} aria-current={v === view ? "page" : undefined}>
@@ -83,7 +83,7 @@ export function App() {
           <div className="notice error">
             <p>Could not load the world from {client.base}.</p>
             <p className="muted">{describeError(world.error)}</p>
-            <p className="muted">Start a server with <code>arda-server --world out/micro42 --port 8787</code>, or change the API URL above.</p>
+            <p className="muted">Start a server with <code>tektomancer-server --world out/micro42 --port 8787</code>, or change the API URL above.</p>
           </div>
         )}
         {world.state === "ok" && view === "world" && <WorldView client={client} world={world.value} />}

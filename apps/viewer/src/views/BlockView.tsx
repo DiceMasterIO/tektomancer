@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { describeError, type ArdaClient } from "../api/client.ts";
+import { describeError, type TektomancerClient } from "../api/client.ts";
 import { sceneGrids, sceneSquare, type TacticalScene } from "../api/scene.ts";
 import { parseRules, type RulesSidecarDto, type TacticalBlockDto } from "../api/tactical.ts";
 import { CacheCorner } from "../components/CacheCorner.tsx";
@@ -24,7 +24,7 @@ export function BlockView({
   cell,
   walk,
 }: {
-  client: ArdaClient;
+  client: TektomancerClient;
   block: TacticalBlockDto;
   demo: boolean;
   /** Set for server blocks: images come from the cell's own seamless tiles. */

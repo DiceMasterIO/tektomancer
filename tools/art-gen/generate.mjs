@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Generates Arda's tactical art through a local Slopify (http://127.0.0.1:6969) and writes a
-// folder `arda tactical import` reads. Node 26, standard library only.
+// Generates Tektomancer's tactical art through a local Slopify (http://127.0.0.1:6969) and writes a
+// folder `tektomancer tactical import` reads. Node 26, standard library only.
 //
 //   node tools/art-gen/generate.mjs --only "ground.grass.*" --limit 3 --dry-run
 //   node tools/art-gen/generate.mjs --only "ground.grass.*" --limit 3 --out out/art-gen/raw --yes
@@ -24,7 +24,7 @@ export { licenceProblem, parseOptions } from "./options.mjs";
 
 // What the image reviewer fails an asset for, kept as the Library review prompt
 // reviewPromptName (created like the image templates). Slopify sends it the image and the brief it was
-// drawn from (the full prompt), so the rules here are the ones every Arda asset shares; the
+// drawn from (the full prompt), so the rules here are the ones every Tektomancer asset shares; the
 // geometry comes from the brief.
 const reviewInstruction = [
   "Review this tabletop battle-map asset against the brief it was drawn from. It is placed on a 5-foot square grid, seen from straight above.",

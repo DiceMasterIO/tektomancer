@@ -51,7 +51,7 @@
       ]
     },
     "Function": {
-      "description": "What a settlement lives on (`arda-npc` `SettlementFunction`).",
+      "description": "What a settlement lives on (`tektomancer-npc` `SettlementFunction`).",
       "oneOf": [
         {
           "const": "farming",
@@ -223,7 +223,7 @@
           "type": "boolean"
         },
         "culture": {
-          "description": "Culture key (`arda-npc` `data/content/cultures.json`).",
+          "description": "Culture key (`tektomancer-npc` `data/content/cultures.json`).",
           "type": "string"
         },
         "functions": {
@@ -342,7 +342,7 @@
       "type": "object"
     },
     "Tier": {
-      "description": "Settlement size class (`arda-npc` `Tier`).",
+      "description": "Settlement size class (`tektomancer-npc` `Tier`).",
       "oneOf": [
         {
           "const": "hamlet",
@@ -429,7 +429,7 @@
       "type": "integer"
     },
     "settlements": {
-      "description": "The `arda-settle` records, filtered.",
+      "description": "The `tektomancer-settle` records, filtered.",
       "items": {
         "$ref": "#/$defs/Settlement"
       },

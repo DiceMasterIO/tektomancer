@@ -1,0 +1,25 @@
+[package]
+name = "tektomancer-society"
+description = "Deterministic realm politics, economy, factions, history and campaign hooks for tektomancer settlements"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+tektomancer-ids = { workspace = true }
+serde = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+# JSON Schema derives for the settlement society records (`schemars`).
+schema = ["dep:schemars"]
+
+[dev-dependencies]
+blake3 = { workspace = true }
+
+[lints]
+workspace = true

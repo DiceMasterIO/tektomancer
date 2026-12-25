@@ -1,7 +1,7 @@
 // The library expansion: every asset beyond the 225 in checklist.csv. build-prompts.mjs turns
 // these records into prompts.json entries; edit descriptions here and rebuild.
 //
-// Ids follow arda-art-import's naming, so the importer files each image where it belongs:
+// Ids follow tektomancer-art-import's naming, so the importer files each image where it belongs:
 //
 //   ground.<key>.<n>    a further texture variant of a ground key (n continues the series)
 //   <id>.alt<n>         a further take of a cut-out or wall piece. The compositor picks among an id
@@ -26,7 +26,7 @@
 //
 // Tiers: 1 is every variant of the original 225 (they fix repetition on every map at once), 2 the
 // building-function and biome sets, 3 the culture sets, rare dressing and the new wall kits, 4 the
-// underground set (arda-dungeon): cave and bedrock ground, the cave wall kit, stairs down, torch
+// underground set (tektomancer-dungeon): cave and bedrock ground, the cave wall kit, stairs down, torch
 // sconces and stalagmites, 5 the thin interior partition kits (`timber_partition`,
 // `wattle_partition`, `adobe_partition`: nine pieces each with alts, drawn for wall edges inside one
 // building), 6 effect and damage art: transparent
@@ -221,7 +221,7 @@ export const wallVariants = {
   },
 };
 
-// New kits, complete. arda-town picks `log` and `adobe` by biome and culture (logic/10
+// New kits, complete. tektomancer-town picks `log` and `adobe` by biome and culture (logic/10
 // §building-materials); the `*_partition` kits draw interior partitions. See plan.md.
 export const newKits = {
   adobe: {
@@ -260,7 +260,7 @@ export const newKits = {
     altGate: "a pair of plank doors painted deep green",
     altPost: "a squared corner post with dovetailed log ends",
   },
-  // Tier 5: thin interior partitions (arda-town tags an edge inside one
+  // Tier 5: thin interior partitions (tektomancer-town tags an edge inside one
   // building `partition`; the compositor draws `<kit>_partition` pieces when
   // the library has them and squeezes the kit's own pieces until then).
   timber_partition: {
@@ -1271,7 +1271,7 @@ fam("prop.pot_shelf", M([1, 1], 4, "solid", ["house", "farmhouse", "inn", "taver
   ["a low rack of wooden bowls, ladles and a churn dasher", "Stacked bowls, hanging spoons."],
 ]);
 
-// Smithy and crafts (craft tags are arda-ids' `craft:<key>`).
+// Smithy and crafts (craft tags are tektomancer-ids' `craft:<key>`).
 fam("prop.quench_trough", M([2, 1], 2, "low", ["smithy"], { free: ["water", "tool", "craft:smith"] }), 2, [
   ["a smith's quenching trough of dark water with tongs and a cooling blade", "A long iron-banded box, dark water, a glowing-tipped blade."],
   ["a stone quenching trough with an oily sheen and a horseshoe", "A long grey box, dark water, a horseshoe."],
@@ -2119,7 +2119,7 @@ fam("veg.alpine_flowers", plant([1, 1], 1, "rough", ["alpine"], ["flower", "mead
 ]);
 
 // ---------------------------------------------------------------------------------------------
-// Underground (tier 4, arda-dungeon): what dungeons and caves need beyond the crypt and ruin sets.
+// Underground (tier 4, tektomancer-dungeon): what dungeons and caves need beyond the crypt and ruin sets.
 
 fam("prop.stairs_down", M([1, 2], 0, "rough", [], { free: ["dungeon", "stairs", "stairs_down"], culture: [] }), 4, [
   ["a flight of stone steps descending into darkness, seen from directly above", "Grey stone treads, light at the bottom edge, each step darker towards the top edge, which ends in black shadow."],
@@ -2155,7 +2155,7 @@ fam("veg.stalagmite", plant([1, 1], 6, "tall", [], ["cave", "stalagmite"]), 4, [
 
 // ---------------------------------------------------------------------------------------------
 // Effect and damage art (tier 6, 1.0 task 05). DiceMaster draws spell effects and lasting damage
-// over Arda's tiles; this art makes them match in style and scale.
+// over Tektomancer's tiles; this art makes them match in style and scale.
 //
 // Effects (`effect.<name>.<n>`, class `effect`, never placed by layouts) are 2 x 2 squares, three
 // takes each. `kind` texture tiles; `kind` decal is one patch. `alpha` says where the transparency

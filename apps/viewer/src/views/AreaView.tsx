@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { AreaLakes, AreaRivers, CellSample, WorldInfo } from "@arda";
+import type { AreaLakes, AreaRivers, CellSample, WorldInfo } from "@tektomancer";
 import { BIN_LEGEND, type BinAreaColumns } from "../api/areaBin.ts";
-import { describeError, type ArdaClient } from "../api/client.ts";
+import { describeError, type TektomancerClient } from "../api/client.ts";
 import { Checkbox } from "../components/Checkbox.tsx";
 import { LegendBar } from "../components/LegendBar.tsx";
 import { areaToCell, areasHigh, areasWide } from "../geo/coords.ts";
@@ -29,7 +29,7 @@ function areaFromHash(world: WorldInfo): { ax: number; ay: number } {
   return { ax: clamp(q.get("ax"), areasWide(world)), ay: clamp(q.get("ay"), areasHigh(world)) };
 }
 
-export function AreaView({ client, world }: { client: ArdaClient; world: WorldInfo }) {
+export function AreaView({ client, world }: { client: TektomancerClient; world: WorldInfo }) {
   const [{ ax, ay }, setAreaState] = useState(() => areaFromHash(world));
   const [field, setField] = useState<FieldName>("height_m");
   const [showRivers, setShowRivers] = useState(true);

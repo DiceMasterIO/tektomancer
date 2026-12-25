@@ -47,7 +47,7 @@ const cutoutRules =
 
 const classes = {
   ground: {
-    template: "arda-ground",
+    template: "tektomancer-ground",
     textured: true,
     rules:
       "Seamless tileable texture, even lighting, no large light or dark patches, no single " +
@@ -56,7 +56,7 @@ const classes = {
     subject: "Subject: a ground texture of {{Subject}}.",
   },
   water: {
-    template: "arda-water",
+    template: "tektomancer-water",
     textured: true,
     rules:
       "Seamless tileable texture, even lighting, no large light or dark patches, the same depth " +
@@ -65,7 +65,7 @@ const classes = {
     subject: "Subject: a water surface texture of {{Subject}}.",
   },
   wall: {
-    template: "arda-wall",
+    template: "tektomancer-wall",
     rules:
       "Wall pieces join into long walls on a square grid, so the top of the wall is seen as a " +
       "straight band of even thickness, every arm runs perfectly straight along the image's " +
@@ -76,17 +76,17 @@ const classes = {
     subject: "Subject: one modular wall piece from a grid-map wall kit, {{Subject}}.",
   },
   prop: {
-    template: "arda-prop",
+    template: "tektomancer-prop",
     rules: cutoutRules,
     subject: "Subject: {{Subject}}, seen from directly above.",
   },
   vegetation: {
-    template: "arda-vegetation",
+    template: "tektomancer-vegetation",
     rules: `${cutoutRules} No grass, soil or other plants around it.`,
     subject: "Subject: {{Subject}}, seen from directly above.",
   },
   effect: {
-    template: "arda-effect",
+    template: "tektomancer-effect",
     textured: true,
     rules:
       "A flat overlay effect that is drawn over a grid map, not a scene: no ground, floor, terrain, " +
@@ -1248,7 +1248,7 @@ for (const a of Object.values(ordered)) tierCounts[a.tier] = (tierCounts[a.tier]
 const pack = {
   format_version: 1,
   about:
-    "Arda tactical art prompts for Slopify. Built by build-prompts.mjs from checklist.csv (the first 225) and expansion.mjs (the rest); edit those, not this file.",
+    "Tektomancer tactical art prompts for Slopify. Built by build-prompts.mjs from checklist.csv (the first 225) and expansion.mjs (the rest); edit those, not this file.",
   checklist: "checklist.csv",
   expansion: "expansion.mjs",
   keywords: ["Subject", "Shape", "Detail", "Variant (ground, water and effect only)"],
@@ -1261,7 +1261,7 @@ const pack = {
   tiers: {
     counts: tierCounts,
     about:
-      "0: the first 225 (already generated). 1: every variant of those 225, which fixes repetition on every map. 2: building-function and biome sets. 3: culture sets, rare dressing and the new wall kits. 4: the underground set for arda-dungeon (cave and bedrock ground, the cave wall kit, stairs down, torch sconces, stalagmites). 5: the thin interior partition kits timber_partition, wattle_partition and adobe_partition (nine pieces each with alts; the compositor draws every wall edge inside one building with them, and squeezes the kit's own piece to half thickness until they exist). 6: effect and damage art: transparent effect textures and decals (frost, fire, acid, ash, web, grease, fog, water, scorch mark) and the damage props (rubble heap, broken deck, charred floor). 7: kitchen-garden art: vegetable and herb beds, bean poles, a cold frame, a compost heap, a rain barrel and garden tools (tag `garden`; croft kitchen gardens and the farmstead plot place them on farmland). Within a tier, assets run in order of visual impact.",
+      "0: the first 225 (already generated). 1: every variant of those 225, which fixes repetition on every map. 2: building-function and biome sets. 3: culture sets, rare dressing and the new wall kits. 4: the underground set for tektomancer-dungeon (cave and bedrock ground, the cave wall kit, stairs down, torch sconces, stalagmites). 5: the thin interior partition kits timber_partition, wattle_partition and adobe_partition (nine pieces each with alts; the compositor draws every wall edge inside one building with them, and squeezes the kit's own piece to half thickness until they exist). 6: effect and damage art: transparent effect textures and decals (frost, fire, acid, ash, web, grease, fog, water, scorch mark) and the damage props (rubble heap, broken deck, charred floor). 7: kitchen-garden art: vegetable and herb beds, bean poles, a cold frame, a compost heap, a rain barrel and garden tools (tag `garden`; croft kitchen gardens and the farmstead plot place them on farmland). Within a tier, assets run in order of visual impact.",
   },
   notes: {
     structured:

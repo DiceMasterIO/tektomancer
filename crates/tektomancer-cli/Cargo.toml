@@ -1,0 +1,31 @@
+[package]
+name = "tektomancer-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "The tektomancer command-line binary"
+
+[[bin]]
+name = "tektomancer"
+path = "src/main.rs"
+
+[dependencies]
+tektomancer.workspace = true
+tektomancer-midzoom.workspace = true
+tektomancer-people.workspace = true
+tektomancer-settle.workspace = true
+tektomancer-tactical.workspace = true
+tektomancer-dungeon.workspace = true
+tektomancer-scene.workspace = true
+serde_json.workspace = true
+tektomancer-art-import.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
+
+[lints]
+workspace = true

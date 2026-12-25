@@ -3,7 +3,7 @@
 # Markdown receipt (1.0 task 09; OI-28, logic/16 Invariant 7).
 #
 #   tools/release-gates.sh                 build once, run every gate
-#   tools/release-gates.sh --with-benches  also run the arda-gen budget benches (minutes)
+#   tools/release-gates.sh --with-benches  also run the tektomancer-gen budget benches (minutes)
 #   tools/release-gates.sh --from-log FILE parse a saved gate log only (no run)
 #
 # A gate is an ignored test named `gate_*`; it prints
@@ -64,7 +64,7 @@ else
   run gates cargo test --release --workspace --no-fail-fast -- \
     --ignored --nocapture --test-threads=1 gate_
   if [ "$with_benches" = 1 ]; then
-    run bench-continent-stage cargo bench -p arda-gen --bench continent_stage
+    run bench-continent-stage cargo bench -p tektomancer-gen --bench continent_stage
   fi
 fi
 load_after="$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo n/a)"

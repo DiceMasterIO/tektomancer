@@ -3,7 +3,7 @@ from decimal import Decimal, localcontext, ROUND_HALF_UP
 from pathlib import Path
 import sys
 
-TARGET = Path(__file__).resolve().parents[1] / 'crates/arda-gen/src/spectral_tables.rs'
+TARGET = Path(__file__).resolve().parents[1] / 'crates/tektomancer-gen/src/spectral_tables.rs'
 
 def atan(x):
     total = term = x

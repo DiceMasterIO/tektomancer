@@ -1,6 +1,6 @@
 // Pure pixel painting for the area heatmap: field column -> RGBA bytes.
 
-import type { CoverDto } from "@arda";
+import type { CoverDto } from "@tektomancer";
 import type { BinAreaColumns, ColumnArray } from "../api/areaBin.ts";
 
 export type Rgb = readonly [number, number, number];

@@ -3,8 +3,8 @@
 #
 #   tools/smoke-binaries.sh <bin-dir> [--serve]
 #
-# Always checks `arda --version` and `arda-server --version`. With --serve it
-# also generates the micro world for seed 42, starts arda-server on it and
+# Always checks `tektomancer --version` and `tektomancer-server --version`. With --serve it
+# also generates the micro world for seed 42, starts tektomancer-server on it and
 # requires /v1/health to answer, then stops the server.
 set -euo pipefail
 
@@ -12,12 +12,12 @@ bindir="${1:?usage: $0 <bin-dir> [--serve]}"
 serve="${2:-}"
 ext=""
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ext=".exe" ;; esac
-arda="$bindir/arda$ext"
-server="$bindir/arda-server$ext"
+tektomancer="$bindir/tektomancer$ext"
+server="$bindir/tektomancer-server$ext"
 
-"$arda" --version | grep -q '^arda ' || { echo "FAIL: arda --version" >&2; exit 1; }
-"$server" --version | grep -q '^arda-server ' || { echo "FAIL: arda-server --version" >&2; exit 1; }
-echo "versions ok: $("$arda" --version), $("$server" --version)"
+"$tektomancer" --version | grep -q '^tektomancer ' || { echo "FAIL: tektomancer --version" >&2; exit 1; }
+"$server" --version | grep -q '^tektomancer-server ' || { echo "FAIL: tektomancer-server --version" >&2; exit 1; }
+echo "versions ok: $("$tektomancer" --version), $("$server" --version)"
 [ "$serve" = --serve ] || exit 0
 
 work="$(mktemp -d)"
@@ -29,8 +29,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$arda" generate --seed 42 --micro --out "$work/world" >/dev/null
-port="${ARDA_SMOKE_PORT:-18788}"
+"$tektomancer" generate --seed 42 --micro --out "$work/world" >/dev/null
+port="${TEKTOMANCER_SMOKE_PORT:-18788}"
 "$server" --world "$work/world" --port "$port" >"$work/server.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 60); do

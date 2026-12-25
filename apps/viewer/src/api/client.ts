@@ -1,7 +1,7 @@
-// A small typed client for the arda-server v1 HTTP API.
+// A small typed client for the tektomancer-server v1 HTTP API.
 //
-// This is the reference for how a game should consume Arda: every response
-// type comes from the generated ts-rs bindings (`@arda`), cell-bearing bodies
+// This is the reference for how a game should consume Tektomancer: every response
+// type comes from the generated ts-rs bindings (`@tektomancer`), cell-bearing bodies
 // are checked against CONTRACT_VERSION, and errors are surfaced by their stable
 // `code`, never by the human message.
 
@@ -17,7 +17,7 @@ import {
   type PrefetchAccepted,
   type PrefetchRequest,
   type WorldInfo,
-} from "@arda";
+} from "@tektomancer";
 import { parseAreaColumnsBin, type BinAreaColumns } from "./areaBin.ts";
 import {
   interpretCellResponse,
@@ -128,7 +128,7 @@ export interface ImageMeta {
   status: number;
   /** Strong ETag, or null when the header is absent or not exposed. */
   etag: string | null;
-  /** `X-Arda-Cache`: `hit` or `miss`. */
+  /** `X-Tektomancer-Cache`: `hit` or `miss`. */
   cache: string | null;
   /** `Server-Timing`, when exposed (it isn't cross-origin by default). */
   serverTiming: string | null;
@@ -168,7 +168,7 @@ function jsonPost(body: unknown, init?: RequestInit): RequestInit {
   return { ...init, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
 }
 
-export class ArdaClient {
+export class TektomancerClient {
   readonly base: string;
   private readonly fetchFn: FetchFn;
 
@@ -225,7 +225,7 @@ export class ArdaClient {
       method: init?.method === "POST" ? "POST" : "GET",
       status: res.status,
       etag: res.headers.get("etag"),
-      cache: res.headers.get("x-arda-cache"),
+      cache: res.headers.get("x-tektomancer-cache"),
       serverTiming: res.headers.get("server-timing"),
       bytes: blob.size,
       ms: performance.now() - t0,

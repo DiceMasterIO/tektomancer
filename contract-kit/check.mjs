@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Replays every case of the Arda contract kit against a running arda-server and compares
+// Replays every case of the Tektomancer contract kit against a running tektomancer-server and compares
 // status, content type, the listed headers and the body (golden bytes, or SHA-256 and size).
 // Node 22 or later, standard library only.
 //
@@ -207,7 +207,7 @@ async function main() {
   }
   const f = summary.fixture;
   console.log(
-    `${summary.passed} of ${summary.results.length} cases match (seed ${f.seed}, arda ${f.arda_version}, server ${f.server_version}, library ${f.library_version}); ${summary.failed} differ`,
+    `${summary.passed} of ${summary.results.length} cases match (seed ${f.seed}, tektomancer ${f.arda_version}, server ${f.server_version}, library ${f.library_version}); ${summary.failed} differ`,
   );
   return summary.failed === 0 ? 0 : 1;
 }

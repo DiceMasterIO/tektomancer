@@ -11,7 +11,7 @@ export interface ImageLog {
 
 const EMPTY: ImageLog = { last: null, hits: 0, misses: 0, other: 0, bytes: 0 };
 
-/** Counts image responses by `X-Arda-Cache` and keeps the latest one. */
+/** Counts image responses by `X-Tektomancer-Cache` and keeps the latest one. */
 export function useImageLog(): { log: ImageLog; record: (m: ImageMeta) => void; reset: () => void } {
   const [log, setLog] = useState<ImageLog>(EMPTY);
   const record = useCallback((m: ImageMeta) => {

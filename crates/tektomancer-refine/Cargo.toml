@@ -1,0 +1,31 @@
+[package]
+name = "tektomancer-refine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "Tactical terrain refinement: 5-ft squares with WFC natural ground for tektomancer"
+
+[[bin]]
+name = "tektomancer-refine"
+path = "src/bin/tektomancer-refine.rs"
+
+[dependencies]
+tektomancer.workspace = true
+tektomancer-core.workspace = true
+tektomancer-ids.workspace = true
+tektomancer-wfc.workspace = true
+tektomancer-scene.workspace = true
+tektomancer-tactical.workspace = true
+clap.workspace = true
+png.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
+
+[lints]
+workspace = true

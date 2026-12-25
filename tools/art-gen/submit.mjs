@@ -52,7 +52,7 @@ async function collect(api, out, state, ids, options, log, pack, feed = async ()
       const file = `${rawStem(id)}${ext}`;
       writeFileSync(join(out, file), bytes);
       if (ext === ".webp" || ext === ".bin")
-        log(`WARNING ${id}: saved ${file}, which arda tactical import cannot read; convert it to PNG.`);
+        log(`WARNING ${id}: saved ${file}, which tektomancer tactical import cannot read; convert it to PNG.`);
       Object.assign(record, {
         status: "downloaded",
         file,

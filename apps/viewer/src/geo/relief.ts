@@ -1,8 +1,8 @@
-// Mid-zoom relief levels (crates/arda-server/API.md, /v1/tiles/relief):
+// Mid-zoom relief levels (crates/tektomancer-server/API.md, /v1/tiles/relief):
 // zoom levels past the overview pyramid's native zoom, each halving the
 // metres per pixel, down to about one pixel per tactical square.
 
-import type { WorldInfo } from "@arda";
+import type { WorldInfo } from "@tektomancer";
 
 /** The subset of WorldInfo the relief geometry needs. */
 export type ReliefGrid = Pick<WorldInfo, "areas_wide" | "areas_high" | "area_cells" | "cell_size_m"> & {

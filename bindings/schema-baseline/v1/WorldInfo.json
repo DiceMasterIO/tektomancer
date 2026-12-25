@@ -176,13 +176,13 @@
           "type": "integer"
         },
         "rules_sidecar_format": {
-          "description": "`arda-scene` rules sidecar (`RulesSidecarDto.format_version`).",
+          "description": "`tektomancer-scene` rules sidecar (`RulesSidecarDto.format_version`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "scene_format": {
-          "description": "`arda-scene` scene (`SceneDto.format_version`).",
+          "description": "`tektomancer-scene` scene (`SceneDto.format_version`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -309,7 +309,7 @@
       "type": "string"
     },
     "server_version": {
-      "description": "Version of the `arda-server` build serving the world (its Cargo\npackage version, e.g. `1.0.0`); tactical, NPC and image bodies come\nfrom this build.",
+      "description": "Version of the `tektomancer-server` build serving the world (its Cargo\npackage version, e.g. `1.0.0`); tactical, NPC and image bodies come\nfrom this build.",
       "type": "string"
     },
     "size_km": {

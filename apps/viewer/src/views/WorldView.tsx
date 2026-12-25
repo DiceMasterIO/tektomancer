@@ -1,7 +1,7 @@
 import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
-import type { CellSample, WorldInfo } from "@arda";
-import { describeError, type ArdaClient } from "../api/client.ts";
+import type { CellSample, WorldInfo } from "@tektomancer";
+import { describeError, type TektomancerClient } from "../api/client.ts";
 import { Checkbox } from "../components/Checkbox.tsx";
 import { basePxToCell, cellBoundsBasePx, cellToArea, type CellRef } from "../geo/coords.ts";
 import { fitOnResize } from "../geo/fitOnResize.ts";
@@ -14,7 +14,7 @@ import { CellInspector } from "./CellInspector.tsx";
 
 type Selected = { cell: CellRef; seq: number } & ({ state: "loading" } | { state: "ok"; sample: CellSample } | { state: "error"; message: string });
 
-export function WorldView({ client, world }: { client: ArdaClient; world: WorldInfo }) {
+export function WorldView({ client, world }: { client: TektomancerClient; world: WorldInfo }) {
   const mapEl = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<CellRef | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);

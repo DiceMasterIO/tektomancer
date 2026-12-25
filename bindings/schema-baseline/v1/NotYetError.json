@@ -35,7 +35,7 @@
       "description": "The error details; `code` is `not_implemented`."
     },
     "planned_source": {
-      "description": "Crate planned to provide the feature, for example `arda-refine`.",
+      "description": "Crate planned to provide the feature, for example `tektomancer-refine`.",
       "type": "string"
     }
   },

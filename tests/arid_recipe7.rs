@@ -2,12 +2,12 @@
 //! basin of MICRO seed 74 holds a terminal salt lake on a pan of crust and
 //! mudflat (recipe 7, logic/02 §world-water arid basins).
 use crate::{golden, temp};
-use arda::{FineDeliveryLimits, GenerateConfig, LatitudeBand, World};
-use arda_core::water::{LakeOrigin, PanKind};
-use arda_midzoom::{water_mask, Pyramid, ReliefWorld};
-use arda_refine::{refine_block, CellKey};
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use tektomancer::{FineDeliveryLimits, GenerateConfig, LatitudeBand, World};
+use tektomancer_core::water::{LakeOrigin, PanKind};
+use tektomancer_midzoom::{water_mask, Pyramid, ReliefWorld};
+use tektomancer_refine::{refine_block, CellKey};
 
 #[test]
 fn a_subtropical_rift_holds_a_salt_lake_on_a_pan() {
@@ -16,7 +16,7 @@ fn a_subtropical_rift_holds_a_salt_lake_on_a_pan() {
     let size = GenerateConfig::MICRO.size_km();
     let config = GenerateConfig::new(size, LatitudeBand::new(15, 35), 15).unwrap();
     let limits = FineDeliveryLimits::default();
-    arda::generate_from_fine_recipe(74, config, &at, limits, 7).unwrap();
+    tektomancer::generate_from_fine_recipe(74, config, &at, limits, 7).unwrap();
     let world = Arc::new(World::load(&at).unwrap());
     let (mut lake, mut crust, mut mud) = (BTreeSet::new(), Vec::new(), Vec::new());
     for (ax, ay) in world.area_coords() {

@@ -1,6 +1,6 @@
 // The area view's river and lake overlay, painted on a canvas above the heatmap.
 
-import type { AreaLakes, AreaRivers } from "@arda";
+import type { AreaLakes, AreaRivers } from "@tektomancer";
 
 /** Where the area's north-west cell is, and how many canvas pixels a cell takes. */
 export interface CellCanvas {

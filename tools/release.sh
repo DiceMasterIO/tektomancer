@@ -36,8 +36,8 @@ list_sites() {
          /^name = / {gsub(/"/, "", $3); name=$3}
          /^version = / {gsub(/"/, "", $3); ver=$3}
          /^source = / {src=1}
-         /^$/ {if (name ~ /^arda/ && !src && ver != "") print "Cargo.lock " name ": " ver; name=""}
-         END {if (name ~ /^arda/ && !src && ver != "") print "Cargo.lock " name ": " ver}' Cargo.lock
+         /^$/ {if (name ~ /^tektomancer/ && !src && ver != "") print "Cargo.lock " name ": " ver; name=""}
+         END {if (name ~ /^tektomancer/ && !src && ver != "") print "Cargo.lock " name ": " ver}' Cargo.lock
     echo "apps/viewer/package.json: $(grep -m1 '"version"' apps/viewer/package.json | sed 's/.*: *"\([^"]*\)".*/\1/')"
     local n=0 v
     while IFS= read -r v; do
@@ -51,9 +51,9 @@ list_sites() {
         n=0
         while IFS= read -r v; do
             n=$((n + 1))
-            echo "crates/arda-server/API.md $key #$n: $v"
-        done < <(grep -o '"'"$key"'":"[^"]*"' crates/arda-server/API.md | sed 's/.*:"\(.*\)"/\1/')
-        [ "$n" -gt 0 ] || echo "crates/arda-server/API.md $key: (no example found)"
+            echo "crates/tektomancer-server/API.md $key #$n: $v"
+        done < <(grep -o '"'"$key"'":"[^"]*"' crates/tektomancer-server/API.md | sed 's/.*:"\(.*\)"/\1/')
+        [ "$n" -gt 0 ] || echo "crates/tektomancer-server/API.md $key: (no example found)"
     done
     # The contract kit's fixture identity: its goldens were recorded by this
     # release (re-blessed by a bump).
@@ -101,10 +101,10 @@ bump() {
     # Workspace version, then every internal path entry.
     sed -i -E '/^\[workspace\.package\]/,/^\[/ s/^version *= *"[^"]*"/version = "'"$new"'"/' Cargo.toml
     sed -i -E '/path *= *"crates\// s/version *= *"[^"]*"/version = "'"$new"'"/' Cargo.toml
-    sed -i -E 's/"(arda_version|server_version)":"[^"]*"/"\1":"'"$new"'"/g' crates/arda-server/API.md
+    sed -i -E 's/"(arda_version|server_version)":"[^"]*"/"\1":"'"$new"'"/g' crates/tektomancer-server/API.md
     (cd apps/viewer && npm version "$new" --no-git-tag-version --allow-same-version >/dev/null)
     cargo update -w
-    ARDA_BLESS=1 cargo test --release --test golden_world
+    TEKTOMANCER_BLESS=1 cargo test --release --test golden_world
     # Blessing rewrites every golden without a trailing newline. Keep only the
     # files whose content really changed (the recipe-5/6 pins must not move).
     local g
@@ -113,8 +113,8 @@ bump() {
     done
     # The contract kit's goldens carry the version (world.json, /v1/health,
     # /v1/world, ETags): re-record them on the rebuilt fixture.
-    ARDA_BLESS_CONTRACT=1 cargo test --release -p arda-server --test contract_kit
-    cargo test --release -p arda-server --test contract_kit
+    TEKTOMANCER_BLESS_CONTRACT=1 cargo test --release -p tektomancer-server --test contract_kit
+    cargo test --release -p tektomancer-server --test contract_kit
 
     check "$new"
     expected_diff
@@ -123,9 +123,9 @@ bump() {
 Bumped $old -> $new. Next, by hand:
   1. Add a '## $new — $(date +%F)' section to CHANGELOG.md (tools/release.sh --notes $new previews it).
   2. git add Cargo.toml Cargo.lock apps/viewer/package.json apps/viewer/package-lock.json \\
-         crates/arda-server/API.md tests/golden contract-kit/manifest.json \\
+         crates/tektomancer-server/API.md tests/golden contract-kit/manifest.json \\
          contract-kit/world.txt contract-kit/golden CHANGELOG.md
-  3. git commit -m 'release: Arda v$new'
+  3. git commit -m 'release: Tektomancer v$new'
   4. git tag v$new
   5. Push the branch and the tag only when ready: the tag starts .github/workflows/release.yml.
 MSG
@@ -137,7 +137,7 @@ expected_diff() {
     while IFS= read -r f; do
         case "$f" in
             Cargo.toml|Cargo.lock|apps/viewer/package.json|apps/viewer/package-lock.json|\
-crates/arda-server/API.md|tests/golden/micro-42*.txt|\
+crates/tektomancer-server/API.md|tests/golden/micro-42*.txt|\
 contract-kit/manifest.json|contract-kit/world.txt|contract-kit/golden/*) ;;
             *) echo "unexpected change: $f" >&2; bad=1 ;;
         esac

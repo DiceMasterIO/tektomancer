@@ -1,12 +1,12 @@
-// Scene helpers over the generated `@arda` bindings (adapter A12).
+// Scene helpers over the generated `@tektomancer` bindings (adapter A12).
 //
 // `GET /v1/tactical/cell/{gx}/{gy}/scene` answers a `TacticalScene`: the
-// arda-scene `SceneDto` of the block plus its NPC tokens. Per-square layers
+// tektomancer-scene `SceneDto` of the block plus its NPC tokens. Per-square layers
 // are run-length grids (`Runs<T>`, `[count, value][]`), squares are `[x, y]`
 // pairs and the seed is a decimal string. The checks here only confirm the
 // shape the views index into; every type comes from ts-rs.
 
-import type { CoverLevelDto, MovementDto, ObscurementDto, Runs, SceneDto, TacticalScene, Token } from "@arda";
+import type { CoverLevelDto, MovementDto, ObscurementDto, Runs, SceneDto, TacticalScene, Token } from "@tektomancer";
 import { fail, isIntPair, isRecord, isUint } from "./shape.ts";
 
 export type { SceneDto, TacticalScene, Token };

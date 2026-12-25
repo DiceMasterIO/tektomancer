@@ -1,0 +1,29 @@
+[package]
+name = "tektomancer-people"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Settlement products for tektomancer worlds: town plans on world terrain, society, stored notables and populations"
+publish = false
+
+[dependencies]
+tektomancer.workspace = true
+tektomancer-core.workspace = true
+tektomancer-ids.workspace = true
+tektomancer-names.workspace = true
+tektomancer-npc.workspace = true
+tektomancer-refine.workspace = true
+tektomancer-settle.workspace = true
+tektomancer-society.workspace = true
+tektomancer-town.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+blake3 = { workspace = true }
+
+[lints]
+workspace = true

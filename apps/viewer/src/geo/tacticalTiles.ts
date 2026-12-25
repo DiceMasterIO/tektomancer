@@ -1,4 +1,4 @@
-// Geometry of the tactical WebP tile pyramid (crates/arda-server/API.md,
+// Geometry of the tactical WebP tile pyramid (crates/tektomancer-server/API.md,
 // "GET /v1/tactical/layout/{name}/tiles/{z}/{x}/{y}.webp"). Pure functions.
 //
 // - The full render is W x H = width*ppsq x height*ppsq pixels.
@@ -11,7 +11,7 @@
 // at zoom z one square is ppsq * 2^(z - max_zoom) screen pixels, and Leaflet's
 // tile (z, x, y) of `tile_px` screen pixels is exactly the server's tile.
 
-import type { TacticalTilesDto } from "@arda";
+import type { TacticalTilesDto } from "@tektomancer";
 
 export type TileGeometry = Pick<TacticalTilesDto, "tile_px" | "ppsq" | "image_width_px" | "image_height_px" | "max_zoom">;
 

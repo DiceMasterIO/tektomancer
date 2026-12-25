@@ -1,0 +1,22 @@
+[package]
+name = "tektomancer-dungeon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "Deterministic dungeon and cave battle maps for tektomancer: rooms and corridors, cellular-automaton caverns, as tactical layouts plus SRD rules sidecars"
+
+[dependencies]
+tektomancer-ids.workspace = true
+tektomancer-scene.workspace = true
+tektomancer-tactical.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
+
+[lints]
+workspace = true

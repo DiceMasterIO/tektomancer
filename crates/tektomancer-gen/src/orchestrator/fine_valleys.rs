@@ -1,0 +1,412 @@
+//! Form broad, connected river valleys in the canonical fine field before water is solved.
+//!
+//! This is a source transformation, not a channel overlay. The resulting terrain
+//! file is subsequently sampled for continent climate, prepared fine heights and
+//! Atlas display. Coarse drainage only proposes where to form valleys; final
+//! drainage is recomputed from the transformed physical heights.
+
+use crate::{
+    continent::{hydrology::ContinentHydrology, ContinentGrid},
+    noise::value_noise,
+};
+use std::{
+    fs::{File, OpenOptions},
+    io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
+    path::Path,
+};
+use tektomancer_core::{
+    HeightMm, TerrainFileError, TerrainFileReader, TerrainFileWriter, TerrainPoint,
+};
+
+const SPACING_UM: u32 = super::fine_source::FINE_SPACING_UM;
+const HEADER_BYTES: u64 = 88;
+const KM_M: i64 = 1_000;
+const Q16: i64 = 65_536;
+const MIN_CATCHMENT_KM2: u32 = 64;
+const MAX_CUT_MM: i64 = 150_000;
+
+/// A source-stage failure leaves only the private candidate and provisional output.
+#[derive(Debug, thiserror::Error)]
+pub enum ValleyError {
+    /// The canonical terrain file was invalid or could not be finalized.
+    #[error(transparent)]
+    Terrain(#[from] TerrainFileError),
+    /// A private source read or write failed.
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    /// Source and coarse drainage do not cover the same physical rectangle.
+    #[error("fine valley source and coarse drainage geometry disagree")]
+    Geometry,
+    /// The sparse network or row allocation could not be represented.
+    #[error("fine valley network allocation failed")]
+    Allocation,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Edge {
+    ax_m: i64,
+    ay_m: i64,
+    dx_m: i64,
+    dy_m: i64,
+    bed_a_mm: i64,
+    bed_b_mm: i64,
+    depth_a_mm: i64,
+    depth_b_mm: i64,
+    radius_m: i64,
+    bend_m: i64,
+}
+
+fn splitmix(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+/// Whole doublings of the smallest carved catchment.
+fn octaves(catchment: u32) -> u32 {
+    (catchment / MIN_CATCHMENT_KM2).max(1).ilog2()
+}
+
+fn depth_mm(catchment: u32) -> i64 {
+    4_000 + 2_000 * i64::from(octaves(catchment).min(13))
+}
+
+fn radius_m(catchment: u32) -> i64 {
+    300 + 55 * i64::from(octaves(catchment).min(10))
+}
+
+fn normal_q16(dx_m: i64, dy_m: i64) -> (i64, i64) {
+    let length_m = (dx_m * dx_m + dy_m * dy_m).isqrt();
+    if length_m == 0 {
+        return (0, 0);
+    }
+    (-dy_m * Q16 / length_m, dx_m * Q16 / length_m)
+}
+
+fn displacement_q12(grid: &ContinentGrid, x: i32, y: i32) -> i64 {
+    let here = i64::from(grid.get(x, y).raw());
+    let mut local_rise_mm = 0_i64;
+    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+        let (nx, ny) = (x + dx, y + dy);
+        if nx >= 0 && ny >= 0 && nx < grid.width() && ny < grid.height() {
+            local_rise_mm = local_rise_mm.max((i64::from(grid.get(nx, ny).raw()) - here).abs());
+        }
+    }
+    // Wide lowland floodplains can wander by kilometres. Steep mountain
+    // channels retain the nearby coarse trough instead of cutting across a
+    // ridge merely to satisfy a planar noise offset.
+    let relief_q12 = ((30_000 - local_rise_mm) * 4_096 / 25_000).clamp(0, 4_096);
+    let border_km = x
+        .min(y)
+        .min(grid.width() - 1 - x)
+        .min(grid.height() - 1 - y);
+    let border_q12 = (i64::from(border_km) * 4_096 / 5).clamp(0, 4_096);
+    relief_q12 * border_q12 / 4_096
+}
+
+fn node_m(seed: u64, x: i32, y: i32, displacement_q12: i64) -> (i64, i64) {
+    // Every edge meeting at this coarse drainage node uses the same displaced
+    // position. Smooth multi-kilometre offsets free long D8 cardinal runs from
+    // the 1 km lattice without creating gaps at confluences.
+    let east_short = i64::from(value_noise(seed ^ 0x07c5_c14b_d301_8b29, x, y, 14));
+    let east_broad = i64::from(value_noise(seed ^ 0xf4d2_a753_9cb0_1e65, x, y, 37));
+    let south_short = i64::from(value_noise(seed ^ 0x837f_449e_eb24_60d1, x, y, 14));
+    let south_broad = i64::from(value_noise(seed ^ 0x2c8e_b1d4_0a56_399f, x, y, 37));
+    (
+        i64::from(x) * KM_M
+            + (east_short * 2_700 + east_broad * 1_300) * displacement_q12 / (32_768 * 4_096),
+        i64::from(y) * KM_M
+            + (south_short * 2_700 + south_broad * 1_300) * displacement_q12 / (32_768 * 4_096),
+    )
+}
+
+fn center_m(edge: Edge, t_q16: i64) -> (i64, i64) {
+    let (nx, ny) = normal_q16(edge.dx_m, edge.dy_m);
+    // A parabolic deviation meets both coarse endpoints exactly. Confluences
+    // therefore share one real floor cell even when adjacent edges bend apart.
+    let bend_q16 = 4 * t_q16 * (Q16 - t_q16) / Q16;
+    let offset_x = nx * edge.bend_m * bend_q16 / (Q16 * Q16);
+    let offset_y = ny * edge.bend_m * bend_q16 / (Q16 * Q16);
+    (
+        edge.ax_m + edge.dx_m * t_q16 / Q16 + offset_x,
+        edge.ay_m + edge.dy_m * t_q16 / Q16 + offset_y,
+    )
+}
+
+fn carve_sample(old_mm: i32, x_m: i64, y_m: i64, edge: Edge) -> i32 {
+    if old_mm <= 0 {
+        return old_mm;
+    }
+    let vx = x_m - edge.ax_m;
+    let vy = y_m - edge.ay_m;
+    let length_sq = edge.dx_m * edge.dx_m + edge.dy_m * edge.dy_m;
+    let t_q16 = ((vx * edge.dx_m + vy * edge.dy_m) * Q16 / length_sq).clamp(0, Q16);
+    let (cx, cy) = center_m(edge, t_q16);
+    let dist_sq = (x_m - cx).pow(2) + (y_m - cy).pow(2);
+    let radius_sq = edge.radius_m * edge.radius_m;
+    if dist_sq >= radius_sq {
+        return old_mm;
+    }
+    let bed = edge.bed_a_mm + (edge.bed_b_mm - edge.bed_a_mm) * t_q16 / Q16;
+    let depth = edge.depth_a_mm + (edge.depth_b_mm - edge.depth_a_mm) * t_q16 / Q16;
+    // A narrow flat bed is required at the 100 m routing lattice. If the
+    // parabolic center moves 20–30 m between adjacent routing cells, a
+    // point-only trough can turn uphill even while its 39 m center descends.
+    let core_sq = 100_i64.pow(2).min(radius_sq / 4);
+    let shoulder_sq = (dist_sq - core_sq).max(0);
+    let span_sq = radius_sq - core_sq;
+    let floor = bed + depth * shoulder_sq / span_sq;
+    let wanted = (i64::from(old_mm) - floor).max(0);
+    if wanted == 0 {
+        return old_mm;
+    }
+    let remaining = radius_sq - dist_sq;
+    let taper_q16 = (remaining * Q16 / span_sq).min(Q16);
+    let cut =
+        i128::from(wanted) * i128::from(taper_q16) * i128::from(taper_q16) / i128::from(Q16 * Q16);
+    let cut = i64::try_from(cut.min(i128::from(MAX_CUT_MM))).unwrap_or(MAX_CUT_MM);
+    i32::try_from((i64::from(old_mm) - cut).max(1)).unwrap_or(old_mm)
+}
+
+fn choose_bend<R: Read + Seek>(
+    source: &mut TerrainFileReader<R>,
+    seed: u64,
+    ordinal: usize,
+    edge: Edge,
+) -> Result<i64, ValleyError> {
+    let (nx, ny) = normal_q16(edge.dx_m, edge.dy_m);
+    let max_bend = (edge.radius_m / 3).min(250);
+    let mut chosen = (i64::MAX, 0);
+    for (k, unit) in [-2_i64, -1, 0, 1, 2].into_iter().enumerate() {
+        let offset = unit * max_bend / 2;
+        let mx = edge.ax_m + edge.dx_m / 2 + nx * offset / Q16;
+        let my = edge.ay_m + edge.dy_m / 2 + ny * offset / Q16;
+        let Some(height) = source.sample(TerrainPoint {
+            x_um: mx * 1_000_000,
+            y_um: my * 1_000_000,
+        })?
+        else {
+            continue;
+        };
+        // Existing low ground wins. A small seeded lateral-erosion term also
+        // starts bends on nearly featureless plains where every sample ties.
+        let jitter = i64::try_from(splitmix(seed ^ (ordinal as u64) ^ ((k as u64) << 40)) % 2_001)
+            .map_err(|_| ValleyError::Allocation)?;
+        let score = i64::from(height.raw()) + offset.abs() * 2 + jitter;
+        if score < chosen.0 {
+            chosen = (score, offset);
+        }
+    }
+    Ok(chosen.1)
+}
+
+fn network<R: Read + Seek>(
+    source: &mut TerrainFileReader<R>,
+    grid: &ContinentGrid,
+    hydro: &ContinentHydrology,
+    seed: u64,
+) -> Result<(Vec<Edge>, Vec<Vec<u32>>), ValleyError> {
+    let width = usize::try_from(grid.width()).map_err(|_| ValleyError::Geometry)?;
+    let height = usize::try_from(grid.height()).map_err(|_| ValleyError::Geometry)?;
+    let count = width.checked_mul(height).ok_or(ValleyError::Geometry)?;
+    if hydro.downstream.len() != count
+        || hydro.catchment_km2.len() != count
+        || hydro.filled.len() != count
+    {
+        return Err(ValleyError::Geometry);
+    }
+    let mut edges = Vec::new();
+    let mut bins = Vec::new();
+    bins.try_reserve_exact(count)
+        .map_err(|_| ValleyError::Allocation)?;
+    bins.resize_with(count, Vec::new);
+    for i in 0..count {
+        let area = hydro.catchment_km2[i];
+        let Some(d) = hydro.downstream[i].and_then(|v| usize::try_from(v).ok()) else {
+            continue;
+        };
+        if area < MIN_CATCHMENT_KM2 || d >= count {
+            continue;
+        }
+        let (x, y) = (i % width, i / width);
+        let (tx, ty) = (d % width, d / width);
+        if x.abs_diff(tx) > 1 || y.abs_diff(ty) > 1 {
+            return Err(ValleyError::Geometry);
+        }
+        let (x, y, tx, ty) = (
+            i32::try_from(x).map_err(|_| ValleyError::Geometry)?,
+            i32::try_from(y).map_err(|_| ValleyError::Geometry)?,
+            i32::try_from(tx).map_err(|_| ValleyError::Geometry)?,
+            i32::try_from(ty).map_err(|_| ValleyError::Geometry)?,
+        );
+        let from_h = grid.get(x, y).raw();
+        let to_h = grid.get(tx, ty).raw();
+        if from_h <= 0 || to_h <= 0 || hydro.filled[i] > from_h || hydro.filled[d] > to_h {
+            continue;
+        }
+        let from = i64::from(from_h);
+        let to = i64::from(to_h);
+        let depth_a_mm = depth_mm(area);
+        let depth_b_mm = depth_mm(hydro.catchment_km2[d].max(area));
+        let (ax_m, ay_m) = node_m(seed, x, y, displacement_q12(grid, x, y));
+        let (bx_m, by_m) = node_m(seed, tx, ty, displacement_q12(grid, tx, ty));
+        let mut edge = Edge {
+            ax_m,
+            ay_m,
+            dx_m: bx_m - ax_m,
+            dy_m: by_m - ay_m,
+            bed_a_mm: from - depth_a_mm,
+            bed_b_mm: to - depth_b_mm,
+            depth_a_mm,
+            depth_b_mm,
+            radius_m: radius_m(area),
+            bend_m: 0,
+        };
+        edge.bend_m = choose_bend(source, seed, i, edge)?;
+        let id = u32::try_from(edges.len()).map_err(|_| ValleyError::Allocation)?;
+        let spread_m = edge.radius_m + edge.bend_m.abs();
+        let x0 = usize::try_from(
+            ((edge.ax_m.min(edge.ax_m + edge.dx_m) - spread_m).div_euclid(KM_M)).max(0),
+        )
+        .map_err(|_| ValleyError::Geometry)?;
+        let y0 = usize::try_from(
+            ((edge.ay_m.min(edge.ay_m + edge.dy_m) - spread_m).div_euclid(KM_M)).max(0),
+        )
+        .map_err(|_| ValleyError::Geometry)?;
+        let x1 = ((edge.ax_m.max(edge.ax_m + edge.dx_m) + spread_m).div_euclid(KM_M))
+            .min(i64::try_from(width).map_err(|_| ValleyError::Geometry)? - 1);
+        let y1 = ((edge.ay_m.max(edge.ay_m + edge.dy_m) + spread_m).div_euclid(KM_M))
+            .min(i64::try_from(height).map_err(|_| ValleyError::Geometry)? - 1);
+        let x1 = usize::try_from(x1).map_err(|_| ValleyError::Geometry)?;
+        let y1 = usize::try_from(y1).map_err(|_| ValleyError::Geometry)?;
+        for by in y0..=y1 {
+            for bx in x0..=x1 {
+                bins[by * width + bx]
+                    .try_reserve(1)
+                    .map_err(|_| ValleyError::Allocation)?;
+                bins[by * width + bx].push(id);
+            }
+        }
+        edges.try_reserve(1).map_err(|_| ValleyError::Allocation)?;
+        edges.push(edge);
+    }
+    Ok((edges, bins))
+}
+
+/// Write a checked replacement source into `destination` using only the
+/// unmodified source and a proposed coarse drainage tree. The caller owns
+/// staging, admission and atomic selection of the resulting file.
+pub(super) fn carve(
+    source_path: &Path,
+    destination: &Path,
+    grid: &ContinentGrid,
+    hydro: &ContinentHydrology,
+    seed: u64,
+) -> Result<(), ValleyError> {
+    let mut source = TerrainFileReader::open(File::open(source_path)?, 1 << 20)?;
+    if source.origin() != (TerrainPoint { x_um: 0, y_um: 0 }) || source.spacing_um() != SPACING_UM {
+        return Err(ValleyError::Geometry);
+    }
+    let (edges, bins) = network(&mut source, grid, hydro, seed)?;
+    let coarse_width = usize::try_from(grid.width()).map_err(|_| ValleyError::Geometry)?;
+    let coarse_height = usize::try_from(grid.height()).map_err(|_| ValleyError::Geometry)?;
+    let width = source.width();
+    let height = source.height();
+    let last_x_m = i64::from(width - 1) * i64::from(SPACING_UM) / 1_000_000;
+    let last_y_m = i64::from(height - 1) * i64::from(SPACING_UM) / 1_000_000;
+    if last_x_m / KM_M + 1 < grid.width() as i64 || last_y_m / KM_M + 1 < grid.height() as i64 {
+        return Err(ValleyError::Geometry);
+    }
+    let mut input = BufReader::new(File::open(source_path)?);
+    input.seek(SeekFrom::Start(HEADER_BYTES))?;
+    let output = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(destination)?;
+    let mut writer = TerrainFileWriter::new(
+        BufWriter::new(output),
+        source.origin(),
+        source.spacing_um(),
+        width,
+        height,
+    )?;
+    let row_len = usize::try_from(width).map_err(|_| ValleyError::Allocation)?;
+    let mut raw = Vec::new();
+    raw.try_reserve_exact(row_len * 4)
+        .map_err(|_| ValleyError::Allocation)?;
+    raw.resize(row_len * 4, 0);
+    let mut row = Vec::new();
+    row.try_reserve_exact(row_len)
+        .map_err(|_| ValleyError::Allocation)?;
+    for y in 0..height {
+        input.read_exact(&mut raw)?;
+        row.clear();
+        let y_m = i64::from(y) * i64::from(SPACING_UM) / 1_000_000;
+        let by = usize::try_from(y_m / KM_M).map_err(|_| ValleyError::Geometry)?;
+        for (x, old) in (0..width).zip(raw.as_chunks::<4>().0) {
+            let old = i32::from_le_bytes(*old);
+            let x_m = i64::from(x) * i64::from(SPACING_UM) / 1_000_000;
+            let bx = usize::try_from(x_m / KM_M).map_err(|_| ValleyError::Geometry)?;
+            let mut next = old;
+            if old > 0 && bx < coarse_width && by < coarse_height {
+                for &edge in &bins[by * coarse_width + bx] {
+                    next = carve_sample(next, x_m, y_m, edges[edge as usize]);
+                }
+            }
+            row.push(HeightMm::new(next));
+        }
+        writer.write_row(&row)?;
+    }
+    let mut output = writer.finish()?;
+    output.flush()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::continent::{climate::climate, hydrology::hydrology};
+    use crate::orchestrator::tests::fixtures::{refusal, terrain};
+    use tektomancer_core::LatitudeBand;
+
+    /// Channels wander on plains, and hold their course where the ground
+    /// rises 30 m within a kilometre and at the edge of the world.
+    #[test]
+    fn wandering_fades_on_slopes_and_borders() {
+        for (rise, x, expected) in [
+            (0, 5, 4_096),
+            (17_500, 5, 2_048),
+            (30_000, 5, 0),
+            (0, 2, 4_096 * 2 / 5),
+            (0, 0, 0),
+        ] {
+            let mut heights = vec![300_000; 121];
+            heights[5 * 11 + 1 + usize::try_from(x).unwrap()] += rise;
+            let grid = ContinentGrid::from_heights(11, 11, heights).unwrap();
+            assert_eq!(displacement_q12(&grid, x, 5), expected, "{rise} {x}");
+        }
+    }
+
+    #[test]
+    fn foreign_drainage_is_refused() {
+        let dir = crate::temp::Temp::new();
+        let [before, after] = ["before", "after"].map(|name| dir.join(name));
+        let grid = ContinentGrid::from_heights(8, 8, vec![1; 64]).unwrap();
+        let drainage = hydrology(&grid, &climate(&grid, LatitudeBand::new(35, 55)));
+        let [mut short, mut far] = [drainage.clone(), drainage.clone()];
+        short.filled.pop();
+        (far.downstream[63], far.catchment_km2[63]) = (Some(20), 64);
+        for (spacing, nodes, drainage) in [
+            (SPACING_UM, 208, &short),
+            (SPACING_UM, 208, &far),
+            (SPACING_UM, 179, &drainage),
+            (SPACING_UM + 1, 208, &drainage),
+        ] {
+            terrain(&before, [0, 0], spacing, [nodes; 2], |_, _| 1);
+            let refused = refusal(carve(&before, &after, &grid, drainage, 1));
+            assert!(refused.ends_with("geometry disagree"), "{refused}");
+        }
+    }
+}

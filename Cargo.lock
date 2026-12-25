@@ -116,389 +116,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
-name = "arda"
-version = "1.2.0"
-dependencies = [
- "arda-core",
- "arda-gen",
- "arda-render",
- "blake3",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-art-import"
-version = "1.2.0"
-dependencies = [
- "arda-tactical",
- "blake3",
- "jpeg-decoder",
- "png",
- "rayon",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "toml",
-]
-
-[[package]]
-name = "arda-blocks"
-version = "1.2.0"
-dependencies = [
- "arda",
- "arda-core",
- "arda-fields",
- "arda-ids",
- "arda-people",
- "arda-refine",
- "arda-scene",
- "arda-settle",
- "arda-tactical",
- "arda-town",
- "arda-ways",
- "blake3",
- "rayon",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-cli"
-version = "1.2.0"
-dependencies = [
- "anyhow",
- "arda",
- "arda-art-import",
- "arda-dungeon",
- "arda-midzoom",
- "arda-people",
- "arda-scene",
- "arda-settle",
- "arda-tactical",
- "blake3",
- "clap",
- "serde_json",
-]
-
-[[package]]
-name = "arda-core"
-version = "1.2.0"
-dependencies = [
- "blake3",
- "rand_chacha",
- "rand_core",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-dungeon"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "arda-scene",
- "arda-tactical",
- "blake3",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-fields"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "arda-scene",
- "arda-tactical",
- "blake3",
- "rayon",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-gen"
-version = "1.2.0"
-dependencies = [
- "arda-core",
- "blake3",
- "criterion",
- "rand_chacha",
- "rand_core",
- "rayon",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-ids"
-version = "1.2.0"
-dependencies = [
- "blake3",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "arda-midzoom"
-version = "1.2.0"
-dependencies = [
- "arda",
- "arda-blocks",
- "arda-core",
- "arda-fields",
- "arda-ids",
- "arda-people",
- "arda-refine",
- "arda-render",
- "arda-scene",
- "arda-settle",
- "arda-tactical",
- "arda-town",
- "arda-ways",
- "blake3",
- "clap",
- "png",
- "rayon",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-names"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "blake3",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-npc"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "arda-names",
- "blake3",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-people"
-version = "1.2.0"
-dependencies = [
- "arda",
- "arda-core",
- "arda-ids",
- "arda-names",
- "arda-npc",
- "arda-refine",
- "arda-settle",
- "arda-society",
- "arda-town",
- "blake3",
- "rayon",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-refine"
-version = "1.2.0"
-dependencies = [
- "arda",
- "arda-core",
- "arda-ids",
- "arda-scene",
- "arda-tactical",
- "arda-wfc",
- "blake3",
- "clap",
- "png",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-render"
-version = "1.2.0"
-dependencies = [
- "arda-core",
- "blake3",
- "png",
- "rayon",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-scene"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "arda-tactical",
- "blake3",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-server"
-version = "1.2.0"
-dependencies = [
- "arda",
- "arda-blocks",
- "arda-core",
- "arda-dungeon",
- "arda-ids",
- "arda-midzoom",
- "arda-npc",
- "arda-people",
- "arda-refine",
- "arda-scene",
- "arda-settle",
- "arda-society",
- "arda-tactical",
- "arda-town",
- "axum",
- "blake3",
- "clap",
- "crc32fast",
- "flate2",
- "http-body-util",
- "hyper",
- "hyper-util",
- "image-webp",
- "jsonschema",
- "png",
- "rayon",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 1.0.69",
- "tokio",
- "tower",
- "tower-http",
- "ts-rs",
-]
-
-[[package]]
-name = "arda-settle"
-version = "1.2.0"
-dependencies = [
- "ab_glyph",
- "arda",
- "arda-core",
- "arda-ids",
- "arda-names",
- "arda-render",
- "blake3",
- "clap",
- "png",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "zstd",
-]
-
-[[package]]
-name = "arda-society"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "blake3",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-tactical"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "blake3",
- "png",
- "rayon",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-town"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "arda-scene",
- "arda-tactical",
- "arda-wfc",
- "blake3",
- "clap",
- "rayon",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-ways"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "arda-scene",
- "arda-tactical",
- "blake3",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-wfc"
-version = "1.2.0"
-dependencies = [
- "arda-ids",
- "blake3",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "arda-workspace-tests"
-version = "1.2.0"
-dependencies = [
- "arda",
- "arda-core",
- "arda-midzoom",
- "arda-people",
- "arda-refine",
- "arda-server",
- "arda-settle",
- "axum",
- "blake3",
- "http-body-util",
- "serde_json",
- "tokio",
- "tower",
-]
-
-[[package]]
 name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1912,6 +1529,389 @@ name = "sync_wrapper"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bf256ce5efdfa370213c1dabab5935a12e49f2c58d15e9eac2870d3b4f27263"
+
+[[package]]
+name = "tektomancer"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "tektomancer-core",
+ "tektomancer-gen",
+ "tektomancer-render",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-art-import"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "jpeg-decoder",
+ "png",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tektomancer-tactical",
+ "thiserror 1.0.69",
+ "toml",
+]
+
+[[package]]
+name = "tektomancer-blocks"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "rayon",
+ "serde_json",
+ "tektomancer",
+ "tektomancer-core",
+ "tektomancer-fields",
+ "tektomancer-ids",
+ "tektomancer-people",
+ "tektomancer-refine",
+ "tektomancer-scene",
+ "tektomancer-settle",
+ "tektomancer-tactical",
+ "tektomancer-town",
+ "tektomancer-ways",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-cli"
+version = "1.2.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "clap",
+ "serde_json",
+ "tektomancer",
+ "tektomancer-art-import",
+ "tektomancer-dungeon",
+ "tektomancer-midzoom",
+ "tektomancer-people",
+ "tektomancer-scene",
+ "tektomancer-settle",
+ "tektomancer-tactical",
+]
+
+[[package]]
+name = "tektomancer-core"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "rand_chacha",
+ "rand_core",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-dungeon"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "serde",
+ "serde_json",
+ "tektomancer-ids",
+ "tektomancer-scene",
+ "tektomancer-tactical",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-fields"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tektomancer-ids",
+ "tektomancer-scene",
+ "tektomancer-tactical",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-gen"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "criterion",
+ "rand_chacha",
+ "rand_core",
+ "rayon",
+ "serde_json",
+ "tektomancer-core",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-ids"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "tektomancer-midzoom"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "clap",
+ "png",
+ "rayon",
+ "tektomancer",
+ "tektomancer-blocks",
+ "tektomancer-core",
+ "tektomancer-fields",
+ "tektomancer-ids",
+ "tektomancer-people",
+ "tektomancer-refine",
+ "tektomancer-render",
+ "tektomancer-scene",
+ "tektomancer-settle",
+ "tektomancer-tactical",
+ "tektomancer-town",
+ "tektomancer-ways",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-names"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tektomancer-ids",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-npc"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "serde",
+ "serde_json",
+ "tektomancer-ids",
+ "tektomancer-names",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-people"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tektomancer",
+ "tektomancer-core",
+ "tektomancer-ids",
+ "tektomancer-names",
+ "tektomancer-npc",
+ "tektomancer-refine",
+ "tektomancer-settle",
+ "tektomancer-society",
+ "tektomancer-town",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-refine"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "clap",
+ "png",
+ "serde",
+ "serde_json",
+ "tektomancer",
+ "tektomancer-core",
+ "tektomancer-ids",
+ "tektomancer-scene",
+ "tektomancer-tactical",
+ "tektomancer-wfc",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-render"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "png",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tektomancer-core",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-scene"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "serde",
+ "serde_json",
+ "tektomancer-ids",
+ "tektomancer-tactical",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-server"
+version = "1.2.0"
+dependencies = [
+ "axum",
+ "blake3",
+ "clap",
+ "crc32fast",
+ "flate2",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "image-webp",
+ "jsonschema",
+ "png",
+ "rayon",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tektomancer",
+ "tektomancer-blocks",
+ "tektomancer-core",
+ "tektomancer-dungeon",
+ "tektomancer-ids",
+ "tektomancer-midzoom",
+ "tektomancer-npc",
+ "tektomancer-people",
+ "tektomancer-refine",
+ "tektomancer-scene",
+ "tektomancer-settle",
+ "tektomancer-society",
+ "tektomancer-tactical",
+ "tektomancer-town",
+ "thiserror 1.0.69",
+ "tokio",
+ "tower",
+ "tower-http",
+ "ts-rs",
+]
+
+[[package]]
+name = "tektomancer-settle"
+version = "1.2.0"
+dependencies = [
+ "ab_glyph",
+ "blake3",
+ "clap",
+ "png",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tektomancer",
+ "tektomancer-core",
+ "tektomancer-ids",
+ "tektomancer-names",
+ "tektomancer-render",
+ "thiserror 1.0.69",
+ "zstd",
+]
+
+[[package]]
+name = "tektomancer-society"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tektomancer-ids",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-tactical"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "png",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tektomancer-ids",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-town"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "clap",
+ "rayon",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tektomancer-ids",
+ "tektomancer-scene",
+ "tektomancer-tactical",
+ "tektomancer-wfc",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-ways"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "serde",
+ "serde_json",
+ "tektomancer-ids",
+ "tektomancer-scene",
+ "tektomancer-tactical",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-wfc"
+version = "1.2.0"
+dependencies = [
+ "blake3",
+ "tektomancer-ids",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tektomancer-workspace-tests"
+version = "1.2.0"
+dependencies = [
+ "axum",
+ "blake3",
+ "http-body-util",
+ "serde_json",
+ "tektomancer",
+ "tektomancer-core",
+ "tektomancer-midzoom",
+ "tektomancer-people",
+ "tektomancer-refine",
+ "tektomancer-server",
+ "tektomancer-settle",
+ "tokio",
+ "tower",
+]
 
 [[package]]
 name = "termcolor"

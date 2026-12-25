@@ -25,7 +25,7 @@ export function renderNotices(pkgs, appRoot = root) {
 
 export default function licenceNotices() {
   return {
-    name: "arda-licence-notices",
+    name: "tektomancer-licence-notices",
     apply: "build",
     generateBundle() {
       const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));

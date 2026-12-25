@@ -1,0 +1,57 @@
+[package]
+name = "tektomancer-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "Versioned world-query contract and HTTP service for tektomancer worlds"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "tektomancer-server"
+path = "src/main.rs"
+
+[dependencies]
+tektomancer.workspace = true
+tektomancer-core.workspace = true
+tektomancer-npc.workspace = true
+tektomancer-blocks.workspace = true
+tektomancer-dungeon.workspace = true
+tektomancer-ids.workspace = true
+tektomancer-people.workspace = true
+tektomancer-midzoom.workspace = true
+tektomancer-refine.workspace = true
+tektomancer-scene.workspace = true
+tektomancer-settle = { workspace = true, features = ["schema"] }
+tektomancer-society = { workspace = true, features = ["schema"] }
+tektomancer-tactical.workspace = true
+tektomancer-town = { workspace = true, features = ["schema"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+blake3.workspace = true
+clap.workspace = true
+image-webp = "0.2"
+png.workspace = true
+flate2.workspace = true
+crc32fast.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+thiserror.workspace = true
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["http1", "server", "service", "tokio"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower-http = { version = "0.6", features = ["cors"] }
+ts-rs = "12"
+
+[dev-dependencies]
+http-body-util = "0.1"
+jsonschema = { version = "0.58", default-features = false }
+sha2 = "0.11"
+tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true

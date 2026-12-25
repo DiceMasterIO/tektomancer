@@ -1,11 +1,11 @@
 // Coordinate conversions between the overview tile pyramid, global cells,
 // areas, world metres and tactical squares. All pure functions, unit-tested.
 //
-// Conventions (crates/arda-server/API.md): x runs east and y runs south from
+// Conventions (crates/tektomancer-server/API.md): x runs east and y runs south from
 // the world's north-west corner. Global cell (gx, gy) is the 100 m node at
 // (gx*100 m, gy*100 m); area (ax, ay) holds cells ax*512 .. ax*512+511.
 
-import type { WorldInfo } from "@arda";
+import type { WorldInfo } from "@tektomancer";
 
 /** The subset of WorldInfo the conversions need. */
 export type WorldGrid = Pick<WorldInfo, "cells_wide" | "cells_high" | "area_cells" | "cell_size_m"> & {

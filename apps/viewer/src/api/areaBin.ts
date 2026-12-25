@@ -1,7 +1,7 @@
 // Parser for the `ARDACOLS` v2 binary area layout (`/v1/area/{ax}/{ay}/cells?format=bin`).
-// See crates/arda-server/API.md. Columns are wrapped as zero-copy typed-array views.
+// See crates/tektomancer-server/API.md. Columns are wrapped as zero-copy typed-array views.
 
-import type { AreaColumns, Legend } from "@arda";
+import type { AreaColumns, Legend } from "@tektomancer";
 
 export type ColumnName = keyof AreaColumns;
 export type ColumnArray = Uint8Array | Uint32Array | Float32Array;
