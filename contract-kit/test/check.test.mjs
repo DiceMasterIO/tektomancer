@@ -62,7 +62,7 @@ let server;
 let base;
 
 before(async () => {
-  kit = mkdtempSync(join(tmpdir(), "arda-contract-kit-test-"));
+  kit = mkdtempSync(join(tmpdir(), "tektomancer-contract-kit-test-"));
   mkdirSync(join(kit, "golden"));
   mkdirSync(join(kit, "requests"));
   writeFileSync(join(kit, "golden/world.json"), world);
@@ -104,7 +104,7 @@ test("every case passes against a server that serves the kit", async () => {
   );
   assert.equal(summary.failed, 0);
   const cli = await run$(process.execPath, [checker, "--base", base, "--kit", kit]);
-  assert.match(cli.stdout, /4 of 4 cases match \(seed 42, arda 0\.0\.0/);
+  assert.match(cli.stdout, /4 of 4 cases match \(seed 42, tektomancer 0\.0\.0/);
 });
 
 test("a changed JSON value fails its case and names the first differing path", async () => {

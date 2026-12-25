@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import type { Health } from "@arda";
-import { describeError, type ArdaClient } from "../api/client.ts";
+import type { Health } from "@tektomancer";
+import { describeError, type TektomancerClient } from "../api/client.ts";
 
 type Status = { kind: "checking" } | { kind: "up"; health: Health } | { kind: "down"; reason: string };
 
 const POLL_MS = 5000;
 
 /** Polls /v1/health and shows a coloured dot with the served seed. */
-export function HealthIndicator({ client }: { client: ArdaClient }) {
+export function HealthIndicator({ client }: { client: TektomancerClient }) {
   const [status, setStatus] = useState<Status>({ kind: "checking" });
 
   useEffect(() => {

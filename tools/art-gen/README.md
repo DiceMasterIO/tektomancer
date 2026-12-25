@@ -1,6 +1,6 @@
-# art-gen: Arda's tactical art through Slopify
+# art-gen: Tektomancer's tactical art through Slopify
 
-This folder holds a prompt pack for Arda's tactical art library, and a script that has a local Slopify generate it. The pack has 1,553 assets: the first 225 from the checklist, then 1,328 more in `expansion.mjs`. The expansion holds variants of every asset, building-function props, biome sets, culture sets, two wall kits and three thin partition kits. `plan.md` gives the order, tiers and commands for generating them. The output is a folder that `arda tactical import` reads directly.
+This folder holds a prompt pack for Tektomancer's tactical art library, and a script that has a local Slopify generate it. The pack has 1,553 assets: the first 225 from the checklist, then 1,328 more in `expansion.mjs`. The expansion holds variants of every asset, building-function props, biome sets, culture sets, two wall kits and three thin partition kits. `plan.md` gives the order, tiers and commands for generating them. The output is a folder that `tekto tactical import` reads directly.
 
 | file | what it is |
 |---|---|
@@ -21,7 +21,7 @@ Everything uses Node 26 and its standard library. There's nothing to install.
 
 Slopify draws an image from a **Library image prompt**, filling its `{{keywords}}` with per-run values. It caps each value at 200 characters on a single line, which is too short for a whole prompt. The pack is therefore split into two parts:
 
-- **Six Library prompts**, `arda-ground`, `arda-water`, `arda-wall`, `arda-prop`, `arda-vegetation` and `arda-effect`. Each holds the shared style preamble and its class's rules. Their text is in `prompts.json` under `templates`. The script creates them in Slopify's Library the first time you submit.
+- **Six Library prompts**, `tektomancer-ground`, `tektomancer-water`, `tektomancer-wall`, `tektomancer-prop`, `tektomancer-vegetation` and `tektomancer-effect`. Each holds the shared style preamble and its class's rules. Their text is in `prompts.json` under `templates`. The script creates them in Slopify's Library the first time you submit.
 - **Per-asset keywords** fill each Library prompt: `Subject`, `Shape` and `Detail`, plus `Variant` for ground, water and effects.
 
 Every asset's fully rendered prompt is also stored in `prompts.json` as `prompt`. The tests check that it matches what Slopify renders.
@@ -91,7 +91,7 @@ Every image also stays in Slopify under **Projects**. Each project is titled wit
 ### 3. Import
 
 ```sh
-cargo run --release -p arda-cli -- tactical import out/art-gen/raw \
+cargo run --release -p tektomancer-cli -- tactical import out/art-gen/raw \
     --out assets/tactical/ai --manifest out/art-gen/raw/import.toml --contact-sheet sheet.png
 ```
 
@@ -119,13 +119,13 @@ Textures are shown tiled 2 × 2, so seams show.
 To redo one asset, delete its file from `out/art-gen/raw` and run again with `--resume`. Alternatively, keep several takes side by side; the importer reads `prop.anvil__take2.png` as a second take, `prop.anvil.alt1`. Render a few layouts to judge the art in context:
 
 ```sh
-cargo run --release -p arda-cli -- tactical render --layout all \
+cargo run --release -p tektomancer-cli -- tactical render --layout all \
     --library assets/tactical/ai:assets/tactical/placeholder --out out/art
 ```
 
 ### 5. Generate the rest
 
-Every asset has a `tier`: 0 is the first 225, 1 is their variants, 2 the building-function and biome sets, 3 the culture sets and rare dressing, 4 the underground set for `arda-dungeon` (cave and bedrock ground, the `cave` wall kit, stairs down, torch sconces and stalagmites; until it is generated those slots fall back to the placeholder art), 5 the thin interior partition kits `timber_partition`, `wattle_partition` and `adobe_partition` (until they are generated, the compositor draws a partition as its kit's own piece squeezed to half thickness), 6 effect and damage art for DiceMaster's overlays: nine transparent `effect.*` sets (frost, fire, acid, ash, web, grease, fog, water, scorch mark) and the damage props `prop.rubble_heap`, `prop.broken_deck` and `prop.charred_floor` (37 images; until they are generated, the placeholder's procedural effects stand in). Within a tier, `prompts.json` lists the assets by visual impact, so `--tier 1 --limit 200` takes the 200 that change maps the most. `plan.md` has the exact commands per tier. They include the reference runs that structured ground variants and wall alts need.
+Every asset has a `tier`: 0 is the first 225, 1 is their variants, 2 the building-function and biome sets, 3 the culture sets and rare dressing, 4 the underground set for `tektomancer-dungeon` (cave and bedrock ground, the `cave` wall kit, stairs down, torch sconces and stalagmites; until it is generated those slots fall back to the placeholder art), 5 the thin interior partition kits `timber_partition`, `wattle_partition` and `adobe_partition` (until they are generated, the compositor draws a partition as its kit's own piece squeezed to half thickness), 6 effect and damage art for DiceMaster's overlays: nine transparent `effect.*` sets (frost, fire, acid, ash, web, grease, fog, water, scorch mark) and the damage props `prop.rubble_heap`, `prop.broken_deck` and `prop.charred_floor` (37 images; until they are generated, the placeholder's procedural effects stand in). Within a tier, `prompts.json` lists the assets by visual impact, so `--tier 1 --limit 200` takes the 200 that change maps the most. `plan.md` has the exact commands per tier. They include the reference runs that structured ground variants and wall alts need.
 
 ```sh
 node tools/art-gen/generate.mjs --tier 1 --limit 200 --resume --yes
@@ -145,7 +145,7 @@ Then import again (step 3) and curate (step 4).
 ### 6. Serve the stacked library
 
 ```sh
-cargo run --release -p arda-server -- --world <world-dir> \
+cargo run --release -p tektomancer-server -- --world <world-dir> \
     --library assets/tactical/ai:assets/tactical/placeholder
 ```
 
@@ -174,7 +174,7 @@ The leftmost library wins, and the placeholder fills every slot the AI library l
 --out DIR             default out/art-gen/raw
 --licence SPDX        [library] licence in import.toml, default LicenseRef-AI-generated
 --server URL          default http://127.0.0.1:6969 or SLOPIFY_URL
---update-templates    overwrite arda-* Library prompts that differ from prompts.json
+--update-templates    overwrite tektomancer-* Library prompts that differ from prompts.json
 --poll SECONDS        default 10
 --timeout MINUTES     default 360
 --dry-run             print the payloads, contact nothing
@@ -195,7 +195,7 @@ The script prints a count and cost estimate before it does anything. Slopify's m
 
 ## Tips
 
-**Use a commercially safe model.** The art may ship with Arda, so pick a model whose terms let you use the output commercially. These models work:
+**Use a commercially safe model.** The art may ship with Tektomancer, so pick a model whose terms let you use the output commercially. These models work:
 
 - OpenAI `gpt-image-2` (the default);
 - Google `gemini-3.1-flash-image` or `gemini-3-pro-image`;

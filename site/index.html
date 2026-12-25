@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Arda — worlds from the ground up</title>
-  <meta name="description" content="Arda grows a continent from one seed: mountains, rivers, realms and towns, down to the five-foot battle map. Deterministic world generation in Rust.">
+  <title>Tektomancer — worlds from the ground up</title>
+  <meta name="description" content="Tektomancer grows a continent from one seed: mountains, rivers, realms and towns, down to the five-foot battle map. Deterministic world generation in Rust.">
   <meta name="theme-color" content="#0e1316">
-  <meta property="og:title" content="Arda — worlds from the ground up">
+  <meta property="og:title" content="Tektomancer — worlds from the ground up">
   <meta property="og:description" content="From a thousand kilometres to five feet, without a seam. Deterministic world generation for tabletop campaigns.">
   <meta property="og:image" content="img/og.png">
   <meta property="og:type" content="website">
@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&amp;family=Ubuntu+Sans:wght@400;500;600&amp;family=Ubuntu+Sans+Mono:wght@400;500&amp;display=swap">
-  <link rel="stylesheet" href="styles.css?v=bce30153">
+  <link rel="stylesheet" href="styles.css?v=6699843f">
   <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
@@ -28,13 +28,13 @@
       <a href="#showcase">Showcase</a>
       <a href="#how">How it works</a>
       <a href="#tutorial">Tutorial</a>
-      <a href="https://github.com/DiceMasterIO/arda">GitHub</a>
+      <a href="https://github.com/DiceMasterIO/tektomancer">GitHub</a>
     </div>
     <div class="support-links">
       <a class="support-link support-patreon" href="https://www.patreon.com/cw/GentBajko" target="_blank" rel="noopener noreferrer" aria-label="Support on Patreon" title="Support on Patreon"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="3" height="14" fill="currentColor"/><circle cx="10.5" cy="6.5" r="5.5" fill="currentColor"/></svg><span>Patreon</span></a>
       <a class="support-link support-coffee" href="https://buymeacoffee.com/gentbajko" target="_blank" rel="noopener noreferrer" aria-label="Buy me a coffee" title="Buy me a coffee"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 5h9v5.5a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3V5Z"/><path d="M11.5 6.5h1a2 2 0 0 1 0 4h-1M5 2.5c0 .8.8.8.8 1.6M8 2.5c0 .8.8.8.8 1.6"/></svg><span>Buy Me a Coffee</span></a>
     </div>
-    <a class="btn btn-primary" href="https://github.com/DiceMasterIO/arda/releases">Download<span class="ver"> 1.0</span></a>
+    <a class="btn btn-primary" href="https://github.com/DiceMasterIO/tektomancer/releases">Download</a>
   </nav>
 </header>
 
@@ -54,12 +54,12 @@
       <div class="hero-copy">
         <p class="eyebrow">Seed 42 · 500 × 1000 km · v1.0</p>
         <h1>Every world<br>begins with<br><em>a single number.</em></h1>
-        <p class="hero-sub">Arda grows a continent from one seed: plates and mountains, wind and rain, rivers that find the sea, realms, towns and roads. Then it takes you all the way down to the five-foot square where your players stand.</p>
+        <p class="hero-sub">Tektomancer grows a continent from one seed: plates and mountains, wind and rain, rivers that find the sea, realms, towns and roads. Then it takes you all the way down to the five-foot square where your players stand.</p>
         <div class="actions">
           <a class="btn btn-primary" href="#tutorial">Forge your first world</a>
           <a class="btn btn-ghost" href="#showcase">Walk through one</a>
         </div>
-        <div class="prompt"><span aria-hidden="true">$</span><span><span>arda generate --seed 42</span> <span>--micro --out worlds/w42</span></span></div>
+        <div class="prompt"><span aria-hidden="true">$</span><span><span>tekto generate --seed 42</span> <span>--micro --out worlds/w42</span></span></div>
       </div>
       <figure class="hero-figure">
         <img src="img/continent-default.jpg" width="960" height="2027" alt="Atlas overview of a full-size generated continent: snow-capped ranges, green lowlands, roads and settlements in a deep blue sea">
@@ -111,7 +111,7 @@
       <div class="stack reveal">
         <p class="eyebrow">Showcase · straight from the generator</p>
         <h2 id="showcase-h" class="h2">Places nobody drew.</h2>
-        <p class="lede">Every map below was rendered by Arda 1.0 from a seed. No hand edits. The market, the docks and the cave all sit somewhere real in a generated world.</p>
+        <p class="lede">Every map below was rendered by Tektomancer 1.0 from a seed. No hand edits. The market, the docks and the cave all sit somewhere real in a generated world.</p>
       </div>
       <div class="filters" role="group" aria-label="Filter showcase">
         <button type="button" data-filter="all" aria-pressed="true">All places</button>
@@ -141,7 +141,7 @@
           <p class="eyebrow">How it works</p>
           <h2 id="how-h" class="h2">Geology first. Then water. Then people.</h2>
         </div>
-        <p>Arda builds a world the way a world is built: each layer only uses what the layer beneath it already settled.</p>
+        <p>Tektomancer builds a world the way a world is built: each layer only uses what the layer beneath it already settled.</p>
       </div>
       <ol class="steps reveal">
         <li><span class="numeral" aria-hidden="true">i.</span><strong>Seed and shape</strong><span>A seed and an extent fix everything. Plates collide into ranges; winds by latitude carry the rain.</span></li>
@@ -165,39 +165,40 @@
         <p class="eyebrow">Tutorial · about ten minutes</p>
         <h2 id="tut-h" class="h2">Your first world, start to battle map.</h2>
         <p class="lede">Five steps take you from nothing to a populated continent and a five-foot grid you can drop into a VTT. Start with MICRO: eight areas, 102 × 204 km, ready in seconds.</p>
-        <p class="note">Drop <code>--micro</code> for a full 500 × 1000 km continent, or pick your own with <code>--size 300x600</code>. Full reference in the <a href="https://github.com/DiceMasterIO/arda#readme">README</a>.</p>
+        <p class="note">Drop <code>--micro</code> for a full 500 × 1000 km continent, or pick your own with <code>--size 300x600</code>. Full reference in the <a href="https://github.com/DiceMasterIO/tektomancer#readme">README</a>.</p>
         <img class="frame" src="img/town-fields.jpg" loading="lazy" width="1400" height="1400" alt="Town edge with strip fields and a river, as a tactical map">
       </div>
       <ol class="lesson">
         <li><div class="body">
           <strong>Install</strong>
-          <span>Grab a prebuilt binary from <a href="https://github.com/DiceMasterIO/arda/releases">Releases</a> (Linux, macOS, Windows), pull the Docker image, or build from source with stable Rust.</span>
-          <div class="code"><pre><code>git clone https://github.com/DiceMasterIO/arda.git
-cd arda
-cargo install --path crates/arda-cli --locked</code></pre></div>
+          <span>Build from source with stable Rust, or grab a prebuilt binary from <a href="https://github.com/DiceMasterIO/tektomancer/releases">Releases</a> (Linux, macOS, Windows). Releases up to 1.2.0 still go by the project’s former name, commands included.</span>
+          <div class="code"><pre><code>git clone https://github.com/DiceMasterIO/tektomancer.git
+cd tektomancer
+cargo install --path crates/tektomancer-cli --locked
+cargo install --path crates/tektomancer-server --locked</code></pre></div>
         </div></li>
         <li><div class="body">
           <strong>Generate the land</strong>
           <span>Relief, climate, erosion, rivers and lakes, saved as binary layers under <code>worlds/w42/</code>.</span>
-          <div class="code"><pre><code>arda generate --seed 42 --micro --out worlds/w42</code></pre></div>
+          <div class="code"><pre><code>tekto generate --seed 42 --micro --out worlds/w42</code></pre></div>
         </div></li>
         <li><div class="body">
           <strong>Settle it</strong>
           <span>Towns, roads, realms and names; then town plans, politics, history and notables.</span>
-          <div class="code"><pre><code>arda settle --world worlds/w42
-arda society build --world worlds/w42</code></pre></div>
+          <div class="code"><pre><code>tekto settle --world worlds/w42
+tekto society build --world worlds/w42</code></pre></div>
         </div></li>
         <li><div class="body">
           <strong>Draw the maps</strong>
           <span>An Atlas overview, a political map, or any area at up to 32K.</span>
-          <div class="code"><pre><code>arda export --world worlds/w42 --overview --style atlas --out maps
-arda export --world worlds/w42 --overview --style atlas --society political --out maps/political
-arda export --world worlds/w42 --area 1,1 --style atlas --quality 16k --out maps</code></pre></div>
+          <div class="code"><pre><code>tekto export --world worlds/w42 --overview --style atlas --out maps
+tekto export --world worlds/w42 --overview --style atlas --society political --out maps/political
+tekto export --world worlds/w42 --area 1,1 --style atlas --quality 16k --out maps</code></pre></div>
         </div></li>
         <li><div class="body">
           <strong>Serve it and step inside</strong>
           <span>Start the read-only server, then ask for the battle map of any 100 m cell.</span>
-          <div class="code"><pre><code>arda-server --world worlds/w42
+          <div class="code"><pre><code>tekto-server --world worlds/w42
 curl -o market.png http://127.0.0.1:8787/v1/tactical/cell/546/658.png</code></pre></div>
         </div></li>
       </ol>
@@ -210,7 +211,7 @@ curl -o market.png http://127.0.0.1:8787/v1/tactical/cell/546/658.png</code></pr
         <p class="eyebrow">And below it all</p>
         <h2 id="under-h" class="h2">Dungeons and caves, on the same grid.</h2>
         <p class="lede">Rooms with loops, locked and secret doors, stairs and torchlight; natural caverns with pools and streams. One command, one seed.</p>
-        <div class="code"><pre><code>arda dungeon --seed 7 --kind cave --out cave.json --render cave.png</code></pre></div>
+        <div class="code"><pre><code>tekto dungeon --seed 7 --kind cave --out cave.json --render cave.png</code></pre></div>
       </div>
       <div class="under-pics reveal">
         <img src="img/dungeon.jpg" loading="lazy" width="1400" height="1050" alt="Dungeon level: stone rooms joined by corridors">
@@ -222,12 +223,12 @@ curl -o market.png http://127.0.0.1:8787/v1/tactical/cell/546/658.png</code></pr
   <section aria-labelledby="cta-h">
     <div class="cta reveal">
       <h2 id="cta-h" class="h2">Pick a number.<br><em>Find out what lives there.</em></h2>
-      <p class="lede">Arda is free and open source under Apache-2.0. Prebuilt for Linux, macOS and Windows, or as a container.</p>
+      <p class="lede">Tektomancer is free and open source under Apache-2.0. It runs on Linux, macOS and Windows.</p>
       <div class="actions" style="justify-content:center">
-        <a class="btn btn-primary" href="https://github.com/DiceMasterIO/arda/releases">Download Arda 1.0</a>
-        <a class="btn btn-ghost" href="https://github.com/DiceMasterIO/arda">Star on GitHub</a>
+        <a class="btn btn-primary" href="https://github.com/DiceMasterIO/tektomancer/releases">Download Tektomancer</a>
+        <a class="btn btn-ghost" href="https://github.com/DiceMasterIO/tektomancer">Star on GitHub</a>
       </div>
-      <code>docker pull ghcr.io/dicemasterio/arda:1.0.0</code>
+      <code>cargo install --git https://github.com/DiceMasterIO/tektomancer tektomancer-cli --locked</code>
     </div>
   </section>
 </main>
@@ -235,7 +236,7 @@ curl -o market.png http://127.0.0.1:8787/v1/tactical/cell/546/658.png</code></pr
 <footer class="site-footer">
   <div class="wrap">
     <span class="brandline"><img src="img/logo.svg" alt="Tektomancer" width="139" height="32"> Worlds from the ground up. · Apache-2.0</span>
-    <span>Showcase images: seed 42 and seed 7, Arda 1.0, AI art library.</span>
+    <span>Showcase images: seed 42 and seed 7, Tektomancer 1.0, AI art library.</span>
   </div>
 </footer>
 

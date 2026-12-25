@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { describeError, type ArdaClient, type ImageMeta } from "../api/client.ts";
+import { describeError, type TektomancerClient, type ImageMeta } from "../api/client.ts";
 import { groundKeys, squareAt, withGround, type TacticalLayoutDto, type TacticalLayouts } from "../api/tactical.ts";
 import { CacheCorner } from "../components/CacheCorner.tsx";
 import { Checkbox } from "../components/Checkbox.tsx";
@@ -28,7 +28,7 @@ interface Loaded {
  * Layout editor lite: load a layout's JSON, change squares' ground, and POST
  * it to /v1/tactical/render to check the compositor quickly.
  */
-export function LayoutEditor({ client }: { client: ArdaClient }) {
+export function LayoutEditor({ client }: { client: TektomancerClient }) {
   const loaded = useAsync(async (signal): Promise<Loaded> => {
     const listing = await client.tacticalLayouts({ signal });
     const layouts = await Promise.all(listing.layouts.map((l) => client.tacticalLayout(l.name, { signal })));
@@ -71,7 +71,7 @@ function Editor({
   grounds,
   onPick,
 }: {
-  client: ArdaClient;
+  client: TektomancerClient;
   listing: TacticalLayouts;
   original: TacticalLayoutDto;
   names: string[];

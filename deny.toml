@@ -14,8 +14,8 @@ yanked = "deny"
 ignore = [
     # ttf-parser (via ab_glyph -> owned_ttf_parser) is unmaintained; no safe
     # upgrade exists and no ab_glyph release drops it. It is not a
-    # vulnerability: arda-settle only parses its own embedded Noto Serif
-    # subsets (crates/arda-settle/assets/fonts), never untrusted font input.
+    # vulnerability: tektomancer-settle only parses its own embedded Noto Serif
+    # subsets (crates/tektomancer-settle/assets/fonts), never untrusted font input.
     # Moving to skrifa means a new rasterizer and re-blessing every labelled
     # golden, so it is tracked as follow-up work rather than done in CI.
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser unmaintained; only parses embedded, trusted fonts; no ab_glyph release without it" },

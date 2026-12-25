@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CellSample } from "@arda";
+import type { CellSample } from "@tektomancer";
 import { aspectLabel, describeCell, metres } from "./format.ts";
 
 // The real seed-42 MICRO response from API.md.

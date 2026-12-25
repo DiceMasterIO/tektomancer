@@ -1,8 +1,8 @@
-# Arda contract kit
+# Tektomancer contract kit
 
-The Arda side of the Arda ↔ DiceMaster contract test (1.0 task 10). It pins **which bytes** a
-client of `/v1` may rely on, for one canonical world, one Arda release and the committed
-placeholder library, and lets anyone prove that a running `arda-server` (a local build or the
+The Tektomancer side of the Tektomancer ↔ DiceMaster contract test (1.0 task 10). It pins **which bytes** a
+client of `/v1` may rely on, for one canonical world, one Tektomancer release and the committed
+placeholder library, and lets anyone prove that a running `tekto-server` (a local build or the
 published image) serves exactly them.
 
 | Path | Holds |
@@ -17,7 +17,7 @@ published image) serves exactly them.
 About 2.8 MB in git. Large bodies (an area's 512 × 512 cells, the 2 × 1 window body) and every
 image are stored as SHA-256 and size, not bytes.
 
-The kit is versioned with Arda: `fixture.arda_version` and `fixture.server_version` in the
+The kit is versioned with Tektomancer: `fixture.arda_version` and `fixture.server_version` in the
 manifest name the release that recorded it, and a release bump re-records it
 (`tools/release.sh`). A kit is valid for exactly that release; a client pins the kit together
 with the image tag.
@@ -28,18 +28,18 @@ One world, the same for every campaign: MICRO, seed 42, fine terrain at the rele
 recipe (9 from the recipe-9 change; 7 in 0.8.1), settled and society-built. With the release CLI:
 
 ```sh
-arda generate --seed 42 --micro --terrain fine --out out/kit42
-arda settle --world out/kit42
-arda society build --world out/kit42
+tekto generate --seed 42 --micro --terrain fine --out out/kit42
+tekto settle --world out/kit42
+tekto society build --world out/kit42
 ```
 
 or with the image, writing into a host directory:
 
 ```sh
-img=ghcr.io/dicemasterio/arda:<arda_version>
-docker run --rm -v /abs/worlds:/worlds --entrypoint arda $img generate --seed 42 --micro --terrain fine --out /worlds/kit42
-docker run --rm -v /abs/worlds:/worlds --entrypoint arda $img settle --world /worlds/kit42
-docker run --rm -v /abs/worlds:/worlds --entrypoint arda $img society build --world /worlds/kit42
+img=ghcr.io/dicemasterio/tektomancer:<arda_version>
+docker run --rm -v /abs/worlds:/worlds --entrypoint tekto $img generate --seed 42 --micro --terrain fine --out /worlds/kit42
+docker run --rm -v /abs/worlds:/worlds --entrypoint tekto $img settle --world /worlds/kit42
+docker run --rm -v /abs/worlds:/worlds --entrypoint tekto $img society build --world /worlds/kit42
 ```
 
 The result must equal `world.txt` file for file. With [`b3sum`](https://github.com/BLAKE3-team/BLAKE3):
@@ -50,16 +50,16 @@ The result must equal `world.txt` file for file. With [`b3sum`](https://github.c
 ```
 
 About a minute and a half on a desktop. The kit's own test (below) builds the same world
-through the library API (`arda::generate_from_fine_source`, `arda_settle::generate`,
-`arda_people::build`); with recipe 9 the CLI output and that fixture were byte-identical in all
+through the library API (`tektomancer::generate_from_fine_source`, `tektomancer_settle::generate`,
+`tektomancer_people::build`); with recipe 9 the CLI output and that fixture were byte-identical in all
 47 files (as on 0.8.1 with recipe 7). Fine terrain is the CLI default since recipe 9, so
-`--terrain fine` may be omitted; `arda generate --terrain legacy` is the legacy terrain and is
+`--terrain fine` may be omitted; `tekto generate --terrain legacy` is the legacy terrain and is
 **not** the canonical world.
 
 ## Serving it
 
 ```sh
-arda-server --world out/kit42 --port 8787 --library assets/tactical/placeholder
+tekto-server --world out/kit42 --port 8787 --library assets/tactical/placeholder
 ```
 
 Default limits, no `--sheet-mapping`, the placeholder library (`library_version` in the
@@ -67,8 +67,8 @@ manifest). The image's default entry serves `/worlds/world` with the placeholder
 no AI library is installed; name it explicitly so a stacked library can never sneak in:
 
 ```sh
-docker run --rm -p 8787:8787 -e ARDA_LIBRARY=/opt/arda/library/placeholder \
-  -v /abs/worlds/kit42:/worlds/world:ro ghcr.io/dicemasterio/arda:<arda_version>
+docker run --rm -p 8787:8787 -e TEKTOMANCER_LIBRARY=/opt/tektomancer/library/placeholder \
+  -v /abs/worlds/kit42:/worlds/world:ro ghcr.io/dicemasterio/tektomancer:<arda_version>
 ```
 
 ## Checking a server
@@ -82,7 +82,7 @@ It replays every case in manifest order and compares the status, the `content-ty
 listed header and the body (golden bytes, or SHA-256 and size). It prints one line per case,
 the first differing JSON path when a JSON body differs, and a summary. Exit status: 0 when
 every case matches, 1 on any difference, 2 when the server cannot be reached or the kit
-cannot be read. Byte equality with goldens that Arda's test has validated against the served
+cannot be read. Byte equality with goldens that Tektomancer's test has validated against the served
 schemas means the checker needs no JSON Schema library.
 
 A cold server takes about 9 s for the whole kit (renders and the overview pyramid), a warm
@@ -152,9 +152,9 @@ Not in the kit: `GET /v1/tactical/bake/{id}` with a live job and its tiles
 The test `every_stable_route_has_a_case` keeps the kit in step with the policy
 page: a new stable route without a case fails it.
 
-## Arda's side
+## Tektomancer's side
 
-`crates/arda-server/tests/contract_kit.rs` replays every case in-process against the stamped
+`crates/tektomancer-server/tests/contract_kit.rs` replays every case in-process against the stamped
 world `target/test-worlds/micro42-society` with the CLI's default limits and the
 placeholder library, and checks that every JSON golden validates against its served schema,
 that `fixture` is the served world (versions, `library_version`, the BLAKE3 of `world.json`),
@@ -163,7 +163,7 @@ and that `world.txt` is the fixture's fingerprint. It runs in `cargo test --work
 After an intended change of a body (a content change in a minor release, a version bump):
 
 ```sh
-ARDA_BLESS_CONTRACT=1 cargo test --release -p arda-server --test contract_kit
+TEKTOMANCER_BLESS_CONTRACT=1 cargo test --release -p tektomancer-server --test contract_kit
 ```
 
 rewrites the goldens, hashes, statuses and listed headers, the fixture identity and
@@ -174,20 +174,20 @@ not the workspace's.
 
 ## For DiceMaster
 
-Written for DiceMaster's Arda tests (`capstone/06-testing.md`), which do not exist yet.
+Written for DiceMaster's Tektomancer tests (`capstone/06-testing.md`), which do not exist yet.
 
-- **Pinning.** DiceMaster pins `ghcr.io/dicemasterio/arda:<arda_version>` and the kit of the
-  same Arda tag. A version bump means a new kit; DiceMaster copies (or vendors by tag) the
+- **Pinning.** DiceMaster pins `ghcr.io/dicemasterio/tektomancer:<arda_version>` and the kit of the
+  same Tektomancer tag. A version bump means a new kit; DiceMaster copies (or vendors by tag) the
   whole `contract-kit/` directory and never edits it.
-- **World.** The canonical world above replaces `arda generate --seed 42 --micro --out
+- **World.** The canonical world above replaces `tekto generate --seed 42 --micro --out
   infra/local/worlds/micro-42` (legacy terrain, no society). Generate it with the pinned image
   and check it against `world.txt`.
-- **`arda.replay.test.ts`** replays `golden/` through the `world` adapter (keyed by case `uri`
+- **`tektomancer.replay.test.ts`** replays `golden/` through the `world` adapter (keyed by case `uri`
   and `method`, with `requests/` bodies for the posts) instead of recording fixtures with
-  `refresh-arda-fixtures.ts`. Hashed cases (images, the area columns) stay out of the replay
+  `refresh-tektomancer-fixtures.ts`. Hashed cases (images, the area columns) stay out of the replay
   or use a synthetic body of the right type.
-- **`arda.contract.test.ts`** starts the pinned image serving the canonical world, runs
-  `node contract-kit/check.mjs --base <arda url>` and requires exit 0, then runs its `world`
+- **`tektomancer.contract.test.ts`** starts the pinned image serving the canonical world, runs
+  `node contract-kit/check.mjs --base <tektomancer url>` and requires exit 0, then runs its `world`
   adapter over the same cases and validates every consumed body with its own JSON Schema
   validator against `GET /v1/schema/{Name}.json`. The kit's cases also hold the inputs for
   its other assertions: `error-no-block` (open sea), the 304 cases (`If-None-Match`), scene

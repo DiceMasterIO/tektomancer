@@ -80,7 +80,7 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }} -p arda-cli -p arda-server
+        run: cargo build --release --locked --target ${{ matrix.target }} -p tektomancer-cli -p tektomancer-server
       - name: Smoke
         run: |
           flag=""
@@ -104,7 +104,7 @@ jobs:
       id-token: write
       attestations: write
     env:
-      IMAGE: ghcr.io/dicemasterio/arda
+      IMAGE: ghcr.io/dicemasterio/tektomancer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -120,8 +120,8 @@ jobs:
           set -euo pipefail
           # The smoke world comes from the checked linux binary; the script then
           # builds the placeholder image from the same Dockerfile and exercises it.
-          tar -xzf "dist/arda-$VERSION-x86_64-unknown-linux-gnu.tar.gz" -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/arda-$VERSION-x86_64-unknown-linux-gnu/arda" generate --seed 42 --micro --out "$RUNNER_TEMP/world"
+          tar -xzf "dist/tektomancer-$VERSION-x86_64-unknown-linux-gnu.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/tektomancer-$VERSION-x86_64-unknown-linux-gnu/tekto" generate --seed 42 --micro --out "$RUNNER_TEMP/world"
           tools/docker-smoke.sh "$RUNNER_TEMP/world"
       - name: Tags and labels
         id: meta
@@ -134,7 +134,7 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
           labels: |
-            org.opencontainers.image.title=arda
+            org.opencontainers.image.title=tektomancer
             org.opencontainers.image.licenses=Apache-2.0
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         if: needs.verify.outputs.real == 'true'
@@ -199,7 +199,7 @@ jobs:
           tools/release.sh --notes "$VERSION" > notes.md
           {
             echo
-            echo "Image: \`ghcr.io/dicemasterio/arda:$VERSION\` (linux/amd64, linux/arm64; placeholder art library only)."
+            echo "Image: \`ghcr.io/dicemasterio/tektomancer:$VERSION\` (linux/amd64, linux/arm64; placeholder art library only)."
           } >> notes.md
       - name: Draft the release
         env:
@@ -210,4 +210,4 @@ jobs:
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
           gh release create "$TAG" --draft $pre --verify-tag \
-            --title "Arda $TAG" --notes-file notes.md dist/*
+            --title "Tektomancer $TAG" --notes-file notes.md dist/*

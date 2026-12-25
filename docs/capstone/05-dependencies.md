@@ -26,47 +26,47 @@ paths_covered:
 
 ## Runtime dependencies
 
-Shared declarations sit in `[workspace.dependencies]` (`Cargo.toml:11`); the 21 path entries there (`Cargo.toml:12`-`Cargo.toml:32`) are workspace crates at version 0.8.1, not third-party packages. Crates without a workspace entry declare their version in their own manifest (`crates/arda-server/Cargo.toml`, `crates/arda-art-import/Cargo.toml`). Locked versions come from `Cargo.lock`, which holds 234 packages, 24 of them workspace members (23 crates plus the root `arda-workspace-tests` package, `Cargo.toml:76`). Licenses are read from each locked crate's own `Cargo.toml` `license` field. The workspace's own license is Apache-2.0 (`Cargo.toml:8`).
+Shared declarations sit in `[workspace.dependencies]` (`Cargo.toml:11`); the 21 path entries there (`Cargo.toml:12`-`Cargo.toml:32`) are workspace crates at version 0.8.1, not third-party packages. Crates without a workspace entry declare their version in their own manifest (`crates/tektomancer-server/Cargo.toml`, `crates/tektomancer-art-import/Cargo.toml`). Locked versions come from `Cargo.lock`, which holds 234 packages, 24 of them workspace members (23 crates plus the root `tektomancer-workspace-tests` package, `Cargo.toml:76`). Licenses are read from each locked crate's own `Cargo.toml` `license` field. The workspace's own license is Apache-2.0 (`Cargo.toml:8`).
 
 ### Rust, workspace-declared
 
 | Package | Declared (site) | Locked | License | Used by / role |
 |---|---|---|---|---|
-| `ab_glyph` | 0.2 (`Cargo.toml:33`) | 0.2.33 | Apache-2.0 | `arda-settle` label rasterising over embedded Noto Serif fonts (`crates/arda-settle/src/render/font.rs:12`) |
-| `zstd` | 0.13 (`Cargo.toml:34`) | 0.13.3 | MIT | Settlement outputs in `arda-settle` (`crates/arda-settle/src/output.rs:174`) |
-| `png` | 0.17 (`Cargo.toml:35`) | 0.17.16 | MIT OR Apache-2.0 | PNG encode/decode in `arda-render`, `arda-tactical`, `arda-settle`, `arda-refine`, `arda-midzoom`, `arda-art-import`, `arda-server` |
-| `flate2` | 1 (`Cargo.toml:36`) | 1.1.9 | MIT OR Apache-2.0 | Deflate in the server's tactical PNG encoder (`crates/arda-server/src/tactical/encode.rs:12`) |
-| `crc32fast` | 1 (`Cargo.toml:37`) | 1.5.1 | MIT OR Apache-2.0 | PNG chunk CRCs in the same encoder (`crates/arda-server/src/tactical/encode.rs:76`) |
+| `ab_glyph` | 0.2 (`Cargo.toml:33`) | 0.2.33 | Apache-2.0 | `tektomancer-settle` label rasterising over embedded Noto Serif fonts (`crates/tektomancer-settle/src/render/font.rs:12`) |
+| `zstd` | 0.13 (`Cargo.toml:34`) | 0.13.3 | MIT | Settlement outputs in `tektomancer-settle` (`crates/tektomancer-settle/src/output.rs:174`) |
+| `png` | 0.17 (`Cargo.toml:35`) | 0.17.16 | MIT OR Apache-2.0 | PNG encode/decode in `tektomancer-render`, `tektomancer-tactical`, `tektomancer-settle`, `tektomancer-refine`, `tektomancer-midzoom`, `tektomancer-art-import`, `tektomancer-server` |
+| `flate2` | 1 (`Cargo.toml:36`) | 1.1.9 | MIT OR Apache-2.0 | Deflate in the server's tactical PNG encoder (`crates/tektomancer-server/src/tactical/encode.rs:12`) |
+| `crc32fast` | 1 (`Cargo.toml:37`) | 1.5.1 | MIT OR Apache-2.0 | PNG chunk CRCs in the same encoder (`crates/tektomancer-server/src/tactical/encode.rs:76`) |
 | `serde` (feature `derive`) | 1.0 (`Cargo.toml:38`) | 1.0.230 | MIT OR Apache-2.0 | Derives on manifests, configs, records and DTOs in most crates |
 | `serde_json` | 1.0 (`Cargo.toml:39`) | 1.0.157 | MIT OR Apache-2.0 | JSON manifests, exports, sidecars and HTTP bodies |
-| `schemars` | 1.2 (`Cargo.toml:40`) | 1.2.2 | MIT | JSON Schema derives behind the optional `schema` feature of `arda-ids`, `arda-names`, `arda-settle`, `arda-society`, `arda-town` (`crates/arda-ids/Cargo.toml`, `crates/arda-settle/Cargo.toml`); unconditional in `arda-server` (`crates/arda-server/Cargo.toml:42`), which enables those features (`crates/arda-server/Cargo.toml`) |
-| `rand_chacha` | 0.3 (`Cargo.toml:41`) | 0.3.1 | MIT OR Apache-2.0 | ChaCha behind the keyed RNG; `arda-core`, `arda-gen` |
-| `rand_core` | 0.6 (`Cargo.toml:42`) | 0.6.4 | MIT OR Apache-2.0 | RNG traits; `arda-core`, `arda-gen` |
-| `rayon` | 1.10 (`Cargo.toml:43`) | 1.12.0 | MIT OR Apache-2.0 | Data parallelism in `arda-gen`, `arda-render`, `arda-tactical`, `arda-fields`, `arda-town`, `arda-people`, `arda-blocks`, `arda-midzoom`, `arda-art-import`, `arda-server` |
-| `clap` (feature `derive`) | 4.5 (`Cargo.toml:44`) | 4.6.6 | MIT OR Apache-2.0 | CLI parsing for the six binaries (`arda-cli`, `arda-server`, `arda-settle`, `arda-town`, `arda-refine`, `arda-midzoom`) |
-| `blake3` | 1.5 (`Cargo.toml:45`) | 1.8.7 | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | Runtime subseed derivation (`crates/arda-core/src/rng.rs:78`); stable ids in `arda-ids`, `arda-npc`; ETags in `arda-server`; golden fingerprints in tests |
+| `schemars` | 1.2 (`Cargo.toml:40`) | 1.2.2 | MIT | JSON Schema derives behind the optional `schema` feature of `tektomancer-ids`, `tektomancer-names`, `tektomancer-settle`, `tektomancer-society`, `tektomancer-town` (`crates/tektomancer-ids/Cargo.toml`, `crates/tektomancer-settle/Cargo.toml`); unconditional in `tektomancer-server` (`crates/tektomancer-server/Cargo.toml:42`), which enables those features (`crates/tektomancer-server/Cargo.toml`) |
+| `rand_chacha` | 0.3 (`Cargo.toml:41`) | 0.3.1 | MIT OR Apache-2.0 | ChaCha behind the keyed RNG; `tektomancer-core`, `tektomancer-gen` |
+| `rand_core` | 0.6 (`Cargo.toml:42`) | 0.6.4 | MIT OR Apache-2.0 | RNG traits; `tektomancer-core`, `tektomancer-gen` |
+| `rayon` | 1.10 (`Cargo.toml:43`) | 1.12.0 | MIT OR Apache-2.0 | Data parallelism in `tektomancer-gen`, `tektomancer-render`, `tektomancer-tactical`, `tektomancer-fields`, `tektomancer-town`, `tektomancer-people`, `tektomancer-blocks`, `tektomancer-midzoom`, `tektomancer-art-import`, `tektomancer-server` |
+| `clap` (feature `derive`) | 4.5 (`Cargo.toml:44`) | 4.6.6 | MIT OR Apache-2.0 | CLI parsing for the six binaries (`tektomancer-cli`, `tektomancer-server`, `tektomancer-settle`, `tektomancer-town`, `tektomancer-refine`, `tektomancer-midzoom`) |
+| `blake3` | 1.5 (`Cargo.toml:45`) | 1.8.7 | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | Runtime subseed derivation (`crates/tektomancer-core/src/rng.rs:78`); stable ids in `tektomancer-ids`, `tektomancer-npc`; ETags in `tektomancer-server`; golden fingerprints in tests |
 | `thiserror` | 1.0 (`Cargo.toml:46`) | 1.0.69 | MIT OR Apache-2.0 | Library error derives in every library crate; a second copy, 2.0.21, is locked as a transitive dependency |
-| `anyhow` | 1.0 (`Cargo.toml:47`) | 1.0.104 | MIT OR Apache-2.0 | Error context in `arda-cli` only (`crates/arda-cli/Cargo.toml:25`) |
+| `anyhow` | 1.0 (`Cargo.toml:47`) | 1.0.104 | MIT OR Apache-2.0 | Error context in `tektomancer-cli` only (`crates/tektomancer-cli/Cargo.toml:25`) |
 
 ### Rust, crate-declared
 
 | Package | Declared (site) | Locked | License | Role |
 |---|---|---|---|---|
-| `axum` (no default features; `http1`, `json`, `query`, `tokio`) | 0.8 (`crates/arda-server/Cargo.toml:32`) | 0.8.9 | MIT | HTTP router for `/v1` (`crates/arda-server/src/routes.rs:77`) |
-| `hyper` (`http1`, `server`) | 1 (`crates/arda-server/Cargo.toml:44`) | 1.11.1 | MIT | HTTP/1 connection serving in the custom accept loop (`crates/arda-server/src/serve.rs:9`) |
-| `hyper-util` | 0.1 (`crates/arda-server/Cargo.toml:45`) | 0.1.21 | MIT | Tokio IO/timer adapters and tower bridge (`crates/arda-server/src/serve.rs:10`) |
-| `tokio` (`macros`, `net`, `rt-multi-thread`, `signal`, `sync`, `time`) | 1 (`crates/arda-server/Cargo.toml:46`) | 1.53.1 | MIT | Async runtime, listener, Ctrl-C and SIGTERM shutdown (`crates/arda-server/src/main.rs:108`), `spawn_blocking` (`crates/arda-server/src/main.rs:112`) |
-| `tower-http` (`cors`) | 0.6 (`crates/arda-server/Cargo.toml:47`) | 0.6.11 | MIT | CORS layer restricted to local origins (`crates/arda-server/src/routes.rs:108`) |
-| `ts-rs` | 12 (`crates/arda-server/Cargo.toml:48`) | 12.0.1 | MIT | TypeScript bindings for the viewer (`crates/arda-server/src/bindings.rs:44`) |
-| `image-webp` | 0.2 (`crates/arda-server/Cargo.toml:35`) | 0.2.4 | MIT OR Apache-2.0 | WebP encoding of tactical images (`crates/arda-server/src/tactical/images.rs:143`) |
-| `jpeg-decoder` (no default features) | 0.3 (`crates/arda-art-import/Cargo.toml:12`) | 0.3.1 | MIT OR Apache-2.0 | Reads raw JPEG art (`crates/arda-art-import/src/image_io.rs:64`) |
-| `toml` | 0.8 (`crates/arda-art-import/Cargo.toml:18`) | 0.8.2 | MIT OR Apache-2.0 | Parses `import.toml` manifests (`crates/arda-art-import/src/manifest.rs:163`) |
+| `axum` (no default features; `http1`, `json`, `query`, `tokio`) | 0.8 (`crates/tektomancer-server/Cargo.toml:32`) | 0.8.9 | MIT | HTTP router for `/v1` (`crates/tektomancer-server/src/routes.rs:77`) |
+| `hyper` (`http1`, `server`) | 1 (`crates/tektomancer-server/Cargo.toml:44`) | 1.11.1 | MIT | HTTP/1 connection serving in the custom accept loop (`crates/tektomancer-server/src/serve.rs:9`) |
+| `hyper-util` | 0.1 (`crates/tektomancer-server/Cargo.toml:45`) | 0.1.21 | MIT | Tokio IO/timer adapters and tower bridge (`crates/tektomancer-server/src/serve.rs:10`) |
+| `tokio` (`macros`, `net`, `rt-multi-thread`, `signal`, `sync`, `time`) | 1 (`crates/tektomancer-server/Cargo.toml:46`) | 1.53.1 | MIT | Async runtime, listener, Ctrl-C and SIGTERM shutdown (`crates/tektomancer-server/src/main.rs:108`), `spawn_blocking` (`crates/tektomancer-server/src/main.rs:112`) |
+| `tower-http` (`cors`) | 0.6 (`crates/tektomancer-server/Cargo.toml:47`) | 0.6.11 | MIT | CORS layer restricted to local origins (`crates/tektomancer-server/src/routes.rs:108`) |
+| `ts-rs` | 12 (`crates/tektomancer-server/Cargo.toml:48`) | 12.0.1 | MIT | TypeScript bindings for the viewer (`crates/tektomancer-server/src/bindings.rs:44`) |
+| `image-webp` | 0.2 (`crates/tektomancer-server/Cargo.toml:35`) | 0.2.4 | MIT OR Apache-2.0 | WebP encoding of tactical images (`crates/tektomancer-server/src/tactical/images.rs:143`) |
+| `jpeg-decoder` (no default features) | 0.3 (`crates/tektomancer-art-import/Cargo.toml:12`) | 0.3.1 | MIT OR Apache-2.0 | Reads raw JPEG art (`crates/tektomancer-art-import/src/image_io.rs:64`) |
+| `toml` | 0.8 (`crates/tektomancer-art-import/Cargo.toml:18`) | 0.8.2 | MIT OR Apache-2.0 | Parses `import.toml` manifests (`crates/tektomancer-art-import/src/manifest.rs:163`) |
 
 ### Recorded picks reconciled
 
 | Package | Status |
 |---|---|
-| `tiny_http` 0.12 | Removed from the record. It was the picked-but-not-installed synchronous HTTP server for `arda serve`; it was never added to any manifest (`git log -S tiny_http` touches only docs) and is absent from `Cargo.lock`. HTTP serving shipped as the separate `arda-server` binary on `axum`/`hyper`/`tokio` (`crates/arda-server/Cargo.toml:32`-`crates/arda-server/Cargo.toml:46`). No `serve` subcommand exists in `arda-cli` (`crates/arda-cli/src/main.rs:32`). |
+| `tiny_http` 0.12 | Removed from the record. It was the picked-but-not-installed synchronous HTTP server for `tekto serve`; it was never added to any manifest (`git log -S tiny_http` touches only docs) and is absent from `Cargo.lock`. HTTP serving shipped as the separate `tektomancer-server` binary on `axum`/`hyper`/`tokio` (`crates/tektomancer-server/Cargo.toml:32`-`crates/tektomancer-server/Cargo.toml:46`). No `serve` subcommand exists in `tektomancer-cli` (`crates/tektomancer-cli/src/main.rs:34`). |
 
 No other recorded pick is outstanding.
 
@@ -74,15 +74,15 @@ No other recorded pick is outstanding.
 
 These selection reasons come from the August 2026 stack decisions and are not re-vetted here.
 
-- Handwritten `Display`/`Error` was rejected for `thiserror` derives; `anyhow` stays confined to the CLI binary (`crates/arda-cli/Cargo.toml:25`, no other manifest declares it).
-- BLAKE3 was promoted from dev-only hashing to runtime subseed derivation (`crates/arda-core/src/rng.rs:78`).
-- Simulation arithmetic, noise, erosion, hydrology and WFC are implemented in-repo to keep bit-exact behavior. The `fixed` crate was rejected for integer newtypes (`crates/arda-core/src/fixed.rs`). WFC is the in-repo crate `arda-wfc`, whose only dependencies are `thiserror` and `arda-ids` for the keyed hashes (`crates/arda-wfc/Cargo.toml`).
+- Handwritten `Display`/`Error` was rejected for `thiserror` derives; `anyhow` stays confined to the CLI binary (`crates/tektomancer-cli/Cargo.toml:25`, no other manifest declares it).
+- BLAKE3 was promoted from dev-only hashing to runtime subseed derivation (`crates/tektomancer-core/src/rng.rs:78`).
+- Simulation arithmetic, noise, erosion, hydrology and WFC are implemented in-repo to keep bit-exact behavior. The `fixed` crate was rejected for integer newtypes (`crates/tektomancer-core/src/fixed.rs`). WFC is the in-repo crate `tektomancer-wfc`, whose only dependencies are `thiserror` and `tektomancer-ids` for the keyed hashes (`crates/tektomancer-wfc/Cargo.toml`).
 - The adoption bar is permissive licensing, more than one year of maintenance, no platform-variant sim arithmetic and a soft cap of about 40 crates (`docs/capstone/standards.md:23`). The cap is a design constraint; the lockfile holds 210 third-party packages including transitive ones.
-- The synchronous no-async-runtime serve design that motivated `tiny_http` no longer holds: `arda-server` runs on `tokio` with a hand-rolled accept loop that adds the header-read timeout and connection cap `axum::serve` lacks (`crates/arda-server/src/serve.rs:1`).
+- The synchronous no-async-runtime serve design that motivated `tiny_http` no longer holds: `tektomancer-server` runs on `tokio` with a hand-rolled accept loop that adds the header-read timeout and connection cap `axum::serve` lacks (`crates/tektomancer-server/src/serve.rs:1`).
 
 ### Non-crate runtime assets
 
-`arda-settle` embeds six Noto Serif TTF subsets under `crates/arda-settle/assets/fonts/`, licensed under the SIL Open Font License (`crates/arda-settle/assets/fonts/OFL.txt:1`).
+`tektomancer-settle` embeds six Noto Serif TTF subsets under `crates/tektomancer-settle/assets/fonts/`, licensed under the SIL Open Font License (`crates/tektomancer-settle/assets/fonts/OFL.txt:1`).
 
 ## Dev and tooling
 
@@ -90,15 +90,15 @@ These selection reasons come from the August 2026 stack decisions and are not re
 
 | Package | Role |
 |---|---|
-| `criterion` 0.5 (locked 0.5.1, MIT OR Apache-2.0; default features off, `cargo_bench_support` on; `Cargo.toml:48`) | `arda-gen` bench `continent_stage` (`crates/arda-gen/Cargo.toml:20`) |
-| `jsonschema` 0.58 (locked 0.58.3, MIT; default features off; `crates/arda-server/Cargo.toml:52`) | Validates server responses against the served JSON Schemas in tests; brings in MIT-0 and Zlib transitive licenses (`deny.toml:4`) |
-| `sha2` 0.11 (locked 0.11.1, MIT OR Apache-2.0; `crates/arda-server/Cargo.toml:53`) | SHA-256 of the large and image bodies in the contract-kit tests (`crates/arda-server/tests/contract_kit.rs`); adds `digest` 0.11.3, `block-buffer` 0.12.1, `crypto-common` 0.2.2, `hybrid-array` 0.4.15, `const-oid` 0.10.2 and `typenum` 1.20.1 to the lockfile, all MIT OR Apache-2.0 |
-| `http-body-util` 0.1 (locked 0.1.5, MIT; `crates/arda-server/Cargo.toml:51`, `Cargo.toml:98`) | Reads response bodies in router tests |
-| `tower` 0.5 `util` (locked 0.5.3, MIT; `crates/arda-server/Cargo.toml:54`, `Cargo.toml:102`) | `oneshot` router calls in tests |
-| `tokio` `macros`, `rt-multi-thread` (`Cargo.toml`) | Async test runtime of the root tests; `arda-server` tests use the crate's own `tokio` |
+| `criterion` 0.5 (locked 0.5.1, MIT OR Apache-2.0; default features off, `cargo_bench_support` on; `Cargo.toml:48`) | `tektomancer-gen` bench `continent_stage` (`crates/tektomancer-gen/Cargo.toml:20`) |
+| `jsonschema` 0.58 (locked 0.58.3, MIT; default features off; `crates/tektomancer-server/Cargo.toml:52`) | Validates server responses against the served JSON Schemas in tests; brings in MIT-0 and Zlib transitive licenses (`deny.toml:4`) |
+| `sha2` 0.11 (locked 0.11.1, MIT OR Apache-2.0; `crates/tektomancer-server/Cargo.toml:53`) | SHA-256 of the large and image bodies in the contract-kit tests (`crates/tektomancer-server/tests/contract_kit.rs`); adds `digest` 0.11.3, `block-buffer` 0.12.1, `crypto-common` 0.2.2, `hybrid-array` 0.4.15, `const-oid` 0.10.2 and `typenum` 1.20.1 to the lockfile, all MIT OR Apache-2.0 |
+| `http-body-util` 0.1 (locked 0.1.5, MIT; `crates/tektomancer-server/Cargo.toml:51`, `Cargo.toml:98`) | Reads response bodies in router tests |
+| `tower` 0.5 `util` (locked 0.5.3, MIT; `crates/tektomancer-server/Cargo.toml:54`, `Cargo.toml:102`) | `oneshot` router calls in tests |
+| `tokio` `macros`, `rt-multi-thread` (`Cargo.toml`) | Async test runtime of the root tests; `tektomancer-server` tests use the crate's own `tokio` |
 | `axum` 0.8 (`Cargo.toml:96`) | Root workspace tests drive the server router (`tests/e2e_village.rs`) |
-| `blake3`, `serde_json`, `rayon` | Golden digests and fixtures (`blake3` in the dev sections of most crates and the root; `serde_json` in `arda-gen`, `arda-ids`, `arda-names`; `rayon` in `arda-tactical`) |
-| Workspace crates as dev-deps | `arda-core` (`arda-blocks`), `arda-scene` and `arda-tactical` (`arda-midzoom`); root package pulls `arda`, `arda-core`, `arda-midzoom`, `arda-people`, `arda-refine`, `arda-server`, `arda-settle` (`Cargo.toml`) |
+| `blake3`, `serde_json`, `rayon` | Golden digests and fixtures (`blake3` in the dev sections of most crates and the root; `serde_json` in `tektomancer-gen`, `tektomancer-ids`, `tektomancer-names`; `rayon` in `tektomancer-tactical`) |
+| Workspace crates as dev-deps | `tektomancer-core` (`tektomancer-blocks`), `tektomancer-scene` and `tektomancer-tactical` (`tektomancer-midzoom`); root package pulls `tektomancer`, `tektomancer-core`, `tektomancer-midzoom`, `tektomancer-people`, `tektomancer-refine`, `tektomancer-server`, `tektomancer-settle` (`Cargo.toml`) |
 
 ### Toolchain and policy
 
@@ -110,7 +110,7 @@ These selection reasons come from the August 2026 stack decisions and are not re
 | GitHub Actions | Every action is pinned to a full commit SHA: `actions/checkout` v4.4.0 in CI (`.github/workflows/ci.yml:12`) and v7.0.1 in the release workflow (`.github/workflows/release.yml:31`), `dtolnay/rust-toolchain`, `actions/setup-node` v7.1.0 with Node 26 for the `viewer` job (`.github/workflows/ci.yml:53`), `actions/upload-artifact` v7.0.2 and `actions/download-artifact` v8.0.2 (`.github/workflows/release.yml:89`, `.github/workflows/release.yml:110`), `docker/setup-qemu-action` v4.4.0, `docker/setup-buildx-action` v4.4.1, `docker/metadata-action` v6.2.0, `docker/login-action` v4.6.0, `docker/build-push-action` v7.4.0 (`.github/workflows/release.yml:108`-`.github/workflows/release.yml:146`) |
 | Container build | Builder `rust:1.98.1-bookworm` with `RUSTUP_TOOLCHAIN` pinned to 1.98.1 because `rust-toolchain.toml` says `stable`; runtime `debian:bookworm-slim` pinned by digest (`Dockerfile:15`, `Dockerfile:16`, `Dockerfile:24`) |
 | Shell tooling | Bash scripts `tools/release.sh`, `tools/release-gates.sh`, `tools/package-release.sh`, `tools/smoke-binaries.sh`, `tools/docker-smoke.sh` and POSIX `sh` `tools/docker-entrypoint.sh`; no package manager, standard Unix tools only (`tools/release.sh:1`) |
-| Python 3 standard library | Offline table generators `tools/generate_water_forcing_tables.py` (writes forcing tables consumed by `crates/arda-gen/src/hydrology/forcing_tables.rs`) and `tools/generate_spectral_tables.py` (writes `crates/arda-gen/src/spectral_tables.rs`, `tools/generate_spectral_tables.py:6`); never run by a build |
+| Python 3 standard library | Offline table generators `tools/generate_water_forcing_tables.py` (writes forcing tables consumed by `crates/tektomancer-gen/src/hydrology/forcing_tables.rs`) and `tools/generate_spectral_tables.py` (writes `crates/tektomancer-gen/src/spectral_tables.rs`, `tools/generate_spectral_tables.py:6`); never run by a build |
 
 ### License policy (`deny.toml`)
 
@@ -125,7 +125,7 @@ These selection reasons come from the August 2026 stack decisions and are not re
 
 ### Viewer (`apps/viewer/package.json`)
 
-Private package `arda-viewer` 0.8.1, Apache-2.0, ES modules (`apps/viewer/package.json:2`-`apps/viewer/package.json:7`). Locked versions from `apps/viewer/package-lock.json`.
+Private package `tektomancer-viewer` 0.8.1, Apache-2.0, ES modules (`apps/viewer/package.json:2`-`apps/viewer/package.json:7`). Locked versions from `apps/viewer/package-lock.json`.
 
 | Package | Declared | Locked | License | Role |
 |---|---|---|---|---|
@@ -147,7 +147,7 @@ Private package `arda-viewer` 0.8.1, Apache-2.0, ES modules (`apps/viewer/packag
 | `@types/react` | ^19.3.0 | 19.3.0 | MIT | Types |
 | `@types/react-dom` | ^19.3.0 | 19.3.0 | MIT | Types |
 
-The viewer imports the `ts-rs` bindings from `bindings/ts/arda` through the `@arda` alias (`apps/viewer/vite.config.ts:8`). `deny.toml` covers Rust only; npm packages are covered by the policy below.
+The viewer imports the `ts-rs` bindings from `bindings/ts/tektomancer` through the `@tektomancer` alias (`apps/viewer/vite.config.ts:8`). `deny.toml` covers Rust only; npm packages are covered by the policy below.
 
 ### npm license policy (`apps/viewer`)
 
@@ -170,11 +170,11 @@ No `package.json` and no npm dependencies: the scripts declare Node 26 with the 
 
 ### Contract kit (`contract-kit/`)
 
-No `package.json` and no npm dependencies: the replay checker declares Node 22 or later with the standard library only (`contract-kit/check.mjs:4`) and imports only `node:` modules (`contract-kit/check.mjs:12`-`contract-kit/check.mjs:16`). Its tests run against a local stub server (`contract-kit/test/check.test.mjs:1`). The Rust side of the same cases is `crates/arda-server/tests/contract_kit.rs`, which uses the dev-only `sha2` above.
+No `package.json` and no npm dependencies: the replay checker declares Node 22 or later with the standard library only (`contract-kit/check.mjs:4`) and imports only `node:` modules (`contract-kit/check.mjs:12`-`contract-kit/check.mjs:16`). Its tests run against a local stub server (`contract-kit/test/check.test.mjs:1`). The Rust side of the same cases is `crates/tektomancer-server/tests/contract_kit.rs`, which uses the dev-only `sha2` above.
 
 ## External services
 
-No database, broker or remote API is connected from `crates/*/src/`; the Rust runtime reads and writes only the local filesystem and serves HTTP itself (`crates/arda-server/src/main.rs:91`).
+No database, broker or remote API is connected from `crates/*/src/`; the Rust runtime reads and writes only the local filesystem and serves HTTP itself (`crates/tektomancer-server/src/main.rs:91`).
 
 | Service | Caller | Connection setup | Config source |
 |---|---|---|---|
@@ -186,7 +186,7 @@ Submission is gated: `--dry-run` contacts nothing and `--yes` is required to sub
 
 ## Forcing data provenance
 
-The checked-in forcing tables use five observed monthly profiles as procedural climate analogs. The offline generator preserves their reported rounding, apportions rainfall with exact integer totals, and supplies temperature anomalies and astronomical daylength; builds and generation never fetch these sources (`tools/generate_water_forcing_tables.py`, `crates/arda-gen/src/hydrology/forcing.rs`). Carried forward from the previous chapter; not re-verified against the source pages.
+The checked-in forcing tables use five observed monthly profiles as procedural climate analogs. The offline generator preserves their reported rounding, apportions rainfall with exact integer totals, and supplies temperature anomalies and astronomical daylength; builds and generation never fetch these sources (`tools/generate_water_forcing_tables.py`, `crates/tektomancer-gen/src/hydrology/forcing.rs`). Carried forward from the previous chapter; not re-verified against the source pages.
 
 | Profile | Source and period | Input limitation retained |
 |---|---|---|
@@ -196,4 +196,4 @@ The checked-in forcing tables use five observed monthly profiles as procedural c
 | Ottawa | [ECCC, 1991–2020](https://climate.weather.gc.ca/climate_normals/results_1991_2020_e.html?climate_id=6105976&dispBack=0&lstProvince=ON&searchType=stnProv) | Total monthly precipitation is used; runtime snow storage is not modeled. |
 | Yellowknife Hydro | [ECCC, 1971–2000, climate ID 2204200](https://climate.weather.gc.ca/climate_normals/results_e.html?climate_id=2204200) | Older class-C normals with poorer coverage; a dry-cold analog, not current weather. |
 
-The evaporation expression follows Hamon 1961 as used in [USGS Open-File Report 2025-1021, equations 4–5](https://pubs.usgs.gov/publication/ofr20251021/full), which treats it as a lower estimate beside a radiation method. The integer table values are in `crates/arda-gen/src/hydrology/forcing_tables.rs`.
+The evaporation expression follows Hamon 1961 as used in [USGS Open-File Report 2025-1021, equations 4–5](https://pubs.usgs.gov/publication/ofr20251021/full), which treats it as a lower estimate beside a radiation method. The integer table values are in `crates/tektomancer-gen/src/hydrology/forcing_tables.rs`.

@@ -1,8 +1,8 @@
-# Arda viewer
+# Tektomancer viewer
 
-A small developer viewer for the `arda-server` v1 HTTP API
-([`crates/arda-server/API.md`](../../crates/arda-server/API.md)). It's a demo, a
-verification tool, and a reference for how a game client should consume Arda.
+A small developer viewer for the `tekto-server` v1 HTTP API
+([`crates/tektomancer-server/API.md`](../../crates/tektomancer-server/API.md)). It's a demo, a
+verification tool, and a reference for how a game client should consume Tektomancer.
 
 - **World**: pan/zoom slippy map of `/v1/tiles/overview/{z}/{x}/{y}.webp` (lossless WebP, Leaflet, flat CRS).
   Hovering shows the global cell, area, local cell and position in km. Clicking
@@ -15,7 +15,7 @@ verification tool, and a reference for how a game client should consume Arda.
   `CRS.Simple` map in square units, falling back to the PNG when a tile fails (or on
   request). It has a browser-side 5-ft grid, a square readout (A1 labels, feet), and a
   square inspector (ground, elevation, water depth and the walls on the square's edges).
-  A debug corner shows the latest image's `ETag` and `X-Arda-Cache` with hit/miss counts.
+  A debug corner shows the latest image's `ETag` and `X-Tektomancer-Cache` with hit/miss counts.
 - **Cell**: `/v1/tactical/cell/{gx}/{gy}` for a typed or clicked cell (World inspector:
   "Open tactical map here"). The world-derived Block (layout, format-2 rules, origin,
   scene) is drawn from the cell's own seamless WebP tiles
@@ -40,9 +40,9 @@ Needs Node 22+ (the repo uses Node 26 through mise) and a running server.
 
 ```sh
 # from the repository root: build and start a server
-cargo build --release -p arda-server -p arda-cli
-target/release/arda generate --seed 42 --micro --terrain fine --out out/micro42   # once
-target/release/arda-server --world out/micro42 --port 8787
+cargo build --release -p tektomancer-server -p tektomancer-cli
+target/release/tekto generate --seed 42 --micro --terrain fine --out out/micro42   # once
+target/release/tekto-server --world out/micro42 --port 8787
 
 # in another shell
 cd apps/viewer
@@ -54,7 +54,7 @@ The API base URL defaults to `http://localhost:8787`. To change it:
 
 - edit the **API** field in the top bar (the choice is saved in `localStorage`),
 - open `http://localhost:5173/?api=http://localhost:8790`, or
-- set `VITE_ARDA_API=http://localhost:8790` when you run `npm run dev` or `npm run build`.
+- set `VITE_TEKTOMANCER_API=http://localhost:8790` when you run `npm run dev` or `npm run build`.
 
 The server's CORS policy allows any `localhost` or `127.0.0.1` origin, so the dev server
 talks to it directly. Views can be deep-linked: `#/world`, `#/area?ax=1&ay=2`, `#/tactical`,
@@ -71,11 +71,11 @@ talks to it directly. Views can be deep-linked: `#/world`, `#/area?ax=1&ay=2`, `
 | `npm test` | Vitest unit tests (API client, ARDACOLS parser, coordinates, formatting), then `node --test scripts/` for the licence checker |
 | `npm run licences` | Check `package-lock.json` against `licence-policy.json` (runtime vs build-time allow-lists) |
 
-## Using Arda from TypeScript
+## Using Tektomancer from TypeScript
 
-The types come from the ts-rs bindings at `bindings/ts/arda/`, imported through the `@arda`
+The types come from the ts-rs bindings at `bindings/ts/tektomancer/`, imported through the `@tektomancer`
 alias (`tsconfig.app.json` `paths`, `vite.config.ts` `resolve.alias`). Don't copy them.
-Regenerate them from Rust with `ARDA_BLESS_BINDINGS=1 cargo test -p arda-server bindings`.
+Regenerate them from Rust with `TEKTOMANCER_BLESS_BINDINGS=1 cargo test -p tektomancer-server bindings`.
 
 `src/api/client.ts` is the reference client:
 
@@ -91,9 +91,9 @@ Regenerate them from Rust with `ARDA_BLESS_BINDINGS=1 cargo test -p arda-server 
 `src/geo/coords.ts` holds the coordinate conversions: pyramid pixels to cells, cells to
 areas and metres, slippy tiles, and tactical squares.
 
-The tactical types all come from the `@arda` bindings; `src/api/tactical.ts` only checks
+The tactical types all come from the `@tektomancer` bindings; `src/api/tactical.ts` only checks
 response shapes and holds square/wall helpers. The rules sidecar is `unknown` in the
-bindings (arda-scene `RulesSidecar`), so `parseRules` validates it before use.
+bindings (tektomancer-scene `RulesSidecar`), so `parseRules` validates it before use.
 `src/geo/tacticalTiles.ts` holds the pyramid geometry (levels, tile grid, zoom to
 pixels per square).
 

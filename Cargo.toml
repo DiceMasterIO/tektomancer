@@ -6,30 +6,30 @@ resolver = "2"
 version = "1.2.0"
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/DiceMasterIO/arda"
+repository = "https://github.com/DiceMasterIO/tektomancer"
 
 [workspace.dependencies]
-arda-core = { path = "crates/arda-core", version = "1.2.0" }
-arda-gen = { path = "crates/arda-gen", version = "1.2.0" }
-arda-render = { path = "crates/arda-render", version = "1.2.0" }
-arda = { path = "crates/arda", version = "1.2.0" }
-arda-tactical = { path = "crates/arda-tactical", version = "1.2.0" }
-arda-art-import = { path = "crates/arda-art-import", version = "1.2.0" }
-arda-ids = { path = "crates/arda-ids", version = "1.2.0" }
-arda-npc = { path = "crates/arda-npc", version = "1.2.0" }
-arda-scene = { path = "crates/arda-scene", version = "1.2.0" }
-arda-refine = { path = "crates/arda-refine", version = "1.2.0" }
-arda-ways = { path = "crates/arda-ways", version = "1.2.0" }
-arda-fields = { path = "crates/arda-fields", version = "1.2.0" }
-arda-town = { path = "crates/arda-town", version = "1.2.0" }
-arda-blocks = { path = "crates/arda-blocks", version = "1.2.0" }
-arda-names = { path = "crates/arda-names", version = "1.2.0" }
-arda-settle = { path = "crates/arda-settle", version = "1.2.0" }
-arda-society = { path = "crates/arda-society", version = "1.2.0" }
-arda-people = { path = "crates/arda-people", version = "1.2.0" }
-arda-midzoom = { path = "crates/arda-midzoom", version = "1.2.0" }
-arda-wfc = { path = "crates/arda-wfc", version = "1.2.0" }
-arda-dungeon = { path = "crates/arda-dungeon", version = "1.2.0" }
+tektomancer-core = { path = "crates/tektomancer-core", version = "1.2.0" }
+tektomancer-gen = { path = "crates/tektomancer-gen", version = "1.2.0" }
+tektomancer-render = { path = "crates/tektomancer-render", version = "1.2.0" }
+tektomancer = { path = "crates/tektomancer", version = "1.2.0" }
+tektomancer-tactical = { path = "crates/tektomancer-tactical", version = "1.2.0" }
+tektomancer-art-import = { path = "crates/tektomancer-art-import", version = "1.2.0" }
+tektomancer-ids = { path = "crates/tektomancer-ids", version = "1.2.0" }
+tektomancer-npc = { path = "crates/tektomancer-npc", version = "1.2.0" }
+tektomancer-scene = { path = "crates/tektomancer-scene", version = "1.2.0" }
+tektomancer-refine = { path = "crates/tektomancer-refine", version = "1.2.0" }
+tektomancer-ways = { path = "crates/tektomancer-ways", version = "1.2.0" }
+tektomancer-fields = { path = "crates/tektomancer-fields", version = "1.2.0" }
+tektomancer-town = { path = "crates/tektomancer-town", version = "1.2.0" }
+tektomancer-blocks = { path = "crates/tektomancer-blocks", version = "1.2.0" }
+tektomancer-names = { path = "crates/tektomancer-names", version = "1.2.0" }
+tektomancer-settle = { path = "crates/tektomancer-settle", version = "1.2.0" }
+tektomancer-society = { path = "crates/tektomancer-society", version = "1.2.0" }
+tektomancer-people = { path = "crates/tektomancer-people", version = "1.2.0" }
+tektomancer-midzoom = { path = "crates/tektomancer-midzoom", version = "1.2.0" }
+tektomancer-wfc = { path = "crates/tektomancer-wfc", version = "1.2.0" }
+tektomancer-dungeon = { path = "crates/tektomancer-dungeon", version = "1.2.0" }
 ab_glyph = "0.2"
 zstd = "0.13"
 png = "0.17"
@@ -79,7 +79,7 @@ codegen-units = 1
 # Workspace-level golden-world gate (`06-testing.md`). The root package exists
 # only to host it, so it has no library or binary of its own.
 [package]
-name = "arda-workspace-tests"
+name = "tektomancer-workspace-tests"
 autotests = false
 version.workspace = true
 edition.workspace = true
@@ -90,13 +90,13 @@ publish = false
 path = "tests/empty_lib.rs"
 
 [dev-dependencies]
-arda = { workspace = true }
-arda-core = { workspace = true }
-arda-midzoom = { workspace = true }
-arda-people = { workspace = true }
-arda-refine = { workspace = true }
-arda-server = { path = "crates/arda-server" }
-arda-settle = { workspace = true }
+tektomancer = { workspace = true }
+tektomancer-core = { workspace = true }
+tektomancer-midzoom = { workspace = true }
+tektomancer-people = { workspace = true }
+tektomancer-refine = { workspace = true }
+tektomancer-server = { path = "crates/tektomancer-server" }
+tektomancer-settle = { workspace = true }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 blake3 = { workspace = true }
 http-body-util = "0.1"

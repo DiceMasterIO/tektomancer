@@ -1,4 +1,4 @@
-import type { CellSample } from "@arda";
+import type { CellSample } from "@tektomancer";
 import { DataRow } from "../components/DataRow.tsx";
 import { describeCell } from "../format.ts";
 import { cellHash } from "../geo/cellWalk.ts";

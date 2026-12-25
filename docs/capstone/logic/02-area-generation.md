@@ -90,8 +90,8 @@ delta to the initial physical bed. At absolute 100 m cell coordinates `(x,y)`,
 10×value_noise(seed⊕detail_salt,x,y,40)`. The two lattice spacings are 8 and
 4 km, not their dominant wavelengths; the raw magnitude is at most 1,081,344 mm.
 The same fixed seed and absolute coordinates are used from any area. Source:
-[surface.rs:50](../../../crates/arda-gen/src/continent/surface.rs:50),
-[structural_relief.rs:23](../../../crates/arda-gen/src/continent/structural_relief.rs:23).
+[surface.rs:50](../../../crates/tektomancer-gen/src/continent/surface.rs:50),
+[structural_relief.rs:23](../../../crates/tektomancer-gen/src/continent/structural_relief.rs:23).
 
 Compute a nearby coarse range across the center and eight samples at offsets
 `(±50,0)`, `(0,±50)` and `(±35,±35)` fine cells, approximately 5 km away. Its
@@ -101,9 +101,9 @@ i32. When the previous initial height or the center coarse height is nonpositive
 leave that initial height unchanged. Positive land can cross zero; the later
 shared physical ocean/annual-water solve classifies the resulting bed, with no
 shoreline clamp. The unperturbed coarse field still drives uplift. Source:
-[structural_relief.rs:53](../../../crates/arda-gen/src/continent/structural_relief.rs:53),
-[structural_relief.rs:66](../../../crates/arda-gen/src/continent/structural_relief.rs:66),
-[prepare.rs:40](../../../crates/arda-gen/src/area/prepare.rs:40).
+[structural_relief.rs:53](../../../crates/tektomancer-gen/src/continent/structural_relief.rs:53),
+[structural_relief.rs:66](../../../crates/tektomancer-gen/src/continent/structural_relief.rs:66),
+[prepare.rs:40](../../../crates/tektomancer-gen/src/area/prepare.rs:40).
 
 `refine_height` and the structural rule compute this initial sample. Shared preparation
 reuses its existing dense coarse/uplift field for gate samples inside the modeled
@@ -114,9 +114,9 @@ evolution then runs 160 iterations. Declared terrain work is
 modeled fine-cell count; the default whole-generation admission is
 4,685,132,212,727 units under the unchanged 2^48 default cap. Terrain memory
 remains 53N owned bytes plus headers. Sources:
-[erode.rs:165](../../../crates/arda-gen/src/continent/erode.rs:165),
-[evolution.rs:21](../../../crates/arda-gen/src/area/evolution.rs:21),
-[evolution.rs:116](../../../crates/arda-gen/src/area/evolution.rs:116),
+[erode.rs:165](../../../crates/tektomancer-gen/src/continent/erode.rs:165),
+[evolution.rs:21](../../../crates/tektomancer-gen/src/area/evolution.rs:21),
+[evolution.rs:116](../../../crates/tektomancer-gen/src/area/evolution.rs:116),
 [admission receipt](../features/2026-09-23-terrain-corrections/EXPERIMENTS.md#integer-regional-relief-probe).
 
 Published areas come from **shared physical evolution and preparation → one shared annual
@@ -124,7 +124,7 @@ water solve → immutable area composition**. An exported area has 512 × 512
 cells of 100 m; its final water cannot be generated for one tile alone. This section is the current behavior. Earlier prescriptions and dated
 observations below remain historical/deferred, and do not override these Steps
 or Invariants. Golden and physical-water checks for the installed correction
-are recorded in [testing](../06-testing.md); reference-quality visual acceptance remains open. The three old visual findings were re-measured on recipes 7 and 8 on 2026-10-13 (`crates/arda/examples/terrain_findings`; see `changelog.d/2026-10-13-terrain-recheck.md`): parallel-ravine lattices, angular coasts and rectangular regional basins are absent, with the 100 m raster stair as the stated limit; near-straight 10 km river reaches that lean to the axes remain a measured, unexplained signal (OI-03).
+are recorded in [testing](../06-testing.md); reference-quality visual acceptance remains open. The three old visual findings were re-measured on recipes 7 and 8 on 2026-10-13 (`crates/tektomancer/examples/terrain_findings`; see `changelog.d/2026-10-13-terrain-recheck.md`): parallel-ravine lattices, angular coasts and rectangular regional basins are absent, with the 100 m raster stair as the stated limit; near-straight 10 km river reaches that lean to the axes remain a measured, unexplained signal (OI-03).
 
 ## Trigger & preconditions
 
@@ -134,10 +134,10 @@ must be prepared before the shared solve; all shared stages must finish before
 final areas are composed. The world orchestrator uses `SharedTerrain::build`,
 `prepare_area_terrain`, `shared_solve::solve` and `area_output::compose_recipe`.
 Source:
-[orchestrator.rs:272](../../../crates/arda-gen/src/orchestrator.rs:272).
+[orchestrator.rs:272](../../../crates/tektomancer-gen/src/orchestrator.rs:272).
 
 Canonical preparation consumes coarse relief, rainfall and a temperature
-reference (`crates/arda-gen/src/area/prepare.rs`). The 1 km stage retains
+reference (`crates/tektomancer-gen/src/area/prepare.rs`). The 1 km stage retains
 hillslope creep only; stream-power incision belongs to the shared 100 m
 evolution.
 
@@ -155,8 +155,8 @@ evolution.
    structural rule above may move initially positive land below zero.
    Neighboring samples naming the same absolute cell agree, rather
    than forcing every pair of adjacent cell centers to have equal heights.
-   Source: [prepared_domain.rs:42](../../../crates/arda-gen/src/hydrology/prepared_domain.rs:42),
-   [terrain_interpolation.rs:31](../../../crates/arda-gen/src/terrain_interpolation.rs:31).
+   Source: [prepared_domain.rs:42](../../../crates/tektomancer-gen/src/hydrology/prepared_domain.rs:42),
+   [terrain_interpolation.rs:31](../../../crates/tektomancer-gen/src/terrain_interpolation.rs:31).
 2. **Evolve the physical bed, then freeze it.** The 160-step shared erosion loop
    fixes only the true modeled outer rim. Uplift, catchments, creep and collapse
    cross every publication boundary without a taper. Uplift is driven by coarse
@@ -176,9 +176,9 @@ evolution.
    before the annual water solve. Save physical signed-mm
    height, canonical annual rainfall and the unclamped lapse-removed temperature
    reference. No filled routing elevations are written as physical terrain.
-   Source: [evolution.rs](../../../crates/arda-gen/src/area/evolution.rs),
-   [mfd.rs:1](../../../crates/arda-gen/src/area/mfd.rs:1),
-   [prepare.rs:45](../../../crates/arda-gen/src/area/prepare.rs:45).
+   Source: [evolution.rs](../../../crates/tektomancer-gen/src/area/evolution.rs),
+   [mfd.rs:1](../../../crates/tektomancer-gen/src/area/mfd.rs:1),
+   [prepare.rs:45](../../../crates/tektomancer-gen/src/area/prepare.rs:45).
 3. **Resolve one fine marine mask and physical routing authority.** Flood D8
    connectivity through nonpositive cells from the modeled outer rim. A
    disconnected negative bed remains nonmarine. Physical receivers descend in
@@ -188,10 +188,10 @@ evolution.
    minimum-spanning tree and nested basin hierarchy; zero-height join intervals
    do not invent storage. Neither area rims nor corners close an otherwise
    connected basin. Source:
-   [ocean.rs:96](../../../crates/arda-gen/src/hydrology/ocean.rs:96),
-   [routing.rs:140](../../../crates/arda-gen/src/hydrology/routing.rs:140),
-   [routing.rs:486](../../../crates/arda-gen/src/hydrology/routing.rs:486),
-   [shared_solve.rs:368](../../../crates/arda-gen/src/orchestrator/shared_solve.rs:368).
+   [ocean.rs:96](../../../crates/tektomancer-gen/src/hydrology/ocean.rs:96),
+   [routing.rs:140](../../../crates/tektomancer-gen/src/hydrology/routing.rs:140),
+   [routing.rs:486](../../../crates/tektomancer-gen/src/hydrology/routing.rs:486),
+   [shared_solve.rs:368](../../../crates/tektomancer-gen/src/orchestrator/shared_solve.rs:368).
 4. **Select a representative annual water extent.** Finalize temperature from
    the prepared reference using signed physical elevation on nonmarine cells
    and sea-level lapse on marine cells. Let `P` be a cell's annual precipitation
@@ -206,9 +206,9 @@ evolution.
    support-cost model, not elapsed reservoir filling, seasonal storage,
    groundwater exchange or a snow-state simulation. Geometric volume follows
    from physical bed and representative surface separately. Source:
-   [temperature.rs:51](../../../crates/arda-gen/src/area/temperature.rs:51),
-   [annual_aggregation.rs:52](../../../crates/arda-gen/src/hydrology/annual_aggregation.rs:52),
-   [annual.rs:537](../../../crates/arda-gen/src/hydrology/annual.rs:537).
+   [temperature.rs:51](../../../crates/tektomancer-gen/src/area/temperature.rs:51),
+   [annual_aggregation.rs:52](../../../crates/tektomancer-gen/src/hydrology/annual_aggregation.rs:52),
+   [annual.rs:537](../../../crates/tektomancer-gen/src/hydrology/annual.rs:537).
 5. **Apply explicit flat-band and integer-surface rules.** Select the dry,
    partially supported, fully paid or spill case using the Branches rules below.
 6. **Derive actual flows and channel metrics.** Normalize final signed leaf
@@ -226,10 +226,10 @@ evolution.
    for height-above-river follows the shortest directed route, stops at standing
    water/exterior (recipe 9 measures to the standing water itself: lake
    surface or sea level), and resolves ties canonically. Source:
-   [annual_transfers.rs:103](../../../crates/arda-gen/src/hydrology/annual_transfers.rs:103),
-   [stages.rs:219](../../../crates/arda-gen/src/hydrology/fine_flow/stages.rs:219),
-   [flow_metrics.rs:564](../../../crates/arda-gen/src/hydrology/flow_metrics.rs:564),
-   [extraction.rs:178](../../../crates/arda-gen/src/hydrology/extraction.rs:178).
+   [annual_transfers.rs:103](../../../crates/tektomancer-gen/src/hydrology/annual_transfers.rs:103),
+   [stages.rs:219](../../../crates/tektomancer-gen/src/hydrology/fine_flow/stages.rs:219),
+   [flow_metrics.rs:564](../../../crates/tektomancer-gen/src/hydrology/flow_metrics.rs:564),
+   [extraction.rs:178](../../../crates/tektomancer-gen/src/hydrology/extraction.rs:178).
 7. **Compose immutable final areas and explain cross-area water.** Global
    Basin/Reach/Catchment/Junction identities and actual adjacent-cell crossing
    records survive local fragmentation. Index channel widths and endpoint joins
@@ -243,10 +243,10 @@ evolution.
    sets cover to bare on water and grass/marsh on land; the ground-material
    pass (§Ground material) then derives moisture, canopy and the final land
    cover for legacy terrain and fine recipe ≥ 4. Source:
-   [final_index.rs:140](../../../crates/arda-gen/src/hydrology/final_index.rs:140),
-   [hydrology.rs:214](../../../crates/arda-core/src/hydrology.rs:214),
-   [area_output.rs:316](../../../crates/arda-gen/src/hydrology/area_output.rs:316),
-   [shared_compose.rs:118](../../../crates/arda-gen/src/area/shared_compose.rs:118).
+   [final_index.rs:140](../../../crates/tektomancer-gen/src/hydrology/final_index.rs:140),
+   [hydrology.rs:214](../../../crates/tektomancer-core/src/hydrology.rs:214),
+   [area_output.rs:316](../../../crates/tektomancer-gen/src/hydrology/area_output.rs:316),
+   [shared_compose.rs:118](../../../crates/tektomancer-gen/src/area/shared_compose.rs:118).
 
 ## Branches
 
@@ -261,17 +261,17 @@ additional loss can reach its spill. A joining band with zero positive
 depth does not fuse disconnected children into one actual lake identity.
 There is no public 300-cell/4 m lake filter. Exact marginal shares are
 assigned deterministically and debited once at immutable leaf terminals.
-Source: [annual.rs:578](../../../crates/arda-gen/src/hydrology/annual.rs:578),
-[annual.rs:714](../../../crates/arda-gen/src/hydrology/annual.rs:714),
-[fine_flow.rs:511](../../../crates/arda-gen/src/hydrology/fine_flow.rs:511).
+Source: [annual.rs:578](../../../crates/tektomancer-gen/src/hydrology/annual.rs:578),
+[annual.rs:714](../../../crates/tektomancer-gen/src/hydrology/annual.rs:714),
+[fine_flow.rs:511](../../../crates/tektomancer-gen/src/hydrology/fine_flow.rs:511).
 
 ## Unhappy paths
 
 On topology, forcing, arithmetic, resource or I/O error, the batch fails with the original typed
 cause and leaves an unloadable partial directory. A clean rerun is required;
 panic-only failure and independent tile resume are not the public contract.
-Source: [final_writes.rs:194](../../../crates/arda-gen/src/orchestrator/final_writes.rs:194),
-[publication.rs:118](../../../crates/arda-gen/src/orchestrator/publication.rs:118).
+Source: [final_writes.rs:194](../../../crates/tektomancer-gen/src/orchestrator/final_writes.rs:194),
+[publication.rs:118](../../../crates/tektomancer-gen/src/orchestrator/publication.rs:118).
 
 The same whole-batch limits described in the current continent chapter apply:
 16 GiB owned payload, 256 GiB spatial/combined scratch, explicit leaf/band/record/
@@ -286,8 +286,8 @@ cells/objects with copies of relevant authoritative global water records.
 Complete area/global/continent outputs and required flushes precede closing
 scratch handles and publishing the manifest last. Current batch execution is
 sequential for preparation and area composition.
-Source: [final_writes.rs:194](../../../crates/arda-gen/src/orchestrator/final_writes.rs:194),
-[publication.rs:118](../../../crates/arda-gen/src/orchestrator/publication.rs:118).
+Source: [final_writes.rs:194](../../../crates/tektomancer-gen/src/orchestrator/final_writes.rs:194),
+[publication.rs:118](../../../crates/tektomancer-gen/src/orchestrator/publication.rs:118).
 
 ## Invariants
 
@@ -320,8 +320,8 @@ global hydrology records. Step 7's immutable composition supplies these fields;
 shared IDs/crossings and exact source/flux accounts remain authoritative beyond
 the local tile. Publication is a whole-world outcome, not an independent area
 resume point. Source:
-[shared_compose.rs:118](../../../crates/arda-gen/src/area/shared_compose.rs:118),
-[area_output.rs:316](../../../crates/arda-gen/src/hydrology/area_output.rs:316).
+[shared_compose.rs:118](../../../crates/tektomancer-gen/src/area/shared_compose.rs:118),
+[area_output.rs:316](../../../crates/tektomancer-gen/src/hydrology/area_output.rs:316).
 
 ## Fine recipe-5 to recipe-9 formation
 
@@ -333,8 +333,8 @@ is recipe 5 plus every v0.2 rule below. Recipe 7 is recipe 6 plus climate
 (§climate runoff, §world-water arid basins). Recipe 8 is recipe 7 plus
 alluvial valley floors (§plains); it is opt-in. Recipe 9 is recipe 7 plus the
 2026-10 review corrections (§recipe 9); it is the default.
-Source: [formation/](../../../crates/arda-gen/src/formation/mod.rs),
-[fine_formation.rs](../../../crates/arda-gen/src/orchestrator/fine_formation.rs).
+Source: [formation/](../../../crates/tektomancer-gen/src/formation/mod.rs),
+[fine_formation.rs](../../../crates/tektomancer-gen/src/orchestrator/fine_formation.rs).
 
 ### §fine-formation recipes
 
@@ -381,29 +381,29 @@ loading and rendering read it from there.
   but recorded `recipe_version: 5`, because recipe 6 did not yet exist as a
   number. Since only recipe 6 writes `terrain/shore.bin`, loading reads
   "recipe 5 and `terrain/shore.bin` present" as recipe 6
-  (`arda_core::read_manifest`), so rendering, `/v1/world` and everything
+  (`tektomancer_core::read_manifest`), so rendering, `/v1/world` and everything
   else recipe-dependent treat such a world as the recipe-6 world it is. The
   manifest on disk is left as written; a true recipe-5 world has no shore
   layer and stays recipe 5.
 
-Choosing a recipe: `arda generate --recipe <4|5|6|7|8|9>` (fine terrain is
-the CLI default; default recipe 9: `arda_core::FINE_TERRAIN_RECIPE_VERSION`,
-`FineRecipe::DEFAULT`); in code `arda::generate_from_fine_recipe` or
-`arda_gen::orchestrator::FineRecipe` (`Valleys` = 4, `FormationV5` = 5,
+Choosing a recipe: `tekto generate --recipe <4|5|6|7|8|9>` (fine terrain is
+the CLI default; default recipe 9: `tektomancer_core::FINE_TERRAIN_RECIPE_VERSION`,
+`FineRecipe::DEFAULT`); in code `tektomancer::generate_from_fine_recipe` or
+`tektomancer_gen::orchestrator::FineRecipe` (`Valleys` = 4, `FormationV5` = 5,
 `FormationV6` = 6, `Formation` = 7, `FormationV8` = 8, `FormationV9` = 9).
 `--recipe 7` reproduces the v0.4–v0.8 default worlds exactly, `--recipe 6`
 v0.2–v0.3 worlds. Manifests may name any recipe up to
-`arda_core::FINE_TERRAIN_LATEST_RECIPE_VERSION` (9). Unknown numbers are refused before any
+`tektomancer_core::FINE_TERRAIN_LATEST_RECIPE_VERSION` (9). Unknown numbers are refused before any
 output. The gate is `tests/golden_world.rs`: MICRO seed 42 with recipes 5
 and 6 must match the v0.1 and v0.2.0 terrain, area, hydrology and Atlas 4K
 overview hashes, and recipes 7, 8 and 9 their own first releases. The latitude band is
-`arda generate --latitude SOUTH,NORTH` (default 35,55); it only changes
+`tekto generate --latitude SOUTH,NORTH` (default 35,55); it only changes
 rainfall from recipe 7 on.
-Source: [formation/mod.rs](../../../crates/arda-gen/src/formation/mod.rs)
-(`Recipe`), [plains.rs](../../../crates/arda-gen/src/formation/plains.rs), [recipe5.rs](../../../crates/arda-gen/src/formation/recipe5.rs),
-[levels.rs](../../../crates/arda-gen/src/formation/levels.rs),
-[fine_delivery.rs](../../../crates/arda-gen/src/orchestrator/fine_delivery.rs),
-[manifest.rs](../../../crates/arda-core/src/formats/manifest.rs) (`effective_recipe`).
+Source: [formation/mod.rs](../../../crates/tektomancer-gen/src/formation/mod.rs)
+(`Recipe`), [plains.rs](../../../crates/tektomancer-gen/src/formation/plains.rs), [recipe5.rs](../../../crates/tektomancer-gen/src/formation/recipe5.rs),
+[levels.rs](../../../crates/tektomancer-gen/src/formation/levels.rs),
+[fine_delivery.rs](../../../crates/tektomancer-gen/src/orchestrator/fine_delivery.rs),
+[manifest.rs](../../../crates/tektomancer-core/src/formats/manifest.rs) (`effective_recipe`).
 
 ### §recipe 9
 
@@ -478,12 +478,12 @@ Recipe 9 keeps every recipe-7 stage and changes these rules (review
   its meaning, the steepest descent to one of the eight neighbours, now
   across the edge; the aspect is the downhill bearing of Horn's gradient
   over 3 × 3 cells to the whole degree, with `0` for flat ground only and
-  `360` for north (`arda_core::biome::aspect`); wetness is the topographic index
+  `360` for north (`tektomancer_core::biome::aspect`); wetness is the topographic index
   `28 + 15·log2 A + 16·(10 − log2 slope)` on continuous logarithms,
   smoothed over a 5 × 5 binomial kernel of land cells, and the ecology keeps
   it.
 - **Ecology** (§ground material, review 3.2-7, 3.2-8, 3.2-11, 3.4-2,
-  §4 item 6). The shared climate-to-biome rules (`arda_core::biome`) at the
+  §4 item 6). The shared climate-to-biome rules (`tektomancer_core::biome`) at the
   world's latitude (`orchestrator::ecology9`): tree growth follows the tree
   line (`-1 → +4 °C` at mid-latitudes), and both it and the snow line move
   colder by 0.4 °C per degree poleward of 45° (at most 10 °C), so boreal
@@ -514,11 +514,11 @@ cliff 58.6% → 27.2%, sand beach 5.3% → 7.6% (the rest is mostly rocky shore:
 80); 10 km river probes within 600 m of a straight chord 2.8% → 2.5%; generation
 47 s → 69 s. On seed 42 at 200 × 300 km: straight probes 2.3% → 2.1%, cliff
 13.9% → 7.7%, sand 28.0% → 30.4%.
-Source: [mod.rs](../../../crates/arda-gen/src/formation/mod.rs) (`Recipe::V9`),
-[grading.rs](../../../crates/arda-gen/src/formation/grading.rs),
-[level_noise.rs](../../../crates/arda-gen/src/formation/level_noise.rs),
-[physics.rs](../../../crates/arda-gen/src/hydrology/physics.rs),
-[budyko.rs](../../../crates/arda-gen/src/hydrology/budyko.rs).
+Source: [mod.rs](../../../crates/tektomancer-gen/src/formation/mod.rs) (`Recipe::V9`),
+[grading.rs](../../../crates/tektomancer-gen/src/formation/grading.rs),
+[level_noise.rs](../../../crates/tektomancer-gen/src/formation/level_noise.rs),
+[physics.rs](../../../crates/tektomancer-gen/src/hydrology/physics.rs),
+[budyko.rs](../../../crates/tektomancer-gen/src/hydrology/budyko.rs).
 
 ### §fine-formation levels
 
@@ -832,7 +832,7 @@ Water cells are **estuary** at a mouth of at least 20 km² when the open-sea sha
 
 **Island census.** Land components of the grid other than the largest are islands. Each takes its cause from what built it: **volcanic** (near a §margins cone), **delta** (at least half inside a delta fan), **barrier** (at least 30% barrier sand), otherwise **continental** (a drowned ridge or detached block).
 
-The classes (run-length rows), the islands and the §basin audit landforms are published as `terrain/shore.bin` (`arda_core::ShoreLayer`, BLAKE3-checked). It is staged beside the fine candidate and copied into the world with it. Worlds without the file (all earlier recipes) load unchanged.
+The classes (run-length rows), the islands and the §basin audit landforms are published as `terrain/shore.bin` (`tektomancer_core::ShoreLayer`, BLAKE3-checked). It is staged beside the fine candidate and copied into the world with it. Worlds without the file (all earlier recipes) load unchanged.
 
 ### §fine-formation glacial lakes
 
@@ -885,7 +885,7 @@ are shaped largest first.
 **Hydraulic geometry.** Bankfull width is `4 m × Q^0.5` and depth
 `0.3 m × Q^0.4`, with `Q` the mean discharge in m³/s. The braiding threshold is
 Leopold–Wolman, `S = 0.0125 × (4Q)^-0.44`, taking bankfull discharge as four
-times the mean. All three are integer (`arda_core::water`).
+times the mean. All three are integer (`tektomancer_core::water`).
 
 **Braids.** A reach of at least 20 km² braids where its slope over ±500 m
 exceeds the threshold but stays below 4%, and bed load is plentiful:
@@ -1047,7 +1047,7 @@ to its spill: a 1,278 km² fresh lake 480 m deep. At 35–55° recipe 7 fills
 and spills it too (`tests/arid_recipe7.rs`).
 
 **Publication.** Worlds formed in the run write `areas/<ax>_<ay>/water.bin`
-(`arda_core::formats::water`), with forms in the order of the area's rivers and
+(`tektomancer_core::formats::water`), with forms in the order of the area's rivers and
 lakes. Recipe 6 writes layout version 1; recipes 7 and 8 write version 2, which
 adds a saline flag per lake and the playa runs; recipe 9 writes version 3,
 which adds the formed thalweg of every river cell (the lowest fine-lattice node
@@ -1101,7 +1101,7 @@ recipe-4 vegetation palette.
 Physics overrides classify ice, rock and marsh before forest, scrub, bare or
 grass. These fields are persisted in the existing cell format. The
 evaporation demand (300 mm + 35 mm/°C), canopy limits and cover thresholds
-are the shared `arda_core::biome` constants; recipe 9 draws the ecology with
+are the shared `tektomancer_core::biome` constants; recipe 9 draws the ecology with
 the shared tree line, snow line and rock exposure at the world's latitude
 (§recipe 9, `orchestrator/ecology9.rs`), recipes 4–8 and legacy terrain keep
 the linear `-4 → +5 °C` canopy limit, ice above 3,000 m and rock beyond 38°
@@ -1113,7 +1113,7 @@ temperate, wet climates; the pass reads only saved climate, relief and drainage,
 so it is terrain-source independent (changelog.md, 2026-10-07 legacy ecology entry). Recipe 5 keeps this pass for
 moisture and wetness, but its Atlas land colour no longer uses the per-cell canopy
 classes (logic/04 §atlas-formed). Source:
-[fine_materials.rs](../../../crates/arda-gen/src/orchestrator/fine_materials.rs).
+[fine_materials.rs](../../../crates/tektomancer-gen/src/orchestrator/fine_materials.rs).
 
 ## Dimensions not in play
 
@@ -1124,8 +1124,8 @@ bridges/fords/ferries and trunk-corridor prescriptions below remain deferred.
 Tactical output retains
 sampled land blocks at stride 64 in both axes and the current 24-tile fill;
 it is not full tactical coverage or a completed asset expansion. Source:
-[fine_materials.rs](../../../crates/arda-gen/src/orchestrator/fine_materials.rs),
-[orchestrator.rs:222](../../../crates/arda-gen/src/orchestrator.rs:222).
+[fine_materials.rs](../../../crates/tektomancer-gen/src/orchestrator/fine_materials.rs),
+[orchestrator.rs:222](../../../crates/tektomancer-gen/src/orchestrator.rs:222).
 
 ## Retained earlier design and dated observations
 

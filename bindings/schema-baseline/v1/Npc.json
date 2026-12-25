@@ -401,7 +401,7 @@
       "type": "object"
     },
     "NpcId": {
-      "description": "An inhabitant's id: the `arda-ids` u64 as a decimal string.",
+      "description": "An inhabitant's id: the `tektomancer-ids` u64 as a decimal string.",
       "type": "string"
     },
     "Personality": {

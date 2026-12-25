@@ -1,0 +1,23 @@
+[package]
+name = "tektomancer-fields"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "Tactical land use around settlements for tektomancer: fields, hedgerows, farmsteads, mills and mines on the 5-ft grid"
+
+[dependencies]
+tektomancer-ids.workspace = true
+rayon.workspace = true
+tektomancer-scene.workspace = true
+tektomancer-tactical.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
+
+[lints]
+workspace = true

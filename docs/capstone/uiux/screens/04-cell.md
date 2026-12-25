@@ -65,7 +65,7 @@ Leaflet default pan/zoom animation only. The hand-off cross-fade is a user-drive
 
 ## Copy
 
-Endpoint-forward and explanatory in the not-yet state: "The server answered 501 … World-derived blocks will come from {planned_source}, which isn't wired into arda-server yet." (`apps/viewer/src/views/TacticalCellView.tsx:213-216`). Controls: "Load", "Preview demo block", "Back", "demo overlays", "world grade", "world hand-off", "cross-fade", "NPC tokens (N)" (`:103-106`, `:171`, `:239`, `:414`). Checkbox titles carry query parameters and goal numbers (`:94`; `apps/viewer/src/components/CellLookToggles.tsx:17`, `:28`).
+Endpoint-forward and explanatory in the not-yet state: "The server answered 501 … World-derived blocks will come from {planned_source}, which isn't wired into tektomancer-server yet." (`apps/viewer/src/views/TacticalCellView.tsx:213-216`). Controls: "Load", "Preview demo block", "Back", "demo overlays", "world grade", "world hand-off", "cross-fade", "NPC tokens (N)" (`:103-106`, `:171`, `:239`, `:414`). Checkbox titles carry query parameters and goal numbers (`:94`; `apps/viewer/src/components/CellLookToggles.tsx:17`, `:28`).
 
 ## Not in play
 

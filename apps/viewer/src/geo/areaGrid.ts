@@ -1,7 +1,7 @@
 // The World view's area boundaries, each labelled with its area address.
 
 import L from "leaflet";
-import type { WorldInfo } from "@arda";
+import type { WorldInfo } from "@tektomancer";
 import { areasHigh, areasWide, cellBoundsBasePx } from "./coords.ts";
 import { unitBounds } from "./leafletCrs.ts";
 

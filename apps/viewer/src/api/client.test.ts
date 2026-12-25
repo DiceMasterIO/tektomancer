@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { CONTRACT_VERSION } from "@arda";
-import { ApiRequestError, ArdaClient, ContractVersionError, DEFAULT_API_BASE, describeError, isNotAvailable, normaliseBase } from "./client.ts";
+import { CONTRACT_VERSION } from "@tektomancer";
+import { ApiRequestError, TektomancerClient, ContractVersionError, DEFAULT_API_BASE, describeError, isNotAvailable, normaliseBase } from "./client.ts";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -8,7 +8,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function clientWith(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   const fetchFn = vi.fn((url: string, init?: RequestInit) => Promise.resolve(handler(url, init)));
-  return { client: new ArdaClient("http://api.test:8787/", fetchFn), fetchFn };
+  return { client: new TektomancerClient("http://api.test:8787/", fetchFn), fetchFn };
 }
 
 describe("normaliseBase", () => {
@@ -21,8 +21,8 @@ describe("normaliseBase", () => {
   });
 });
 
-describe("ArdaClient URLs", () => {
-  const c = new ArdaClient("http://h:1/");
+describe("TektomancerClient URLs", () => {
+  const c = new TektomancerClient("http://h:1/");
   it("builds absolute paths", () => {
     expect(c.url("/v1/world")).toBe("http://h:1/v1/world");
     expect(c.url("v1/world")).toBe("http://h:1/v1/world");
@@ -45,7 +45,7 @@ describe("ArdaClient URLs", () => {
   });
 });
 
-describe("ArdaClient requests", () => {
+describe("TektomancerClient requests", () => {
   it("fetches a cell from the right path and checks the contract", async () => {
     const { client, fetchFn } = clientWith(() => jsonResponse({ contract_version: CONTRACT_VERSION, gx: 512, gy: 1036 }));
     const cell = await client.cell(512, 1036);
@@ -105,7 +105,7 @@ describe("ArdaClient requests", () => {
   });
 
   it("wraps transport failures as network errors", async () => {
-    const client = new ArdaClient("http://down.test", () => Promise.reject(new TypeError("Failed to fetch")));
+    const client = new TektomancerClient("http://down.test", () => Promise.reject(new TypeError("Failed to fetch")));
     const err = await client.world().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiRequestError);
     expect((err as ApiRequestError).code).toBe("network");
@@ -130,16 +130,16 @@ describe("ArdaClient requests", () => {
   });
 
   it("builds tactical tile and PNG URLs with options", () => {
-    const c = new ArdaClient("http://h:1");
+    const c = new TektomancerClient("http://h:1");
     expect(c.tacticalTileUrl("riverside", 3, 2, 1, { ppsq: 64 })).toBe("http://h:1/v1/tactical/layout/riverside/tiles/3/2/1.webp?ppsq=64");
     expect(c.tacticalTileTemplate("riverside", { ppsq: 96, grid: false })).toBe(
       "http://h:1/v1/tactical/layout/riverside/tiles/{z}/{x}/{y}.webp?ppsq=96&grid=0",
     );
   });
 
-  it("keeps ETag and X-Arda-Cache from image responses", async () => {
+  it("keeps ETag and X-Tektomancer-Cache from image responses", async () => {
     const { client } = clientWith(
-      () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { etag: '"abc"', "x-arda-cache": "hit", "content-type": "image/png" } }),
+      () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { etag: '"abc"', "x-tektomancer-cache": "hit", "content-type": "image/png" } }),
     );
     const img = await client.tacticalPng("riverside", { ppsq: 64 });
     expect(img.etag).toBe('"abc"');
@@ -149,7 +149,7 @@ describe("ArdaClient requests", () => {
   });
 
   it("POSTs a layout to /render with the origin in the query", async () => {
-    const { client, fetchFn } = clientWith(() => new Response(new Uint8Array([0]), { status: 200, headers: { "x-arda-cache": "miss" } }));
+    const { client, fetchFn } = clientWith(() => new Response(new Uint8Array([0]), { status: 200, headers: { "x-tektomancer-cache": "miss" } }));
     const layout = { name: "x", width: 1, height: 1, squares: [{ ground: "grass", elevation_ft: 0, water_depth_ft: 0 }], walls: [], placements: [], lights: [] };
     const img = await client.renderLayout(layout, { ppsq: 64, origin: [32768, 66304] });
     const [url, init] = fetchFn.mock.calls[0] ?? [];
@@ -181,14 +181,14 @@ describe("tacticalLibrary and cell tiles", () => {
 describe("tacticalCell", () => {
   it("returns the 501 not-yet state with the planned source instead of throwing", async () => {
     const body = {
-      error: { code: "not_implemented", status: 501, message: "world-derived tactical blocks are not implemented yet; planned source: arda-refine" },
-      planned_source: "arda-refine",
+      error: { code: "not_implemented", status: 501, message: "world-derived tactical blocks are not implemented yet; planned source: tektomancer-refine" },
+      planned_source: "tektomancer-refine",
     };
     const { client, fetchFn } = clientWith(() => jsonResponse(body, 501));
     const got = await client.tacticalCell(512, 1036);
     expect(fetchFn.mock.calls[0]?.[0]).toBe("http://api.test:8787/v1/tactical/cell/512/1036");
     expect(got.kind).toBe("not_yet");
-    if (got.kind === "not_yet") expect(got.notYet.planned_source).toBe("arda-refine");
+    if (got.kind === "not_yet") expect(got.notYet.planned_source).toBe("tektomancer-refine");
   });
 
   it("treats a bare 501 as not yet, with an unknown source", async () => {
@@ -200,7 +200,7 @@ describe("tacticalCell", () => {
   it("parses a 200 Block", async () => {
     const layout = { name: "b", width: 1, height: 1, squares: [{ ground: "grass", elevation_ft: 0, water_depth_ft: 0 }], walls: [], placements: [], lights: [] };
     const tiles = { tile_px: 512, ppsq: 64, image_width_px: 64, image_height_px: 64, max_zoom: 0, format: "webp" };
-    const body = { tactical_format: 1, layout_schema: 1, layout, rules: null, origin: [64, 128], size: [1, 1], render_seed: "7", meta: { source: "arda-refine" }, scene: null, tiles };
+    const body = { tactical_format: 1, layout_schema: 1, layout, rules: null, origin: [64, 128], size: [1, 1], render_seed: "7", meta: { source: "tektomancer-refine" }, scene: null, tiles };
     const { client, fetchFn } = clientWith(() => jsonResponse(body));
     const got = await client.tacticalCell(1, 2, undefined, { ppsq: 64, demo: true });
     expect(fetchFn.mock.calls[0]?.[0]).toBe("http://api.test:8787/v1/tactical/cell/1/2?ppsq=64&demo_overlays=1");

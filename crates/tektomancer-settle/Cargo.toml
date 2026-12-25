@@ -1,0 +1,37 @@
+[package]
+name = "tektomancer-settle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "Settlements, roads, realms and names for generated tektomancer worlds"
+
+[dependencies]
+ab_glyph.workspace = true
+tektomancer.workspace = true
+tektomancer-core.workspace = true
+tektomancer-render.workspace = true
+tektomancer-ids.workspace = true
+tektomancer-names.workspace = true
+clap.workspace = true
+png.workspace = true
+serde.workspace = true
+schemars = { workspace = true, optional = true }
+serde_json.workspace = true
+thiserror.workspace = true
+zstd.workspace = true
+
+[features]
+# JSON Schema derives for the settlement records (`schemars`).
+schema = ["dep:schemars", "tektomancer-ids/schema", "tektomancer-names/schema"]
+
+[dev-dependencies]
+blake3 = { workspace = true }
+
+[[bin]]
+name = "tekto-settle"
+path = "src/main.rs"
+
+[lints]
+workspace = true

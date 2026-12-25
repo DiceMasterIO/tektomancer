@@ -1,0 +1,37 @@
+[package]
+name = "tektomancer-midzoom"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "On-demand ~10 m mid-zoom relief refinement and tiles for tektomancer worlds"
+
+[[bin]]
+name = "tekto-midzoom"
+path = "src/bin/tekto-midzoom.rs"
+
+[dependencies]
+tektomancer.workspace = true
+tektomancer-blocks.workspace = true
+tektomancer-core.workspace = true
+tektomancer-fields.workspace = true
+tektomancer-ids.workspace = true
+tektomancer-people.workspace = true
+tektomancer-refine.workspace = true
+tektomancer-render.workspace = true
+tektomancer-settle.workspace = true
+tektomancer-town.workspace = true
+tektomancer-ways.workspace = true
+clap.workspace = true
+png.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tektomancer-scene.workspace = true
+tektomancer-tactical.workspace = true
+blake3.workspace = true
+
+[lints]
+workspace = true

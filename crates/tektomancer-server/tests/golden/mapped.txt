@@ -1,0 +1,8 @@
+200 application/json GET /v1/npc/46.24.5  0c092b571ee095335c9d6be7370e5b015195785e0859e26fd3c551b4b1daf3cd
+200 application/json GET /v1/npcs?settlement=638&limit=3  fa698f8917013c15d533bf90e7f29038fef3827b625330a824b298a4ce24ce91
+200 application/json GET /v1/buildings/638.3/residents  d4a88bee6934d939fb6328d658a12eafa33c5c3a7e4a29856f72928832f82375
+200 application/json GET /v1/settlements/638/npcs  d539272d461b94cd6974db729a05c3494a83e54634d76ad686f63ff968412bac
+200 application/json GET /v1/settlements/638  dbbe7c458c7015a2b300cc7157fc3154d016be438a1b53fbc8cded8be7eb2f2f
+200 application/json GET /v1/npc/demo  7e7c9a301e3d6db0800d512b58a43a2aefb25a1405cb07215183007e075b631f
+200 application/json POST /v1/npc/generate {"job":"priest"}  d7b9966e8659e666acb95e219eb8afae625262b05c0eac5f778b74d6d953259e
+200 application/json POST /v1/npc/population @market-town  d60550b60b3e70243694da8b7e4fcf8ad59bc7b061c3628723282552903725f4

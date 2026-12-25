@@ -1,6 +1,6 @@
 // Plain-language formatting of CellSample fields, with units.
 
-import type { CellSample, CoverDto, TerrainKindDto } from "@arda";
+import type { CellSample, CoverDto, TerrainKindDto } from "@tektomancer";
 
 export function metres(v: number, digits = 1): string {
   if (Math.abs(v) >= 1000) return `${(v / 1000).toFixed(2)} km`;

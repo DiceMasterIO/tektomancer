@@ -6,7 +6,7 @@ absorbed_from: features/2026-09-07-area-water-terrain-realism@2026-09-08
 
 # 05 — Load & query
 
-The implemented read path in `crates/arda/src/world.rs`, also used by [export](04-export.md). The retained [crate API mockup](../mockup/04-crate-api.md) includes future queries; the methods and lifetimes below describe the current implementation as of 2026-09-08.
+The implemented read path in `crates/tektomancer/src/world.rs`, also used by [export](04-export.md). The retained [crate API mockup](../mockup/04-crate-api.md) includes future queries; the methods and lifetimes below describe the current implementation as of 2026-09-08.
 
 ## Trigger & preconditions
 
@@ -21,7 +21,7 @@ The implemented read path in `crates/arda/src/world.rs`, also used by [export](0
 3. `area(ax, ay)` loads the requested tile's `cells.bin` and `objects.bin` on first successful access, stores the resulting `Area` in its `OnceLock`, and returns a stable borrowed reference. `read_area(ax, ay)` reads the same files into an owned `Area` without consulting or populating the cache; the caller releases its payload by dropping it.
 4. Before allocating area input buffers, bound cells by their exact 512²×39-byte format size and objects by the codec's current 128 MiB default limit. Decode the layers, validate the copied annual water context against the manifest-derived domain, and reject channel endpoints outside that domain. Each area carries local rivers/lakes, saved channel geometry and the relevant global hydrology context, so reading it does not open neighboring areas or global tables.
 5. `Area::cell(x,y)` returns a checked borrowed `Cell`; `cells()` exposes the grid, `rivers()` and `lakes()` expose local fragments, and `objects()` exposes saved geometry and copied hydrology context. Hydrology model revision 2 describes representative annual support and mean annual flow with stable global identities. Stored `Cell` fields can be read through Rust even where area JSON omits them; the presence of a stored field does not establish a future society or vegetation simulation.
-6. Retired in 1.0: `World::block` and the `blocks/` archive no longer exist. Tactical blocks are derived on demand by `arda-refine`/`arda-blocks` and served by `arda-server` (logic/09). A `blocks/` folder in an older world is ignored.
+6. Retired in 1.0: `World::block` and the `blocks/` archive no longer exist. Tactical blocks are derived on demand by `tektomancer-refine`/`tektomancer-blocks` and served by `tektomancer-server` (logic/09). A `blocks/` folder in an older world is ignored.
 
 ## Branches
 
@@ -50,8 +50,8 @@ On disk, none: queries create no lock files and write no metadata or layers. In 
 ## Outcomes & side effects
 
 - Success provides manifest facts, typed area/cell views and materialized block access, with the documented cache lifetime. Rendering/serialization is performed by the export functions or renderer crate, not by methods on `Block`.
-- Failure returns the relevant typed error without changing saved data. Source authorities are `crates/arda/src/world.rs`, `crates/arda-core/src/formats/{manifest,cells,area_objects_v4,hydrology,blocks}.rs` and `crates/arda-core/src/error.rs`.
+- Failure returns the relevant typed error without changing saved data. Source authorities are `crates/tektomancer/src/world.rs`, `crates/tektomancer-core/src/formats/{manifest,cells,area_objects_v4,hydrology,blocks}.rs` and `crates/tektomancer-core/src/error.rs`.
 
 ## Dimensions not in play
 
-Settlements, roads, road crossings, passes, buildings, population, NPC/society queries, named continent-object accessors, custom artwork/tilesets, collision and movement schemas, and `arda serve` remain deferred. The 2026-09-07 retained design listed these broader object queries and described post-load reads as otherwise infallible; that was planned behavior, superseded for current readers by the explicit methods and lazy failure rules above. The consumer reference does not close pending natural-panel, golden or project-verification gates.
+Settlements, roads, road crossings, passes, buildings, population, NPC/society queries, named continent-object accessors, custom artwork/tilesets, collision and movement schemas, and `tekto serve` remain deferred. The 2026-09-07 retained design listed these broader object queries and described post-load reads as otherwise infallible; that was planned behavior, superseded for current readers by the explicit methods and lazy failure rules above. The consumer reference does not close pending natural-panel, golden or project-verification gates.

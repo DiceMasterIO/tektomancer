@@ -2,7 +2,7 @@
   "api_version": "v1",
   "dialect": "https://json-schema.org/draft/2020-12/schema",
   "format_version": 1,
-  "note": "Schemas describe Arda's own NPC shape; a server started with --sheet-mapping reshapes every Npc it serves (header X-Arda-Sheet-Mapping) and the Npc parts of these schemas no longer apply to it.",
+  "note": "Schemas describe Tektomancer's own NPC shape; a server started with --sheet-mapping reshapes every Npc it serves (header X-Tektomancer-Sheet-Mapping) and the Npc parts of these schemas no longer apply to it.",
   "schemas": [
     {
       "family": "api_version",

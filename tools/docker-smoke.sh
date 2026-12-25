@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the arda image and checks it end to end against a stored world.
+# Builds the tektomancer image and checks it end to end against a stored world.
 #
 #   tools/docker-smoke.sh <world-dir> [--ai <art-gen-lib-dir>]
 #
@@ -20,15 +20,15 @@ world="$(cd "$world" && pwd)"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
 variant=placeholder
-tag=arda:smoke-placeholder
+tag=tektomancer:smoke-placeholder
 build_args=(--build-arg "REVISION=$(git -C "$root" rev-parse HEAD)")
 if [ -n "$ai" ]; then
     variant=ai
-    tag=arda:smoke-ai
+    tag=tektomancer:smoke-ai
     build_args+=(--build-context "artlib=$(cd "$ai" && pwd)")
 fi
-name="arda-smoke-$variant-$$"
-port="${ARDA_SMOKE_PORT:-18787}"
+name="tektomancer-smoke-$variant-$$"
+port="${TEKTOMANCER_SMOKE_PORT:-18787}"
 
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
@@ -80,9 +80,9 @@ rm -f "$png"
 
 echo "== user, port, cli"
 [ "$(docker exec "$name" id -u)" = 10001 ] || fail "not running as 10001"
-[ "$(docker inspect -f '{{.Config.User}}' "$tag")" = arda ] || fail "image user is not arda"
+[ "$(docker inspect -f '{{.Config.User}}' "$tag")" = tektomancer ] || fail "image user is not tektomancer"
 docker inspect -f '{{json .Config.ExposedPorts}}' "$tag" | grep -q 8787 || fail "8787 not exposed"
-docker run --rm --entrypoint arda "$tag" --version | grep -q '^arda' || fail "arda --version"
+docker run --rm --entrypoint tekto "$tag" --version | grep -q '^tekto ' || fail "tekto --version"
 
 echo "== docker stop under 3 s (SIGTERM)"
 start="$(date +%s%N)"

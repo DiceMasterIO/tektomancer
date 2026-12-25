@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DiceMasterIO/arda/actions/workflows/ci.yml"><img
-    src="https://img.shields.io/github/actions/workflow/status/DiceMasterIO/arda/ci.yml?style=flat-square&amp;label=CI"
+  <a href="https://github.com/DiceMasterIO/tektomancer/actions/workflows/ci.yml"><img
+    src="https://img.shields.io/github/actions/workflow/status/DiceMasterIO/tektomancer/ci.yml?style=flat-square&amp;label=CI"
     alt="CI status"></a>
   <a href="#install"><img
     src="https://img.shields.io/badge/Rust-stable-80AD92?style=flat-square"
@@ -30,9 +30,9 @@
 </p>
 
 <p align="center">
-  <img src="assets/branding/tactical-examples.jpg" alt="Twelve procedural tactical maps from Arda 1.0: city, port town, village, hamlet, forest, woodland, mountain, snow peak, wetland, coast, dungeon and cave" width="900">
+  <img src="assets/branding/tactical-examples.jpg" alt="Twelve procedural tactical maps from Tektomancer 1.0: city, port town, village, hamlet, forest, woodland, mountain, snow peak, wetland, coast, dungeon and cave" width="900">
   <br>
-  <sub>Procedural 64 × 64-square tactical maps from Arda 1.0 (MICRO seed 42; the snow peak from the same seed at <code>--latitude 58,72</code>), served by <code>arda-server</code> with an AI-generated art library: city, port town, village, hamlet; forest, woodland, mountain, snow peak; wetland, coast, dungeon, cave.</sub>
+  <sub>Procedural 64 × 64-square tactical maps from Tektomancer 1.0 (MICRO seed 42; the snow peak from the same seed at <code>--latitude 58,72</code>), served by <code>tekto-server</code> with an AI-generated art library: city, port town, village, hamlet; forest, woodland, mountain, snow peak; wetland, coast, dungeon, cave.</sub>
 </p>
 
 <p align="center">
@@ -54,34 +54,36 @@
 
 ## Install
 
-Tagged releases carry prebuilt `arda` and `arda-server` binaries for Linux (x86_64, aarch64), macOS (Apple silicon) and Windows (x86_64), and a multi-architecture image. Download an archive and `SHA256SUMS` from the [releases page](https://github.com/DiceMasterIO/arda/releases), then check it:
+Tagged releases carry prebuilt `tekto` and `tekto-server` binaries for Linux (x86_64, aarch64), macOS (Apple silicon) and Windows (x86_64), and a multi-architecture image. Download an archive and `SHA256SUMS` from the [releases page](https://github.com/DiceMasterIO/tektomancer/releases), then check it:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf arda-<version>-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf tektomancer-<version>-x86_64-unknown-linux-gnu.tar.gz
 ```
 
-Or pull the image (placeholder tactical art library only; `<version>` is a release number such as `1.0.0`):
+Or pull the image (placeholder tactical art library only; `<version>` is a release number):
 
 ```sh
-docker pull ghcr.io/dicemasterio/arda:<version>
+docker pull ghcr.io/dicemasterio/tektomancer:<version>
 ```
+
+Releases up to 1.2.0 still use the project's former name for their files, commands and image.
 
 Or build from source with stable Rust and a native C toolchain (compiler and linker):
 
 ```sh
-git clone https://github.com/DiceMasterIO/arda.git
-cd arda
-cargo install --path crates/arda-cli --locked
+git clone https://github.com/DiceMasterIO/tektomancer.git
+cd tektomancer
+cargo install --path crates/tektomancer-cli --locked
 ```
 
-This installs the `arda` command. To build inside the checkout instead:
+This installs the `tekto` command. To build inside the checkout instead:
 
 ```sh
-cargo build --release -p arda-cli --locked
+cargo build --release -p tektomancer-cli --locked
 ```
 
-The binary is written to `target/release/arda` (`arda.exe` on Windows).
+The binary is written to `target/release/tekto` (`tekto.exe` on Windows).
 Use release builds for generation.
 
 ## Quick start
@@ -90,14 +92,14 @@ Start with the eight-area MICRO world:
 
 ```sh
 # Generate the saved world data.
-arda generate --seed 42 --micro --out worlds/w42
+tekto generate --seed 42 --micro --out worlds/w42
 
 # Render an overview from that world.
-arda export --world worlds/w42 --overview --out exports/w42
+tekto export --world worlds/w42 --overview --out exports/w42
 
 # Export one area at the default 8K resolution and as JSON.
-arda export --world worlds/w42 --area 1,1 --out exports/w42
-arda export --world worlds/w42 --area 1,1 --format json --out exports/w42
+tekto export --world worlds/w42 --area 1,1 --out exports/w42
+tekto export --world worlds/w42 --area 1,1 --format json --out exports/w42
 ```
 
 Generation writes `world.json` and the native binary layers under
@@ -110,7 +112,7 @@ world; it does not rerun terrain or water generation.
 For a single command that generates a new world and renders its overview:
 
 ```sh
-arda preview --seed 42 --micro --quality 2k --out previews/w42
+tekto preview --seed 42 --micro --quality 2k --out previews/w42
 ```
 
 This writes `previews/w42/world/` and `previews/w42/overview.png`.
@@ -120,7 +122,7 @@ This writes `previews/w42/world/` and `previews/w42/overview.png`.
 
 ## What you get
 
-Arda currently concentrates on the physical world: relief, climate,
+Tektomancer currently concentrates on the physical world: relief, climate,
 drainage, rivers, and lakes. It produces saved data as well as images.
 
 | Layer | What it contains |
@@ -135,7 +137,7 @@ The default requested extent is 500 × 1000 km. `--micro` selects a
 `--size WIDTHxHEIGHT`:
 
 ```sh
-arda generate --seed 42 --size 500x1000 --out worlds/continent42
+tekto generate --seed 42 --size 500x1000 --out worlds/continent42
 ```
 
 Requested kilometre extents and the exported area grid are not identical:
@@ -181,7 +183,7 @@ to reproduce an older world; changes to generation can change its output.
 
 ### Native world data: BIN
 
-`arda generate` automatically writes the native saved world. Its `.bin`
+`tekto generate` automatically writes the native saved world. Its `.bin`
 files carry terrain, climate, cells, and water records. No separate `--format bin` export is
 needed.
 
@@ -214,7 +216,7 @@ or backend server.
 | High-resolution area | `--area 0,0 --quality 32k` | `area_00_00.png`, 32768 × 32768 |
 | Area data | `--area 0,0 --format json` | `area_00_00.json`, versioned cell and object data |
 
-Each row uses `arda export --world WORLD_DIR ... --out EXPORT_DIR`.
+Each row uses `tekto export --world WORLD_DIR ... --out EXPORT_DIR`.
 PNG and JSON are separate exports. `--quality` applies to area and overview
 PNGs; it does not apply to JSON or tactical blocks.
 
@@ -225,8 +227,8 @@ Omitting `--style`, or choosing `--style classic`, retains the original render.
 Explicit styles apply only to area/overview PNGs, not JSON or tactical blocks.
 
 ```sh
-arda export --world worlds/w42 --overview --style atlas --quality 8k --out exports/w42-atlas
-arda export --world worlds/w42 --area 1,1 --style atlas --quality 32k --out exports/w42-atlas
+tekto export --world worlds/w42 --overview --style atlas --quality 8k --out exports/w42-atlas
+tekto export --world worlds/w42 --area 1,1 --style atlas --quality 32k --out exports/w42-atlas
 ```
 
 Quality accepts any whole-pixel size from **512 through 32768**, including
@@ -253,8 +255,8 @@ loading and network delivery are not implemented or benchmarked here.
 Use the same quality option for a saved world or a single area:
 
 ```sh
-arda export --world worlds/w42 --overview --quality 32k --out exports/w42-32k
-arda export --world worlds/w42 --area 1,1 --quality 16k --out exports/w42-16k
+tekto export --world worlds/w42 --overview --quality 32k --out exports/w42-32k
+tekto export --world worlds/w42 --area 1,1 --quality 16k --out exports/w42-16k
 ```
 
 Both paths stream PNG output using rows or bands, instead of keeping the
@@ -273,17 +275,17 @@ It cannot be combined with `--quality`. The preview command also retains
 
 ## Rust library
 
-The `arda` crate is the public entry point for generation, loading,
+The `tektomancer` crate is the public entry point for generation, loading,
 queries, and exports. Within a checkout, another workspace crate can use
-`arda = { path = "../arda" }`.
+`tektomancer = { path = "../tektomancer" }`.
 
 ```rust,no_run
-use arda::{GenerateConfig, World};
+use tektomancer::{GenerateConfig, World};
 use std::path::Path;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = Path::new("worlds/library42");
-    arda::generate(42, GenerateConfig::MICRO, path)?;
+    tektomancer::generate(42, GenerateConfig::MICRO, path)?;
 
     let world = World::load(path)?;
     let area = world.read_area(0, 0)?;
@@ -307,17 +309,17 @@ cargo doc --workspace --no-deps --open
 
 ## Docker and server use
 
-Arda can generate and export worlds on a server using the same CLI or
-Rust API. The Docker image packages that CLI (`arda`) and the HTTP server
-(`arda-server`). To run the CLI, build locally, then mount a writable world
+Tektomancer can generate and export worlds on a server using the same CLI or
+Rust API. The Docker image packages that CLI (`tekto`) and the HTTP server
+(`tekto-server`). To run the CLI, build locally, then mount a writable world
 directory and select the CLI entry:
 
 ```sh
-docker build -t arda-local .
-docker run --rm -v /absolute/path/to/worlds:/worlds --entrypoint arda arda-local \
+docker build -t tektomancer-local .
+docker run --rm -v /absolute/path/to/worlds:/worlds --entrypoint tekto tektomancer-local \
   generate --seed 42 --micro --out /worlds/w42
 
-docker run --rm -v /absolute/path/to/worlds:/worlds --entrypoint arda arda-local \
+docker run --rm -v /absolute/path/to/worlds:/worlds --entrypoint tekto tektomancer-local \
   export --world /worlds/w42 --area 1,1 --format json --out /worlds/exports/w42
 ```
 
@@ -325,36 +327,36 @@ The container runs as UID 10001; the mounted directory must be writable by
 that user. Native `.bin` layers and exported files remain
 on the mounted volume after the container exits.
 
-The CLI is also the entry for one-off jobs (`--entrypoint arda`, above); the HTTP server is
-`arda-server`.
+The CLI is also the entry for one-off jobs (`--entrypoint tekto`, above); the HTTP server is
+`tekto-server`.
 
 ### Serving a world
 
-The same image runs `arda-server`, the read-only HTTP service, as its default entry. Mount a
+The same image runs `tekto-server`, the read-only HTTP service, as its default entry. Mount a
 generated world read-only; the server never writes to it:
 
 ```sh
-docker build -t arda:local .
-docker run --rm -p 8787:8787 -v /absolute/path/to/worlds/w42:/worlds/world:ro arda:local
+docker build -t tektomancer:local .
+docker run --rm -p 8787:8787 -v /absolute/path/to/worlds/w42:/worlds/world:ro tektomancer:local
 curl http://127.0.0.1:8787/v1/health
 ```
 
-With no arguments the entry serves `/worlds/world` on `0.0.0.0:8787`. Pass `arda-server` flags
+With no arguments the entry serves `/worlds/world` on `0.0.0.0:8787`. Pass `tekto-server` flags
 to override that (they replace the defaults, so give `--world` and `--host 0.0.0.0` yourself), or
-set `ARDA_LIBRARY` / `ARDA_WORLD`. The image has a `HEALTHCHECK` (`arda-server --probe`), exposes
-8787, stops on SIGTERM, and runs the CLI with `--entrypoint arda`:
+set `TEKTOMANCER_LIBRARY` / `TEKTOMANCER_WORLD`. The image has a `HEALTHCHECK` (`tekto-server --probe`), exposes
+8787, stops on SIGTERM, and runs the CLI with `--entrypoint tekto`:
 
 ```sh
-docker run --rm --entrypoint arda arda:local --version
+docker run --rm --entrypoint tekto tektomancer:local --version
 ```
 
 Two variants build from one `Dockerfile`:
 
-- **Default (placeholder library only).** `docker build -t arda:local .` This is the variant to
+- **Default (placeholder library only).** `docker build -t tektomancer:local .` This is the variant to
   publish: the committed placeholder tactical library is Apache-2.0.
 - **With the AI art library (local only).** The generated library is not in git and its assets
   are AI-generated (`LicenseRef-AI-generated`), so the public image does not include it. Build it
-  yourself with a named build context: `docker build -t arda:local-ai --build-context
+  yourself with a named build context: `docker build -t tektomancer:local-ai --build-context
   artlib=/abs/path/to/out/art-gen/lib .` It is stacked over the placeholder. Omitting `artlib`
   never breaks the build.
 
@@ -375,7 +377,7 @@ Status updated on 2026-09-22 against source commit `342d03e55120`.
 | Persistence and loading | Format-4 saved worlds, manifest-first loading, requested area/archive caches and bounded owned area reads for exports |
 | Maps and interchange | Classic and shaded Atlas PNGs; per-output-pixel Atlas colour/light interpolation; versioned JSON; area/world image quality 512–32K, default 8K, with streamed quality PNG publication |
 | Developer tools | `generate`, `preview` and `export` CLI commands, a reusable Rust API, Docker execution and regression/CI infrastructure |
-| Tactical maps | On-demand 64×64-square blocks per 100 m cell from `arda-refine`/`arda-blocks`, served by `arda-server` |
+| Tactical maps | On-demand 64×64-square blocks per 100 m cell from `tektomancer-refine`/`tektomancer-blocks`, served by `tekto-server` |
 
 | Remaining work or model boundary | Current boundary |
 | --- | --- |
@@ -383,7 +385,7 @@ Status updated on 2026-09-22 against source commit `342d03e55120`.
 | Water model scope | Annual water is implemented; seasonal storage, groundwater, snowpack and dynamic floods are outside the current model |
 | Rich vegetation and human geography | Full vegetation/forest density, soil moisture, settlements, roads, buildings, naming, realms and NPC generation remain deferred |
 | Tactical maps | On-demand refined blocks; detailed assets and gameplay geometry remain deferred |
-| Serving and integration | No `arda serve` command or browser application; consumers use saved exports or the Rust API |
+| Serving and integration | No `tekto serve` command or browser application; consumers use saved exports or the Rust API |
 
 The Atlas first pass passed **648 workspace tests** on Linux (8 ignored),
 formatting, strict Clippy, Rust 1.96.1 checks and the dependency audit. Repeated
@@ -394,7 +396,7 @@ does not complete the broader terrain-realism acceptance.
 
 The earlier 32K export commit records 611 workspace tests and 74 targeted checks;
 these are historical verification results, not a fresh test run. The last checked
-[CI run for base commit `23dfb0999672`](https://github.com/DiceMasterIO/arda/actions/runs/34260968213)
+[CI run for base commit `23dfb0999672`](https://github.com/DiceMasterIO/tektomancer/actions/runs/34260968213)
 passed Linux/macOS tests, lint, MSRV and dependency checks, but failed the
 Windows golden-text comparison on LF versus CRLF line endings. Its 34 logged
 fingerprint entries match after normalization; that test failure remains open.
@@ -418,11 +420,11 @@ CLI:
 
 | Crate | Responsibility |
 | --- | --- |
-| [`arda-core`](crates/arda-core) | Coordinates, domain types, deterministic RNG, and storage formats |
-| [`arda-gen`](crates/arda-gen) | Continent, terrain, water, and area generation |
-| [`arda-render`](crates/arda-render) | PNG rendering and JSON serialization |
-| [`arda`](crates/arda) | Public generation, loading, query, and export API |
-| [`arda-cli`](crates/arda-cli) | The `arda` command |
+| [`tektomancer-core`](crates/tektomancer-core) | Coordinates, domain types, deterministic RNG, and storage formats |
+| [`tektomancer-gen`](crates/tektomancer-gen) | Continent, terrain, water, and area generation |
+| [`tektomancer-render`](crates/tektomancer-render) | PNG rendering and JSON serialization |
+| [`tektomancer`](crates/tektomancer) | Public generation, loading, query, and export API |
+| [`tektomancer-cli`](crates/tektomancer-cli) | The `tekto` command |
 
 Run the main local checks:
 

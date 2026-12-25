@@ -6,7 +6,7 @@ import { globMatcher } from "./lib.mjs";
 import { UsageError, valueMax } from "./options.mjs";
 
 // The Library review prompt each reviewed run names; generate.mjs holds its text.
-export const reviewPromptName = "arda-asset-review";
+export const reviewPromptName = "tektomancer-asset-review";
 
 // The assets to make, in prompts.json order.
 export function select(pack, options) {
@@ -50,7 +50,7 @@ export function planBatches(assets, size) {
 export function batchBody(batch, options, { requestId = randomUUID(), referenceId } = {}) {
   const { template, format } = batch[0];
   const draft = {
-    title: `Arda art: ${template} ${format}`,
+    title: `Tektomancer art: ${template} ${format}`,
     format,
     sources: {
       research: "off",

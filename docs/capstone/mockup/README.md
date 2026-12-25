@@ -4,7 +4,7 @@ generated_at_commit: 342d03e55120
 absorbed_from: features/2026-09-07-area-water-terrain-realism@2026-09-08, features/2026-09-22-geographical-rendering-first-pass@2026-09-22
 ---
 
-# Mockup — arda
+# Mockup — tektomancer
 
 Original target: one seed → one continent (default 500×1000 km) → 190 areas of 512²
 100 m cells → materialized 64² tactical blocks. Current default exports 9×19 = 171 areas and samples blocks on a 64-cell stride; images/JSON are exported on demand.

@@ -13,7 +13,7 @@
       "type": "string"
     },
     "server_version": {
-      "description": "Version of the `arda-server` build answering (its Cargo package\nversion).",
+      "description": "Version of the `tektomancer-server` build answering (its Cargo package\nversion).",
       "type": "string"
     },
     "status": {

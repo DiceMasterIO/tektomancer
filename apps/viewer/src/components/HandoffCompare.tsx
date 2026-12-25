@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { ArdaClient } from "../api/client.ts";
+import type { TektomancerClient } from "../api/client.ts";
 import { handoffCrop } from "../geo/handoff.ts";
 import type { ReliefGrid } from "../geo/relief.ts";
 
@@ -15,7 +15,7 @@ function Pane({ children }: { children: ReactNode }) {
 }
 
 /** The cell as the World view draws it at the hand-off level: relief tiles clipped to the cell. */
-function ReliefCell({ client, world, gx, gy }: { client: ArdaClient; world: ReliefGrid; gx: number; gy: number }) {
+function ReliefCell({ client, world, gx, gy }: { client: TektomancerClient; world: ReliefGrid; gx: number; gy: number }) {
   const crop = handoffCrop(world, gx, gy);
   const k = SIDE / crop.size;
   const t = world.tiles.tile_px;
@@ -37,7 +37,7 @@ function ReliefCell({ client, world, gx, gy }: { client: ArdaClient; world: Reli
  * Goal 49: the World view's relief at the switch-over zoom next to the
  * tactical map of the same cell, with a cross-fade between them.
  */
-export function HandoffCompare({ client, world, gx, gy, worldGrade }: { client: ArdaClient; world: ReliefGrid; gx: number; gy: number; worldGrade: boolean }) {
+export function HandoffCompare({ client, world, gx, gy, worldGrade }: { client: TektomancerClient; world: ReliefGrid; gx: number; gy: number; worldGrade: boolean }) {
   const [mix, setMix] = useState(0.5);
   const tactical = client.tacticalCellPngUrl(gx, gy, { ppsq: 16, worldGrade });
   const z = handoffCrop(world, gx, gy).z;

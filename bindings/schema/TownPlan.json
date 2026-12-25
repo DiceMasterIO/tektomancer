@@ -281,7 +281,7 @@
       ]
     },
     "BuildingId": {
-      "description": "Building id, unique within the settlement and 1-based like `arda-npc`'s\n`BuildingId`; stable for a given seed and site, and the key NPC homes and\nworkplaces refer to (goal 45). Serialised as a JSON string (I5).",
+      "description": "Building id, unique within the settlement and 1-based like `tektomancer-npc`'s\n`BuildingId`; stable for a given seed and site, and the key NPC homes and\nworkplaces refer to (goal 45). Serialised as a JSON string (I5).",
       "type": "string"
     },
     "CastleWard": {
@@ -381,7 +381,7 @@
         },
         "fires": {
           "default": 0,
-          "description": "Great fires in the settlement's history (`arda-society`).",
+          "description": "Great fires in the settlement's history (`tektomancer-society`).",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
@@ -393,7 +393,7 @@
         },
         "golden_age": {
           "default": false,
-          "description": "Prosperous through most of its history (`arda-society`).",
+          "description": "Prosperous through most of its history (`tektomancer-society`).",
           "type": "boolean"
         },
         "merchant": {
@@ -715,7 +715,7 @@
       "type": "integer"
     },
     "Tier": {
-      "description": "Settlement size class (`arda-settle` `Tier`).",
+      "description": "Settlement size class (`tektomancer-settle` `Tier`).",
       "oneOf": [
         {
           "const": "hamlet",

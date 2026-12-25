@@ -1,0 +1,37 @@
+[package]
+name = "tektomancer-town"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "Town layouts for tektomancer: street and plot plans, and 5-ft tactical building blocks"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "tekto-town"
+path = "src/main.rs"
+
+[dependencies]
+tektomancer-ids.workspace = true
+tektomancer-scene.workspace = true
+tektomancer-tactical.workspace = true
+tektomancer-wfc.workspace = true
+serde.workspace = true
+schemars = { workspace = true, optional = true }
+serde_json.workspace = true
+thiserror.workspace = true
+clap.workspace = true
+rayon.workspace = true
+
+[features]
+# JSON Schema derives for the town plan (`schemars`).
+schema = ["dep:schemars", "tektomancer-ids/schema"]
+
+[dev-dependencies]
+blake3.workspace = true
+
+[lints]
+workspace = true

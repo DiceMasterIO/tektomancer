@@ -1,12 +1,12 @@
 //! From a generated world to a village served over HTTP: its map, its
 //! buildings and the people in them.
 use crate::{gate, society};
-use arda_server::{router, AppState, ServerConfig};
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use tektomancer_server::{router, AppState, ServerConfig};
 use tokio::runtime::Runtime;
 use tower::ServiceExt;
 

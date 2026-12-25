@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ARDACOLS_LAYOUT_VERSION, parseAreaColumnsBin } from "./areaBin.ts";
 
-/** Builds a tiny ARDACOLS buffer the way crates/arda-server/src/columnar.rs does. */
+/** Builds a tiny ARDACOLS buffer the way crates/tektomancer-server/src/columnar.rs does. */
 function build(width: number, height: number, cols: [string, 1 | 2 | 3, number[]][]): ArrayBuffer {
   const n = width * height;
   const table = cols.reduce((a, [name]) => a + 2 + name.length, 0);

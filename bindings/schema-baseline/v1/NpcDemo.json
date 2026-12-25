@@ -858,7 +858,7 @@
       "type": "object"
     },
     "NpcId": {
-      "description": "An inhabitant's id: the `arda-ids` u64 as a decimal string.",
+      "description": "An inhabitant's id: the `tektomancer-ids` u64 as a decimal string.",
       "type": "string"
     },
     "Personality": {
@@ -1242,7 +1242,7 @@
               "type": "null"
             }
           ],
-          "description": "The local speech the settlement was named in (`arda_names::Tongue`)."
+          "description": "The local speech the settlement was named in (`tektomancer_names::Tongue`)."
         },
         "wealth": {
           "description": "Wealth, 0–255.",
@@ -1703,7 +1703,7 @@
     },
     "Tongue": {
       "additionalProperties": false,
-      "description": "Recipe of a place's local speech (`arda_names::Tongue`): seeds are\ndecimal strings.",
+      "description": "Recipe of a place's local speech (`tektomancer_names::Tongue`): seeds are\ndecimal strings.",
       "properties": {
         "dialect_seed": {
           "description": "Seed of the region's dialect map.",

@@ -2,19 +2,19 @@
 generated_date: 2026-09-30
 scenario: settlements-roads-realms
 artifact: ../mockup-artifact.md
-status: normative design; implementation in progress on feat/settlements-roads (crate arda-settle)
+status: normative design; implementation in progress on feat/settlements-roads (crate tektomancer-settle)
 goals: 34, 35, 36, 37, 38, 39, 41 (40 is in 15-naming)
 ---
 
 # 08 — Settlements, roads and realms
 
-> Normative design for the `arda-settle` crate. It turns the stored physical world into settlements, land use, roads, crossings, passes and realms. The mechanism is the artifact's sections "Where people settle", "Land use around settlements", "Roads" and "How plausibility is checked", which stand verbatim. This file fixes the parameters, the world-scale frame, the stored formats and the contracts that [town layout](10-town-layout.md), the [NPC population](13-npc-population.md), [society and history](14-society-history.md), [naming](15-naming.md) and the [service API](16-service-api.md) read. It extends [06 — Society generation](06-society-generation.md) steps 1–3 and supersedes the artifact's "borders … not produced" non-goal. Merge-order and adapter notes are in the [integration plan](../integration-plan.md).
+> Normative design for the `tektomancer-settle` crate. It turns the stored physical world into settlements, land use, roads, crossings, passes and realms. The mechanism is the artifact's sections "Where people settle", "Land use around settlements", "Roads" and "How plausibility is checked", which stand verbatim. This file fixes the parameters, the world-scale frame, the stored formats and the contracts that [town layout](10-town-layout.md), the [NPC population](13-npc-population.md), [society and history](14-society-history.md), [naming](15-naming.md) and the [service API](16-service-api.md) read. It extends [06 — Society generation](06-society-generation.md) steps 1–3 and supersedes the artifact's "borders … not produced" non-goal. Merge-order and adapter notes are in the [integration plan](../integration-plan.md).
 
 Code cites rules as `// logic/08 §<rule>`, for example `// logic/08 §settle-refusals`.
 
 ## Trigger & preconditions
 
-- Trigger: `arda-settle generate --world <dir>` (or the library call `settle(world, seed)`), after a world batch has completed. It is a post-pass: it never runs inside `arda generate` and never rewrites a world layer.
+- Trigger: `tekto-settle generate --world <dir>` (or the library call `settle(world, seed)`), after a world batch has completed. It is a post-pass: it never runs inside `tekto generate` and never rewrites a world layer.
 - Preconditions: a loadable world (`World::load`, format major 4) with every area's `cells.bin` and `objects.bin` readable; the world seed from the manifest. `<world>/society/` must be absent or hold only files this stage wrote with the same `format_version` (they are replaced atomically, see State transitions).
 - Resources: the whole-world grid is admitted before any output is written, against the 16 GiB ceiling (goal-prompt §8). Admission counts 128 bytes per 100 m cell (assumed, tunable; the stitched grid plus cost surface and route scratch). A default 500 × 1000 km world has 9 × 19 = 171 areas of 512² cells, 44,826,624 cells, so about 5.7 GB; the admitted figure is computed from the manifest, never estimated. A refusal names the requirement and writes nothing.
 
@@ -22,10 +22,10 @@ Code cites rules as `// logic/08 §<rule>`, for example `// logic/08 §settle-re
 
 ### §world-frame
 
-The frame every product layer uses at world scale. It is the `arda-server` cell contract frame (`crates/arda-server/API.md`, "Coordinates"), restated here because it is normative for every crate:
+The frame every product layer uses at world scale. It is the `tektomancer-server` cell contract frame (`crates/tektomancer-server/API.md`, "Coordinates"), restated here because it is normative for every crate:
 
 - World metres: x east, y south, origin at the modeled domain's north-west corner.
-- Global cell `(gx, gy)` covers `[100·gx, 100·gx + 100) × [100·gy, 100·gy + 100)`; its centre is `(100·gx + 50, 100·gy + 50)` (`crates/arda-server/API.md` "Coordinates", vocabulary I1). The fine lattice's node `(0, 0)` lies at the centre of cell `(0, 0)`.
+- Global cell `(gx, gy)` covers `[100·gx, 100·gx + 100) × [100·gy, 100·gy + 100)`; its centre is `(100·gx + 50, 100·gy + 50)` (`crates/tektomancer-server/API.md` "Coordinates", vocabulary I1). The fine lattice's node `(0, 0)` lies at the centre of cell `(0, 0)`.
 - A settlement, crossing or pass that sits "at a cell" is stored with `cell_x = gx`, `cell_y = gy` and `x_m = 100·gx + 50`, `y_m = 100·gy + 50`. Positions that are not cell-snapped are integer metres in the same frame.
 - Road and river polylines are lists of `[x_m, y_m]` integer pairs through cell centres; realm borders run on cell edges (`100·g`).
 
@@ -101,13 +101,13 @@ Greedy, best site first, within each tier, in the order towns (by rank), village
 
 ### §settle-functions
 
-Each settlement gets a sorted, non-empty set of functions from its tags, tier and surroundings (goal 36). The closed set, shared with `arda-npc` `SettlementFunction`, serialised `snake_case`: `farming`, `pastoral`, `fishing`, `port`, `market`, `mining`, `logging`, `crafting`, `fortress`, `abbey`, `crossing`, `capital`. Rules: `farming` where arable share ≥ 15 %; `pastoral` where arable share < 35 % (both may hold); `port` for non-hamlets with `harbour`/`estuary`, or towns on `navigable`; `market` for towns, cities and villages ≥ 450; `mining` with `ore` within 3 km (not cities); `logging` with `timber`; `crafting` for towns and cities; `fortress` for `defensible` towns or any urban `pass`; `abbey` for about 1 in 14 villages and towns without a harbour, keyed by `(seed, "abbey", id)`; `crossing` with `ford`, `bridge` or `confluence`; `capital` added by §realm-seats. If nothing applies, `pastoral`. Thresholds other than the artifact's are assumed, tunable.
+Each settlement gets a sorted, non-empty set of functions from its tags, tier and surroundings (goal 36). The closed set, shared with `tektomancer-npc` `SettlementFunction`, serialised `snake_case`: `farming`, `pastoral`, `fishing`, `port`, `market`, `mining`, `logging`, `crafting`, `fortress`, `abbey`, `crossing`, `capital`. Rules: `farming` where arable share ≥ 15 %; `pastoral` where arable share < 35 % (both may hold); `port` for non-hamlets with `harbour`/`estuary`, or towns on `navigable`; `market` for towns, cities and villages ≥ 450; `mining` with `ore` within 3 km (not cities); `logging` with `timber`; `crafting` for towns and cities; `fortress` for `defensible` towns or any urban `pass`; `abbey` for about 1 in 14 villages and towns without a harbour, keyed by `(seed, "abbey", id)`; `crossing` with `ford`, `bridge` or `confluence`; `capital` added by §realm-seats. If nothing applies, `pastoral`. Thresholds other than the artifact's are assumed, tunable.
 
 Wealth 0–255: base by tier (45, 85, 135, 180), plus arable share, plus function bonuses (port 25, market 10, mining 15, crafting 10, abbey 5), minus 10 on poor land, plus a ±10 jitter; capital +20. All assumed, tunable.
 
 ### §settle-building-mix
 
-Each record carries `buildings`: an estimated count per canonical **society building key** (the `arda-npc` `BuildingFunction::key` strings: `house`, `farmhouse`, `cottage`, `inn`, `tavern`, `smithy`, `temple`, `shrine`, `mill`, `market_hall`, `stall`, `warehouse`, `dock`, `boathouse`, `keep`, `barracks`, `guardhouse`, `manor`, `workshop`, `mine`, `lumber_camp`, `stable`, `bakery`, `brewery`, `tannery`, `apothecary`, `library`, `school`). The mix is an estimate for the overview and for town planning; the realised building list is [10 — Town layout](10-town-layout.md)'s and may differ. Invariant: the dwelling estimate houses the population (see Invariants).
+Each record carries `buildings`: an estimated count per canonical **society building key** (the `tektomancer-npc` `BuildingFunction::key` strings: `house`, `farmhouse`, `cottage`, `inn`, `tavern`, `smithy`, `temple`, `shrine`, `mill`, `market_hall`, `stall`, `warehouse`, `dock`, `boathouse`, `keep`, `barracks`, `guardhouse`, `manor`, `workshop`, `mine`, `lumber_camp`, `stable`, `bakery`, `brewery`, `tannery`, `apothecary`, `library`, `school`). The mix is an estimate for the overview and for town planning; the realised building list is [10 — Town layout](10-town-layout.md)'s and may differ. Invariant: the dwelling estimate houses the population (see Invariants).
 
 ### §landuse
 
@@ -129,7 +129,7 @@ Land-use codes (u8, canonical; `fields` and `town` read them):
 | 9 | fallow | a field resting in the three-field rotation: one in three by `H(seed, "fallow", gx, gy)` (`landuse::fallow`; review 3.3-15) |
 | 10 | farmstead | a hamlet's built cells |
 
-The raster stores these eleven codes (`arda_ids::LandUse`; an earlier draft kept eight and derived meadow, fallow and farmstead in the fields layer). The fields layer still derives `quarry` (code 7 on rock cover) and `wild` (code 0).
+The raster stores these eleven codes (`tektomancer_ids::LandUse`; an earlier draft kept eight and derived meadow, fallow and farmstead in the fields layer). The fields layer still derives `quarry` (code 7 on rock cover) and `wild` (code 0).
 
 ### §roads
 
@@ -164,9 +164,9 @@ Road classes (canonical for every crate):
 | road | 2 | `Road` (2) | 3 squares, 4 where settlement wealth ≥ 160 | 1 | 10 % | 3 | same |
 | highway | 3 | `Highway` (3) | 5 squares, with side ditches | 1 | 8 % | 4 | same |
 
-The raster code is `arda_ids::RoadClass::code` (the world's stored codes with footpath appended, convention I3); importance is `RoadClass::rank` (footpath < track < road < highway), never the code. An earlier draft numbered the codes by importance.
+The raster code is `tektomancer_ids::RoadClass::code` (the world's stored codes with footpath appended, convention I3); importance is `RoadClass::rank` (footpath < track < road < highway), never the code. An earlier draft numbered the codes by importance.
 
-Every crate reads widths from this table; feat/tactical-fields' own half-widths (2.0, 1.5, 1.05, 0.55 squares) must be replaced by it. Road surface ground keys: highway `cobbles`, road `gravel`, track and footpath `dirt` (from feat/tactical-fields; assumed). Above the maximum sustained grade the tactical road switchbacks (goal 37): a piece (one quadratic B-spline span of the smoothed route, `arda_ways::plan::switchback`) up to 1.3 × its class grade climbs as it lies; a steeper one takes a wave of straight legs across the slope joined by circular hairpins (`arda_ways::zig`), the fewest legs and then the gentlest leg slope (20°–85° off the piece) whose length brings the grade within the limit, at most 54 m either side of the piece. Hairpins turn on 1.05 × the class's tightest radius (the carriageway and verges, at least 8 m), never tighter anywhere along the curve; the wave is laid square to the piece's chord, so it never folds over a tight corner, and its first and last half legs leave and rejoin the piece's line through a hairpin arc, so waved pieces meet their neighbours without a kink. A piece no such wave eases takes the longest that fits and counts as over grade (review 2026-10-15, gallery 07: a rounded triangle wave had needle hairpins of a few decimetres and read as a sawtooth, and petal loops where it rode a tight corner).
+Every crate reads widths from this table; feat/tactical-fields' own half-widths (2.0, 1.5, 1.05, 0.55 squares) must be replaced by it. Road surface ground keys: highway `cobbles`, road `gravel`, track and footpath `dirt` (from feat/tactical-fields; assumed). Above the maximum sustained grade the tactical road switchbacks (goal 37): a piece (one quadratic B-spline span of the smoothed route, `tektomancer_ways::plan::switchback`) up to 1.3 × its class grade climbs as it lies; a steeper one takes a wave of straight legs across the slope joined by circular hairpins (`tektomancer_ways::zig`), the fewest legs and then the gentlest leg slope (20°–85° off the piece) whose length brings the grade within the limit, at most 54 m either side of the piece. Hairpins turn on 1.05 × the class's tightest radius (the carriageway and verges, at least 8 m), never tighter anywhere along the curve; the wave is laid square to the piece's chord, so it never folds over a tight corner, and its first and last half legs leave and rejoin the piece's line through a hairpin arc, so waved pieces meet their neighbours without a kink. A piece no such wave eases takes the longest that fits and counts as over grade (review 2026-10-15, gallery 07: a rounded triangle wave had needle hairpins of a few decimetres and read as a sawtooth, and petal loops where it rode a tight corner).
 
 The stored world `Cell::road` has no footpath value and is never rewritten by this stage (world layers are immutable). Consumers read the road class from `society/`, never from `Cell::road`. The contract mapping in the table is for display only.
 
@@ -205,12 +205,12 @@ Realms follow [06 — Society generation](06-society-generation.md) steps 1–3:
 
 1. Admit resources (Trigger). Stitch every area into one grid by reading areas uncached, one at a time.
 2. Suitability and refusals (§settle-suitability, §settle-refusals); site tags (§settle-sites).
-3. Culture regions: a 6.4 km lattice (64 cells) where each lattice node reads its 3 × 3 lattice neighbourhood (about 19 km) and takes one of the canonical culture keys `heartland`, `highland`, `sylvan`, `coastal`, `southern`, `borderland` (the `arda-npc` `cultures.json` keys; lattice size assumed, tunable). A settlement's culture is its node's.
+3. Culture regions: a 6.4 km lattice (64 cells) where each lattice node reads its 3 × 3 lattice neighbourhood (about 19 km) and takes one of the canonical culture keys `heartland`, `highland`, `sylvan`, `coastal`, `southern`, `borderland` (the `tektomancer-npc` `cultures.json` keys; lattice size assumed, tunable). A settlement's culture is its node's.
 4. Tiers and placement (§settle-tiers, §settle-placement), with town sizes from hinterland and site.
 5. Realms (§realm-seats): seats, the territory, primate capitals and the city cap (§settle-tiers); then functions, wealth and building mix (§settle-functions, §settle-building-mix).
 6. Land use (§landuse).
 7. Roads, crossings and passes (§roads, §crossings, §passes); realms are ranked and their records built, and seats gain `capital`.
-8. Names: every settlement, river, peak, pass, region and realm is named through [15 — Naming](15-naming.md). Until `arda-names` merges, the crate's local generator stands in and must use the same keys.
+8. Names: every settlement, river, peak, pass, region and realm is named through [15 — Naming](15-naming.md). Until `tektomancer-names` merges, the crate's local generator stands in and must use the same keys.
 9. Write `society/` (Outcomes). Render the overlay on request (goal 41; Outcomes).
 
 ## Branches
@@ -253,13 +253,13 @@ Goal numbers in brackets:
 
 ## Outcomes & side effects
 
-Export consumption (logic/04 §overlay): overview PNGs read `landuse.bin`, `settlements.json`, `realms.json` (seats; with the political layer also borders and neighbours, and `realms.bin`) and `roads.json` through `Society::read` (centrelines as saved, smoothed by Chaikin; classes by metres per pixel; hamlets and the roads built from them only at 30 m/px or finer, since a road object's `from` is the settlement it was built to connect and every track is built from a hamlet, §roads); area PNGs read the same files through `arda-people` and the tactical overlays (plans, `arda-ways` roads, field partition), so exports draw nothing the tactical layer would not.
+Export consumption (logic/04 §overlay): overview PNGs read `landuse.bin`, `settlements.json`, `realms.json` (seats; with the political layer also borders and neighbours, and `realms.bin`) and `roads.json` through `Society::read` (centrelines as saved, smoothed by Chaikin; classes by metres per pixel; hamlets and the roads built from them only at 30 m/px or finer, since a road object's `from` is the settlement it was built to connect and every track is built from a hamlet, §roads); area PNGs read the same files through `tektomancer-people` and the tactical overlays (plans, `tektomancer-ways` roads, field partition), so exports draw nothing the tactical layer would not.
 
 `<world>/society/`, each JSON file with `"format_version": 1` and the world `seed` as a decimal string:
 
 | File | Content | Consumers |
 |---|---|---|
-| `settlements.json` | `{format_version, seed, width_cells, height_cells, settlements: [Settlement], stamp}`; `stamp` is the generation stamp `{id, seed, arda_version, world_arda_version, recipe_version, world_json}` (`stamp.rs`): `world_json` digests the world's `world.json` and `id` digests the stamp and every byte the stage wrote. `arda society build` records `id` (`society.json` and `notables.json` `settle_stamp`, logic/21), and readers refuse files that do not match (review 3.3-4) | town, npc, society, names, server |
+| `settlements.json` | `{format_version, seed, width_cells, height_cells, settlements: [Settlement], stamp}`; `stamp` is the generation stamp `{id, seed, arda_version, world_arda_version, recipe_version, world_json}` (`stamp.rs`): `world_json` digests the world's `world.json` and `id` digests the stamp and every byte the stage wrote. `tekto society build` records `id` (`society.json` and `notables.json` `settle_stamp`, logic/21), and readers refuse files that do not match (review 3.3-4) | town, npc, society, names, server |
 | `roads.json` | `{format_version, roads: [Road], crossings: [Crossing], passes: [Pass], unreachable: [id]}` | ways, server |
 | `realms.json` | `{format_version, realms: [Realm]}` | society, server |
 | `features.json` | named rivers, peaks and regions (`{id, name, kind, anchor_m, …}`) | names, server |
@@ -267,9 +267,9 @@ Export consumption (logic/04 §overlay): overview PNGs read `landuse.bin`, `sett
 | `landuse.bin` | magic `ARDALND\0`, u32 version, u32 width, u32 height, then zstd(level 9) of `width·height` u8 codes followed by `width·height` u32 LE owner settlement ids (0 = none) | fields, town, server |
 | `roads.bin` | magic `ARDARDS\0`, same header, zstd of u8 society raster codes (§roads) | ways, refine, server |
 | `realms.bin` | magic `ARDARLM\0`, same header, zstd of u16 LE realm ids | society, server |
-| `overlay.png` (on request) | `arda-settle render`: the political map over the Atlas overview (realm edge bands in one distinct colour per realm, dash-dot borders, ivory cased roads by class, tier symbols without hamlets at world scale, labels, legend; `--style classic` for the earlier tinted look; logic/16 §political-map) | maintainer, goal 41 |
+| `overlay.png` (on request) | `tekto-settle render`: the political map over the Atlas overview (realm edge bands in one distinct colour per realm, dash-dot borders, ivory cased roads by class, tier symbols without hamlets at world scale, labels, legend; `--style classic` for the earlier tinted look; logic/16 §political-map) | maintainer, goal 41 |
 
-**Settlement record** (the `arda-npc` `SettlementProfile` fields first; extra fields are ignored by `SettlementProfile`, which does not deny unknown fields):
+**Settlement record** (the `tektomancer-npc` `SettlementProfile` fields first; extra fields are ignored by `SettlementProfile`, which does not deny unknown fields):
 
 | Field | Type | Meaning |
 |---|---|---|

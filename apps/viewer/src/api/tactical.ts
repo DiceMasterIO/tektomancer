@@ -1,8 +1,8 @@
-// Tactical map helpers over the generated `@arda` bindings.
+// Tactical map helpers over the generated `@tektomancer` bindings.
 //
-// Every wire type comes from ts-rs (bindings/ts/arda). The parsers here only
+// Every wire type comes from ts-rs (bindings/ts/tektomancer). The parsers here only
 // check the shape a response must have before the views index into it; they
-// never redefine a DTO. The rules sidecar is arda-scene's `RulesSidecar`
+// never redefine a DTO. The rules sidecar is tektomancer-scene's `RulesSidecar`
 // format 2 (`RulesSidecarDto`, convention I9); `parseRules` checks it the
 // same way for the viewer's own demo blocks and the server's blocks. Scene
 // and token types live in `scene.ts`.
@@ -20,7 +20,7 @@ import type {
   TacticalLayoutSummary,
   TacticalTilesDto,
   WallSegmentDto,
-} from "@arda";
+} from "@tektomancer";
 import { fail, isIntPair, isRecord, isUint } from "./shape.ts";
 
 export type { CoverLevelDto, NotYetError, RulesCellDto, RulesSidecarDto, TacticalLibraryDto, SquareDto, TacticalBlockDto, TacticalLayoutDto, TacticalLayouts, TacticalLayoutSummary, TacticalTilesDto, WallSegmentDto };
@@ -143,7 +143,7 @@ export type Side = "N" | "E" | "S" | "W";
 /**
  * Wall segments on the four edges of square `(sx, sy)`. A horizontal segment
  * at `(x, y)` is the north edge of that square, a vertical one its west edge
- * (arda_tactical `EdgeAxis`), so the south edge is horizontal `(x, y+1)` and
+ * (tektomancer_tactical `EdgeAxis`), so the south edge is horizontal `(x, y+1)` and
  * the east edge vertical `(x+1, y)`.
  */
 export function wallsAround(layout: Pick<TacticalLayoutDto, "walls">, sx: number, sy: number): { side: Side; wall: WallSegmentDto }[] {

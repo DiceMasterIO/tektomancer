@@ -205,7 +205,7 @@ uiux-craft §8's build-time checklist, each item with what the code observably i
 | CTAs: one label per intent | "Open tactical map here" appears in two places with the same label (`apps/viewer/src/views/WorldView.tsx:216`, `apps/viewer/src/views/CellInspector.tsx:33`) |
 | `prefers-reduced-motion` and keyboard focus honored | No reduced-motion rule; browser-default focus only |
 
-Project facts a build must keep: the API base resolves `?api=` then `localStorage["arda-viewer.apiBase"]` then `VITE_ARDA_API` then `http://localhost:8787` (`apps/viewer/src/config.ts:3-20`); routes are hash routes (`apps/viewer/src/App.tsx:12-20`).
+Project facts a build must keep: the API base resolves `?api=` then `localStorage["tektomancer-viewer.apiBase"]` then `VITE_TEKTOMANCER_API` then `http://localhost:8787` (`apps/viewer/src/config.ts:3-20`); routes are hash routes (`apps/viewer/src/App.tsx:12-20`).
 
 ## Assets
 
@@ -220,4 +220,4 @@ Project facts a build must keep: the API base resolves `?api=` then `localStorag
 | App icon source | `docs/capstone/uiux/assets/app-icon.svg` | placeholder | awaited |
 | Email header | `docs/capstone/uiux/assets/email-header.svg` | placeholder | awaited |
 
-The viewer ships none of these: `apps/viewer/index.html:1-12` links no icon, the brand is the text "Arda viewer" (`apps/viewer/src/App.tsx:49`), and no `public/` directory is tracked. No screen calls for an empty-state illustration.
+The viewer ships none of these: `apps/viewer/index.html:1-12` links no icon, the brand is the text "Tektomancer viewer" (`apps/viewer/src/App.tsx:49`), and no `public/` directory is tracked. No screen calls for an empty-state illustration.

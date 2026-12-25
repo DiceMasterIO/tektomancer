@@ -19,9 +19,9 @@ export type MapSource =
 
 /** Fixed stacking above the base image (overlayPane is 400). */
 const PANES = [
-  ["arda-grid", 410],
-  ["arda-data", 420],
-  ["arda-marks", 430],
+  ["tektomancer-grid", 410],
+  ["tektomancer-data", 420],
+  ["tektomancer-marks", 430],
 ] as const;
 
 export interface TacticalMapProps {
@@ -88,7 +88,7 @@ export function TacticalMap(props: TacticalMapProps) {
     });
     mapRef.current = map;
     // Dev-only handle for poking at the map from the console or a test driver.
-    if (import.meta.env.DEV) (node as HTMLDivElement & { ardaMap?: L.Map }).ardaMap = map;
+    if (import.meta.env.DEV) (node as HTMLDivElement & { tektomancerMap?: L.Map }).tektomancerMap = map;
     return () => {
       stopResize();
       map.remove();
@@ -145,7 +145,7 @@ export function TacticalMap(props: TacticalMapProps) {
     if (!map || !grid) return;
     const layer = L.svgOverlay(gridSvg(width, height), unitBounds(0, 0, width, height), {
       interactive: false,
-      pane: "arda-grid",
+      pane: "tektomancer-grid",
     });
     layer.addTo(map);
     return () => {
@@ -160,8 +160,8 @@ export function TacticalMap(props: TacticalMapProps) {
     const bounds = unitBounds(0, 0, width, height);
     const layers: L.Layer[] = [];
     for (const [shapes, pane] of [
-      [overlay, "arda-data"],
-      [marks, "arda-marks"],
+      [overlay, "tektomancer-data"],
+      [marks, "tektomancer-marks"],
     ] as const) {
       if (shapes && shapes.length > 0) layers.push(L.svgOverlay(shapesSvg(width, height, shapes), bounds, { interactive: false, pane }).addTo(map));
     }

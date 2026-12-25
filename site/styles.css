@@ -117,7 +117,6 @@ code, pre { font-family: var(--mono); }
   .nav { gap: 4px 10px; }
   .nav .brand img { height: 34px; }
   .nav .btn { padding: 9px 11px; font-size: 14px; }
-  .nav .btn .ver { display: none; }
   .nav-links { font-size: 14px; }
 }
 @media (max-width: 375px) { .nav .brand img { height: 29px; } }

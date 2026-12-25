@@ -1,0 +1,23 @@
+[package]
+name = "tektomancer-tactical"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "Tactical asset catalogue, placeholder art and battle-map compositor for tektomancer"
+
+[dependencies]
+tektomancer-ids.workspace = true
+png.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
+rayon.workspace = true
+
+[lints]
+workspace = true

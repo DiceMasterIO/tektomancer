@@ -1,11 +1,29 @@
 # Changelog
 
-Release notes for Arda. The design ledger (decisions, stage records and per-change detail)
+Release notes for Tektomancer, which was called Arda until 1.2.0. The files, commands and image of
+those releases keep that name. The design ledger (decisions, stage records and per-change detail)
 lives in `docs/capstone/changelog.md` and `docs/capstone/changelog.d/`.
 
 ## Unreleased
 
-A cleanup of the whole code base and its tests. No API, format or content change.
+Arda is now Tektomancer, and the whole code base and its tests were cleaned up. The same seed still generates the same world, and stored worlds load as before.
+
+**Renamed (breaking for whoever runs or builds it)**
+
+- Commands: `arda` → `tekto` and `arda-server` → `tekto-server`; `arda-settle`, `-refine`, `-town` and `-midzoom` → `tekto-…`. Only what you type is short: crates, image and variables say `tektomancer`.
+- Image: `ghcr.io/dicemasterio/arda` → `ghcr.io/dicemasterio/tektomancer`. Inside it `/opt/arda` → `/opt/tektomancer`, and the user is `tektomancer` (still 10001).
+- Release archives: `arda-<version>-<target>` → `tektomancer-<version>-<target>`.
+- Environment variables: `ARDA_MEMORY_MIB`, `ARDA_LIBRARY` and `ARDA_WORLD` → `TEKTOMANCER_…`. The old ones are ignored.
+- Response headers: `X-Arda-Cache` and `X-Arda-Sheet-Mapping` → `X-Tektomancer-…`.
+- Sheet mapping files: `format` is `tektomancer-sheet-mapping`, was `arda-sheet-mapping`. The bundled `5e-srd-monster` mapping puts its extras under `tektomancer`, was `arda`.
+- Tactical bodies: `meta.source` and `meta.generator` name `tektomancer-refine` and `tektomancer-blocks`.
+- Crates `arda…` → `tektomancer…`, TypeScript bindings `bindings/ts/arda` → `bindings/ts/tektomancer`, repository `DiceMasterIO/arda` → `DiceMasterIO/tektomancer`.
+
+**Kept, because worlds and clients depend on it**
+
+- `arda_version` in `world.json` and `GET /v1/world`: `/v1` is frozen, and clients pin worlds by it.
+- The signatures of the world files and of the `ARDACOLS` area body.
+- The strings hashed into seeds, ids and `ETag`s.
 
 **Security**
 
@@ -27,7 +45,7 @@ Three changes DiceMaster asked for: a memory ceiling for one server process, for
 
 **Server**
 
-- `--memory-mib <MiB>` (or `ARDA_MEMORY_MIB`) caps one `arda-server` process: startup admits the worst case (every cache and transient, plus what the world and library hold) under it instead of under 16 GiB, and every budget not set by a flag derives from it: the query, overview, relief and tactical caches, the largest render, connections, area builds, compositions, the composed- and refined-block caches, the town-plan budget and, with baking on, the bake results. A ceiling below what the world needs refuses to start and names the least ceiling. Least ceilings for prefetch on and baking off: 5,507 MiB for the 500 × 1,000 km seed-42 world, 4,282 MiB for the MICRO kit world. At its least the full-size world peaks at 2.7 GiB over a 150-cell walk at 64 px per square, and a prefetched cell's JSON is served in 42 ms at p95. Without the flag nothing changes.
+- `--memory-mib <MiB>` (or `TEKTOMANCER_MEMORY_MIB`) caps one `tekto-server` process: startup admits the worst case (every cache and transient, plus what the world and library hold) under it instead of under 16 GiB, and every budget not set by a flag derives from it: the query, overview, relief and tactical caches, the largest render, connections, area builds, compositions, the composed- and refined-block caches, the town-plan budget and, with baking on, the bake results. A ceiling below what the world needs refuses to start and names the least ceiling. Least ceilings for prefetch on and baking off: 5,507 MiB for the 500 × 1,000 km seed-42 world, 4,282 MiB for the MICRO kit world. At its least the full-size world peaks at 2.7 GiB over a 150-cell walk at 64 px per square, and a prefetched cell's JSON is served in 42 ms at p95. Without the flag nothing changes.
 - With a ceiling, a render larger than the fitted size is refused with `413 payload_too_large`; at the least ceiling only 64 px per square cells render.
 
 ## 1.1.1 — 2026-11-14
@@ -64,14 +82,14 @@ The first stable release. `/v1` is frozen under a written versioning policy, def
 
 **Breaking changes and defaults**
 
-- **Fine terrain is the default.** `arda generate` now uses fine terrain recipe 9; `--terrain legacy` still works. Recipes 5–8 and legacy worlds replay byte-identically.
-- **The sampled block archive is retired.** Worlds no longer contain `blocks/`; `arda export --block` fails with a pointer to `arda-refine render` or `GET /v1/tactical/cell/{gx}/{gy}.png`. Older worlds with `blocks/` still load.
+- **Fine terrain is the default.** `tekto generate` now uses fine terrain recipe 9; `--terrain legacy` still works. Recipes 5–8 and legacy worlds replay byte-identically.
+- **The sampled block archive is retired.** Worlds no longer contain `blocks/`; `tekto export --block` fails with a pointer to `tekto-refine render` or `GET /v1/tactical/cell/{gx}/{gy}.png`. Older worlds with `blocks/` still load.
 - **Smaller server cache defaults** so a default-size world starts with no flags: `--max-connections` 32, `--area-cache-mib` 256, `--fine-cache-mib` 128, overview PNG and tile caches 128 MiB each, a 768 MiB plan cache.
 - **Stale society files are refused.** Settle writes a generation stamp; `society build` and the server check it.
 
 **API (`/v1`, frozen)**
 
-- Versioning policy (`docs/capstone/versioning.md`): 43 stable routes, 1 unstable, 6 debug; additive changes only; the deprecation window lasts until Arda and DiceMaster agree. A schema freeze guard checks every v1 schema against a committed baseline.
+- Versioning policy (`docs/capstone/versioning.md`): 43 stable routes, 1 unstable, 6 debug; additive changes only; the deprecation window lasts until Tektomancer and DiceMaster agree. A schema freeze guard checks every v1 schema against a committed baseline.
 - `server_version` and a `versions` map on `/v1/world` and `/v1/health`.
 - New routes: `GET /v1/realms` and `/v1/realms/{id}` (with each realm's map colour), `GET /v1/gazetteer`, `POST /v1/npc/generate`, `POST /v1/tactical/bake` with job status, tiles and delete, `GET /v1/tactical/library/asset/{id}.png`.
 - Overview tiles and `/v1/overview.png` take `?overlay=society|political|none` and `?labels=`; tactical bodies and bake jobs name their `generator_version`; ETags are keyed by request so a revalidation never renders.
@@ -102,7 +120,7 @@ The first stable release. `/v1` is frozen under a written versioning policy, def
 
 **Serving and operations**
 
-- `arda-server` ships as a non-root Docker image with a `--probe` health check and clean SIGTERM shutdown; release automation builds binaries for four targets and a placeholder-library GHCR image.
+- `tekto-server` ships as a non-root Docker image with a `--probe` health check and clean SIGTERM shutdown; release automation builds binaries for four targets and a placeholder-library GHCR image.
 - A default-size world is ready in about 13 s; tile pyramids build once per key, abandoned requests are cancelled, background workers survive panics, and memory admission counts what the server actually holds.
 - Performance budgets run as one release gate (`tools/release-gates.sh`); the viewer has an npm licence policy and bundles its third-party notices; art generation has spend caps and never bills twice.
 
@@ -117,7 +135,7 @@ The first stable release. `/v1` is frozen under a written versioning policy, def
 
 - **Forests on default worlds.** Worlds generated with the default `--terrain legacy` never ran the ground-ecology pass, so every land cell had forest density and moisture 0 and was grass. Legacy worlds now get the same ecology as the fine path: MICRO seeds 1, 7, 42, 99 and 2024 go from 0% to 41–61% forest cover. Saved worlds change for land cells; climate, hydrology and blocks do not.
 - **Biome-correct tactical maps.** Refined cells read marsh, aridity, coast, alpine and crag signals from the cell fields. Wetlands get marsh ground, pools, reeds and cattails. Coasts get the sea and a beach with driftwood and tide pools. Snowbound peaks get no plants. Steep ground is terraced into ledges and cliff bands. Steppe turf is tinted dry. Forests close their canopy (crown cover tracks forest density). Texture variants are flattened to one tone, removing the checker pattern, and worked parcels have crisp edges.
-- **Dungeons and caves (new `arda-dungeon`).** Deterministic dungeon levels (rooms, corridors with loops, locked and secret doors, themed rooms, stairs, lights) and natural caves (connected caverns, a mouth, pools and streams), as ordinary tactical layouts with rules sidecars. `arda dungeon` CLI and `/v1/tactical/dungeon` endpoints. `WallSegment` gains optional `tags`; scene walls gain `locked`. Placeholder art and 34 tier-4 prompts for underground ground, cave walls, stairs down, torch sconces and stalagmites.
+- **Dungeons and caves (new `tektomancer-dungeon`).** Deterministic dungeon levels (rooms, corridors with loops, locked and secret doors, themed rooms, stairs, lights) and natural caves (connected caverns, a mouth, pools and streams), as ordinary tactical layouts with rules sidecars. `tekto dungeon` CLI and `/v1/tactical/dungeon` endpoints. `WallSegment` gains optional `tags`; scene walls gain `locked`. Placeholder art and 34 tier-4 prompts for underground ground, cave walls, stairs down, torch sconces and stalagmites.
 - **Towns.** Farmstead compounds are no longer placed on top of town crofts (no crossing walls); yards, gardens, croft parcels and fields have one ground each; each walled room has one floor finish; yards are dressed sparsely for their building's trade with clear paths to doors. Towns build over at most 1 ft of standing water in their own footprint, so sea-level ports are no longer flooded.
 - **Notables.** Rank follows job and tier and is raised by any office held; lifestyle and wealth stay within the rank's band; "Master" titles only at master rank. One civic figure per hamlet and a civic cap per tier; offices replace the tier officials they cover. On MICRO 42, masters drop from 70% to 25% of notables and government jobs from 30% to 7%.
 - **CI and tests.** Green on Linux, macOS and Windows: Rust 1.99 lints, a documented `ttf-parser` advisory ignore, wall-clock budgets as ignored release gates, Windows drive letters in library stacks, LF checkouts, `--no-fail-fast`. Shared test fixtures carry a source fingerprint and rebuild when stale.
@@ -125,7 +143,7 @@ The first stable release. `/v1` is frozen under a written versioning policy, def
 
 ## 0.7.0 — 2026-10-06
 
-- **AI art pipeline (`tools/art-gen`).** A Node driver turns a 1,425-asset prompt pack into a tactical art library through a local Slopify instance. Assets are ground and water tiles, wall kits, props and vegetation, each with variant takes. `--parallel N` (default 5) keeps N assets generating at once. Every image is checked by an image reviewer (Claude Code or Codex, `--reviewer*` flags) against the brief and Arda's rules, and failed images are remade up to twice. Runs are filed into a named Slopify channel, recover from dropped connections and Slopify updates, and `--resume` / `--overwrite` pick up where a run left off. The prompt pack fixes several systematic misreadings: doors and gates sit in a gap along the wall line, wall posts are the post alone, fences are a thin line from above, vegetation has uneven outlines and varied sizes, and palisades are flat log ends.
+- **AI art pipeline (`tools/art-gen`).** A Node driver turns a 1,425-asset prompt pack into a tactical art library through a local Slopify instance. Assets are ground and water tiles, wall kits, props and vegetation, each with variant takes. `--parallel N` (default 5) keeps N assets generating at once. Every image is checked by an image reviewer (Claude Code or Codex, `--reviewer*` flags) against the brief and Tektomancer's rules, and failed images are remade up to twice. Runs are filed into a named Slopify channel, recover from dropped connections and Slopify updates, and `--resume` / `--overwrite` pick up where a run left off. The prompt pack fixes several systematic misreadings: doors and gates sit in a gap along the wall line, wall posts are the post alone, fences are a thin line from above, vegetation has uneven outlines and varied sizes, and palisades are flat log ends.
 - **Variant takes in the compositor.** A library may hold several takes of one asset (`<id>.altN`). Each placement draws one, hashed from the seed and its world position, so neighbouring windows agree. Wall pieces pick takes per world edge or vertex. Tag queries pick a family, then a take. An explicit `.altN` id stays pinned.
 - **One take per floor structure.** Bridges, docks and other floor-layer props draw a single take per connected structure instead of a patchwork. Separate structures can still differ. `compose::resolve_all` resolves a whole layout in one pass.
 - **Vegetation pose.** Square vegetation is drawn at one of seven sizes (85–115%) and is sometimes flipped across the diagonal, which keeps light from the top-left. `fixed_pose` opts out; the placeholder library uses it, so placeholder renders are unchanged. The scale is visual only, and rules data follows the footprint.
@@ -138,23 +156,23 @@ No change to world generation, terrain, rendering of world maps, or saved format
 
 - **Worked land on relief tiles.** With a `society/` directory, close-zoom relief tiles draw field parcels with hedgerows and drystone walls, pasture, arable, orchards and woodland, roads and lanes, and settlements' buildings and streets, from the same geometry as the tactical maps. On low ground, valley floors and interfluves are tinted and slope light is amplified as local relief shrinks, so terraces and bluffs read. Worlds without `society/` render as before.
 - **Historical field systems.** The field partition is now a global hierarchy of land blocks split along roads, square to their longest side and along contours, into small closes by the houses, larger fields further out, furlongs of strips by villages, floodplain meadow and open commons. It replaces the Voronoi-like parcels, and the tactical maps and relief tiles share it. Cuts that would leave a wedge-shaped field (a corner under about 35°, other than at a road) are refused, and the would-be wedge stays part of its neighbour.
-- **Recipe 8 (opt-in, `arda generate --terrain fine --recipe 8`).** Alluvial valley floors scaled to discharge: where a river's specific stream power is low, the valley bottom is aggraded and planed to a flat floor (`60 m × A^0.4` half-width) bounded by bluffs, before the terraces are cut. Confined and steep valleys and hill country keep their shape. Recipes 5–7 are unchanged; 7 stays the default.
+- **Recipe 8 (opt-in, `tekto generate --terrain fine --recipe 8`).** Alluvial valley floors scaled to discharge: where a river's specific stream power is low, the valley bottom is aggraded and planed to a flat floor (`60 m × A^0.4` half-width) bounded by bluffs, before the terraces are cut. Confined and steep valleys and hill country keep their shape. Recipes 5–7 are unchanged; 7 stays the default.
 - **Plains diagnostics.** The `plains_metrics` example separates plains from low hill country and measures floodplain width by river size. On the full-size seed-42 world, recipe-7 plains already have a median slope of 0.5°; the steeper MICRO lowland is hill country near the sea.
 
 ## 0.5.0 — 2026-10-01
 
-- **Cell contract 3.** With a `society/` directory, `/v1/cell`, `/v1/point` and `/v1/area/.../cells` take `road` from the new `society/roads.bin` (which adds `footpath`) and `built_by` from the land-use owners (now a settlement id string), and add `land_use` and `realm_id`. `ARDACOLS` layout 2 carries the new columns. `arda settle` writes `roads.bin`; re-run it to get the raster for an existing world. Worlds without `society/` keep their stored `road` and `built_by`.
+- **Cell contract 3.** With a `society/` directory, `/v1/cell`, `/v1/point` and `/v1/area/.../cells` take `road` from the new `society/roads.bin` (which adds `footpath`) and `built_by` from the land-use owners (now a settlement id string), and add `land_use` and `realm_id`. `ARDACOLS` layout 2 carries the new columns. `tekto settle` writes `roads.bin`; re-run it to get the raster for an existing world. Worlds without `society/` keep their stored `road` and `built_by`.
 - **JSON Schemas.** Every public body has a draft 2020-12 schema, generated from the same Rust types as the TypeScript bindings, committed in `bindings/schema/` and served at `GET /v1/schema` and `/v1/schema/{Name}.json`. Real responses of every route validate against them on a recipe-7 world, including the contract-3 cell fields.
 - **Typed scenes.** `SceneDto`, `TacticalScene` and `Token` are generated TypeScript types, and the viewer reads scenes through them.
-- **Sheet mappings.** `arda-server --sheet-mapping game.json` reshapes every served NPC into a game's own schema with a declarative file, checked at startup. `identity.json` and `5e-srd-monster.json` are included.
-- **Importing AI art.** The new `arda tactical import` (crate `arda-art-import`) turns a folder of raw generated images into a valid tactical library: background removal, baked-shadow stripping, fitting, tileable textures, an optional colour grade, a report and a contact sheet.
-- **Library stacks.** Wherever a library is named (`arda tactical render` and `validate`, `arda-server --library`, `arda-town block --library`, the scene and crossings examples), a `top:…:bottom` stack works too: the leftmost library wins and the others fill in what it lacks.
+- **Sheet mappings.** `tekto-server --sheet-mapping game.json` reshapes every served NPC into a game's own schema with a declarative file, checked at startup. `identity.json` and `5e-srd-monster.json` are included.
+- **Importing AI art.** The new `tekto tactical import` (crate `tektomancer-art-import`) turns a folder of raw generated images into a valid tactical library: background removal, baked-shadow stripping, fitting, tileable textures, an optional colour grade, a report and a contact sheet.
+- **Library stacks.** Wherever a library is named (`tekto tactical render` and `validate`, `tekto-server --library`, `tekto-town block --library`, the scene and crossings examples), a `top:…:bottom` stack works too: the leftmost library wins and the others fill in what it lacks.
 - **Hardening.** `Source::pan` is a required method. Images revalidate by `ETag`. Error bodies no longer show absolute paths. Tactical PNG encodes are admitted one at a time. Catalogue footprints are capped at 16 squares a side, and import manifests and stacks respect the cap. Society lookups are indexed (8,000 settlements in 1.0 s, was 5.1 s). Ways, fields, scene, names and NPC fixes from the review rounds. A test-fixture race is fixed.
 - `deny.toml` allows MIT-0 and Zlib for the dev-only schema validator.
 
 ## 0.4.0 — 2026-10-01
 
-- **Recipe 7 is the new default: climate.** Rainfall now has a subtropical dry belt. Runoff weights channel initiation and incision, so wet uplands are more dissected and dry land less. Arid tectonic basins keep terminal saline lakes on salt pans, with mudflat margins. Atlas draws saline lakes and salt pans, and tactical maps get `salt_crust` and `mudflat` ground. Set the band with `arda generate --latitude S,N`. `--recipe 6` reproduces v0.2–v0.3 worlds byte for byte, and recipes 5, 6 and 7 are all golden-pinned. `water.bin` gains layout 2.
+- **Recipe 7 is the new default: climate.** Rainfall now has a subtropical dry belt. Runoff weights channel initiation and incision, so wet uplands are more dissected and dry land less. Arid tectonic basins keep terminal saline lakes on salt pans, with mudflat margins. Atlas draws saline lakes and salt pans, and tactical maps get `salt_crust` and `mudflat` ground. Set the band with `tekto generate --latitude S,N`. `--recipe 6` reproduces v0.2–v0.3 worlds byte for byte, and recipes 5, 6 and 7 are all golden-pinned. `water.bin` gains layout 2.
 - **Zoom continuity.** Close-zoom relief and tactical maps share one water geometry (`WaterRegion`), so rivers, lakes and coasts sit on the same squares at every zoom.
 - **Open country.** Species follow altitude, aspect, wetness and the tree line. There are groves and glades, rock outcrops, boulder fields, game trails and footpaths continuous across blocks, and soft snow cover. A fields bug that painted noise over unused land is fixed.
 - **Opt-in looks.** An oblique overview (`--style atlas-oblique`, `?oblique=1`) and a tactical world grade (`?world_grade=1`). Defaults are unchanged.
@@ -164,9 +182,9 @@ No change to world generation, terrain, rendering of world maps, or saved format
 
 Closes the gaps found in the post-0.2 goal audit.
 
-- **Recipe versioning restored.** Recipe 6 is the default and reproduces 0.2.0 byte for byte. Recipe 5 reproduces 0.1 again. Both are pinned by golden tests. Worlds generated by 0.2.0 (recipe 5 with `terrain/shore.bin`) load as recipe 6. Use `arda generate --recipe 4|5|6`.
+- **Recipe versioning restored.** Recipe 6 is the default and reproduces 0.2.0 byte for byte. Recipe 5 reproduces 0.1 again. Both are pinned by golden tests. Worlds generated by 0.2.0 (recipe 5 with `terrain/shore.bin`) load as recipe 6. Use `tekto generate --recipe 4|5|6`.
 - **Realms.** Seats are spread out, and every realm has a primate capital city. Borders still follow rivers and ridges.
-- **Towns built with WFC.** A new generic `arda-wfc` solver, shared with tactical terrain, fills interiors, streets, squares, yards and wall pieces inside each town plan. The vocabulary has 306 tiles. Pews, beds, shelves, racks and hall tables are laid out in rows. The relaxed-fill rate is about 0.1%, and fallbacks are reported in the block metadata.
+- **Towns built with WFC.** A new generic `tektomancer-wfc` solver, shared with tactical terrain, fills interiors, streets, squares, yards and wall pieces inside each town plan. The vocabulary has 306 tiles. Pews, beds, shelves, racks and hall tables are laid out in rows. The relaxed-fill rate is about 0.1%, and fallbacks are reported in the block metadata.
 - **Interiors vary.** No two neighbouring homes share a layout. In the seed-42 city, 1,665 of 1,673 homes are distinct.
 - **Faster tactical maps.** A cold battle-map block renders in about 0.3 s and a quarter window in under 0.1 s, enforced by the end-to-end gate. A PNG strip-encoding bug was fixed.
 - **API.**
@@ -179,7 +197,7 @@ Closes the gaps found in the post-0.2 goal audit.
 
 ## 0.2.0 — 2026-09-30
 
-Arda grows from a world generator into a product: a physically formed world, the people who
+Tektomancer grows from a world generator into a product: a physically formed world, the people who
 live in it, tactical battle maps of any 100 m cell, an HTTP API and a browser viewer. The same
 seed still gives the same bytes. Legacy (Classic) worlds are unchanged but for the version
 string in `world.json`.
@@ -201,16 +219,16 @@ string in `world.json`.
 
 ### Settlements, names and society
 
-- `arda settle`: settlements of every tier sited on the terrain, roads, crossings, passes,
+- `tekto settle`: settlements of every tier sited on the terrain, roads, crossings, passes,
   realms, land use and names (`<world>/society/`).
-- `arda-names`: languages and dialects per culture, used for places, houses and people.
-- `arda society build`: a town plan for every settlement (streets, plots, buildings, walls,
+- `tektomancer-names`: languages and dialects per culture, used for places, houses and people.
+- `tekto society build`: a town plan for every settlement (streets, plots, buildings, walls,
   crofts, river bridges and docks), politics, trade, economy and history, and the stored
   notables. MICRO seed 42 holds 629 settlements and about 92,000 people.
 
 ### People
 
-- `arda-npc`: households, jobs, personalities and relationships for every settlement, with
+- `tektomancer-npc`: households, jobs, personalities and relationships for every settlement, with
   notables bound to the offices and houses of the society layer.
 - Every NPC has an SRD 5.1 stat sheet (see `NOTICE` for the attribution).
 
@@ -223,17 +241,17 @@ string in `world.json`.
   placed in their homes and workplaces.
 - The art compositor renders layouts to PNG with global seeding, so neighbouring cells meet
   seamlessly; a placeholder art library ships in `assets/tactical/placeholder`
-  (`arda tactical validate` checks it).
+  (`tekto tactical validate` checks it).
 
 ### Mid-zoom relief
 
-- `arda-midzoom` refines the stored 39 m field to about 10 m with drainage-aligned gullies
+- `tektomancer-midzoom` refines the stored 39 m field to about 10 m with drainage-aligned gullies
   and ribs. Relief tiles shade with the overview's own shader, palette, shores and rivers, so
   zooming past the overview is continuous.
 
 ### Server and viewer
 
-- `arda-server`: the HTTP API (`/v1/world`, cells, points, overview and relief tiles,
+- `tekto-server`: the HTTP API (`/v1/world`, cells, points, overview and relief tiles,
   settlements and plans, tactical cells, windows, scenes and PNGs, `/v1/npc/{id}`), with
   TypeScript bindings generated from the Rust types in `bindings/ts/`.
 - `apps/viewer`: a browser viewer that pans and zooms the world, switches to relief tiles past

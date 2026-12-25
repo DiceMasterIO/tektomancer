@@ -1,7 +1,7 @@
 ---
 generated_date: 2026-09-30
 scenario: scene-data
-status: normative design; implementation in progress on feat/tactical-scene (crate arda-scene)
+status: normative design; implementation in progress on feat/tactical-scene (crate tektomancer-scene)
 goals: 48, 57, 65, 67, 69
 ---
 
@@ -77,7 +77,7 @@ Free layout lights first, then emissive assets in placement order. Each has `bri
 
 ### §scene-sidecar
 
-The rules sidecar is the one channel for per-square and per-edge rules that `TacticalLayout` cannot carry. Format 1 (implemented on feat/tactical-scene) has per square: `difficult`, `water_depth_ft`, `cover`, `blocks_sight`, `lightly_obscured`, each optional. feat/tactical-ways currently writes a separate sidecar of its own (also "version 1") with a per-square `feature`, `road_class`, `deck`, `deck_elevation_ft`, `difficult` and per-edge rules for bridge parapets and retaining walls. They are merged into **format 2** of the `arda-scene` sidecar, owned by feat/tactical-scene:
+The rules sidecar is the one channel for per-square and per-edge rules that `TacticalLayout` cannot carry. Format 1 (implemented on feat/tactical-scene) has per square: `difficult`, `water_depth_ft`, `cover`, `blocks_sight`, `lightly_obscured`, each optional. feat/tactical-ways currently writes a separate sidecar of its own (also "version 1") with a per-square `feature`, `road_class`, `deck`, `deck_elevation_ft`, `difficult` and per-edge rules for bridge parapets and retaining walls. They are merged into **format 2** of the `tektomancer-scene` sidecar, owned by feat/tactical-scene:
 
 - per square, added: `deck_elevation_ft` (i16, optional; a typed `RulesCell` field since the overlays-serving work, review 3.6-6, with `ext.deck_elevation_ft` still written beside it and read when the typed field is absent): a walkable deck (bridge, landing stage, dock) over the square; creatures on it stand at that elevation (the scene's `elevation_ft` there is the deck's) and the square's movement is `normal` whatever the water below. A bridge deck is levelled on its banks as the map draws them (09 §crossings), and its abutments ramp to the banks in 5-ft steps. Ways' bridges and the town's docks state it (a dock: the refined ground at its landward end); a town deck states `deck` and no `water_depth_ft`, so the refined water beneath stands (review 3.5-2); `feature` (optional string from the ways `Feature` set, informational for the game's overlay).
 - top level, added: `edges: [{x, y, axis, role, blocks_movement, blocks_sight, cover}]` for low edge features that are not wall-kit walls (bridge parapets and retaining walls: block movement, not sight, grant `half` cover; assumed from SRD "low wall"). An edge rule overrides the wall's movement, sight and cover only: its light stays the wall piece's (`WallSegment::blocks_light`), the rule the compositor draws, so the scene never lights what the picture shades (review 3.6-12).
@@ -87,7 +87,7 @@ The rules sidecar is the one channel for per-square and per-edge rules that `Tac
 
 - A layer states only what it knows. Flags (`difficult`, `blocks_sight`, `lightly_obscured`, `blocks_movement`) are stated only when they hold (`RulesCell::flag`), `cover` only above `none` (`RulesCell::stated_cover`); an absent field is "no opinion". Refine states ground difficulty, water, canopy obscurement and trunk and rock cover (09 §rules-sidecar); town, ways and fields state what their ground implies (water, wading, mud, decks) and never the blocking of the props they place.
 - What a placement implies is its catalogue entry's: `blocks_movement`, `blocks_sight`, `difficult_terrain` and `cover` over its rotated footprint (a canopy's movement and cover on its trunk square only). The scene unions these with the sidecar: flags are or-ed, cover is the stronger, so every blocking asset is impassable and every sight-blocking asset opaque in the built scene, whichever layer owns the square. Only `water_depth_ft` and `deck` replace what the layout implies.
-- The arda-blocks pipeline folds the placements' catalogue blocking, sight blocking, difficulty, cover and a canopy's crown (`lightly_obscured`) into the composed sidecar (`arda_scene::squares::fold_placements`, placements resolved with the world render seed the image and `/scene` use, review 3.6-4), over the window grown by its compose margin, so a square's rules include the footprints of placements anchored in the next cell (review 3.5-8) and a reader of the rules alone (token placement, the `rules` of the tactical response) sees the same blockers as the scene. The fold only adds, so folding twice changes nothing.
+- The tektomancer-blocks pipeline folds the placements' catalogue blocking, sight blocking, difficulty, cover and a canopy's crown (`lightly_obscured`) into the composed sidecar (`tektomancer_scene::squares::fold_placements`, placements resolved with the world render seed the image and `/scene` use, review 3.6-4), over the window grown by its compose margin, so a square's rules include the footprints of placements anchored in the next cell (review 3.5-8) and a reader of the rules alone (token placement, the `rules` of the tactical response) sees the same blockers as the scene. The fold only adds, so folding twice changes nothing.
 
 Format 1 sidecars stay readable (the new fields default to absent).
 
@@ -98,7 +98,7 @@ Tokens are not in scene format 1; they are added by the service (format 2 of the
 - `tokens: [{npc_id, x, y, building_id, kind}]` where `npc_id` is the wire form of 13 §npc-id, `(x, y)` a square, and `kind` is `resident` or `worker`.
 - Placement (global, review 3.6-3): for the default time `day`, a notable stands in its workplace building wherever that lies, everyone else in their home; `night` puts everyone at home. A building's notables, in id order, take free floor squares of the whole building as composed (its squares tagged with its `building` and `settlement`, read from the scene's own apron block or, for a building reaching past it, from a window over the building), nearest the building's centre, ties by a hash of the NPC id and the world square; a free square holds no water, no blocking and no prop (furniture, a crate, a stall). A scene lists the tokens standing in it, so every notable stands in exactly one scene and two scenes never disagree. (Room-aware placement by job is not implemented.)
 - Only notables and people whose building lies in the scene get tokens; commoners are enumerated by `(building, index)` without being stored (13 §npc-regeneration).
-- Wire types (adapter A12): the scene is the server mirror `SceneDto` (round-trip tested against `arda_scene::Scene`), the envelope `TacticalScene` with `Token` and `TokenKind`; both are generated to TypeScript and JSON Schema (16 §api-bindings, §api-schema).
+- Wire types (adapter A12): the scene is the server mirror `SceneDto` (round-trip tested against `tektomancer_scene::Scene`), the envelope `TacticalScene` with `Token` and `TokenKind`; both are generated to TypeScript and JSON Schema (16 §api-bindings, §api-schema).
 
 ## Steps
 
@@ -121,7 +121,7 @@ Tokens are not in scene format 1; they are added by the service (format 2 of the
 
 ## State transitions
 
-Door, gate and secret-door `open` state is data in the scene; Arda always emits the default (closed). Opening a door is the game's state, not Arda's.
+Door, gate and secret-door `open` state is data in the scene; Tektomancer always emits the default (closed). Opening a door is the game's state, not Tektomancer's.
 
 ## Invariants
 
@@ -136,7 +136,7 @@ Door, gate and secret-door `open` state is data in the scene; Arda always emits 
 
 ## Outcomes & side effects
 
-`Scene` JSON, format 1: `{format_version, name, width, height, seed, library, library_version, rules, movement, climb, cover, obscured, elevation_ft, water_depth_ft, walls, vision_blockers, lights, regions, spawn_hints}`, documented in `crates/arda-scene/README.md`. The service adds `origin_gs` and `tokens` (§scene-tokens) and writes `seed` as a decimal string on the wire (16-service-api §api-conventions). No files are written.
+`Scene` JSON, format 1: `{format_version, name, width, height, seed, library, library_version, rules, movement, climb, cover, obscured, elevation_ft, water_depth_ft, walls, vision_blockers, lights, regions, spawn_hints}`, documented in `crates/tektomancer-scene/README.md`. The service adds `origin_gs` and `tokens` (§scene-tokens) and writes `seed` as a decimal string on the wire (16-service-api §api-conventions). No files are written.
 
 ## Dimensions not in play
 

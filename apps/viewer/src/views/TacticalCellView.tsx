@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { describeError, type ArdaClient } from "../api/client.ts";
+import { describeError, type TektomancerClient } from "../api/client.ts";
 import type { TacticalBlockDto } from "../api/tactical.ts";
 import { CellLookToggles } from "../components/CellLookToggles.tsx";
 import { Checkbox } from "../components/Checkbox.tsx";
@@ -12,7 +12,7 @@ import { BlockView, RENDER_PPSQ } from "./BlockView.tsx";
 import { NotYetPanel } from "./NotYetPanel.tsx";
 
 /** The "cell" tab: `/v1/tactical/cell/{gx}/{gy}`, its 501 state, and the Block view. */
-export function TacticalCellView({ client, world = null }: { client: ArdaClient; world?: (CellExtent & Partial<ReliefGrid>) | null }) {
+export function TacticalCellView({ client, world = null }: { client: TektomancerClient; world?: (CellExtent & Partial<ReliefGrid>) | null }) {
   const [cell, setCell] = useState(cellFromHash);
   const [overlays, setOverlays] = useState(demoFromHash);
   const [grade, setGrade] = useState(gradeFromHash);
@@ -125,7 +125,7 @@ function CellResult({
   grade,
   walk,
 }: {
-  client: ArdaClient;
+  client: TektomancerClient;
   gx: number;
   gy: number;
   overlays: boolean;

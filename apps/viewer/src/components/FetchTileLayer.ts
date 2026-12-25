@@ -5,7 +5,7 @@ export type TileLoader = (z: number, x: number, y: number, signal: AbortSignal) 
 
 /**
  * A Leaflet tile layer that loads each tile with `fetch`, so the viewer can
- * read `ETag` and `X-Arda-Cache` per tile, and shows it from a blob URL.
+ * read `ETag` and `X-Tektomancer-Cache` per tile, and shows it from a blob URL.
  */
 export class FetchTileLayer extends L.TileLayer {
   private readonly loader: TileLoader;

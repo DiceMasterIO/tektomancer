@@ -1,0 +1,20 @@
+200 application/json GET /v1/world  9662f5c9f71c7798d655a636bc905f2de66db811b04964e216605f70ce037d79
+200 application/json GET /v1/cell/530/1063  1dd1c4c6bd3c25bc038ad52d3d56de0e43822ae4f71dc1eee846b150305606b0
+200 image/png GET /v1/overview.png?quality=512&style=classic  10fe2c92afd00774d74a8e74e795f03a482cd4a96ca995087be1389fab73da1b
+400 bad_request GET /v1/overview.png?quality=512&overlay=society  733cae1f6095ad0af11e6694da846d07f203f97aee681467abc9a05c94c3d3f6
+400 bad_request GET /v1/overview.png?quality=512&labels=1  f11b24fbc5b4b591c276504511b28487bc608f8907f4f6a4fa284b8b2caac994
+400 bad_request GET /v1/overview.png?quality=4096&labels=1  f11b24fbc5b4b591c276504511b28487bc608f8907f4f6a4fa284b8b2caac994
+200 image/webp GET /v1/tiles/relief/7/33/40.webp  f8638f97d9dd9e15221eeee30495ed02894dbad8d2ab7adaf56035a8fff82b88
+404 not_found GET /v1/gazetteer  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+404 not_found GET /v1/realms  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+404 not_found GET /v1/realms/1  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+404 not_found GET /v1/settlements  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+404 not_found GET /v1/settlements/1  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+404 not_found GET /v1/settlements/1/plan  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+404 not_found GET /v1/settlements/1/npcs  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+404 not_found GET /v1/npc/1.1.0  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+404 not_found GET /v1/npcs  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+404 not_found POST /v1/npc/generate {"settlement_id":"1"}  f7d4f7629c790392aa61c46ac900cf86bd8e8c647e8be309e2b72c288ad7d529
+200 application/json GET /v1/sites  43126cbafba8150ae4c2ce0b95e383491abd877631fd1eafe8935643b666b7bc
+200 application/json GET /v1/tactical/cell/764/1150?ppsq=16  64bb67e7b4cfbc0bf3010eeabc9d358da7638f57daa881ea0b87fb94b24612c5
+200 application/json GET /v1/tactical/cell/764/1150/scene  216ad5867d62439b884c280938413abb71e2d4e23261c9f9fb7c6503af345311

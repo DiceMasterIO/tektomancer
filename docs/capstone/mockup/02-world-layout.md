@@ -20,7 +20,7 @@ are assumed; the three-tier content split is confirmed.
 
 ```text
 worlds/w42/
-├── world.json            # manifest: seed, config, arda version, stats
+├── world.json            # manifest: seed, config, tektomancer version, stats
 ├── continent/
 │   ├── overview.bin      # 1 km grid, real since format 3: relief, climate, drainage (18 B/cell)
 │   └── objects.bin       # inter-area rivers (real since format 3); region boundaries, road exits pending

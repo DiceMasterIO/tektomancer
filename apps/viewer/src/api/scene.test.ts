@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SceneDto } from "@arda";
+import type { SceneDto } from "@tektomancer";
 import { expandRuns, parseScene, sceneGrids, sceneSquare } from "./scene.ts";
 
 const scene: SceneDto = {

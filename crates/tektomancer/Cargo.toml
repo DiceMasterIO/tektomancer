@@ -1,0 +1,25 @@
+[package]
+name = "tektomancer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+description = "Deterministic procedural worldgen for tabletop"
+
+[dependencies]
+tektomancer-core.workspace = true
+tektomancer-gen.workspace = true
+tektomancer-render.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
+
+[lints]
+workspace = true
+
+[[example]]
+name = "terrain_findings"
+path = "examples/terrain_findings/main.rs"
+test = true

@@ -1,24 +1,24 @@
 #!/bin/sh
-# Container entry for arda-server. With no arguments it serves the world
+# Container entry for tekto-server. With no arguments it serves the world
 # mounted at /worlds/world on 0.0.0.0:8787 with the best library the image
 # holds (the AI library stacked over the placeholder when present, else the
-# placeholder alone). ARDA_LIBRARY overrides the library, ARDA_WORLD the
-# world path. ARDA_MEMORY_MIB, read by arda-server itself, caps the
-# process (--memory-mib). With arguments, they go to arda-server verbatim.
+# placeholder alone). TEKTOMANCER_LIBRARY overrides the library, TEKTOMANCER_WORLD the
+# world path. TEKTOMANCER_MEMORY_MIB, read by tekto-server itself, caps the
+# process (--memory-mib). With arguments, they go to tekto-server verbatim.
 set -eu
 
 if [ "$#" -gt 0 ]; then
-    exec arda-server "$@"
+    exec tekto-server "$@"
 fi
 
-lib="${ARDA_LIBRARY:-}"
+lib="${TEKTOMANCER_LIBRARY:-}"
 if [ -z "$lib" ]; then
-    if [ -f /opt/arda/library/ai/catalog.json ]; then
-        lib=/opt/arda/library/ai:/opt/arda/library/placeholder
+    if [ -f /opt/tektomancer/library/ai/catalog.json ]; then
+        lib=/opt/tektomancer/library/ai:/opt/tektomancer/library/placeholder
     else
-        lib=/opt/arda/library/placeholder
+        lib=/opt/tektomancer/library/placeholder
     fi
 fi
 
-exec arda-server --world "${ARDA_WORLD:-/worlds/world}" --host 0.0.0.0 \
+exec tekto-server --world "${TEKTOMANCER_WORLD:-/worlds/world}" --host 0.0.0.0 \
     --port 8787 --library "$lib"

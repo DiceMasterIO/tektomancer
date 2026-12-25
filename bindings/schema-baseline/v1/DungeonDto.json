@@ -213,7 +213,7 @@
     },
     "DungeonParamsDto": {
       "additionalProperties": false,
-      "description": "Generation parameters (`arda_dungeon::Params`).",
+      "description": "Generation parameters (`tektomancer_dungeon::Params`).",
       "properties": {
         "height": {
           "description": "Height in squares (16–160).",
@@ -673,7 +673,7 @@
     },
     "TacticalLayoutDto": {
       "additionalProperties": false,
-      "description": "Mirror of `arda_tactical::TacticalLayout`: a W × H battle map.",
+      "description": "Mirror of `tektomancer_tactical::TacticalLayout`: a W × H battle map.",
       "properties": {
         "height": {
           "description": "Height in squares.",

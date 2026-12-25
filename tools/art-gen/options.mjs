@@ -16,7 +16,7 @@ export const defaults = {
   poll: 10,
   timeout: 360,
   licence: "LicenseRef-AI-generated",
-  libraryName: "arda-ai",
+  libraryName: "tektomancer-ai",
   libraryVersion: "0.1.0",
   reviewer: "claude-code",
   reviewerModel: "opus",
@@ -74,7 +74,7 @@ Output
 
 Slopify
   --server URL          default ${defaults.server} (or SLOPIFY_URL)
-  --update-templates    overwrite Library prompts arda-* whose text differs from prompts.json
+  --update-templates    overwrite Library prompts tektomancer-* whose text differs from prompts.json
   --poll SECONDS        default ${defaults.poll}
   --timeout MINUTES     give up waiting after this long; default ${defaults.timeout}
 
@@ -203,7 +203,7 @@ export function licenceProblem(provider, model) {
   if (/flux[^/]*dev|flux.*[-_./]dev\b/i.test(model))
     return (
       `${model} is a FLUX.1 [dev]-family model, released under the non-commercial FLUX.1 [dev] ` +
-      "licence. Its outputs are not safe for Arda's art library. Pick a commercially usable model " +
+      "licence. Its outputs are not safe for Tektomancer's art library. Pick a commercially usable model " +
       "instead, e.g. --provider openai-image --model gpt-image-2, --provider google-image " +
       "--model gemini-3.1-flash-image, or --provider replicate --model black-forest-labs/flux-1.1-pro."
     );

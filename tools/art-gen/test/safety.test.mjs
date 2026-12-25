@@ -139,7 +139,7 @@ test("an intent left by a stopped run is adopted when the project exists", async
     const at = new Date().toISOString();
     writeFileSync(
       join(out, ".art-gen-state.json"),
-      JSON.stringify({ assets: { "prop.crate": { status: "posting", at, template: "arda-prop", provider: "openai-image", model: "gpt-image-2", prompt: "p", footprint: [1, 2], structured: false } }, batches: {} }),
+      JSON.stringify({ assets: { "prop.crate": { status: "posting", at, template: "tektomancer-prop", provider: "openai-image", model: "gpt-image-2", prompt: "p", footprint: [1, 2], structured: false } }, batches: {} }),
     );
     fake.projects.set("PRJ-early", { title: "prop.crate", polls: 0, prompt: "x", createdAt: new Date(Date.now() + 1000).toISOString() });
     const err = sink();

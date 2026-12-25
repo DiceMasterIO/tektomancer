@@ -102,7 +102,7 @@
       "tileable": true,
       "ground": "grass",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -151,7 +151,7 @@
       "tileable": true,
       "ground": "grass",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -200,7 +200,7 @@
       "tileable": true,
       "ground": "grass",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -249,7 +249,7 @@
       "tileable": true,
       "ground": "dirt",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -298,7 +298,7 @@
       "tileable": true,
       "ground": "dirt",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -347,7 +347,7 @@
       "tileable": true,
       "ground": "dirt",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -398,7 +398,7 @@
       "tileable": true,
       "ground": "cobbles",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -449,7 +449,7 @@
       "tileable": true,
       "ground": "cobbles",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -500,7 +500,7 @@
       "tileable": true,
       "ground": "cobbles",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -549,7 +549,7 @@
       "tileable": true,
       "ground": "mud",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -598,7 +598,7 @@
       "tileable": true,
       "ground": "mud",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -647,7 +647,7 @@
       "tileable": true,
       "ground": "sand",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -696,7 +696,7 @@
       "tileable": true,
       "ground": "sand",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -745,7 +745,7 @@
       "tileable": true,
       "ground": "gravel",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -794,7 +794,7 @@
       "tileable": true,
       "ground": "gravel",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -845,7 +845,7 @@
       "tileable": true,
       "ground": "stone_floor",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -896,7 +896,7 @@
       "tileable": true,
       "ground": "stone_floor",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -947,7 +947,7 @@
       "tileable": true,
       "ground": "planks",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -998,7 +998,7 @@
       "tileable": true,
       "ground": "planks",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1047,7 +1047,7 @@
       "tileable": true,
       "ground": "water_shallow",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1096,7 +1096,7 @@
       "tileable": true,
       "ground": "water_shallow",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1145,7 +1145,7 @@
       "tileable": true,
       "ground": "water_deep",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1194,7 +1194,7 @@
       "tileable": true,
       "ground": "water_deep",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1243,7 +1243,7 @@
       "tileable": true,
       "ground": "meadow",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1292,7 +1292,7 @@
       "tileable": true,
       "ground": "meadow",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1341,7 +1341,7 @@
       "tileable": true,
       "ground": "meadow",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1390,7 +1390,7 @@
       "tileable": true,
       "ground": "forest_floor",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1439,7 +1439,7 @@
       "tileable": true,
       "ground": "forest_floor",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1488,7 +1488,7 @@
       "tileable": true,
       "ground": "forest_floor",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1537,7 +1537,7 @@
       "tileable": true,
       "ground": "leaf_litter",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1586,7 +1586,7 @@
       "tileable": true,
       "ground": "leaf_litter",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1635,7 +1635,7 @@
       "tileable": true,
       "ground": "heath",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1684,7 +1684,7 @@
       "tileable": true,
       "ground": "heath",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1733,7 +1733,7 @@
       "tileable": true,
       "ground": "scrub",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1782,7 +1782,7 @@
       "tileable": true,
       "ground": "scrub",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1831,7 +1831,7 @@
       "tileable": true,
       "ground": "moss",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1880,7 +1880,7 @@
       "tileable": true,
       "ground": "moss",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1929,7 +1929,7 @@
       "tileable": true,
       "ground": "scree",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -1978,7 +1978,7 @@
       "tileable": true,
       "ground": "scree",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2027,7 +2027,7 @@
       "tileable": true,
       "ground": "scree",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2076,7 +2076,7 @@
       "tileable": true,
       "ground": "rock",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2125,7 +2125,7 @@
       "tileable": true,
       "ground": "rock",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2176,7 +2176,7 @@
       "tileable": true,
       "ground": "cliff",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2227,7 +2227,7 @@
       "tileable": true,
       "ground": "cliff",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2276,7 +2276,7 @@
       "tileable": true,
       "ground": "snow",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2325,7 +2325,7 @@
       "tileable": true,
       "ground": "snow",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2374,7 +2374,7 @@
       "tileable": true,
       "ground": "ice",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2423,7 +2423,7 @@
       "tileable": true,
       "ground": "ice",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2472,7 +2472,7 @@
       "tileable": true,
       "ground": "marsh",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2521,7 +2521,7 @@
       "tileable": true,
       "ground": "marsh",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2570,7 +2570,7 @@
       "tileable": true,
       "ground": "reed_bed",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2619,7 +2619,7 @@
       "tileable": true,
       "ground": "reed_bed",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2670,7 +2670,7 @@
       "tileable": true,
       "ground": "farmland",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2721,7 +2721,7 @@
       "tileable": true,
       "ground": "farmland",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2770,7 +2770,7 @@
       "tileable": true,
       "ground": "pasture",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2819,7 +2819,7 @@
       "tileable": true,
       "ground": "pasture",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2868,7 +2868,7 @@
       "tileable": true,
       "ground": "pasture",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2917,7 +2917,7 @@
       "tileable": true,
       "ground": "packed_earth",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -2966,7 +2966,7 @@
       "tileable": true,
       "ground": "packed_earth",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3017,7 +3017,7 @@
       "tileable": true,
       "ground": "flagstone",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3068,7 +3068,7 @@
       "tileable": true,
       "ground": "flagstone",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3119,7 +3119,7 @@
       "tileable": true,
       "ground": "rug",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3170,7 +3170,7 @@
       "tileable": true,
       "ground": "rug",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3219,7 +3219,7 @@
       "tileable": true,
       "ground": "trail",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3268,7 +3268,7 @@
       "tileable": true,
       "ground": "trail",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3317,7 +3317,7 @@
       "tileable": true,
       "ground": "salt_crust",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3366,7 +3366,7 @@
       "tileable": true,
       "ground": "salt_crust",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3415,7 +3415,7 @@
       "tileable": true,
       "ground": "mudflat",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3464,7 +3464,7 @@
       "tileable": true,
       "ground": "mudflat",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3513,7 +3513,7 @@
       "tileable": true,
       "ground": "cave_floor",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3562,7 +3562,7 @@
       "tileable": true,
       "ground": "cave_floor",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3611,7 +3611,7 @@
       "tileable": true,
       "ground": "bedrock",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3660,7 +3660,7 @@
       "tileable": true,
       "ground": "bedrock",
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3721,7 +3721,7 @@
         "kit": "stone",
         "role": "run"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3782,7 +3782,7 @@
         "kit": "stone",
         "role": "door"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3843,7 +3843,7 @@
         "kit": "stone",
         "role": "window"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3904,7 +3904,7 @@
         "kit": "stone",
         "role": "gate"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -3965,7 +3965,7 @@
         "kit": "stone",
         "role": "corner"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4026,7 +4026,7 @@
         "kit": "stone",
         "role": "tee"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4087,7 +4087,7 @@
         "kit": "stone",
         "role": "cross"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4148,7 +4148,7 @@
         "kit": "stone",
         "role": "end"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4209,7 +4209,7 @@
         "kit": "stone",
         "role": "post"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4273,7 +4273,7 @@
         "kit": "timber",
         "role": "run"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4337,7 +4337,7 @@
         "kit": "timber",
         "role": "door"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4401,7 +4401,7 @@
         "kit": "timber",
         "role": "window"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4465,7 +4465,7 @@
         "kit": "timber",
         "role": "gate"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4529,7 +4529,7 @@
         "kit": "timber",
         "role": "corner"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4593,7 +4593,7 @@
         "kit": "timber",
         "role": "tee"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4657,7 +4657,7 @@
         "kit": "timber",
         "role": "cross"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4721,7 +4721,7 @@
         "kit": "timber",
         "role": "end"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4785,7 +4785,7 @@
         "kit": "timber",
         "role": "post"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4842,7 +4842,7 @@
         "kit": "wattle",
         "role": "run"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4899,7 +4899,7 @@
         "kit": "wattle",
         "role": "door"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -4956,7 +4956,7 @@
         "kit": "wattle",
         "role": "window"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5013,7 +5013,7 @@
         "kit": "wattle",
         "role": "gate"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5070,7 +5070,7 @@
         "kit": "wattle",
         "role": "corner"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5127,7 +5127,7 @@
         "kit": "wattle",
         "role": "tee"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5184,7 +5184,7 @@
         "kit": "wattle",
         "role": "cross"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5241,7 +5241,7 @@
         "kit": "wattle",
         "role": "end"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5298,7 +5298,7 @@
         "kit": "wattle",
         "role": "post"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5354,7 +5354,7 @@
         "kit": "palisade",
         "role": "run"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5410,7 +5410,7 @@
         "kit": "palisade",
         "role": "door"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5466,7 +5466,7 @@
         "kit": "palisade",
         "role": "window"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5522,7 +5522,7 @@
         "kit": "palisade",
         "role": "gate"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5578,7 +5578,7 @@
         "kit": "palisade",
         "role": "corner"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5634,7 +5634,7 @@
         "kit": "palisade",
         "role": "tee"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5690,7 +5690,7 @@
         "kit": "palisade",
         "role": "cross"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5746,7 +5746,7 @@
         "kit": "palisade",
         "role": "end"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5802,7 +5802,7 @@
         "kit": "palisade",
         "role": "post"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5857,7 +5857,7 @@
         "kit": "hedge",
         "role": "run"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5912,7 +5912,7 @@
         "kit": "hedge",
         "role": "door"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -5967,7 +5967,7 @@
         "kit": "hedge",
         "role": "window"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6022,7 +6022,7 @@
         "kit": "hedge",
         "role": "gate"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6077,7 +6077,7 @@
         "kit": "hedge",
         "role": "corner"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6132,7 +6132,7 @@
         "kit": "hedge",
         "role": "tee"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6187,7 +6187,7 @@
         "kit": "hedge",
         "role": "cross"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6242,7 +6242,7 @@
         "kit": "hedge",
         "role": "end"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6297,7 +6297,7 @@
         "kit": "hedge",
         "role": "post"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6352,7 +6352,7 @@
         "kit": "drystone",
         "role": "run"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6407,7 +6407,7 @@
         "kit": "drystone",
         "role": "door"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6462,7 +6462,7 @@
         "kit": "drystone",
         "role": "window"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6517,7 +6517,7 @@
         "kit": "drystone",
         "role": "gate"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6572,7 +6572,7 @@
         "kit": "drystone",
         "role": "corner"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6627,7 +6627,7 @@
         "kit": "drystone",
         "role": "tee"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6682,7 +6682,7 @@
         "kit": "drystone",
         "role": "cross"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6737,7 +6737,7 @@
         "kit": "drystone",
         "role": "end"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6792,7 +6792,7 @@
         "kit": "drystone",
         "role": "post"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6849,7 +6849,7 @@
         "kit": "city_wall",
         "role": "run"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6906,7 +6906,7 @@
         "kit": "city_wall",
         "role": "door"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -6963,7 +6963,7 @@
         "kit": "city_wall",
         "role": "window"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7020,7 +7020,7 @@
         "kit": "city_wall",
         "role": "gate"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7077,7 +7077,7 @@
         "kit": "city_wall",
         "role": "corner"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7134,7 +7134,7 @@
         "kit": "city_wall",
         "role": "tee"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7191,7 +7191,7 @@
         "kit": "city_wall",
         "role": "cross"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7248,7 +7248,7 @@
         "kit": "city_wall",
         "role": "end"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7305,7 +7305,7 @@
         "kit": "city_wall",
         "role": "post"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7357,7 +7357,7 @@
         "kit": "cave",
         "role": "run"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7409,7 +7409,7 @@
         "kit": "cave",
         "role": "door"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7461,7 +7461,7 @@
         "kit": "cave",
         "role": "window"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7513,7 +7513,7 @@
         "kit": "cave",
         "role": "gate"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7565,7 +7565,7 @@
         "kit": "cave",
         "role": "corner"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7617,7 +7617,7 @@
         "kit": "cave",
         "role": "tee"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7669,7 +7669,7 @@
         "kit": "cave",
         "role": "cross"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7721,7 +7721,7 @@
         "kit": "cave",
         "role": "end"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7773,7 +7773,7 @@
         "kit": "cave",
         "role": "post"
       },
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7837,7 +7837,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7902,7 +7902,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -7965,7 +7965,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8027,7 +8027,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8096,7 +8096,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8161,7 +8161,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8222,7 +8222,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8285,7 +8285,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8343,7 +8343,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8402,7 +8402,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8461,7 +8461,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8519,7 +8519,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8574,7 +8574,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8628,7 +8628,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8685,7 +8685,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8745,7 +8745,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8812,7 +8812,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8874,7 +8874,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -8940,7 +8940,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9003,7 +9003,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9065,7 +9065,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9128,7 +9128,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9189,7 +9189,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9259,7 +9259,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9325,7 +9325,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9383,7 +9383,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9443,7 +9443,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9500,7 +9500,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9565,7 +9565,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9630,7 +9630,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9689,7 +9689,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9749,7 +9749,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9809,7 +9809,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9868,7 +9868,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9933,7 +9933,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -9991,7 +9991,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10058,7 +10058,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10119,7 +10119,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10178,7 +10178,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10236,7 +10236,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10292,7 +10292,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10356,7 +10356,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10416,7 +10416,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10477,7 +10477,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10536,7 +10536,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10596,7 +10596,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10658,7 +10658,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10727,7 +10727,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10783,7 +10783,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10840,7 +10840,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10899,7 +10899,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -10958,7 +10958,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11018,7 +11018,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11075,7 +11075,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11136,7 +11136,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11192,7 +11192,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11247,7 +11247,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11302,7 +11302,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11357,7 +11357,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11412,7 +11412,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11467,7 +11467,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11522,7 +11522,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11577,7 +11577,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11632,7 +11632,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11688,7 +11688,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11744,7 +11744,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11806,7 +11806,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11862,7 +11862,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11918,7 +11918,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -11974,7 +11974,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12029,7 +12029,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12082,7 +12082,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12137,7 +12137,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12196,7 +12196,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12255,7 +12255,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12314,7 +12314,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12373,7 +12373,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12427,7 +12427,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12481,7 +12481,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12535,7 +12535,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12589,7 +12589,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12645,7 +12645,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12701,7 +12701,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12756,7 +12756,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12811,7 +12811,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12866,7 +12866,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12921,7 +12921,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -12975,7 +12975,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13027,7 +13027,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13080,7 +13080,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13140,7 +13140,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13200,7 +13200,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13253,7 +13253,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13308,7 +13308,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13361,7 +13361,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13415,7 +13415,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13468,7 +13468,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13521,7 +13521,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13574,7 +13574,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13627,7 +13627,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13680,7 +13680,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13733,7 +13733,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13786,7 +13786,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13839,7 +13839,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13893,7 +13893,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -13947,7 +13947,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14000,7 +14000,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14053,7 +14053,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14106,7 +14106,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14159,7 +14159,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14213,7 +14213,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14267,7 +14267,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14321,7 +14321,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14374,7 +14374,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14429,7 +14429,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14482,7 +14482,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14535,7 +14535,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14589,7 +14589,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14643,7 +14643,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14696,7 +14696,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14749,7 +14749,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14802,7 +14802,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14855,7 +14855,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14906,7 +14906,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -14957,7 +14957,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15008,7 +15008,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15059,7 +15059,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15110,7 +15110,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15161,7 +15161,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15212,7 +15212,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15263,7 +15263,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15314,7 +15314,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15365,7 +15365,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15416,7 +15416,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15467,7 +15467,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15518,7 +15518,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15569,7 +15569,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15620,7 +15620,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15671,7 +15671,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15722,7 +15722,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15773,7 +15773,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15824,7 +15824,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15875,7 +15875,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15926,7 +15926,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -15977,7 +15977,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -16028,7 +16028,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -16079,7 +16079,7 @@
       "tileable": true,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -16130,7 +16130,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -16181,7 +16181,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     },
     {
@@ -16232,7 +16232,7 @@
       "tileable": false,
       "ground": null,
       "wall": null,
-      "provenance": "arda-tactical placeholder generator, seed 58",
+      "provenance": "tektomancer-tactical placeholder generator, seed 58",
       "licence": "Apache-2.0 (generated placeholder)"
     }
   ]

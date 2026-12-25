@@ -21,7 +21,7 @@ Extraction mode. Component: `TacticalView` (`apps/viewer/src/views/TacticalView.
 
 ## Mode & job
 
-Operate. Lists the server's built-in tactical layouts and shows the chosen one as a Leaflet `CRS.Simple` map in square units, from its WebP tile pyramid or the whole-map PNG, with a browser-side 5-ft grid and a square inspector (`apps/viewer/src/views/TacticalView.tsx:138-153`, `apps/viewer/src/components/TacticalMap.tsx:148-275`). A debug corner shows the latest image's `ETag`, `X-Arda-Cache` and running hit/miss counts (`apps/viewer/src/components/CacheCorner.tsx:8-33`).
+Operate. Lists the server's built-in tactical layouts and shows the chosen one as a Leaflet `CRS.Simple` map in square units, from its WebP tile pyramid or the whole-map PNG, with a browser-side 5-ft grid and a square inspector (`apps/viewer/src/views/TacticalView.tsx:138-153`, `apps/viewer/src/components/TacticalMap.tsx:148-275`). A debug corner shows the latest image's `ETag`, `X-Tektomancer-Cache` and running hit/miss counts (`apps/viewer/src/components/CacheCorner.tsx:8-33`).
 
 Not on this screen: editing (Editor tab, "Edit this layout" link, `apps/viewer/src/views/TacticalView.tsx:243-245`); world-derived blocks (Cell tab).
 

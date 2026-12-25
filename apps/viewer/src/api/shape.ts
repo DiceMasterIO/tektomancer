@@ -1,5 +1,5 @@
 // The shape checks the wire parsers share: just enough to confirm a body can be
-// indexed into. The types themselves come from the generated `@arda` bindings.
+// indexed into. The types themselves come from the generated `@tektomancer` bindings.
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);

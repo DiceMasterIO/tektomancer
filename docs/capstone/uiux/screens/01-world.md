@@ -44,7 +44,7 @@ Responsive: no breakpoints; the tools bar wraps and the inspector caps at `45vw`
 | State | Trigger | Rendered | Site |
 |---|---|---|---|
 | World loading | `/v1/world` pending | notice "Loading /v1/world…" (shell) | `apps/viewer/src/App.tsx:81` |
-| World error | `/v1/world` failed | `.notice.error`: "Could not load the world from {base}.", the `describeError` text, and the `arda-server --world out/micro42 --port 8787` hint | `apps/viewer/src/App.tsx:82-88` |
+| World error | `/v1/world` failed | `.notice.error`: "Could not load the world from {base}.", the `describeError` text, and the `tekto-server --world out/micro42 --port 8787` hint | `apps/viewer/src/App.tsx:82-88` |
 | Idle | no hover | readout "hover the map for cell coordinates · click to inspect" | `apps/viewer/src/views/WorldView.tsx:212` |
 | Hover | pointer on map | readout "cell gx, gy · area ax,ay · local cx,cy · X km E, Y km S" | `:206-210` |
 | Cell loading | click | inspector "Loading cell gx, gy…" | `:271-277` |

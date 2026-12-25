@@ -1,6 +1,6 @@
 {
   "kit_format": 1,
-  "about": "Arda <-> DiceMaster contract kit: golden responses of the canonical world. See README.md.",
+  "about": "Tektomancer <-> DiceMaster contract kit: golden responses of the canonical world. See README.md.",
   "fixture": {
     "seed": "42",
     "size": "micro",
@@ -404,8 +404,8 @@
       },
       "schema": "TacticalBlockDto",
       "body": {
-        "sha256": "02990988cf9b261fa451412c9b16a8cb448cd0734c2e08c6c393c1d51243928e",
-        "bytes": 1949332
+        "sha256": "20485b9801a6fc137b5f2a6b67a3e60ee8658b2eadca36dea563e46418e8d231",
+        "bytes": 1949353
       }
     },
     {

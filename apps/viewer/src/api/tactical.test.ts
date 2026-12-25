@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TacticalLayoutDto } from "@arda";
+import type { TacticalLayoutDto } from "@tektomancer";
 import {
   demoBlock,
   groundKeys,
@@ -103,11 +103,11 @@ describe("editing helpers", () => {
 
 describe("tactical cell responses", () => {
   const notYet = {
-    error: { code: "not_implemented", status: 501, message: "world-derived tactical blocks are not implemented yet; planned source: arda-refine" },
-    planned_source: "arda-refine",
+    error: { code: "not_implemented", status: 501, message: "world-derived tactical blocks are not implemented yet; planned source: tektomancer-refine" },
+    planned_source: "tektomancer-refine",
   };
   it("reads a NotYetError body", () => {
-    expect(parseNotYet(notYet)?.planned_source).toBe("arda-refine");
+    expect(parseNotYet(notYet)?.planned_source).toBe("tektomancer-refine");
     expect(parseNotYet({ error: notYet.error })).toBeNull();
     expect(parseNotYet(null)).toBeNull();
   });
@@ -126,7 +126,7 @@ describe("tactical cell responses", () => {
       origin: [32768, 66304],
       size: [2, 2],
       render_seed: "42",
-      meta: { source: "arda-refine" },
+      meta: { source: "tektomancer-refine" },
       scene: null,
       tiles,
     };

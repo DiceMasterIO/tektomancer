@@ -5,7 +5,7 @@ generated_at_commit: 8d3c9d9
 capstone_version: 6.4
 ---
 
-# 06 — `arda serve` (CLI/docker): read-only HTTP API
+# 06 — `tekto serve` (CLI/docker): read-only HTTP API
 
 > Retained design and dated implementation history. Current implementation: `../01-architecture.md`, `../04-data-flow.md`.
 
@@ -17,9 +17,9 @@ export. Endpoint paths assumed.
 ## Layout
 
 ```text
-$ docker run -p 8080:8080 -v $PWD/worlds:/worlds ghcr.io/<owner>/arda \
+$ docker run -p 8080:8080 -v $PWD/worlds:/worlds ghcr.io/<owner>/tektomancer \
     serve /worlds/w42 --port 8080
-arda serve — world w42 (190 areas), listening on:8080  (read-only)
+tekto serve — world w42 (190 areas), listening on:8080  (read-only)
 
 GET /manifest                            → world.json content
 GET /areas/03_11/cells.json              → area cell properties
