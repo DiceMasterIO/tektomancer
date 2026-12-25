@@ -9,660 +9,660 @@ paths_covered:
 
 # Models
 
-Coverage. Every type that derives `Serialize`, `Deserialize`, `TS` or `JsonSchema` in the 18 product crates is listed, plus every `pub` type of `arda-blocks`, `arda-dungeon`, `arda-ids`, `arda-people` and `arda-wfc`, a curated set of `arda-refine` and `arda-midzoom` types, and the saved-world records of the original five crates. Shallow, not inventoried: private algorithm scratch types of `arda-gen` (233 `pub` types, only the saved-world and preparation records below), `arda-refine` (`Ctx`, `Eco`, `Woods`, `Prior`, `Shape`, `Phys`, `Trails` and similar), `arda-midzoom` (`Coarse`, `Detail`, `Style`, `Lattice`, `LowRelief`, `CellMasks` and similar), `arda-render` scratch rasters beyond those listed, `arda-tactical` compositor internals, and every error enum (covered by `03-conventions.md`).
+Coverage. Every type that derives `Serialize`, `Deserialize`, `TS` or `JsonSchema` in the 18 product crates is listed, plus every `pub` type of `tektomancer-blocks`, `tektomancer-dungeon`, `tektomancer-ids`, `tektomancer-people` and `tektomancer-wfc`, a curated set of `tektomancer-refine` and `tektomancer-midzoom` types, and the saved-world records of the original five crates. Shallow, not inventoried: private algorithm scratch types of `tektomancer-gen` (233 `pub` types, only the saved-world and preparation records below), `tektomancer-refine` (`Ctx`, `Eco`, `Woods`, `Prior`, `Shape`, `Phys`, `Trails` and similar), `tektomancer-midzoom` (`Coarse`, `Detail`, `Style`, `Lattice`, `LowRelief`, `CellMasks` and similar), `tektomancer-render` scratch rasters beyond those listed, `tektomancer-tactical` compositor internals, and every error enum (covered by `03-conventions.md`).
 
-Headings. A type name that occurs in more than one crate is written bare for one owner and as `<Name> (<crate>)` for each other copy; the bare heading is the TypeScript-exported server DTO where one exists (`Npc`, `Population`, `Sheet` and the rest of `npc_dto`), so `09-interfaces.md` resolves wire bodies to the wire type. `### <Name> (npc.rs runtime)` marks the two untyped-mirror runtime bodies of `crates/arda-server/src/npc.rs`.
+Headings. A type name that occurs in more than one crate is written bare for one owner and as `<Name> (<crate>)` for each other copy; the bare heading is the TypeScript-exported server DTO where one exists (`Npc`, `Population`, `Sheet` and the rest of `npc_dto`), so `09-interfaces.md` resolves wire bodies to the wire type. `### <Name> (npc.rs runtime)` marks the two untyped-mirror runtime bodies of `crates/tektomancer-server/src/npc.rs`.
 
 ## Entities
 
-Storage values: `HTTP JSON; ts-rs bindings/ts/arda/<Name>.ts` means the type is in the ts-rs export list (`crates/arda-server/src/bindings.rs:87`) and has a committed generated TypeScript file; `society/...` paths are under a world directory; "read view" means a crate-local deserialisation of another crate's file.
+Storage values: `HTTP JSON; ts-rs bindings/ts/tektomancer/<Name>.ts` means the type is in the ts-rs export list (`crates/tektomancer-server/src/bindings.rs:87`) and has a committed generated TypeScript file; `society/...` paths are under a world directory; "read view" means a crate-local deserialisation of another crate's file.
 
 | Name | Definition site | Storage | Purpose |
 |---|---|---|---|
-| TerrainKind | `crates/arda-core/src/cell.rs:12` | `areas/AX_AY/cells.bin` (u8 code) | Whether a cell is sea, dry land, or lake surface. |
-| Cover | `crates/arda-core/src/cell.rs:27` | `areas/AX_AY/cells.bin` (u8 code) | Dominant ground cover (`logic/02` vegetation). |
-| RoadClass | `crates/arda-core/src/cell.rs:50` | `areas/AX_AY/cells.bin` (u8 code) | Road class crossing a cell (`logic/02` roads). |
-| Cell | `crates/arda-core/src/cell.rs:66` | areas/*/cells.bin | Everything the finished map knows about one 100 m cell. |
-| SizeKm | `crates/arda-core/src/config.rs:17` | `world.json` | Continent extent in kilometres (`mockup/01` `--size`). |
-| LatitudeBand | `crates/arda-core/src/config.rs:34` | `world.json` | The latitude belt the continent sits in (`logic/01` §Q6). |
-| GenerateConfig | `crates/arda-core/src/config.rs:54` | `world.json` | A validated generation request. |
-| ClimateRegime | `crates/arda-core/src/continent.rs:11` | `continent/overview.bin` | Climate regime of a 1 km cell (`logic/01` §Q6: band position and elevation). |
-| ContinentCell | `crates/arda-core/src/continent.rs:27` | continent/overview.bin | One 1 km cell of the persisted continent grid (feature 02 §Q6). |
-| ContinentOverview | `crates/arda-core/src/continent.rs:47` | continent/overview.bin | The whole persisted 1 km grid, row-major. |
-| ContinentRiver | `crates/arda-core/src/continent.rs:59` | continent/objects.bin | A continent-scale river (`logic/01` §Q7): catchment above the feature-02 threshold, whole course at 1 km resolution. |
-| ContinentObjects | `crates/arda-core/src/continent.rs:76` | continent/objects.bin | Every object stored in `continent/objects.bin`. |
-| AreaCoord | `crates/arda-core/src/coords.rs:23` | in-memory | Index of a 51.2 km area tile within the continent. |
-| CellCoord | `crates/arda-core/src/coords.rs:46` | in-memory | Index of a 100 m cell within one area tile. |
-| KmCoord | `crates/arda-core/src/coords.rs:88` | in-memory | Index of a 1 km cell within the continent working grid. |
-| GlobalCell | `crates/arda-core/src/coords.rs:108` | global hydrology and area geometry | Absolute coordinate on the shared 100 m terrain grid. |
-| HeightMm | `crates/arda-core/src/fixed.rs:26` | in-memory | Elevation in millimetres above sea level; negative below. |
-| TempCentiC | `crates/arda-core/src/fixed.rs:47` | in-memory | Temperature in hundredths of a degree Celsius. |
-| RainfallMm | `crates/arda-core/src/fixed.rs:65` | in-memory | Annual rainfall in millimetres. |
-| DischargeMilli | `crates/arda-core/src/fixed.rs:83` | in-memory | River discharge in thousandths of a cubic metre per second. |
-| AreaCells (arda-core) | `crates/arda-core/src/formats/cells.rs:24` | areas/*/cells.bin | One area tile's full cell grid, row-major. |
-| TableSpan | `crates/arda-core/src/formats/hydrology.rs:349` | hydrology/basins.bin | Range measured in records, not byte offsets. |
-| BasinNodeRow | `crates/arda-core/src/formats/hydrology.rs:371` | hydrology/basins.bin | Fixed basin row; its children remain in a separately streamed ID table. |
-| TableKind | `crates/arda-core/src/formats/hydrology/table.rs:10` | each `hydrology/*.bin` header | Stable format-4 table tags. |
-| TableHeader | `crates/arda-core/src/formats/hydrology/table.rs:127` | each hydrology/*.bin table | The explicit 32-byte global table header. |
-| ValidationStats | `crates/arda-core/src/formats/manifest.rs:16` | `world.json` | Plausibility statistics printed by `generate` and stored for `load` (`logic/01` step 9, `mockup/01` validation footer). |
-| FineTerrainDescriptor | `crates/arda-core/src/formats/manifest.rs:35` | `world.json` | Identity of an optional canonical fine terrain layer. |
-| Manifest | `crates/arda-core/src/formats/manifest.rs:67` | `world.json` | Everything needed to identify, verify, or regenerate a world. |
-| ShoreClass | `crates/arda-core/src/formats/shore.rs:32` | `terrain/shore.bin` | The kind of shore a 100 m cell belongs to (goals 15 and 16). |
-| IslandCause | `crates/arda-core/src/formats/shore.rs:57` | `terrain/shore.bin` | Why an island exists (goal 17). |
-| LandformKind | `crates/arda-core/src/formats/shore.rs:73` | `terrain/shore.bin` | A closed basin, a plateau or a glacial trough of the landform audit. |
-| LandformCause | `crates/arda-core/src/formats/shore.rs:87` | `terrain/shore.bin` | The geological reason for a landform (goal 6). |
-| Landform | `crates/arda-core/src/formats/shore.rs:108` | `terrain/shore.bin` | One audited landform. |
-| Island | `crates/arda-core/src/formats/shore.rs:125` | `terrain/shore.bin` | One island of the census. |
-| ShoreLayer | `crates/arda-core/src/formats/shore.rs:140` | `terrain/shore.bin` | Shore classes on a regular grid plus the island census. |
-| TerminalId | `crates/arda-core/src/hydrology.rs:9` | typed in-memory identity | Stable identity of a physical routing terminal. |
-| BasinId | `crates/arda-core/src/hydrology.rs:20` | global/area records and child table | Stable identity of a coalesced physical basin node. |
-| ReachId | `crates/arda-core/src/hydrology.rs:24` | global/area records | Directed reach identity, with bit 63 reserved for physical terminals without a step. |
-| JunctionId | `crates/arda-core/src/hydrology.rs:28` | receiving-account records | Physical dry junction identity: packed global (y,x), without a separate table. |
-| CatchmentId | `crates/arda-core/src/hydrology.rs:99` | global/area records | Stable identity of an immutable contributing catchment. |
-| Litres | `crates/arda-core/src/hydrology.rs:105` | annual hydrology records | Exact nonnegative water volume; one millimetre over one 100 m cell is 10,000 L. |
-| HydrologyDomain | `crates/arda-core/src/hydrology.rs:126` | hydrology/metadata.bin; World | Domain union includes requested fringe and any existing exported overshoot. |
-| CrossingId | `crates/arda-core/src/hydrology.rs:140` | global/area crossing records | Canonical crossing pair uses GlobalCell derived Ord (x, then y). |
-| ReceivingAccount | `crates/arda-core/src/hydrology.rs:149` | global/area water records | Immediate downstream destination of a directed water transfer. |
-| SpillConnection | `crates/arda-core/src/hydrology.rs:164` | basin/lake/catchment records | Actual D8 neighboring cells witnessing a physical spill, oriented from the spilling source. |
-| AnnualWaterBalance | `crates/arda-core/src/hydrology.rs:178` | hydrology/metadata.bin | Whole-domain annual balance after every internal transfer cancels. |
-| GlobalLake | `crates/arda-core/src/hydrology.rs:197` | hydrology/lakes.bin; area context | One actual connected positive-depth component in the annual representative. |
-| AnnualCatchment | `crates/arda-core/src/hydrology.rs:216` | hydrology/catchments.bin; area context | Compact immutable contributing-owner identity, with no simulated reservoir state. |
-| GlobalReach | `crates/arda-core/src/hydrology.rs:235` | hydrology/reaches.bin; area context | One annual discharge authority shared by every fragment of a course. |
-| SharedCrossing | `crates/arda-core/src/hydrology.rs:257` | hydrology/crossings.bin; area context | Both neighboring areas reference/copy this canonical directed record. |
-| ChannelEdge | `crates/arda-core/src/hydrology.rs:281` | area objects channel section | Saved render geometry derived exclusively from solved global courses. |
-| AreaHydrologyContext | `crates/arda-core/src/hydrology.rs:296` | area objects global section | Exact relevant copies let an area explain saved water without neighbor reads. |
-| HydrologyMetadata | `crates/arda-core/src/hydrology.rs:322` | hydrology/metadata.bin | Persisted root metadata; large tables stream in separate checked sections. |
-| Terminus | `crates/arda-core/src/objects.rs:15` | `areas/AX_AY/objects.bin` | How a river segment stops. |
-| RiverSegment | `crates/arda-core/src/objects.rs:36` | areas/*/objects.bin | One watercourse reach: source or junction, downstream to the next junction, the sea, a lake, or the tile edge (artifact, Water). |
-| Lake | `crates/arda-core/src/objects.rs:57` | areas/*/objects.bin | A body of inland standing water (artifact, Relief and Water). |
-| AreaObjects | `crates/arda-core/src/objects.rs:77` | areas/*/objects.bin | Every object stored alongside one area's cells. |
-| PanKind | `crates/arda-core/src/playa.rs:11` | `areas/AX_AY/water.bin` | Surface of a dry arid-basin floor (recipe 7, logic/02 §world-water arid basins): the playa around a terminal lake, or the whole floor of a basin whose lake has dried. |
-| PanRun | `crates/arda-core/src/playa.rs:23` | `areas/AX_AY/water.bin` | A run of playa cells along one area row: cells `x0..x0 + len` of row `y`. |
-| SeedKey | `crates/arda-core/src/rng.rs:50` | in-memory | The full key for one random stream. |
-| TerrainPoint | `crates/arda-core/src/terrain.rs:12` | in-memory; canonical fine-field diagnostic | A physical position in absolute micrometres. |
-| TerrainField | `crates/arda-core/src/terrain.rs:133` | in-memory; canonical fine-field diagnostic | Owned lattice heights with closed first-to-last coverage on each axis. |
-| ChannelPattern | `crates/arda-core/src/water.rs:274` | `areas/AX_AY/water.bin` | Planform of a river segment. |
-| LakeOrigin | `crates/arda-core/src/water.rs:289` | `areas/AX_AY/water.bin` | Geological origin of a lake basin. |
-| SegmentForm | `crates/arda-core/src/water.rs:311` | `areas/AX_AY/water.bin` | Stored form of one area river segment, in the order of the area's rivers. |
-| LakeForm | `crates/arda-core/src/water.rs:330` | `areas/AX_AY/water.bin` | Stored form of one area lake fragment, in the order of the area's lakes. |
-| DeltaForm | `crates/arda-core/src/water.rs:343` | `areas/AX_AY/water.bin` | A river-mouth delta whose apex lies in this area. |
-| Doline | `crates/arda-core/src/water.rs:354` | `areas/AX_AY/water.bin` | A karst doline (closed solution hollow) below the 100 m cell scale. |
-| AreaWater | `crates/arda-core/src/water.rs:382` | `areas/AX_AY/water.bin` | Every stored water form of one area (`areas/<ax>_<ay>/water.bin`). |
-| SharedTerrain | `crates/arda-gen/src/area/prepare.rs:13` | private in-memory preparation owner | Physical heights shared by publication areas and modeled fringe cells. |
-| SolvedCell | `crates/arda-gen/src/area/shared_compose.rs:16` | in-memory composition handoff | Immutable final flow/occupancy fields for one 100 m cell. |
-| ContinentClimate | `crates/arda-gen/src/continent/climate.rs:13` | in-memory | Per-cell climate fields, row-major over the 1 km grid. |
-| ContinentHydrology | `crates/arda-gen/src/continent/hydrology.rs:14` | in-memory | The continent drainage tree and its per-cell loads. |
-| ContinentGrid | `crates/arda-gen/src/continent/mod.rs:36` | in-memory | The 1 km continent working grid (`logic/01` step 4). |
-| Continent | `crates/arda-gen/src/continent/mod.rs:144` | in-memory | Everything the continent stage knows, threaded to areas (feature 03 §Q2 — closes the computes-and-discards seam). |
-| SimExtent | `crates/arda-gen/src/continent/plates.rs:10` | in-memory | The 4 km simulation domain, roughly twice the visible continent. |
-| Plate | `crates/arda-gen/src/continent/plates.rs:53` | in-memory | One tectonic plate. |
-| MarineBoundary | `crates/arda-gen/src/hydrology/types.rs:8` | prepared in-memory/private files | Actual domain sides which can seed marine connectivity. |
-| PreparedExtent | `crates/arda-gen/src/hydrology/types.rs:20` | prepared in-memory/private files | Valid rows and columns of one prepared tile. |
-| PreparedTerrain | `crates/arda-gen/src/hydrology/types.rs:31` | in-memory; cropped private prepared files | The pure preparation function retains full 512² canonical arrays; the private writer crops valid rows only, preserving existing terrain on partial fringes. |
-| HydrologyLimits | `crates/arda-gen/src/hydrology/types.rs:76` | in-memory generation API | Every reservation is checked before allocation/writing. |
-| AtlasTerrain | `crates/arda-render/src/atlas.rs:76` | in-memory render scratch | Atlas palette, Q12 light, and terrain ownership for one saved area. |
-| AtlasNeighbor | `crates/arda-render/src/atlas/halo.rs:19` | in-memory render context | One of the eight saved areas adjacent to the target area. |
-| AtlasHalo | `crates/arda-render/src/atlas/halo.rs:49` | in-memory render scratch | Nearest two saved-cell rows or columns from each adjacent area. |
-| AreaImageScale | `crates/arda-render/src/channels.rs:17` | in-memory render request | Resolution of an area image; every scale uses the same 100 m terrain. |
-| AreaRaster | `crates/arda-render/src/channels.rs:124` | in-memory streaming renderer | Prepared geometry and a single reusable scanline. |
-| AccountOut | `crates/arda-render/src/hydrology_json.rs:7` | export JSON | Tagged immediate receiving account with decimal identity payload |
-| SpillOut | `crates/arda-render/src/hydrology_json.rs:32` | export JSON | Physical spill geometry and receiving account |
-| LakeOut (hydrology_json) | `crates/arda-render/src/hydrology_json.rs:49` | export JSON | Local area lake DTO and module-scoped copied global lake DTO |
-| CatchmentOut | `crates/arda-render/src/hydrology_json.rs:71` | export JSON | Copied immutable catchment and annual lake association |
-| ReachOut | `crates/arda-render/src/hydrology_json.rs:93` | export JSON | Copied global reach, point flag and exact annual amount |
-| CrossingOut | `crates/arda-render/src/hydrology_json.rs:119` | export JSON | Copied cross-area transfer geometry and exact annual amount |
-| HydrologyOut | `crates/arda-render/src/hydrology_json.rs:145` | export JSON | Explicit annual semantics and relevant global records |
-| CellOut | `crates/arda-render/src/json.rs:15` | export JSON | Area JSON cell subset |
-| RiverOut | `crates/arda-render/src/json.rs:30` | export JSON | Area JSON river |
-| LakeOut | `crates/arda-render/src/json.rs:42` | export JSON | Local area lake DTO and module-scoped copied global lake DTO |
-| AreaOut | `crates/arda-render/src/json.rs:63` | export JSON | Versioned area JSON payload |
-| ChannelEdgeOut | `crates/arda-render/src/json.rs:78` | export JSON | Global centerline endpoints, widths and mean discharge |
-| OverviewRaster | `crates/arda-render/src/overview.rs:41` | in-memory buffered renderer | Overview-sized buffer that never retains an area's cell grid. |
-| RasterBand | `crates/arda-render/src/overview/streaming.rs:248` | in-memory streaming helper | 256 output rows plus at most 14 halo rows on each side for RGB and feature classifications |
-| ImageQuality | `crates/arda-render/src/quality.rs:7` | in-memory render request | PNG edge length: an area's side or an overview's longest edge. |
-| OverviewLook | `crates/arda/src/export_quality.rs:136` | in-memory | Opt-in looks of an overview render. |
-| MapStyle | `crates/arda/src/lib.rs:33` | in-memory render request | Cartographic presentation applied to PNG exports. |
-| ExportFormat | `crates/arda/src/lib.rs:102` | in-memory | Output format for `export` (`mockup/03`). |
-| World | `crates/arda/src/world.rs:19` | in-memory | An immutable stored world; layer caches fill only when queried. |
-| Area | `crates/arda/src/world/area.rs:6` | in-memory | One loaded area tile. |
-| Biome (arda-ids) | `crates/arda-ids/src/biome.rs:15` | wire/file JSON value | The biome a settlement reports, serialised snake_case. |
-| Cover (arda-ids) | `crates/arda-ids/src/cover.rs:13` | wire/file JSON value | SRD 5.1 cover. |
-| BuildingFunction (arda-ids) | `crates/arda-ids/src/function.rs:16` | wire/file JSON value | What a building is for: the vocabulary list plus `market_hall`, `mine`, `lumber_camp` and `school`. |
-| Craft | `crates/arda-ids/src/function.rs:201` | wire/file JSON value | The trade practised in a `BuildingFunction::Workshop`. |
-| SettlementId | `crates/arda-ids/src/ids.rs:92` | wire/file JSON value | A settlement, unique within a world. |
-| RealmId | `crates/arda-ids/src/ids.rs:96` | wire/file JSON value | A realm, unique within a world. |
-| BuildingId | `crates/arda-ids/src/ids.rs:100` | wire/file JSON value | A building, unique within its settlement. |
-| NpcId (arda-ids) | `crates/arda-ids/src/ids.rs:104` | wire/file JSON value | A person, unique within a world. |
-| LandUse | `crates/arda-ids/src/land_use.rs:16` | wire/file JSON value | The canonical land-use class stored in `society/landuse.bin` as a u8. |
-| RoadClass (arda-ids) | `crates/arda-ids/src/road.rs:14` | wire/file JSON value | The canonical road class. |
-| Tier (arda-ids) | `crates/arda-ids/src/settlement.rs:19` | wire/file JSON value | Settlement size class. |
-| SettlementFunction (arda-ids) | `crates/arda-ids/src/settlement.rs:77` | wire/file JSON value | What a settlement lives on. |
-| CrossingKind | `crates/arda-ids/src/road.rs:107` | wire/file JSON value | How a road gets over water. |
-| SoundChange | `crates/arda-names/src/change.rs:13` | in-memory; embedded in records (serde) | One regular sound change. |
-| Isogloss | `crates/arda-names/src/dialect.rs:24` | in-memory; embedded in records (serde) | One sound change and the line it stops at. |
-| DialectMap | `crates/arda-names/src/dialect.rs:48` | in-memory; embedded in records (serde) | A language spread over a realm, with dialect isoglosses. |
-| Blocklist | `crates/arda-names/src/filter.rs:15` | in-memory; embedded in records (serde) | Words and fragments no generated name may use. |
-| Grammar | `crates/arda-names/src/language.rs:31` | in-memory; embedded in records (serde) | Naming customs of a language. |
-| Language | `crates/arda-names/src/language.rs:59` | in-memory; embedded in records (serde) | A complete naming language, deterministic in `(seed, preset)`. |
-| Class | `crates/arda-names/src/meaning.rs:12` | in-memory; embedded in records (serde) | What a meaning is used for. |
-| Meaning | `crates/arda-names/src/meaning.rs:48` | in-memory; embedded in records (serde) | A meaning with a morpheme in every language. |
-| Ortho | `crates/arda-names/src/ortho.rs:13` | in-memory; embedded in records (serde) | A language's spelling rules. |
-| Sex (arda-names) | `crates/arda-names/src/person.rs:25` | in-memory; embedded in records (serde) | Sex, for given-name endings and patronymics. |
-| FamilyCtx | `crates/arda-names/src/person.rs:35` | in-memory; embedded in records (serde) | What the family and circumstances of a person supply. |
-| PersonName | `crates/arda-names/src/person.rs:68` | in-memory; embedded in records (serde) | A full personal name. |
-| Ph | `crates/arda-names/src/phoneme.rs:11` | in-memory; embedded in records (serde) | A phoneme: an index into `TABLE`. |
-| Phonology | `crates/arda-names/src/phonology.rs:26` | in-memory; embedded in records (serde) | Inventory and phonotactic rules. |
-| Stress | `crates/arda-names/src/preset/mod.rs:17` | in-memory; embedded in records (serde) | Where the main stress falls. |
-| FamilyStyle | `crates/arda-names/src/preset/mod.rs:29` | in-memory; embedded in records (serde) | How family names are formed; weights live in `Spec::family`. |
-| Preset | `crates/arda-names/src/preset/mod.rs:156` | in-memory; embedded in records (serde) | A culture or ancestry preset. |
-| NameScope | `crates/arda-names/src/scope.rs:30` | in-memory; embedded in records (serde) | The set of names already used in a scope. |
-| Tongue (arda-names) | `crates/arda-names/src/tongue.rs:18` | in-memory; embedded in records (serde) | Everything needed to rebuild a place's local language. |
-| PlaceKind | `crates/arda-names/src/types.rs:12` | in-memory; embedded in records (serde) | What kind of place is being named. |
-| SiteTag | `crates/arda-names/src/types.rs:110` | in-memory; embedded in records (serde) | A site tag, as `arda-settle` records them for each settlement. |
-| PlaceSpec | `crates/arda-names/src/types.rs:177` | in-memory; embedded in records (serde) | What to name. |
-| Part | `crates/arda-names/src/types.rs:227` | in-memory; embedded in records (serde) | One morpheme of a name, kept so names can be derived from names. |
-| Name (arda-names) | `crates/arda-names/src/types.rs:238` | in-memory; embedded in records (serde) | A generated name. |
-| Crossing | `crates/arda-settle/src/crossings.rs:23` | `society/roads.json` | One crossing object. |
-| Pass | `crates/arda-settle/src/crossings.rs:47` | `society/roads.json` | One pass object. |
-| Settlement | `crates/arda-settle/src/model.rs:17` | `society/settlements.json` | One settlement, as written to `society/settlements.json`. |
-| SettlementsFile | `crates/arda-settle/src/output.rs:27` | `society/settlements.json` | `settlements.json`. |
-| Stamp | `crates/arda-settle/src/stamp.rs:21` | `society/settlements.json` | The generation stamp in `settlements.json`. |
-| RoadsFile | `crates/arda-settle/src/output.rs:48` | `society/roads.json` | `roads.json`. |
-| RealmsFile | `crates/arda-settle/src/output.rs:61` | `society/realms.json` | `realms.json`. |
-| NamedRiver | `crates/arda-settle/src/output.rs:70` | `society/names.json` | A named river. |
-| NamedPeak | `crates/arda-settle/src/output.rs:90` | `society/names.json` | A named mountain. |
-| NamedRegion | `crates/arda-settle/src/output.rs:103` | `society/names.json` | A named culture region. |
-| NamesFile | `crates/arda-settle/src/output.rs:119` | `society/names.json` | `names.json`. |
-| GazetteerFeature | `crates/arda-settle/src/gazetteer/mod.rs:136` | `society/gazetteer.json` | A named natural feature with anchor, label path, extent, rank and first zoom. |
-| GazetteerFile | `crates/arda-settle/src/gazetteer/mod.rs:171` | `society/gazetteer.json` | `gazetteer.json`. |
-| GazetteerPoint | `crates/arda-settle/src/gazetteer/list.rs:13` | `GET /v1/gazetteer` | A settlement as a map point (`kind` hamlet to city, `at_m`, `rank` 2 to 5). |
-| GazetteerList | `crates/arda-settle/src/gazetteer/list.rs:88` | `GET /v1/gazetteer` | `{format_version, features: [GazetteerFeature or GazetteerPoint]}`. |
-| Gazetteer | `crates/arda-settle/src/gazetteer/list.rs:88` | HTTP JSON; schema name of `GazetteerList` (`crates/arda-server/src/schema/mod.rs:163`) | `GET /v1/gazetteer`: natural features and settlements together, filtered. |
-| GazetteerItem | `crates/arda-settle/src/gazetteer/list.rs:40` | `GET /v1/gazetteer` | One list entry: a `GazetteerFeature` or a `GazetteerPoint`, untagged. |
-| RealmStats | `crates/arda-settle/src/realm_stats.rs:15` | `society/stats.json` | The realm summary written into `stats.json`. |
-| Realm | `crates/arda-settle/src/realms.rs:40` | `society/realms.json` | One realm, as written to `society/realms.json`. |
-| Road | `crates/arda-settle/src/roads.rs:29` | `society/roads.json` | One road object: the new cells a route added to the network. |
-| Terrain | `crates/arda-settle/src/roads.rs:66` | `society/roads.json` | Terrain class of a route, by the median slope along it. |
-| Spread | `crates/arda-settle/src/stats.rs:19` | `society/stats.json` | Distribution of one measure over a set of routes. |
-| Stats | `crates/arda-settle/src/stats.rs:52` | `society/stats.json` | The summary written to `stats.json` and printed by the CLI. |
-| BuildingRef | `crates/arda-society/src/buildings.rs:15` | in-memory | One building as society sees it. |
-| GoodRole | `crates/arda-society/src/economy/mod.rs:16` | `society/society.json` | How a key good moves through a market. |
-| KeyGood | `crates/arda-society/src/economy/mod.rs:28` | `society/society.json` | One of a market's key trade goods. |
-| SettlementEconomy | `crates/arda-society/src/economy/mod.rs:40` | `society/society.json` | Economy of one settlement. |
-| RoadTraffic | `crates/arda-society/src/economy/mod.rs:53` | `society/society.json` | Traffic on one road. |
-| GoodTotals | `crates/arda-society/src/economy/mod.rs:65` | `society/society.json` | World totals for one good. |
-| Economy | `crates/arda-society/src/economy/mod.rs:86` | `society/society.json` | World economy. |
-| TradeFlow | `crates/arda-society/src/economy/trade.rs:30` | `society/society.json` | One settlement-to-settlement shipment of one good per year. |
-| Ledger | `crates/arda-society/src/economy/trade.rs:56` | `society/society.json` | Where each load of one settlement went. |
-| HistoryHook | `crates/arda-society/src/history/lore.rs:19` | `society/society.json` | One line of settlement history. |
-| EventKind | `crates/arda-society/src/history/mod.rs:29` | `society/society.json` | What happened. |
-| Event | `crates/arda-society/src/history/mod.rs:61` | `society/society.json` | One timeline entry. |
-| Dynasty | `crates/arda-society/src/history/mod.rs:123` | `society/society.json` | A ruling house. |
-| Reign | `crates/arda-society/src/history/mod.rs:142` | `society/society.json` | One reign. |
-| BorderShift | `crates/arda-society/src/history/mod.rs:167` | `society/society.json` | A settlement's change of realm. |
-| War | `crates/arda-society/src/history/mod.rs:185` | `society/society.json` | A war between two realms. |
-| Ruin | `crates/arda-society/src/history/mod.rs:204` | `society/society.json` | A ruin of an abandoned settlement. |
-| Allegiance | `crates/arda-society/src/history/mod.rs:240` | `society/society.json` | The realm a settlement first belonged to. |
-| History | `crates/arda-society/src/history/mod.rs:251` | `society/society.json` | The whole history. |
-| Trend | `crates/arda-society/src/history/prosperity.rs:22` | `society/society.json` | Direction of a settlement's fortunes now. |
-| Prosperity | `crates/arda-society/src/history/prosperity.rs:36` | `society/society.json` | Prosperity history of one settlement. |
-| Hook | `crates/arda-society/src/hooks/mod.rs:32` | `society/society.json` | One plot hook. |
-| Settlement (arda-society) | `crates/arda-society/src/input.rs:13` | read view of `society/*.json` | One settlement record (`settlements.json`). |
-| Road (arda-society) | `crates/arda-society/src/input.rs:82` | read view of `society/*.json` | One road object (`roads.json`). |
-| Realm (arda-society) | `crates/arda-society/src/input.rs:112` | read view of `society/*.json` | One realm (`realms.json`, `logic/06` "State transitions"). |
-| BuildingSpec (arda-society) | `crates/arda-society/src/input.rs:131` | read view of `society/*.json` | An explicit building (vocabulary.md I5–I7): `function` is a plain snake_case key; a workshop's craft is the free tag `craft:<name>`. |
-| WorldSettlements | `crates/arda-society/src/input.rs:147` | read view of `society/*.json` | Everything society is built from. |
-| SettlementSociety | `crates/arda-society/src/lib.rs:61` | `society/society.json` | Society of one settlement. |
-| RealmSociety | `crates/arda-society/src/lib.rs:101` | `society/society.json` | A realm today with its region-level plot hooks. |
-| Society | `crates/arda-society/src/lib.rs:111` | `society/society.json` | The whole society layer of a world. |
-| Faction | `crates/arda-society/src/politics/factions.rs:21` | `society/society.json` | One faction. |
-| FactionStance | `crates/arda-society/src/politics/factions.rs:48` | `society/society.json` | How two factions stand. |
-| FactionRelation | `crates/arda-society/src/politics/factions.rs:75` | `society/society.json` | Stance between factions `a < b` (by id) of one settlement. |
-| Ruler | `crates/arda-society/src/politics/realm.rs:21` | `society/society.json` | The present ruler of a realm. |
-| Vassal | `crates/arda-society/src/politics/realm.rs:51` | `society/society.json` | A vassal lord. |
-| RealmState | `crates/arda-society/src/politics/realm.rs:77` | `society/society.json` | One realm today. |
-| Stance | `crates/arda-society/src/politics/relations.rs:17` | `society/society.json` | How two realms stand. |
-| Relation | `crates/arda-society/src/politics/relations.rs:47` | `society/society.json` | Relation between realms `a < b`. |
-| SettlementsFile (arda-society) | `crates/arda-society/src/read.rs:23` | read view of `society/*.json` | — |
-| RoadsFile (arda-society) | `crates/arda-society/src/read.rs:29` | read view of `society/*.json` | — |
-| RealmsFile (arda-society) | `crates/arda-society/src/read.rs:35` | read view of `society/*.json` | — |
-| EntityRef | `crates/arda-society/src/refs.rs:10` | `society/society.json` | A reference to one entity of the input world or of the society. |
-| ClassLevel | `crates/arda-society/src/roles.rs:17` | `society/society.json` | An SRD 5.1 class and level. |
-| NpcRole | `crates/arda-society/src/roles.rs:27` | `society/society.json` | One notable NPC slot. |
-| Yield | `crates/arda-society/src/tables.rs:12` | `crates/arda-society/data/*.json` (compiled in) | `[good key, amount]`. |
-| Good | `crates/arda-society/src/tables.rs:16` | `crates/arda-society/data/*.json` (compiled in) | One trade good. |
-| Input | `crates/arda-society/src/tables.rs:40` | `crates/arda-society/data/*.json` (compiled in) | A processing input: `per` loads of `good` per 10 loads of output. |
-| BiomeMod | `crates/arda-society/src/tables.rs:49` | `crates/arda-society/data/*.json` (compiled in) | Biome effect on land yields. |
-| GoodsTable | `crates/arda-society/src/tables.rs:60` | `crates/arda-society/data/*.json` (compiled in) | `goods.json`. |
-| Government | `crates/arda-society/src/tables.rs:85` | `crates/arda-society/data/*.json` (compiled in) | A government type. |
-| PoliticsTable | `crates/arda-society/src/tables.rs:107` | `crates/arda-society/data/*.json` (compiled in) | `politics.json`. |
-| FactionKind | `crates/arda-society/src/tables.rs:120` | `crates/arda-society/data/*.json` (compiled in) | One kind of faction. |
-| Affinity | `crates/arda-society/src/tables.rs:154` | `crates/arda-society/data/*.json` (compiled in) | `[kind a, kind b, affinity]`, affinity −2 (hostile) to +2 (allied). |
-| FactionTable | `crates/arda-society/src/tables.rs:158` | `crates/arda-society/data/*.json` (compiled in) | `factions.json`. |
-| Suggestion | `crates/arda-society/src/tables.rs:175` | `crates/arda-society/data/*.json` (compiled in) | SRD 5.1 stat block or class suggestion. |
-| RoleDef | `crates/arda-society/src/tables.rs:186` | `crates/arda-society/data/*.json` (compiled in) | One notable role kind. |
-| RoleTable | `crates/arda-society/src/tables.rs:199` | `crates/arda-society/data/*.json` (compiled in) | `roles.json`. |
-| HistoryTable | `crates/arda-society/src/tables.rs:206` | `crates/arda-society/data/*.json` (compiled in) | `history.json`, `history_text.json` (event and lore templates), `history_backstory.json`. |
-| HookDef | `crates/arda-society/src/tables.rs:246` | `crates/arda-society/data/*.json` (compiled in) | One campaign-hook template set: `[title, text]` pairs, so a title always matches its text. |
-| HookTable | `crates/arda-society/src/tables.rs:253` | `crates/arda-society/data/*.json` (compiled in) | `hooks.json`. |
-| CultureNames | `crates/arda-society/src/tables.rs:262` | `crates/arda-society/data/*.json` (compiled in) | Syllables for one culture. |
-| NameTable | `crates/arda-society/src/tables.rs:284` | `crates/arda-society/data/*.json` (compiled in) | `names.json`. |
-| TraitEntry | `crates/arda-npc/src/data/content.rs:11` | `crates/arda-npc/data/content/*.json` (compiled in) | A personality trait on one axis. |
-| IdealEntry | `crates/arda-npc/src/data/content.rs:19` | `crates/arda-npc/data/content/*.json` (compiled in) | An ideal with its alignment lean and coherence tags. |
-| BondEntry | `crates/arda-npc/src/data/content.rs:29` | `crates/arda-npc/data/content/*.json` (compiled in) | A bond template. |
-| FlawEntry | `crates/arda-npc/src/data/content.rs:36` | `crates/arda-npc/data/content/*.json` (compiled in) | A flaw. |
-| PersonalityTables | `crates/arda-npc/src/data/content.rs:43` | `crates/arda-npc/data/content/*.json` (compiled in) | `personality.json`. |
-| JobData | `crates/arda-npc/src/data/content.rs:55` | `crates/arda-npc/data/content/*.json` (compiled in) | One occupation. |
-| HouseholdStyle | `crates/arda-npc/src/data/content.rs:75` | `crates/arda-npc/data/content/*.json` (compiled in) | How a building's residents form households. |
-| WorkplaceData | `crates/arda-npc/src/data/content.rs:86` | `crates/arda-npc/data/content/*.json` (compiled in) | Staffing of a building function. |
-| CraftData | `crates/arda-npc/src/data/content.rs:98` | `crates/arda-npc/data/content/*.json` (compiled in) | A workshop craft. |
-| LandJob | `crates/arda-npc/src/data/content.rs:105` | `crates/arda-npc/data/content/*.json` (compiled in) | A land job and its weights. |
-| OfficeData | `crates/arda-npc/src/data/content.rs:116` | `crates/arda-npc/data/content/*.json` (compiled in) | A society office (a notable slot's `kind`, logic/14 §soc-offices). |
-| Occupations | `crates/arda-npc/src/data/content.rs:149` | `crates/arda-npc/data/content/*.json` (compiled in) | `occupations.json`. |
-| Culture | `crates/arda-npc/src/data/content.rs:163` | `crates/arda-npc/data/content/*.json` (compiled in) | A culture's ancestry weights (its tongue comes from `arda-names`). |
-| Cultures | `crates/arda-npc/src/data/content.rs:169` | `crates/arda-npc/data/content/*.json` (compiled in) | `cultures.json`. |
-| TierData | `crates/arda-npc/src/data/content.rs:180` | `crates/arda-npc/data/content/*.json` (compiled in) | Per-tier parameters. |
-| LevelException | `crates/arda-npc/src/data/content.rs:195` | `crates/arda-npc/data/content/*.json` (compiled in) | Rare high-level exceptions among notables. |
-| Tiers | `crates/arda-npc/src/data/content.rs:203` | `crates/arda-npc/data/content/*.json` (compiled in) | `tiers.json`. |
-| BackgroundData | `crates/arda-npc/src/data/content.rs:212` | `crates/arda-npc/data/content/*.json` (compiled in) | A flavour background. |
-| Backgrounds | `crates/arda-npc/src/data/content.rs:220` | `crates/arda-npc/data/content/*.json` (compiled in) | `backgrounds.json`. |
-| RaceData | `crates/arda-npc/src/data/srd.rs:11` | `crates/arda-npc/data/srd/*.json` (compiled in) | An SRD race (with its SRD subrace folded in). |
-| SubclassData | `crates/arda-npc/src/data/srd.rs:36` | `crates/arda-npc/data/srd/*.json` (compiled in) | An SRD subclass. |
-| Loadout | `crates/arda-npc/src/data/srd.rs:46` | `crates/arda-npc/data/srd/*.json` (compiled in) | Default equipment for a class, by wealth band (poor, modest, rich). |
-| ClassData | `crates/arda-npc/src/data/srd.rs:54` | `crates/arda-npc/data/srd/*.json` (compiled in) | An SRD class. |
-| PactRow | `crates/arda-npc/src/data/srd.rs:76` | `crates/arda-npc/data/srd/*.json` (compiled in) | One row of the Pact Magic table. |
-| SlotTables | `crates/arda-npc/src/data/srd.rs:83` | `crates/arda-npc/data/srd/*.json` (compiled in) | SRD spell-slot tables. |
-| SpellData | `crates/arda-npc/src/data/srd.rs:90` | `crates/arda-npc/data/srd/*.json` (compiled in) | An SRD spell, by name and level only. |
-| ExtraDamage | `crates/arda-npc/src/data/srd.rs:98` | `crates/arda-npc/data/srd/*.json` (compiled in) | Additional damage on an SRD stat-block attack. |
-| ActionData | `crates/arda-npc/src/data/srd.rs:106` | `crates/arda-npc/data/srd/*.json` (compiled in) | An attack action of an SRD stat block. |
-| BlockSpellcasting | `crates/arda-npc/src/data/srd.rs:116` | `crates/arda-npc/data/srd/*.json` (compiled in) | Spellcasting of an SRD stat block. |
-| StatBlockData | `crates/arda-npc/src/data/srd.rs:126` | `crates/arda-npc/data/srd/*.json` (compiled in) | An SRD NPC stat block. |
-| ArmorData | `crates/arda-npc/src/data/srd.rs:151` | `crates/arda-npc/data/srd/*.json` (compiled in) | SRD armour. |
-| WeaponData | `crates/arda-npc/src/data/srd.rs:162` | `crates/arda-npc/data/srd/*.json` (compiled in) | An SRD weapon. |
-| EquipmentData | `crates/arda-npc/src/data/srd.rs:182` | `crates/arda-npc/data/srd/*.json` (compiled in) | SRD equipment lists. |
-| Languages | `crates/arda-npc/src/data/srd.rs:191` | `crates/arda-npc/data/srd/*.json` (compiled in) | SRD languages. |
-| SettlementProfile (arda-npc) | `crates/arda-npc/src/input.rs:18` | in-memory input; HTTP request body | One settlement to populate. |
-| OneRequest | `crates/arda-npc/src/one/mod.rs:46` | in-memory input | What a caller asks of `generate_one`: optional salt, job, office, rank, ancestry, sex, tier, culture, borrowed settlement and notability (logic/13 §npc-generate-one). |
-| NotableSlot | `crates/arda-npc/src/input.rs:57` | in-memory input; HTTP request body | A notable slot fixed by the society layer (`arda-society` `NpcRole`, logic/14 §soc-offices; adapter A14): a role in a building, and the name and sex history gave the holder, if any. |
-| BuildingSpec (arda-npc) | `crates/arda-npc/src/input.rs:92` | in-memory input; HTTP request body | One building of a settlement. |
-| HouseholdId (arda-npc) | `crates/arda-npc/src/npc.rs:16` | `society/notables.json` (notables); regenerated otherwise | Identity of a household: its home building and index inside it. |
-| Sex (arda-npc) | `crates/arda-npc/src/npc.rs:26` | `society/notables.json` (notables); regenerated otherwise | Biological sex, used for names and gendered titles. |
-| Name (arda-npc) | `crates/arda-npc/src/npc.rs:35` | `society/notables.json` (notables); regenerated otherwise | A person's name. |
-| JobCategory (arda-npc) | `crates/arda-npc/src/npc.rs:58` | `society/notables.json` (notables); regenerated otherwise | Broad kind of work. |
-| Job (arda-npc) | `crates/arda-npc/src/npc.rs:112` | `society/notables.json` (notables); regenerated otherwise | A person's occupation. |
-| SocialRank (arda-npc) | `crates/arda-npc/src/npc.rs:124` | `society/notables.json` (notables); regenerated otherwise | Standing in local society. |
-| Lifestyle (arda-npc) | `crates/arda-npc/src/npc.rs:157` | `society/notables.json` (notables); regenerated otherwise | SRD 5.1 lifestyle, derived from wealth. |
-| Ideal (arda-npc) | `crates/arda-npc/src/npc.rs:206` | `society/notables.json` (notables); regenerated otherwise | An ideal and the alignment it leans toward. |
-| Personality (arda-npc) | `crates/arda-npc/src/npc.rs:219` | `society/notables.json` (notables); regenerated otherwise | Personality from Arda's original tables. |
-| RelationKind (arda-npc) | `crates/arda-npc/src/npc.rs:238` | `society/notables.json` (notables); regenerated otherwise | How two people are related. |
-| Relationship (arda-npc) | `crates/arda-npc/src/npc.rs:283` | `society/notables.json` (notables); regenerated otherwise | One relationship: `other` is this person's `kind` (e.g. |
-| Npc (arda-npc) | `crates/arda-npc/src/npc.rs:292` | `society/notables.json` (notables); regenerated otherwise | One inhabitant. |
-| HouseholdRelation (arda-npc) | `crates/arda-npc/src/population.rs:10` | `society/notables.json` (notables); regenerated otherwise | One family tie inside a household: `to` is `from`'s `kind`. |
-| Household (arda-npc) | `crates/arda-npc/src/population.rs:21` | `society/notables.json` (notables); regenerated otherwise | People sharing a home. |
-| RosterEntry (arda-npc) | `crates/arda-npc/src/population.rs:37` | `society/notables.json` (notables); regenerated otherwise | Compact index entry for one inhabitant (about 40 bytes), so queries work without expanding anyone. |
-| Population (arda-npc) | `crates/arda-npc/src/population.rs:51` | `society/notables.json` (notables); regenerated otherwise | The population of one settlement. |
-| Ability (arda-npc) | `crates/arda-npc/src/rules.rs:11` | `society/notables.json` (notables); regenerated otherwise | One of the six ability scores, in SRD order. |
-| CasterKind | `crates/arda-npc/src/rules.rs:101` | in-memory | How a class casts spells. |
-| SheetKind (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:23` | `society/notables.json` (notables); regenerated otherwise | What the sheet is built from. |
-| Background (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:48` | `society/notables.json` (notables); regenerated otherwise | Original flavour background of a class build. |
-| SaveBonus (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:59` | `society/notables.json` (notables); regenerated otherwise | A saving throw. |
-| SkillBonus (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:70` | `society/notables.json` (notables); regenerated otherwise | A proficient skill. |
-| AttackKind (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:84` | `society/notables.json` (notables); regenerated otherwise | Melee or ranged. |
-| Attack (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:93` | `society/notables.json` (notables); regenerated otherwise | One attack line. |
-| Item (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:114` | `society/notables.json` (notables); regenerated otherwise | An item and how many. |
-| Coins (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:123` | `society/notables.json` (notables); regenerated otherwise | Coins carried. |
-| SpellRef (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:134` | `society/notables.json` (notables); regenerated otherwise | A spell known or prepared. |
-| Spellcasting (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:143` | `society/notables.json` (notables); regenerated otherwise | Spellcasting block. |
-| Sheet (arda-npc) | `crates/arda-npc/src/sheet/mod.rs:160` | `society/notables.json` (notables); regenerated otherwise | A full SRD 5.1 sheet. |
-| BuildReport | `crates/arda-people/src/build.rs:18` | in-memory | What a build produced. |
-| StoredNotable | `crates/arda-people/src/files.rs:23` | `society/notables.json` | One settlement's stored notables (goal 56: only notables are stored; commoners are regenerated). |
-| NotablesFile | `crates/arda-people/src/notables.rs:49` | `society/notables.json` | `notables.json`. |
-| NotableIndex | `crates/arda-people/src/notables.rs:32` | `society/notables.json` header line | One settlement's entry in the header index. |
-| Notables | `crates/arda-people/src/notables.rs:114` | in-memory over `society/notables.json` | A `notables.json` opened for lazy reading. |
-| SocietyFiles | `crates/arda-people/src/files.rs:40` | in-memory | Everything read from `<world>/society/`. |
-| BuildingSource | `crates/arda-people/src/people.rs:31` | in-memory | Where a settlement's buildings come from. |
-| World (arda-people) | `crates/arda-people/src/people.rs:52` | in-memory | A world with its `society/` directory. |
-| Surroundings | `crates/arda-people/src/terrain.rs:22` | in-memory | World cells around a point, with the river channels among them. |
-| FallbackKind | `crates/arda-town/src/block/fallback.rs:23` | in-memory (block JSON when serialised) | What kind of key was replaced. |
-| Fallback | `crates/arda-town/src/block/fallback.rs:36` | in-memory (block JSON when serialised) | One recorded substitution. |
-| Window | `crates/arda-town/src/block/mod.rs:50` | in-memory (block JSON when serialised) | A window of global squares. |
-| BlockBuilding | `crates/arda-town/src/block/mod.rs:63` | in-memory (block JSON when serialised) | A plan building as seen by one block. |
-| SquareRules | `crates/arda-town/src/block/mod.rs:80` | in-memory (block JSON when serialised) | Per-square rules, mirroring `arda-scene` `RulesSidecar` format 2 names. |
-| TownBlock | `crates/arda-town/src/block/mod.rs:97` | in-memory (block JSON when serialised) | A tactical block and its sidecar. |
-| TownFill | `crates/arda-town/src/block/wfc/mod.rs:32` | in-memory (block JSON when serialised) | How the town fabric inside the plan is filled. |
-| Relaxed | `crates/arda-town/src/block/wfc/mod.rs:43` | in-memory (block JSON when serialised) | A problem that fell back to the relaxed fill, for review (goal 47). |
-| Report | `crates/arda-town/src/block/wfc/mod.rs:61` | in-memory (block JSON when serialised) | Counts of WFC problems and relaxed fills, for review and the gates. |
-| BuildingFunction (arda-town) | `crates/arda-town/src/function.rs:14` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A building function key (vocabulary `function:*`). |
-| Vec2 | `crates/arda-town/src/geom.rs:12` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A point or vector in world metres. |
-| Side | `crates/arda-town/src/plan/grid.rs:278` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A side of a rectangle or the direction a front faces. |
-| SquareRect | `crates/arda-town/src/plan/grid.rs:350` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A half-open rectangle of global squares. |
-| BuildingSpec (arda-town) | `crates/arda-town/src/plan/spec.rs:14` | in-memory; `GET /v1/settlements/{id}/plan` JSON | One building as `arda-npc` reads it. |
-| StreetId | `crates/arda-town/src/plan/types.rs:14` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Street index within a plan. |
-| PlotId | `crates/arda-town/src/plan/types.rs:20` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Plot index within a plan. |
-| BuildingId (arda-town) | `crates/arda-town/src/plan/types.rs:28` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Building id, unique within the settlement and 1-based like `arda-npc`'s `BuildingId`; stable for a given seed and site, and the key NPC homes and workplaces refer to (goal 45). |
-| StreetClass | `crates/arda-town/src/plan/types.rs:38` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Street hierarchy. |
-| Street | `crates/arda-town/src/plan/types.rs:52` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A street centreline. |
-| FocalKind | `crates/arda-town/src/plan/types.rs:69` | in-memory; `GET /v1/settlements/{id}/plan` JSON | What the town grew around. |
-| Focal | `crates/arda-town/src/plan/types.rs:85` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The focal point and where the market sits. |
-| MarketSquare | `crates/arda-town/src/plan/types.rs:97` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The market square or village green. |
-| DistrictKind | `crates/arda-town/src/plan/types.rs:108` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Functional districts (goal 36: layout reflects function). |
-| Plot | `crates/arda-town/src/plan/types.rs:130` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A plot of land along a street frontage (burgage or toft). |
-| Gate | `crates/arda-town/src/plan/types.rs:152` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A gate in the town wall. |
-| Bridge | `crates/arda-town/src/plan/types.rs:163` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A bridge deck where a street crosses a river: rows of deck squares, each spanning the water from bank to bank. |
-| TownWall | `crates/arda-town/src/plan/types.rs:176` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The town wall. |
-| CastleWard | `crates/arda-town/src/plan/types.rs:188` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A castle ward with its own curtain wall. |
-| WealthLevel | `crates/arda-town/src/plan/types.rs:199` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Coarse wealth band for kits and dressing (vocabulary `wealth:*`). |
-| Door | `crates/arda-town/src/plan/types.rs:233` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A doorway: on edge `side` of global square `(x, y)` inside the building. |
-| Building | `crates/arda-town/src/plan/types.rs:254` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A building on the plan. |
-| TownPlan | `crates/arda-town/src/plan/types.rs:310` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A complete town plan. |
-| Fabric | `crates/arda-town/src/plan/types.rs:374` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The settlement facts behind its building materials (logic/10 §building-materials): the record's wealth, trade, biome and site, and the society's history (great fires, a long golden age) when it… |
-| SettlementId (arda-town) | `crates/arda-town/src/site.rs:20` | read view of `society/settlements.json` | Settlement id, as in `settlements.json` (1-based). |
-| TownSite | `crates/arda-town/src/site.rs:28` | read view of `society/settlements.json` | One settlement record. |
-| EnteringRoad | `crates/arda-town/src/site.rs:124` | read view of `society/settlements.json` | A road polyline passing through or ending at the settlement. |
-| RiverLine | `crates/arda-town/src/site.rs:133` | read view of `society/settlements.json` | A river centreline in world metres. |
-| Dir | `crates/arda-wfc/src/rules.rs:12` | in-memory | A grid direction; y grows south. |
-| Rules | `crates/arda-wfc/src/rules.rs:75` | in-memory | Symmetric adjacency rules over `tiles` tiles and `kinds` edge kinds. |
-| TileSet | `crates/arda-wfc/src/set.rs:10` | in-memory | A set of tile ids `0..MAX_TILES`. |
-| Anchor (arda-wfc) | `crates/arda-wfc/src/solve.rs:27` | in-memory | Before the free fill, make at least `count` of these options hold. |
-| Limit | `crates/arda-wfc/src/solve.rs:37` | in-memory | At most `max` cells of `cells` (every cell when empty) take a tile of `tiles`. |
-| Problem | `crates/arda-wfc/src/solve.rs:51` | in-memory | One WFC problem over a `w × h` grid. |
-| Solution | `crates/arda-wfc/src/solve.rs:77` | in-memory | A solved grid. |
-| Failure | `crates/arda-wfc/src/solve.rs:86` | in-memory | Every attempt failed; the caller applies its relaxed fill. |
-| Block (arda-refine) | `crates/arda-refine/src/block.rs:36` | in-memory | One refined 64 × 64 block. |
-| Class (arda-refine) | `crates/arda-refine/src/classes.rs:8` | in-memory | A natural ground class, assigned to square corners by the WFC. |
-| Map | `crates/arda-refine/src/output.rs:121` | `layout.json` + `meta.json` (arda-refine CLI) | A layout plus its rules sidecar and metadata. |
-| WaterRegion | `crates/arda-refine/src/region.rs:69` | in-memory | Water geometry over a region of global squares. |
-| PlacementMeta | `crates/arda-refine/src/rules.rs:23` | `meta.json` / sidecar JSON | Metadata for one placement, parallel to the layout's placements. |
-| BlockMeta | `crates/arda-refine/src/rules.rs:34` | `meta.json` / sidecar JSON | How one block was generated. |
-| MapMeta | `crates/arda-refine/src/rules.rs:47` | `meta.json` / sidecar JSON | The refiner's metadata beside a layout. |
-| SquareRules (arda-refine) | `crates/arda-refine/src/rules.rs:73` | `meta.json` / sidecar JSON | Full per-square rules as the refiner computes them. |
-| Kind | `crates/arda-refine/src/scatter.rs:22` | in-memory | What a placement stands for, independent of art. |
-| Item (arda-refine) | `crates/arda-refine/src/scatter.rs:47` | in-memory | One placed item in global square units. |
-| CellKey | `crates/arda-refine/src/source.rs:17` | in-memory | A global 100 m cell coordinate. |
-| Edge (arda-refine) | `crates/arda-refine/src/source.rs:40` | in-memory | One saved channel centreline step between neighbouring cells. |
-| LakeInfo | `crates/arda-refine/src/source.rs:55` | in-memory | A lake as seen from one of its cells. |
-| Water | `crates/arda-refine/src/terrain.rs:15` | in-memory | Which water, if any, covers a square. |
-| TileId (arda-refine) | `crates/arda-refine/src/tiles.rs:20` | in-memory | Index of a tile in `vocabulary`. |
-| WorldSource | `crates/arda-refine/src/world_source.rs:49` | in-memory | A stored world as a refinement source. |
-| Group (arda-refine) | `crates/arda-refine/src/coastwet.rs:39` | `arda-refine` coastwet report JSON | Counts for one group of sampled land cells in the coast and wetness report. |
-| PoolStats | `crates/arda-refine/src/coastwet.rs:62` | `arda-refine` coastwet report JSON | Pool statistics over the blocks sampled in one report group. |
-| Strip (arda-refine) | `crates/arda-refine/src/coastwet.rs:78` | `arda-refine` coastwet report JSON | Coast strip width statistics for one shore class. |
-| Report (arda-refine) | `crates/arda-refine/src/coastwet.rs:91` | `arda-refine` coastwet report JSON | The whole coast and wetness report: groups, shore-class shares and strip widths. |
-| FallbackKind (arda-ways) | `crates/arda-ways/src/fallback.rs:14` | in-memory; sidecar JSON when serialised | What kind of key was substituted. |
-| Fallback (arda-ways) | `crates/arda-ways/src/fallback.rs:25` | in-memory; sidecar JSON when serialised | One recorded substitution. |
-| Road (arda-ways) | `crates/arda-ways/src/input.rs:65` | in-memory input | One road object (`arda-settle` `Road`). |
-| Crossing (arda-ways) | `crates/arda-ways/src/input.rs:81` | in-memory input | One crossing object (`arda-settle` `Crossing`). |
-| RiverChannel | `crates/arda-ways/src/input.rs:110` | in-memory input | A river channel at 5-ft resolution: centreline, bank-to-bank width and thalweg depth. |
-| CrossingReport | `crates/arda-ways/src/lib.rs:39` | in-memory; sidecar JSON when serialised | A resolved crossing, for reports. |
-| WaysReport | `crates/arda-ways/src/lib.rs:61` | in-memory; sidecar JSON when serialised | What `apply_ways` did, beyond the sidecar. |
-| Feature | `crates/arda-ways/src/sidecar.rs:26` | in-memory; sidecar JSON when serialised | What a square is, as far as ways are concerned. |
-| SquareRules (arda-ways) | `crates/arda-ways/src/sidecar.rs:65` | in-memory; sidecar JSON when serialised | Per-square rules. |
-| EdgeRule (arda-ways) | `crates/arda-ways/src/sidecar.rs:108` | in-memory; sidecar JSON when serialised | Movement and sight rules for one wall segment of the layout. |
-| Sidecar | `crates/arda-ways/src/sidecar.rs:126` | in-memory; sidecar JSON when serialised | The sidecar document. |
-| CompoundKind | `crates/arda-fields/src/compounds/mod.rs:59` | in-memory; sidecar JSON when serialised | What a compound is. |
-| Fallback (arda-fields) | `crates/arda-fields/src/degrade.rs:19` | in-memory; sidecar JSON when serialised | One substitution, counted over the layout. |
-| FieldKind | `crates/arda-fields/src/fields.rs:15` | in-memory; sidecar JSON when serialised | What a field is used for. |
-| Crop | `crates/arda-fields/src/fields.rs:50` | in-memory; sidecar JSON when serialised | What a field (or strip) looks like this season. |
-| Field | `crates/arda-fields/src/fields.rs:96` | in-memory; sidecar JSON when serialised | One field: a connected parcel of squares with one use. |
-| LandUse (arda-fields) | `crates/arda-fields/src/input.rs:13` | in-memory input | Land use of one 100 m cell (goal 39; `04-settlements-roads.md` step 4), exactly the canonical classes of `vocabulary.md`. |
-| LandUseGrid | `crates/arda-fields/src/input.rs:43` | in-memory input | A dense land-use raster. |
-| Region (arda-fields) | `crates/arda-fields/src/input.rs:139` | in-memory input | The landscape region, which picks the default field boundary. |
-| Settlement (arda-fields) | `crates/arda-fields/src/input.rs:150` | in-memory input | A neighbouring settlement. |
-| Road (arda-fields) | `crates/arda-fields/src/input.rs:201` | in-memory input | A road polyline in world metres. |
-| RiverLine (arda-fields) | `crates/arda-fields/src/input.rs:211` | in-memory input | A straight river channel piece in world metres (between two cell centres, as the world stores them). |
-| Sidecar (arda-fields) | `crates/arda-fields/src/sidecar.rs:20` | in-memory; sidecar JSON when serialised | SRD rules and records for one window. |
-| SquareRules (arda-fields) | `crates/arda-fields/src/sidecar.rs:47` | in-memory; sidecar JSON when serialised | Rules of one square, with the `RulesSidecar` field names (I9). |
-| EdgeRules | `crates/arda-fields/src/sidecar.rs:80` | in-memory; sidecar JSON when serialised | Rules of one edge segment. |
-| FieldRecord | `crates/arda-fields/src/sidecar.rs:105` | in-memory; sidecar JSON when serialised | A field record. |
-| CompoundRecord | `crates/arda-fields/src/sidecar.rs:126` | in-memory; sidecar JSON when serialised | A compound record. |
-| DemoOverlays | `crates/arda-blocks/src/demo/mod.rs:33` | in-memory | Overlays built from the synthetic samples, anchored at a world cell. |
-| Owner | `crates/arda-blocks/src/overlays.rs:33` | in-memory | Who reserves a square, in rising precedence (logic/09 §reservations: town 1 > ways 2 > water 3 > fields 4 > natural ground). |
-| OverlayCtx | `crates/arda-blocks/src/overlays.rs:109` | in-memory | What an overlay provider sees: the window in world squares, the world seed, the refined base layout and the library the result must resolve against. |
-| OverlayLayer | `crates/arda-blocks/src/overlays.rs:128` | in-memory | One overlay's contribution to a window. |
-| Composed | `crates/arda-blocks/src/pipeline.rs:28` | in-memory | A composed window: what the compositor draws and what the scene reads. |
-| Pipeline | `crates/arda-blocks/src/pipeline.rs:76` | in-memory | Refines and composes tactical windows of one world. |
-| Cut | `crates/arda-blocks/src/crop.rs:27` | in-memory | A sub-window `[x, x + w) × [y, y + h)` in a layout's own squares. |
-| LandUseRaster | `crates/arda-blocks/src/society/layers.rs:91` | in-memory | The world's land-use raster, one code per 100 m cell. |
-| SocietyOverlays | `crates/arda-blocks/src/society/mod.rs:92` | in-memory | The world's society as the three overlay layers. |
-| Catalog | `crates/arda-tactical/src/catalog.rs:15` | library `catalog.json` | A whole asset library: metadata plus every asset record. |
-| TagVocabulary | `crates/arda-tactical/src/catalog.rs:34` | library `catalog.json` | The controlled vocabularies that asset tags are checked against. |
-| Asset | `crates/arda-tactical/src/catalog.rs:70` | library `catalog.json` | One asset record. |
-| AssetClass | `crates/arda-tactical/src/catalog.rs:212` | library `catalog.json` | The asset classes of goal 59. |
-| Footprint | `crates/arda-tactical/src/catalog.rs:255` | library `catalog.json` | Footprint in squares. |
-| Anchor | `crates/arda-tactical/src/catalog.rs:265` | library `catalog.json` | A pivot point, in squares from the image's top-left corner. |
-| Tags | `crates/arda-tactical/src/catalog.rs:276` | library `catalog.json` | Classification tags. |
-| PlacementRules | `crates/arda-tactical/src/catalog.rs:297` | library `catalog.json` | Placement rules for dressing (goal 64 consumes these). |
-| Cover (arda-tactical) | `crates/arda-tactical/src/catalog.rs:318` | library `catalog.json` | SRD cover levels. |
-| Light | `crates/arda-tactical/src/catalog.rs:357` | library `catalog.json` | A light source. |
-| Layer | `crates/arda-tactical/src/catalog.rs:367` | library `catalog.json` | Render layers, drawn in declaration order (goal 62). |
-| WallPiece | `crates/arda-tactical/src/catalog.rs:385` | library `catalog.json` | Membership of a wall kit. |
-| WallRole | `crates/arda-tactical/src/catalog.rs:397` | library `catalog.json` | Wall-kit piece roles. |
-| TacticalLayout | `crates/arda-tactical/src/layout.rs:15` | layout JSON (`*.layout.json`, `layout.json`) | A W × H battle map. |
-| Square | `crates/arda-tactical/src/layout.rs:43` | layout JSON (`*.layout.json`, `layout.json`) | One 5-ft square. |
-| EdgeAxis | `crates/arda-tactical/src/layout.rs:69` | layout JSON (`*.layout.json`, `layout.json`) | Which edge of a square a segment lies on. |
-| WallSegment | `crates/arda-tactical/src/layout.rs:80` | layout JSON (`*.layout.json`, `layout.json`) | A wall-kit edge feature. |
-| AssetRef | `crates/arda-tactical/src/layout.rs:146` | layout JSON (`*.layout.json`, `layout.json`) | An asset chosen by id or by a deterministic tag query. |
-| Placement | `crates/arda-tactical/src/layout.rs:166` | layout JSON (`*.layout.json`, `layout.json`) | A prop or vegetation placement. |
-| LightSource | `crates/arda-tactical/src/layout.rs:184` | layout JSON (`*.layout.json`, `layout.json`) | A light source not attached to an asset. |
-| RulesSidecar | `crates/arda-scene/src/sidecar.rs:37` | rules sidecar JSON (format 2) | Per-square rules produced beside a layout. |
-| EdgeRole | `crates/arda-scene/src/sidecar.rs:56` | rules sidecar JSON (format 2) | Why a rules edge exists. |
-| EdgeRule | `crates/arda-scene/src/sidecar.rs:73` | rules sidecar JSON (format 2) | Movement and sight rules for one unit edge, in layout edge coordinates (as `WallSegment`: `x`, `y` and `axis`). |
-| RulesCell | `crates/arda-scene/src/sidecar.rs:101` | rules sidecar JSON (format 2) | One square's rules. |
-| Sq | `crates/arda-scene/src/types.rs:16` | scene JSON (format 1) | A square, as `[x, y]` in JSON. |
-| Movement | `crates/arda-scene/src/types.rs:35` | scene JSON (format 1) | How a creature moves through a square (SRD 5.1, "Movement"). |
-| Obscurement | `crates/arda-scene/src/types.rs:65` | scene JSON (format 1) | SRD 5.1 vision obscurement of a square. |
-| WallKind | `crates/arda-scene/src/types.rs:78` | scene JSON (format 1) | The type of a wall-edge feature. |
-| Wall | `crates/arda-scene/src/types.rs:102` | scene JSON (format 1) | A wall polyline on grid lines. |
-| BlockerKind | `crates/arda-scene/src/types.rs:131` | scene JSON (format 1) | Where a vision blocker comes from. |
-| VisionBlocker | `crates/arda-scene/src/types.rs:141` | scene JSON (format 1) | A polygon that obscures vision. |
-| SceneLight | `crates/arda-scene/src/types.rs:155` | scene JSON (format 1) | A light source with SRD bright and dim radii. |
-| RegionKind | `crates/arda-scene/src/types.rs:175` | scene JSON (format 1) | What a region marks. |
-| Region | `crates/arda-scene/src/types.rs:187` | scene JSON (format 1) | Merged squares of one kind, as closed rings on grid vertices. |
-| Edge | `crates/arda-scene/src/types.rs:197` | scene JSON (format 1) | A map edge. |
-| EdgeExit | `crates/arda-scene/src/types.rs:212` | scene JSON (format 1) | A run of enterable squares along one map edge, for travel to the neighbouring map. |
-| Entrance | `crates/arda-scene/src/types.rs:224` | scene JSON (format 1) | A square beside a door or gate. |
-| SpawnHints | `crates/arda-scene/src/types.rs:234` | scene JSON (format 1) | Where tokens may be put. |
-| Scene | `crates/arda-scene/src/types.rs:247` | scene JSON (format 1) | Game-facing scene data for one tactical layout. |
-| TokenSlot | `crates/arda-scene/src/types.rs:295` | scene JSON (format 1) | Where an NPC's token stands on the map. |
-| Kind (arda-dungeon) | `crates/arda-dungeon/src/lib.rs:52` | in-memory | What to generate. |
-| Params | `crates/arda-dungeon/src/lib.rs:86` | in-memory | Generation parameters. |
-| Purpose | `crates/arda-dungeon/src/lib.rs:119` | in-memory | The purpose of a built room, which decides its dressing. |
-| Room | `crates/arda-dungeon/src/lib.rs:142` | in-memory | A room: its purpose and its floor rectangle in squares. |
-| Door (arda-dungeon) | `crates/arda-dungeon/src/lib.rs:159` | in-memory | A door on a square edge, in layout edge terms (as `WallSegment`). |
-| ExitKind | `crates/arda-dungeon/src/lib.rs:175` | in-memory | A way in or out of the level. |
-| Exit | `crates/arda-dungeon/src/lib.rs:186` | in-memory | An exit: its kind and the square a token arrives on. |
-| Dungeon | `crates/arda-dungeon/src/lib.rs:197` | in-memory; `out/dungeon/layout.json` via CLI | A generated level. |
-| HeightTile | `crates/arda-midzoom/src/height.rs:11` | in-memory | Refined heights on a lattice `n` times finer than the stored one. |
-| Landscape | `crates/arda-midzoom/src/land/mod.rs:56` | in-memory | A world's society data as relief tiles read it. |
-| LandWindow | `crates/arda-midzoom/src/land/mod.rs:127` | in-memory | Everything one window's land layer reads. |
-| Works | `crates/arda-midzoom/src/land/mod.rs:137` | in-memory | The worked land of a pixel window apart from relief: parcels, coarse land-use tone, roads and settlement plans; shared by `LandWindow` and `AreaLandOverlay`. |
-| AreaLandOverlay | `crates/arda-midzoom/src/land/export.rs:30` | in-memory | The society layer of one area export. |
-| Tone | `crates/arda-midzoom/src/land/tone.rs:15` | in-memory | What a piece of worked land shows from above. |
-| Pyramid | `crates/arda-midzoom/src/pyramid.rs:17` | in-memory | Pyramid geometry of one world. |
-| CellInfo | `crates/arda-midzoom/src/source.rs:19` | in-memory | The saved facts refinement reads from one 100 m cell. |
-| WorldTerrain | `crates/arda-midzoom/src/source.rs:52` | in-memory | A stored `World` as a `Terrain`: the verified fine layer read in 128-node chunks and cached (pure reads only, so caching never changes an answer), saved cells through the world's own area cache. |
-| Rgba | `crates/arda-midzoom/src/tile.rs:28` | in-memory | A rendered RGBA window. |
-| WindowWater | `crates/arda-midzoom/src/water.rs:36` | in-memory | The water of one relief window. |
-| ReliefWorld | `crates/arda-midzoom/src/world.rs:21` | in-memory | A world ready for relief rendering. |
-| Manifest (arda-art-import) | `crates/arda-art-import/src/manifest.rs:37` | `import.toml` | The whole manifest. |
-| LibrarySection | `crates/arda-art-import/src/manifest.rs:52` | `import.toml` | `library`. |
-| GradeSection | `crates/arda-art-import/src/manifest.rs:72` | `import.toml` | `grade`. |
-| AssetEntry | `crates/arda-art-import/src/manifest.rs:86` | `import.toml` | `[asset]`: matches a raw file by `file` name, or every file whose parsed id is `id` when `file` is absent. |
-| AlphaMode | `crates/arda-art-import/src/manifest.rs:144` | `import.toml` | Where an effect's transparency comes from. |
-| HoleMode | `crates/arda-art-import/src/manifest.rs:154` | `import.toml` | What to do with backdrop-coloured pockets the border flood cannot reach. |
-| ShadowMode | `crates/arda-art-import/src/manifest.rs:164` | `import.toml` | What to do with a detected baked shadow. |
-| Status | `crates/arda-art-import/src/report.rs:11` | `report.json` | Whether an asset made it into the catalogue. |
-| AssetReport | `crates/arda-art-import/src/report.rs:21` | `report.json` | One processed raw file. |
-| Skipped | `crates/arda-art-import/src/report.rs:38` | `report.json` | A raw file that could not be mapped to an asset. |
-| Coverage | `crates/arda-art-import/src/report.rs:47` | `report.json` | Which vocabulary slots the import covers. |
-| Report (arda-art-import) | `crates/arda-art-import/src/report.rs:58` | `report.json` | The whole report. |
-| Legend | `crates/arda-server/src/columnar.rs:25` | HTTP JSON; ts-rs `bindings/ts/arda/Legend.ts` | Enum codes: a column value `i` means the `i`-th entry. |
-| AreaColumns | `crates/arda-server/src/columnar.rs:70` | HTTP JSON; ts-rs `bindings/ts/arda/AreaColumns.ts` | One array per `CellSample` field, each 512 × 512 long. |
-| AreaCells | `crates/arda-server/src/columnar.rs:198` | HTTP JSON; ts-rs `bindings/ts/arda/AreaCells.ts` | `/v1/area/{ax}/{ay}/cells` JSON body. |
-| TerrainKindDto | `crates/arda-server/src/contract/mod.rs:39` | HTTP JSON; ts-rs `bindings/ts/arda/TerrainKindDto.ts` | Sea, dry land, or lake surface (source: `Cell::terrain`). |
-| CoverDto | `crates/arda-server/src/contract/mod.rs:51` | HTTP JSON; ts-rs `bindings/ts/arda/CoverDto.ts` | Dominant ground cover (source: `Cell::cover`, `logic/02` vegetation). |
-| RoadDto | `crates/arda-server/src/contract/mod.rs:71` | HTTP JSON; ts-rs `bindings/ts/arda/RoadDto.ts` | Road class crossing the cell (source: `Cell::road`). |
-| LandUseDto | `crates/arda-server/src/contract/mod.rs:87` | HTTP JSON; ts-rs `bindings/ts/arda/LandUseDto.ts` | Land-use class of a cell (`society/landuse.bin`, logic/08 §landuse keys). |
-| CoastSample | `crates/arda-server/src/contract/mod.rs:114` | HTTP JSON; ts-rs `bindings/ts/arda/CoastSample.ts` | Derived coast facts. |
-| SnowSample | `crates/arda-server/src/contract/mod.rs:124` | HTTP JSON; ts-rs `bindings/ts/arda/SnowSample.ts` | Derived snow proxy. |
-| RiverMembership | `crates/arda-server/src/contract/mod.rs:138` | HTTP JSON; ts-rs `bindings/ts/arda/RiverMembership.ts` | The watercourse reach that owns this cell, when a saved river course passes through it. |
-| LakeMembership | `crates/arda-server/src/contract/mod.rs:153` | HTTP JSON; ts-rs `bindings/ts/arda/LakeMembership.ts` | The lake covering this cell, when a saved lake lists it. |
-| FineHeights | `crates/arda-server/src/contract/mod.rs:168` | HTTP JSON; ts-rs `bindings/ts/arda/FineHeights.ts` | Canonical fine terrain (`terrain/fine.bin`, 39.0625 m lattice) over the cell. |
-| CellSample | `crates/arda-server/src/contract/mod.rs:179` | HTTP JSON; ts-rs `bindings/ts/arda/CellSample.ts` | Everything the world knows about one 100 m global cell, in plain units. |
-| HeightSource | `crates/arda-server/src/contract/mod.rs:257` | HTTP JSON; ts-rs `bindings/ts/arda/HeightSource.ts` | Where a `PointSample` height came from. |
-| PointSample | `crates/arda-server/src/contract/mod.rs:266` | HTTP JSON; ts-rs `bindings/ts/arda/PointSample.ts` | A height query at arbitrary world metres, plus the nearest cell's sample. |
-| SizeKmDto | `crates/arda-server/src/dto.rs:16` | HTTP JSON; ts-rs `bindings/ts/arda/SizeKmDto.ts` | Continent extent in kilometres (manifest `config.size_km`). |
-| LatitudeDto | `crates/arda-server/src/dto.rs:25` | HTTP JSON; ts-rs `bindings/ts/arda/LatitudeDto.ts` | Latitude belt the continent sits in, degrees north. |
-| FineTerrainDto | `crates/arda-server/src/dto.rs:34` | HTTP JSON; ts-rs `bindings/ts/arda/FineTerrainDto.ts` | Canonical fine terrain descriptor. |
-| TilePyramidDto | `crates/arda-server/src/dto.rs:43` | HTTP JSON; ts-rs `bindings/ts/arda/TilePyramidDto.ts` | Slippy overview tile pyramid geometry. |
-| WorldInfo | `crates/arda-server/src/dto.rs:61` | HTTP JSON; ts-rs `bindings/ts/arda/WorldInfo.ts` | `/v1/world`: identity, size and grids of the served world. |
-| Health | `crates/arda-server/src/dto.rs:144` | HTTP JSON; ts-rs `bindings/ts/arda/Health.ts` | `/v1/health`. |
-| VersionsDto | `crates/arda-server/src/versions.rs:24` | HTTP JSON; ts-rs `bindings/ts/arda/VersionsDto.ts` | `WorldInfo.versions`: every version family's current version (`docs/capstone/versioning.md`). |
-| Stability | `crates/arda-server/src/versions.rs:117` | HTTP JSON; ts-rs `bindings/ts/arda/Stability.ts` | `stable`, `unstable` or `debug`; `SchemaIndexEntry.stability`. |
-| TerminusDto | `crates/arda-server/src/dto.rs:159` | HTTP JSON; ts-rs `bindings/ts/arda/TerminusDto.ts` | How a river segment ends. |
-| RiverDto | `crates/arda-server/src/dto.rs:187` | HTTP JSON; ts-rs `bindings/ts/arda/RiverDto.ts` | One saved watercourse reach fragment inside an area. |
-| LakeDto | `crates/arda-server/src/dto.rs:208` | HTTP JSON; ts-rs `bindings/ts/arda/LakeDto.ts` | One saved lake fragment inside an area. |
-| AreaRivers | `crates/arda-server/src/dto.rs:225` | HTTP JSON; ts-rs `bindings/ts/arda/AreaRivers.ts` | `/v1/area/{ax}/{ay}/rivers`. |
-| AreaLakes | `crates/arda-server/src/dto.rs:238` | HTTP JSON; ts-rs `bindings/ts/arda/AreaLakes.ts` | `/v1/area/{ax}/{ay}/lakes`. |
-| ApiError | `crates/arda-server/src/error.rs:80` | HTTP JSON; ts-rs `bindings/ts/arda/ApiError.ts` | JSON body of every error response. |
-| NotYetError | `crates/arda-server/src/error.rs:87` | HTTP JSON; ts-rs `bindings/ts/arda/NotYetError.ts` | The 501 body of a feature whose source crate does not exist yet. |
-| ApiErrorBody | `crates/arda-server/src/error.rs:96` | HTTP JSON; ts-rs `bindings/ts/arda/ApiErrorBody.ts` | Machine-readable code, HTTP status and human message. |
-| GenerateNpcRequest (npc.rs runtime) | `crates/arda-server/src/npc.rs:41` | HTTP JSON (runtime body) | Body of `POST /v1/npc/generate` (TS: `GenerateNpcRequest`). |
-| PopulationRequest (npc.rs runtime) | `crates/arda-server/src/npc.rs:77` | HTTP JSON (runtime body) | Body of `POST /v1/npc/population` (TS: `PopulationRequest`). |
-| NpcDemo (npc.rs runtime) | `crates/arda-server/src/npc.rs:88` | HTTP JSON (runtime body) | Body of `GET /v1/npc/demo` (TS: `NpcDemo`). |
-| Tier | `crates/arda-server/src/npc_dto/input.rs:11` | HTTP JSON; ts-rs `bindings/ts/arda/Tier.ts` | Settlement size class. |
-| SettlementFunction | `crates/arda-server/src/npc_dto/input.rs:25` | HTTP JSON; ts-rs `bindings/ts/arda/SettlementFunction.ts` | What a settlement lives on. |
-| Biome | `crates/arda-server/src/npc_dto/input.rs:55` | HTTP JSON; ts-rs `bindings/ts/arda/Biome.ts` | The closed settlement biome list. |
-| SettlementProfile | `crates/arda-server/src/npc_dto/input.rs:79` | HTTP JSON; ts-rs `bindings/ts/arda/SettlementProfile.ts` | One settlement to populate. |
-| Tongue | `crates/arda-server/src/npc_dto/input.rs:116` | HTTP JSON; ts-rs `bindings/ts/arda/Tongue.ts` | Recipe of a place's local speech (`arda_names::Tongue`): seeds are decimal strings. |
-| BuildingFunction | `crates/arda-server/src/npc_dto/input.rs:142` | HTTP JSON; ts-rs `bindings/ts/arda/BuildingFunction.ts` | What a building is for: a plain snake_case string (vocabulary I7). |
-| BuildingSpec | `crates/arda-server/src/npc_dto/input.rs:212` | HTTP JSON; ts-rs `bindings/ts/arda/BuildingSpec.ts` | One building of a settlement. |
-| NpcId | `crates/arda-server/src/npc_dto/mod.rs:32` | HTTP JSON; ts-rs `bindings/ts/arda/NpcId.ts` | An inhabitant's id: the `arda-ids` u64 as a decimal string. |
-| HouseholdId | `crates/arda-server/src/npc_dto/mod.rs:37` | HTTP JSON; ts-rs `bindings/ts/arda/HouseholdId.ts` | A household: its home building and index inside it. |
-| Sex | `crates/arda-server/src/npc_dto/mod.rs:47` | HTTP JSON; ts-rs `bindings/ts/arda/Sex.ts` | Biological sex. |
-| Name | `crates/arda-server/src/npc_dto/mod.rs:57` | HTTP JSON; ts-rs `bindings/ts/arda/Name.ts` | A person's name. |
-| JobCategory | `crates/arda-server/src/npc_dto/mod.rs:69` | HTTP JSON; ts-rs `bindings/ts/arda/JobCategory.ts` | Broad kind of work. |
-| Job | `crates/arda-server/src/npc_dto/mod.rs:101` | HTTP JSON; ts-rs `bindings/ts/arda/Job.ts` | A person's occupation. |
-| SocialRank | `crates/arda-server/src/npc_dto/mod.rs:113` | HTTP JSON; ts-rs `bindings/ts/arda/SocialRank.ts` | Standing in local society. |
-| Lifestyle | `crates/arda-server/src/npc_dto/mod.rs:131` | HTTP JSON; ts-rs `bindings/ts/arda/Lifestyle.ts` | SRD 5.1 lifestyle. |
-| Ideal | `crates/arda-server/src/npc_dto/mod.rs:151` | HTTP JSON; ts-rs `bindings/ts/arda/Ideal.ts` | An ideal and its alignment lean. |
-| Personality | `crates/arda-server/src/npc_dto/mod.rs:165` | HTTP JSON; ts-rs `bindings/ts/arda/Personality.ts` | Personality. |
-| RelationKind | `crates/arda-server/src/npc_dto/mod.rs:183` | HTTP JSON; ts-rs `bindings/ts/arda/RelationKind.ts` | How two people are related. |
-| Relationship | `crates/arda-server/src/npc_dto/mod.rs:209` | HTTP JSON; ts-rs `bindings/ts/arda/Relationship.ts` | One relationship: `other` is this person's `kind`. |
-| Npc | `crates/arda-server/src/npc_dto/mod.rs:219` | HTTP JSON; ts-rs `bindings/ts/arda/Npc.ts` | One inhabitant with a full SRD 5.1 sheet (`logic/13` §npc-game-schema). |
-| HouseholdRelation | `crates/arda-server/src/npc_dto/mod.rs:263` | HTTP JSON; ts-rs `bindings/ts/arda/HouseholdRelation.ts` | One family tie inside a household: `to` is `from`'s `kind`. |
-| Household | `crates/arda-server/src/npc_dto/mod.rs:275` | HTTP JSON; ts-rs `bindings/ts/arda/Household.ts` | People sharing a home. |
-| RosterEntry | `crates/arda-server/src/npc_dto/mod.rs:291` | HTTP JSON; ts-rs `bindings/ts/arda/RosterEntry.ts` | Compact index entry for one inhabitant. |
-| Population | `crates/arda-server/src/npc_dto/mod.rs:305` | HTTP JSON; ts-rs `bindings/ts/arda/Population.ts` | The population of one settlement; notables stored in full. |
-| PopulationRequest | `crates/arda-server/src/npc_dto/mod.rs:327` | HTTP JSON; ts-rs `bindings/ts/arda/PopulationRequest.ts` | Body of `POST /v1/npc/population`. |
-| GenerateNpcRequest | `crates/arda-server/src/npc_dto/mod.rs:340` | HTTP JSON; ts-rs `bindings/ts/arda/GenerateNpcRequest.ts` | Body of `POST /v1/npc/generate`: Arda's own inputs, every field optional. |
-| OccupationList | `crates/arda-server/src/npc_dto/occupations.rs` | HTTP JSON; ts-rs `bindings/ts/arda/OccupationList.ts` | Body of `GET /v1/npc/occupations`: every job and office key `POST /v1/npc/generate` takes. |
-| Occupation | `crates/arda-server/src/npc_dto/occupations.rs` | HTTP JSON; ts-rs `bindings/ts/arda/Occupation.ts` | One key: `kind`, `label`, `label_female`, `category`, `tiers`. Domain `arda_npc::Occupation` (`crates/arda-npc/src/one/catalog.rs`). |
-| OccupationKind | `crates/arda-server/src/npc_dto/occupations.rs` | HTTP JSON; ts-rs `bindings/ts/arda/OccupationKind.ts` | `job` or `office`. |
-| OccupationTier | `crates/arda-server/src/npc_dto/occupations.rs` | HTTP JSON; ts-rs `bindings/ts/arda/OccupationTier.ts` | A tier a key is accepted in and its `SocialRank` there. |
-| NpcDemo | `crates/arda-server/src/npc_dto/mod.rs:386` | HTTP JSON; ts-rs `bindings/ts/arda/NpcDemo.ts` | Body of `GET /v1/npc/demo`: the market-town example and its population. |
-| Ability | `crates/arda-server/src/npc_dto/sheet.rs:9` | HTTP JSON; ts-rs `bindings/ts/arda/Ability.ts` | One of the six abilities, in SRD order. |
-| SheetKind | `crates/arda-server/src/npc_dto/sheet.rs:33` | HTTP JSON; ts-rs `bindings/ts/arda/SheetKind.ts` | What the sheet is built from. |
-| Background | `crates/arda-server/src/npc_dto/sheet.rs:59` | HTTP JSON; ts-rs `bindings/ts/arda/Background.ts` | Flavour background of a class build. |
-| SaveBonus | `crates/arda-server/src/npc_dto/sheet.rs:71` | HTTP JSON; ts-rs `bindings/ts/arda/SaveBonus.ts` | A saving throw. |
-| SkillBonus | `crates/arda-server/src/npc_dto/sheet.rs:83` | HTTP JSON; ts-rs `bindings/ts/arda/SkillBonus.ts` | A proficient skill. |
-| AttackKind | `crates/arda-server/src/npc_dto/sheet.rs:97` | HTTP JSON; ts-rs `bindings/ts/arda/AttackKind.ts` | Melee or ranged. |
-| Attack | `crates/arda-server/src/npc_dto/sheet.rs:107` | HTTP JSON; ts-rs `bindings/ts/arda/Attack.ts` | One attack line. |
-| Item | `crates/arda-server/src/npc_dto/sheet.rs:129` | HTTP JSON; ts-rs `bindings/ts/arda/Item.ts` | An item and how many. |
-| Coins | `crates/arda-server/src/npc_dto/sheet.rs:139` | HTTP JSON; ts-rs `bindings/ts/arda/Coins.ts` | Coins carried. |
-| SpellRef | `crates/arda-server/src/npc_dto/sheet.rs:151` | HTTP JSON; ts-rs `bindings/ts/arda/SpellRef.ts` | A spell known or prepared. |
-| Spellcasting | `crates/arda-server/src/npc_dto/sheet.rs:161` | HTTP JSON; ts-rs `bindings/ts/arda/Spellcasting.ts` | Spellcasting block. |
-| Sheet | `crates/arda-server/src/npc_dto/sheet.rs:179` | HTTP JSON; ts-rs `bindings/ts/arda/Sheet.ts` | A full SRD 5.1 sheet. |
-| NpcEntry | `crates/arda-server/src/npcs/dto.rs:17` | HTTP JSON; ts-rs `bindings/ts/arda/NpcEntry.ts` | One person of a query page. |
-| NpcPage | `crates/arda-server/src/npcs/dto.rs:32` | HTTP JSON; ts-rs `bindings/ts/arda/NpcPage.ts` | A page of people (TS `NpcPage`). |
-| EntryOut | `crates/arda-server/src/npcs/dto.rs:46` | HTTP JSON (serialise-only wire adapter) | Wire form of `NpcEntry` over the domain `Npc`. |
-| PageOut | `crates/arda-server/src/npcs/dto.rs:59` | HTTP JSON (serialise-only wire adapter) | Wire form of `NpcPage` over `EntryOut[]`. |
-| SettlementList | `crates/arda-server/src/schema/bodies.rs:20` | HTTP JSON (schemars only) | `GET /v1/settlements[?tier=&realm=]`. |
-| SettlementDetail | `crates/arda-server/src/schema/bodies.rs:29` | HTTP JSON (schemars only) | `GET /v1/settlements/{id}`. |
-| SettlementNpcs | `crates/arda-server/src/schema/bodies.rs:38` | HTTP JSON (schemars only) | `GET /v1/settlements/{id}/npcs`: the stored notables. |
-| RealmRuler | `crates/arda-server/src/schema/bodies.rs:47` | HTTP JSON | Name and title of a realm's ruler. |
-| RealmSummary | `crates/arda-server/src/schema/bodies.rs` | HTTP JSON | One entry of `GET /v1/realms`. |
-| RealmList | `crates/arda-server/src/schema/bodies.rs` | HTTP JSON (schemars only) | `GET /v1/realms`. |
-| RealmDetail | `crates/arda-server/src/schema/bodies.rs` | HTTP JSON (schemars only) | `GET /v1/realms/{id}`. |
-| MappingFile | `crates/arda-server/src/sheet_map/spec.rs:16` | `--sheet-mapping` JSON file | A whole mapping file. |
-| Base | `crates/arda-server/src/sheet_map/spec.rs:43` | `--sheet-mapping` JSON file | The starting output. |
-| Rule | `crates/arda-server/src/sheet_map/spec.rs:54` | `--sheet-mapping` JSON file | One rule: write one output location. |
-| Unknown | `crates/arda-server/src/sheet_map/spec.rs:94` | `--sheet-mapping` JSON file | What a `table` or `keys` conversion does with a value the table lacks. |
-| Case | `crates/arda-server/src/sheet_map/spec.rs:107` | `--sheet-mapping` JSON file | Letter case and word-separator conversions. |
-| Op | `crates/arda-server/src/sheet_map/spec.rs:123` | `--sheet-mapping` JSON file | A value conversion. |
-| Block (arda-server) | `crates/arda-server/src/tactical/block.rs:21` | in-memory server cache | One world-derived tactical block or window. |
-| TacticalLayouts | `crates/arda-server/src/tactical/dto.rs:14` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalLayouts.ts` | `GET /v1/tactical/layouts`: the built-in test layouts. |
-| TacticalLayoutSummary | `crates/arda-server/src/tactical/dto.rs:29` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalLayoutSummary.ts` | One built-in layout. |
-| TacticalTilesDto | `crates/arda-server/src/tactical/dto.rs:42` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalTilesDto.ts` | Tile pyramid geometry of one render. |
-| TacticalBlockDto | `crates/arda-server/src/tactical/dto.rs:60` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalBlockDto.ts` | `GET /v1/tactical/cell/{gx}/{gy}` and `GET /v1/tactical/window`: one world-derived block or window (logic/16 §api-tactical). |
-| TacticalLayoutDto | `crates/arda-server/src/tactical/dto.rs:102` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalLayoutDto.ts` | Mirror of `arda_tactical::TacticalLayout`: a W × H battle map. |
-| SquareDto | `crates/arda-server/src/tactical/dto.rs:130` | HTTP JSON; ts-rs `bindings/ts/arda/SquareDto.ts` | One 5-ft square. |
-| EdgeAxisDto | `crates/arda-server/src/tactical/dto.rs:155` | HTTP JSON; ts-rs `bindings/ts/arda/EdgeAxisDto.ts` | Which edge of a square a segment lies on. |
-| WallRoleDto | `crates/arda-server/src/tactical/dto.rs:165` | HTTP JSON; ts-rs `bindings/ts/arda/WallRoleDto.ts` | Wall-kit piece roles; layouts use the edge roles `run`, `door`, `window`, `gate`. |
-| AssetClassDto | `crates/arda-server/src/tactical/dto.rs:189` | HTTP JSON; ts-rs `bindings/ts/arda/AssetClassDto.ts` | Catalogue asset classes. |
-| WallSegmentDto | `crates/arda-server/src/tactical/dto.rs:205` | HTTP JSON; ts-rs `bindings/ts/arda/WallSegmentDto.ts` | A wall-kit edge feature. |
-| AssetRefDto | `crates/arda-server/src/tactical/dto.rs:225` | HTTP JSON; ts-rs `bindings/ts/arda/AssetRefDto.ts` | An asset chosen by id or by a deterministic tag query. |
-| PlacementDto | `crates/arda-server/src/tactical/dto.rs:241` | HTTP JSON; ts-rs `bindings/ts/arda/PlacementDto.ts` | A prop or vegetation placement. |
-| LightSourceDto | `crates/arda-server/src/tactical/dto.rs:259` | HTTP JSON; ts-rs `bindings/ts/arda/LightSourceDto.ts` | A light source not attached to an asset. |
-| TacticalLibraryDto | `crates/arda-server/src/tactical/library_dto.rs:13` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalLibraryDto.ts` | The loaded asset library, summarised. |
-| EffectDto | `crates/arda-server/src/tactical/library_dto.rs:40` | HTTP JSON; ts-rs `bindings/ts/arda/EffectDto.ts` | One effect set: a transparent texture or decal with numbered variants. |
-| GroundKeyDto | `crates/arda-server/src/tactical/library_dto.rs:55` | HTTP JSON; ts-rs `bindings/ts/arda/GroundKeyDto.ts` | One ground key and how many texture variants back it. |
-| WallKitDto | `crates/arda-server/src/tactical/library_dto.rs:66` | HTTP JSON; ts-rs `bindings/ts/arda/WallKitDto.ts` | One wall kit and the roles it has pieces for. |
-| LibraryAssetDto | `crates/arda-server/src/tactical/library_dto.rs:75` | HTTP JSON; ts-rs `bindings/ts/arda/LibraryAssetDto.ts` | One placeable asset. |
-| PrefetchRequest | `crates/arda-server/src/tactical/prefetch_dto.rs:10` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchRequest.ts` | Body of `POST /v1/tactical/prefetch` (TS `PrefetchRequest`). |
-| PrefetchStatus | `crates/arda-server/src/tactical/prefetch_dto.rs:33` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchStatus.ts` | What happened to one neighbour. |
-| PrefetchCell | `crates/arda-server/src/tactical/prefetch_dto.rs:44` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchCell.ts` | One neighbour of a prefetch. |
-| PrefetchAccepted | `crates/arda-server/src/tactical/prefetch_dto.rs:57` | HTTP JSON; ts-rs `bindings/ts/arda/PrefetchAccepted.ts` | `202` body of `POST /v1/tactical/prefetch` (TS `PrefetchAccepted`). |
-| BakeRequest | `crates/arda-server/src/tactical/bake_dto.rs:15` | HTTP JSON; ts-rs `bindings/ts/arda/BakeRequest.ts` | Body of `POST /v1/tactical/bake` (TS `BakeRequest`). |
-| BakeState | `crates/arda-server/src/tactical/bake_dto.rs:55` | HTTP JSON; ts-rs `bindings/ts/arda/BakeState.ts` | Where a bake job stands. |
-| BakeIgnored | `crates/arda-server/src/tactical/bake_dto.rs:42` | HTTP JSON; ts-rs `bindings/ts/arda/BakeIgnored.ts` | Posted items a bake could not place in its cell. |
-| BakeAccepted | `crates/arda-server/src/tactical/bake_dto.rs:69` | HTTP JSON; ts-rs `bindings/ts/arda/BakeAccepted.ts` | `202` (or `200` once finished) body of `POST /v1/tactical/bake`. |
-| BakeStatus | `crates/arda-server/src/tactical/bake_dto.rs:91` | HTTP JSON; ts-rs `bindings/ts/arda/BakeStatus.ts` | `GET /v1/tactical/bake/{id}`. |
-| CoverLevelDto | `crates/arda-server/src/tactical/rules_dto.rs:15` | HTTP JSON; ts-rs `bindings/ts/arda/CoverLevelDto.ts` | SRD 5.1 degrees of cover. |
-| EdgeRoleDto | `crates/arda-server/src/tactical/rules_dto.rs:29` | HTTP JSON; ts-rs `bindings/ts/arda/EdgeRoleDto.ts` | Why a rules edge exists. |
-| RulesCellDto | `crates/arda-server/src/tactical/rules_dto.rs:45` | HTTP JSON; ts-rs `bindings/ts/arda/RulesCellDto.ts` | One square's rules; an absent field means "no opinion". |
-| EdgeRuleDto | `crates/arda-server/src/tactical/rules_dto.rs:90` | HTTP JSON; ts-rs `bindings/ts/arda/EdgeRuleDto.ts` | Movement and sight rules of one unit edge. |
-| RulesSidecarDto | `crates/arda-server/src/tactical/rules_dto.rs:115` | HTTP JSON; ts-rs `bindings/ts/arda/RulesSidecarDto.ts` | The per-square rules sidecar, format 2. |
-| SceneTime | `crates/arda-server/src/tactical/scene.rs:30` | HTTP JSON; ts-rs `bindings/ts/arda/SceneTime.ts` | Time of day a scene's tokens are placed for. |
-| TacticalScene | `crates/arda-server/src/tactical/scene.rs:40` | HTTP JSON; ts-rs `bindings/ts/arda/TacticalScene.ts` | `GET /v1/tactical/cell/{gx}/{gy}/scene`: the scene of one block and the NPCs on it. |
-| Runs | `crates/arda-server/src/tactical/scene_dto.rs:19` | HTTP JSON; ts-rs `bindings/ts/arda/Runs.ts` | A row-major per-square layer as runs `[[count, value], …]`, expanding to `width × height` values (`arda_scene::Grid`). |
-| SqDto | `crates/arda-server/src/tactical/scene_dto.rs:23` | HTTP JSON; ts-rs `bindings/ts/arda/SqDto.ts` | A square `[x, y]` (column, row) in the scene's own squares. |
-| MovementDto | `crates/arda-server/src/tactical/scene_dto.rs:28` | HTTP JSON; ts-rs `bindings/ts/arda/MovementDto.ts` | How a creature moves through a square (SRD 5.1 "Movement"). |
-| ObscurementDto | `crates/arda-server/src/tactical/scene_dto.rs:44` | HTTP JSON; ts-rs `bindings/ts/arda/ObscurementDto.ts` | SRD 5.1 vision obscurement of a square. |
-| WallKindDto | `crates/arda-server/src/tactical/scene_dto.rs:56` | HTTP JSON; ts-rs `bindings/ts/arda/WallKindDto.ts` | The type of a wall-edge feature. |
-| SceneWallDto | `crates/arda-server/src/tactical/scene_dto.rs:72` | HTTP JSON; ts-rs `bindings/ts/arda/SceneWallDto.ts` | A wall polyline on grid vertices. |
-| BlockerKindDto | `crates/arda-server/src/tactical/scene_dto.rs:100` | HTTP JSON; ts-rs `bindings/ts/arda/BlockerKindDto.ts` | Where a vision blocker comes from. |
-| VisionBlockerDto | `crates/arda-server/src/tactical/scene_dto.rs:110` | HTTP JSON; ts-rs `bindings/ts/arda/VisionBlockerDto.ts` | A polygon that obscures vision. |
-| SceneLightDto | `crates/arda-server/src/tactical/scene_dto.rs:124` | HTTP JSON; ts-rs `bindings/ts/arda/SceneLightDto.ts` | A light source with SRD bright and dim radii. |
-| RegionKindDto | `crates/arda-server/src/tactical/scene_dto.rs:144` | HTTP JSON; ts-rs `bindings/ts/arda/RegionKindDto.ts` | What a region marks. |
-| RegionDto | `crates/arda-server/src/tactical/scene_dto.rs:156` | HTTP JSON; ts-rs `bindings/ts/arda/RegionDto.ts` | Merged squares of one kind as closed rings on grid vertices (even-odd fill). |
-| EdgeDto | `crates/arda-server/src/tactical/scene_dto.rs:165` | HTTP JSON; ts-rs `bindings/ts/arda/EdgeDto.ts` | A map edge. |
-| EdgeExitDto | `crates/arda-server/src/tactical/scene_dto.rs:179` | HTTP JSON; ts-rs `bindings/ts/arda/EdgeExitDto.ts` | A run of enterable squares along one map edge. |
-| EntranceDto | `crates/arda-server/src/tactical/scene_dto.rs:191` | HTTP JSON; ts-rs `bindings/ts/arda/EntranceDto.ts` | Squares beside a door or gate. |
-| SpawnHintsDto | `crates/arda-server/src/tactical/scene_dto.rs:201` | HTTP JSON; ts-rs `bindings/ts/arda/SpawnHintsDto.ts` | Where tokens may be put. |
-| TokenSlotDto | `crates/arda-server/src/tactical/scene_dto.rs:213` | HTTP JSON; ts-rs `bindings/ts/arda/TokenSlotDto.ts` | Where an NPC's token stands (scene token slot). |
-| SceneDto | `crates/arda-server/src/tactical/scene_dto.rs:227` | HTTP JSON; ts-rs `bindings/ts/arda/SceneDto.ts` | `arda-scene` `Scene` format 1: everything the game needs to run a map. |
-| TokenKind | `crates/arda-server/src/tactical/tokens.rs:29` | HTTP JSON; ts-rs `bindings/ts/arda/TokenKind.ts` | Why a token stands where it does. |
-| Token | `crates/arda-server/src/tactical/tokens.rs:39` | HTTP JSON; ts-rs `bindings/ts/arda/Token.ts` | One token on the scene. |
-| DungeonDto | `crates/arda-server/src/tactical/dungeon_dto.rs:19` | HTTP JSON; ts-rs `bindings/ts/arda/DungeonDto.ts` | `GET /v1/tactical/dungeon`: mirror of `arda_dungeon::Dungeon`. |
-| DungeonParamsDto | `crates/arda-server/src/tactical/dungeon_dto.rs:37` | HTTP JSON; ts-rs `bindings/ts/arda/DungeonParamsDto.ts` | Mirror of `arda_dungeon::Params`, `seed` a decimal string. |
-| DungeonKindDto | `crates/arda-server/src/tactical/dungeon_dto.rs:51` | HTTP JSON; ts-rs `bindings/ts/arda/DungeonKindDto.ts` | Dungeon or cave. |
-| RoomPurposeDto | `crates/arda-server/src/tactical/dungeon_dto.rs:61` | HTTP JSON; ts-rs `bindings/ts/arda/RoomPurposeDto.ts` | The purpose of a dungeon room. |
-| DungeonRoomDto | `crates/arda-server/src/tactical/dungeon_dto.rs:85` | HTTP JSON; ts-rs `bindings/ts/arda/DungeonRoomDto.ts` | A room: its purpose and its floor rectangle in squares. |
-| DungeonDoorDto | `crates/arda-server/src/tactical/dungeon_dto.rs:103` | HTTP JSON; ts-rs `bindings/ts/arda/DungeonDoorDto.ts` | A door on a square edge, in layout edge terms. |
-| DungeonExitKindDto | `crates/arda-server/src/tactical/dungeon_dto.rs:119` | HTTP JSON; ts-rs `bindings/ts/arda/DungeonExitKindDto.ts` | A way in or out of the level. |
-| DungeonExitDto | `crates/arda-server/src/tactical/dungeon_dto.rs:131` | HTTP JSON; ts-rs `bindings/ts/arda/DungeonExitDto.ts` | An exit: its kind and the floor square a token arrives on. |
-| SiteList | `crates/arda-server/src/sites/dto.rs:25` | HTTP JSON; ts-rs `bindings/ts/arda/SiteList.ts` | `GET /v1/sites`. |
-| Site | `crates/arda-server/src/sites/dto.rs:35` | HTTP JSON; ts-rs `bindings/ts/arda/Site.ts` | A dungeon or cave site (Rust `SiteDto`). |
-| SiteLevelRef | `crates/arda-server/src/sites/dto.rs:53` | HTTP JSON; ts-rs `bindings/ts/arda/SiteLevelRef.ts` | One level of a site, as the site record names it. |
-| SiteLevel | `crates/arda-server/src/sites/dto.rs:68` | HTTP JSON; ts-rs `bindings/ts/arda/SiteLevel.ts` | `GET /v1/sites/{id}/levels/{n}`. |
-| SiteLinkTo | `crates/arda-server/src/sites/dto.rs:88` | HTTP JSON; ts-rs `bindings/ts/arda/SiteLinkTo.ts` | Where a link leads. |
-| SiteLink | `crates/arda-server/src/sites/dto.rs:99` | HTTP JSON; ts-rs `bindings/ts/arda/SiteLink.ts` | One exit of a level and where it leads. |
-| SiteTrapKind | `crates/arda-server/src/sites/dto.rs:127` | HTTP JSON; ts-rs `bindings/ts/arda/SiteTrapKind.ts` | The SRD 5.1 sample traps. |
-| SiteTrapDoor | `crates/arda-server/src/sites/dto.rs:155` | HTTP JSON; ts-rs `bindings/ts/arda/SiteTrapDoor.ts` | A door edge, as in `dungeon.doors`. |
-| SiteTrap | `crates/arda-server/src/sites/dto.rs:166` | HTTP JSON; ts-rs `bindings/ts/arda/SiteTrap.ts` | One trap. |
-| SchemaIndex | `crates/arda-server/src/schema/mod.rs:192` | HTTP JSON; ts-rs `bindings/ts/arda/SchemaIndex.ts` | `GET /v1/schema`: the catalogue of published schemas (`index.json`). |
-| SchemaIndexEntry | `crates/arda-server/src/schema/mod.rs:206` | HTTP JSON; ts-rs `bindings/ts/arda/SchemaIndexEntry.ts` | One schema in `SchemaIndex`: name, URL, version family, stability and routes. |
+| TerrainKind | `crates/tektomancer-core/src/cell.rs:12` | `areas/AX_AY/cells.bin` (u8 code) | Whether a cell is sea, dry land, or lake surface. |
+| Cover | `crates/tektomancer-core/src/cell.rs:27` | `areas/AX_AY/cells.bin` (u8 code) | Dominant ground cover (`logic/02` vegetation). |
+| RoadClass | `crates/tektomancer-core/src/cell.rs:50` | `areas/AX_AY/cells.bin` (u8 code) | Road class crossing a cell (`logic/02` roads). |
+| Cell | `crates/tektomancer-core/src/cell.rs:66` | areas/*/cells.bin | Everything the finished map knows about one 100 m cell. |
+| SizeKm | `crates/tektomancer-core/src/config.rs:17` | `world.json` | Continent extent in kilometres (`mockup/01` `--size`). |
+| LatitudeBand | `crates/tektomancer-core/src/config.rs:34` | `world.json` | The latitude belt the continent sits in (`logic/01` §Q6). |
+| GenerateConfig | `crates/tektomancer-core/src/config.rs:54` | `world.json` | A validated generation request. |
+| ClimateRegime | `crates/tektomancer-core/src/continent.rs:11` | `continent/overview.bin` | Climate regime of a 1 km cell (`logic/01` §Q6: band position and elevation). |
+| ContinentCell | `crates/tektomancer-core/src/continent.rs:27` | continent/overview.bin | One 1 km cell of the persisted continent grid (feature 02 §Q6). |
+| ContinentOverview | `crates/tektomancer-core/src/continent.rs:47` | continent/overview.bin | The whole persisted 1 km grid, row-major. |
+| ContinentRiver | `crates/tektomancer-core/src/continent.rs:59` | continent/objects.bin | A continent-scale river (`logic/01` §Q7): catchment above the feature-02 threshold, whole course at 1 km resolution. |
+| ContinentObjects | `crates/tektomancer-core/src/continent.rs:76` | continent/objects.bin | Every object stored in `continent/objects.bin`. |
+| AreaCoord | `crates/tektomancer-core/src/coords.rs:23` | in-memory | Index of a 51.2 km area tile within the continent. |
+| CellCoord | `crates/tektomancer-core/src/coords.rs:46` | in-memory | Index of a 100 m cell within one area tile. |
+| KmCoord | `crates/tektomancer-core/src/coords.rs:88` | in-memory | Index of a 1 km cell within the continent working grid. |
+| GlobalCell | `crates/tektomancer-core/src/coords.rs:108` | global hydrology and area geometry | Absolute coordinate on the shared 100 m terrain grid. |
+| HeightMm | `crates/tektomancer-core/src/fixed.rs:26` | in-memory | Elevation in millimetres above sea level; negative below. |
+| TempCentiC | `crates/tektomancer-core/src/fixed.rs:47` | in-memory | Temperature in hundredths of a degree Celsius. |
+| RainfallMm | `crates/tektomancer-core/src/fixed.rs:65` | in-memory | Annual rainfall in millimetres. |
+| DischargeMilli | `crates/tektomancer-core/src/fixed.rs:83` | in-memory | River discharge in thousandths of a cubic metre per second. |
+| AreaCells (tektomancer-core) | `crates/tektomancer-core/src/formats/cells.rs:24` | areas/*/cells.bin | One area tile's full cell grid, row-major. |
+| TableSpan | `crates/tektomancer-core/src/formats/hydrology.rs:349` | hydrology/basins.bin | Range measured in records, not byte offsets. |
+| BasinNodeRow | `crates/tektomancer-core/src/formats/hydrology.rs:371` | hydrology/basins.bin | Fixed basin row; its children remain in a separately streamed ID table. |
+| TableKind | `crates/tektomancer-core/src/formats/hydrology/table.rs:10` | each `hydrology/*.bin` header | Stable format-4 table tags. |
+| TableHeader | `crates/tektomancer-core/src/formats/hydrology/table.rs:127` | each hydrology/*.bin table | The explicit 32-byte global table header. |
+| ValidationStats | `crates/tektomancer-core/src/formats/manifest.rs:16` | `world.json` | Plausibility statistics printed by `generate` and stored for `load` (`logic/01` step 9, `mockup/01` validation footer). |
+| FineTerrainDescriptor | `crates/tektomancer-core/src/formats/manifest.rs:35` | `world.json` | Identity of an optional canonical fine terrain layer. |
+| Manifest | `crates/tektomancer-core/src/formats/manifest.rs:67` | `world.json` | Everything needed to identify, verify, or regenerate a world. |
+| ShoreClass | `crates/tektomancer-core/src/formats/shore.rs:32` | `terrain/shore.bin` | The kind of shore a 100 m cell belongs to (goals 15 and 16). |
+| IslandCause | `crates/tektomancer-core/src/formats/shore.rs:57` | `terrain/shore.bin` | Why an island exists (goal 17). |
+| LandformKind | `crates/tektomancer-core/src/formats/shore.rs:73` | `terrain/shore.bin` | A closed basin, a plateau or a glacial trough of the landform audit. |
+| LandformCause | `crates/tektomancer-core/src/formats/shore.rs:87` | `terrain/shore.bin` | The geological reason for a landform (goal 6). |
+| Landform | `crates/tektomancer-core/src/formats/shore.rs:108` | `terrain/shore.bin` | One audited landform. |
+| Island | `crates/tektomancer-core/src/formats/shore.rs:125` | `terrain/shore.bin` | One island of the census. |
+| ShoreLayer | `crates/tektomancer-core/src/formats/shore.rs:140` | `terrain/shore.bin` | Shore classes on a regular grid plus the island census. |
+| TerminalId | `crates/tektomancer-core/src/hydrology.rs:9` | typed in-memory identity | Stable identity of a physical routing terminal. |
+| BasinId | `crates/tektomancer-core/src/hydrology.rs:20` | global/area records and child table | Stable identity of a coalesced physical basin node. |
+| ReachId | `crates/tektomancer-core/src/hydrology.rs:24` | global/area records | Directed reach identity, with bit 63 reserved for physical terminals without a step. |
+| JunctionId | `crates/tektomancer-core/src/hydrology.rs:28` | receiving-account records | Physical dry junction identity: packed global (y,x), without a separate table. |
+| CatchmentId | `crates/tektomancer-core/src/hydrology.rs:99` | global/area records | Stable identity of an immutable contributing catchment. |
+| Litres | `crates/tektomancer-core/src/hydrology.rs:105` | annual hydrology records | Exact nonnegative water volume; one millimetre over one 100 m cell is 10,000 L. |
+| HydrologyDomain | `crates/tektomancer-core/src/hydrology.rs:126` | hydrology/metadata.bin; World | Domain union includes requested fringe and any existing exported overshoot. |
+| CrossingId | `crates/tektomancer-core/src/hydrology.rs:140` | global/area crossing records | Canonical crossing pair uses GlobalCell derived Ord (x, then y). |
+| ReceivingAccount | `crates/tektomancer-core/src/hydrology.rs:149` | global/area water records | Immediate downstream destination of a directed water transfer. |
+| SpillConnection | `crates/tektomancer-core/src/hydrology.rs:164` | basin/lake/catchment records | Actual D8 neighboring cells witnessing a physical spill, oriented from the spilling source. |
+| AnnualWaterBalance | `crates/tektomancer-core/src/hydrology.rs:178` | hydrology/metadata.bin | Whole-domain annual balance after every internal transfer cancels. |
+| GlobalLake | `crates/tektomancer-core/src/hydrology.rs:197` | hydrology/lakes.bin; area context | One actual connected positive-depth component in the annual representative. |
+| AnnualCatchment | `crates/tektomancer-core/src/hydrology.rs:216` | hydrology/catchments.bin; area context | Compact immutable contributing-owner identity, with no simulated reservoir state. |
+| GlobalReach | `crates/tektomancer-core/src/hydrology.rs:235` | hydrology/reaches.bin; area context | One annual discharge authority shared by every fragment of a course. |
+| SharedCrossing | `crates/tektomancer-core/src/hydrology.rs:257` | hydrology/crossings.bin; area context | Both neighboring areas reference/copy this canonical directed record. |
+| ChannelEdge | `crates/tektomancer-core/src/hydrology.rs:281` | area objects channel section | Saved render geometry derived exclusively from solved global courses. |
+| AreaHydrologyContext | `crates/tektomancer-core/src/hydrology.rs:296` | area objects global section | Exact relevant copies let an area explain saved water without neighbor reads. |
+| HydrologyMetadata | `crates/tektomancer-core/src/hydrology.rs:322` | hydrology/metadata.bin | Persisted root metadata; large tables stream in separate checked sections. |
+| Terminus | `crates/tektomancer-core/src/objects.rs:15` | `areas/AX_AY/objects.bin` | How a river segment stops. |
+| RiverSegment | `crates/tektomancer-core/src/objects.rs:36` | areas/*/objects.bin | One watercourse reach: source or junction, downstream to the next junction, the sea, a lake, or the tile edge (artifact, Water). |
+| Lake | `crates/tektomancer-core/src/objects.rs:57` | areas/*/objects.bin | A body of inland standing water (artifact, Relief and Water). |
+| AreaObjects | `crates/tektomancer-core/src/objects.rs:77` | areas/*/objects.bin | Every object stored alongside one area's cells. |
+| PanKind | `crates/tektomancer-core/src/playa.rs:11` | `areas/AX_AY/water.bin` | Surface of a dry arid-basin floor (recipe 7, logic/02 §world-water arid basins): the playa around a terminal lake, or the whole floor of a basin whose lake has dried. |
+| PanRun | `crates/tektomancer-core/src/playa.rs:23` | `areas/AX_AY/water.bin` | A run of playa cells along one area row: cells `x0..x0 + len` of row `y`. |
+| SeedKey | `crates/tektomancer-core/src/rng.rs:50` | in-memory | The full key for one random stream. |
+| TerrainPoint | `crates/tektomancer-core/src/terrain.rs:12` | in-memory; canonical fine-field diagnostic | A physical position in absolute micrometres. |
+| TerrainField | `crates/tektomancer-core/src/terrain.rs:133` | in-memory; canonical fine-field diagnostic | Owned lattice heights with closed first-to-last coverage on each axis. |
+| ChannelPattern | `crates/tektomancer-core/src/water.rs:274` | `areas/AX_AY/water.bin` | Planform of a river segment. |
+| LakeOrigin | `crates/tektomancer-core/src/water.rs:289` | `areas/AX_AY/water.bin` | Geological origin of a lake basin. |
+| SegmentForm | `crates/tektomancer-core/src/water.rs:311` | `areas/AX_AY/water.bin` | Stored form of one area river segment, in the order of the area's rivers. |
+| LakeForm | `crates/tektomancer-core/src/water.rs:330` | `areas/AX_AY/water.bin` | Stored form of one area lake fragment, in the order of the area's lakes. |
+| DeltaForm | `crates/tektomancer-core/src/water.rs:343` | `areas/AX_AY/water.bin` | A river-mouth delta whose apex lies in this area. |
+| Doline | `crates/tektomancer-core/src/water.rs:354` | `areas/AX_AY/water.bin` | A karst doline (closed solution hollow) below the 100 m cell scale. |
+| AreaWater | `crates/tektomancer-core/src/water.rs:382` | `areas/AX_AY/water.bin` | Every stored water form of one area (`areas/<ax>_<ay>/water.bin`). |
+| SharedTerrain | `crates/tektomancer-gen/src/area/prepare.rs:13` | private in-memory preparation owner | Physical heights shared by publication areas and modeled fringe cells. |
+| SolvedCell | `crates/tektomancer-gen/src/area/shared_compose.rs:16` | in-memory composition handoff | Immutable final flow/occupancy fields for one 100 m cell. |
+| ContinentClimate | `crates/tektomancer-gen/src/continent/climate.rs:13` | in-memory | Per-cell climate fields, row-major over the 1 km grid. |
+| ContinentHydrology | `crates/tektomancer-gen/src/continent/hydrology.rs:14` | in-memory | The continent drainage tree and its per-cell loads. |
+| ContinentGrid | `crates/tektomancer-gen/src/continent/mod.rs:36` | in-memory | The 1 km continent working grid (`logic/01` step 4). |
+| Continent | `crates/tektomancer-gen/src/continent/mod.rs:144` | in-memory | Everything the continent stage knows, threaded to areas (feature 03 §Q2 — closes the computes-and-discards seam). |
+| SimExtent | `crates/tektomancer-gen/src/continent/plates.rs:10` | in-memory | The 4 km simulation domain, roughly twice the visible continent. |
+| Plate | `crates/tektomancer-gen/src/continent/plates.rs:53` | in-memory | One tectonic plate. |
+| MarineBoundary | `crates/tektomancer-gen/src/hydrology/types.rs:8` | prepared in-memory/private files | Actual domain sides which can seed marine connectivity. |
+| PreparedExtent | `crates/tektomancer-gen/src/hydrology/types.rs:20` | prepared in-memory/private files | Valid rows and columns of one prepared tile. |
+| PreparedTerrain | `crates/tektomancer-gen/src/hydrology/types.rs:31` | in-memory; cropped private prepared files | The pure preparation function retains full 512² canonical arrays; the private writer crops valid rows only, preserving existing terrain on partial fringes. |
+| HydrologyLimits | `crates/tektomancer-gen/src/hydrology/types.rs:76` | in-memory generation API | Every reservation is checked before allocation/writing. |
+| AtlasTerrain | `crates/tektomancer-render/src/atlas.rs:76` | in-memory render scratch | Atlas palette, Q12 light, and terrain ownership for one saved area. |
+| AtlasNeighbor | `crates/tektomancer-render/src/atlas/halo.rs:19` | in-memory render context | One of the eight saved areas adjacent to the target area. |
+| AtlasHalo | `crates/tektomancer-render/src/atlas/halo.rs:49` | in-memory render scratch | Nearest two saved-cell rows or columns from each adjacent area. |
+| AreaImageScale | `crates/tektomancer-render/src/channels.rs:17` | in-memory render request | Resolution of an area image; every scale uses the same 100 m terrain. |
+| AreaRaster | `crates/tektomancer-render/src/channels.rs:124` | in-memory streaming renderer | Prepared geometry and a single reusable scanline. |
+| AccountOut | `crates/tektomancer-render/src/hydrology_json.rs:7` | export JSON | Tagged immediate receiving account with decimal identity payload |
+| SpillOut | `crates/tektomancer-render/src/hydrology_json.rs:32` | export JSON | Physical spill geometry and receiving account |
+| LakeOut (hydrology_json) | `crates/tektomancer-render/src/hydrology_json.rs:49` | export JSON | Local area lake DTO and module-scoped copied global lake DTO |
+| CatchmentOut | `crates/tektomancer-render/src/hydrology_json.rs:71` | export JSON | Copied immutable catchment and annual lake association |
+| ReachOut | `crates/tektomancer-render/src/hydrology_json.rs:93` | export JSON | Copied global reach, point flag and exact annual amount |
+| CrossingOut | `crates/tektomancer-render/src/hydrology_json.rs:119` | export JSON | Copied cross-area transfer geometry and exact annual amount |
+| HydrologyOut | `crates/tektomancer-render/src/hydrology_json.rs:145` | export JSON | Explicit annual semantics and relevant global records |
+| CellOut | `crates/tektomancer-render/src/json.rs:17` | export JSON | Area JSON cell subset |
+| RiverOut | `crates/tektomancer-render/src/json.rs:32` | export JSON | Area JSON river |
+| LakeOut | `crates/tektomancer-render/src/json.rs:44` | export JSON | Local area lake DTO and module-scoped copied global lake DTO |
+| AreaOut | `crates/tektomancer-render/src/json.rs:65` | export JSON | Versioned area JSON payload |
+| ChannelEdgeOut | `crates/tektomancer-render/src/json.rs:80` | export JSON | Global centerline endpoints, widths and mean discharge |
+| OverviewRaster | `crates/tektomancer-render/src/overview.rs:41` | in-memory buffered renderer | Overview-sized buffer that never retains an area's cell grid. |
+| RasterBand | `crates/tektomancer-render/src/overview/streaming.rs:248` | in-memory streaming helper | 256 output rows plus at most 14 halo rows on each side for RGB and feature classifications |
+| ImageQuality | `crates/tektomancer-render/src/quality.rs:7` | in-memory render request | PNG edge length: an area's side or an overview's longest edge. |
+| OverviewLook | `crates/tektomancer/src/export_quality.rs:136` | in-memory | Opt-in looks of an overview render. |
+| MapStyle | `crates/tektomancer/src/lib.rs:33` | in-memory render request | Cartographic presentation applied to PNG exports. |
+| ExportFormat | `crates/tektomancer/src/lib.rs:104` | in-memory | Output format for `export` (`mockup/03`). |
+| World | `crates/tektomancer/src/world.rs:19` | in-memory | An immutable stored world; layer caches fill only when queried. |
+| Area | `crates/tektomancer/src/world/area.rs:6` | in-memory | One loaded area tile. |
+| Biome (tektomancer-ids) | `crates/tektomancer-ids/src/biome.rs:15` | wire/file JSON value | The biome a settlement reports, serialised snake_case. |
+| Cover (tektomancer-ids) | `crates/tektomancer-ids/src/cover.rs:13` | wire/file JSON value | SRD 5.1 cover. |
+| BuildingFunction (tektomancer-ids) | `crates/tektomancer-ids/src/function.rs:16` | wire/file JSON value | What a building is for: the vocabulary list plus `market_hall`, `mine`, `lumber_camp` and `school`. |
+| Craft | `crates/tektomancer-ids/src/function.rs:201` | wire/file JSON value | The trade practised in a `BuildingFunction::Workshop`. |
+| SettlementId | `crates/tektomancer-ids/src/ids.rs:92` | wire/file JSON value | A settlement, unique within a world. |
+| RealmId | `crates/tektomancer-ids/src/ids.rs:96` | wire/file JSON value | A realm, unique within a world. |
+| BuildingId | `crates/tektomancer-ids/src/ids.rs:100` | wire/file JSON value | A building, unique within its settlement. |
+| NpcId (tektomancer-ids) | `crates/tektomancer-ids/src/ids.rs:104` | wire/file JSON value | A person, unique within a world. |
+| LandUse | `crates/tektomancer-ids/src/land_use.rs:16` | wire/file JSON value | The canonical land-use class stored in `society/landuse.bin` as a u8. |
+| RoadClass (tektomancer-ids) | `crates/tektomancer-ids/src/road.rs:14` | wire/file JSON value | The canonical road class. |
+| Tier (tektomancer-ids) | `crates/tektomancer-ids/src/settlement.rs:19` | wire/file JSON value | Settlement size class. |
+| SettlementFunction (tektomancer-ids) | `crates/tektomancer-ids/src/settlement.rs:77` | wire/file JSON value | What a settlement lives on. |
+| CrossingKind | `crates/tektomancer-ids/src/road.rs:107` | wire/file JSON value | How a road gets over water. |
+| SoundChange | `crates/tektomancer-names/src/change.rs:13` | in-memory; embedded in records (serde) | One regular sound change. |
+| Isogloss | `crates/tektomancer-names/src/dialect.rs:24` | in-memory; embedded in records (serde) | One sound change and the line it stops at. |
+| DialectMap | `crates/tektomancer-names/src/dialect.rs:48` | in-memory; embedded in records (serde) | A language spread over a realm, with dialect isoglosses. |
+| Blocklist | `crates/tektomancer-names/src/filter.rs:15` | in-memory; embedded in records (serde) | Words and fragments no generated name may use. |
+| Grammar | `crates/tektomancer-names/src/language.rs:31` | in-memory; embedded in records (serde) | Naming customs of a language. |
+| Language | `crates/tektomancer-names/src/language.rs:59` | in-memory; embedded in records (serde) | A complete naming language, deterministic in `(seed, preset)`. |
+| Class | `crates/tektomancer-names/src/meaning.rs:12` | in-memory; embedded in records (serde) | What a meaning is used for. |
+| Meaning | `crates/tektomancer-names/src/meaning.rs:48` | in-memory; embedded in records (serde) | A meaning with a morpheme in every language. |
+| Ortho | `crates/tektomancer-names/src/ortho.rs:13` | in-memory; embedded in records (serde) | A language's spelling rules. |
+| Sex (tektomancer-names) | `crates/tektomancer-names/src/person.rs:25` | in-memory; embedded in records (serde) | Sex, for given-name endings and patronymics. |
+| FamilyCtx | `crates/tektomancer-names/src/person.rs:35` | in-memory; embedded in records (serde) | What the family and circumstances of a person supply. |
+| PersonName | `crates/tektomancer-names/src/person.rs:68` | in-memory; embedded in records (serde) | A full personal name. |
+| Ph | `crates/tektomancer-names/src/phoneme.rs:11` | in-memory; embedded in records (serde) | A phoneme: an index into `TABLE`. |
+| Phonology | `crates/tektomancer-names/src/phonology.rs:26` | in-memory; embedded in records (serde) | Inventory and phonotactic rules. |
+| Stress | `crates/tektomancer-names/src/preset/mod.rs:17` | in-memory; embedded in records (serde) | Where the main stress falls. |
+| FamilyStyle | `crates/tektomancer-names/src/preset/mod.rs:29` | in-memory; embedded in records (serde) | How family names are formed; weights live in `Spec::family`. |
+| Preset | `crates/tektomancer-names/src/preset/mod.rs:156` | in-memory; embedded in records (serde) | A culture or ancestry preset. |
+| NameScope | `crates/tektomancer-names/src/scope.rs:30` | in-memory; embedded in records (serde) | The set of names already used in a scope. |
+| Tongue (tektomancer-names) | `crates/tektomancer-names/src/tongue.rs:18` | in-memory; embedded in records (serde) | Everything needed to rebuild a place's local language. |
+| PlaceKind | `crates/tektomancer-names/src/types.rs:12` | in-memory; embedded in records (serde) | What kind of place is being named. |
+| SiteTag | `crates/tektomancer-names/src/types.rs:110` | in-memory; embedded in records (serde) | A site tag, as `tektomancer-settle` records them for each settlement. |
+| PlaceSpec | `crates/tektomancer-names/src/types.rs:177` | in-memory; embedded in records (serde) | What to name. |
+| Part | `crates/tektomancer-names/src/types.rs:227` | in-memory; embedded in records (serde) | One morpheme of a name, kept so names can be derived from names. |
+| Name (tektomancer-names) | `crates/tektomancer-names/src/types.rs:238` | in-memory; embedded in records (serde) | A generated name. |
+| Crossing | `crates/tektomancer-settle/src/crossings.rs:23` | `society/roads.json` | One crossing object. |
+| Pass | `crates/tektomancer-settle/src/crossings.rs:47` | `society/roads.json` | One pass object. |
+| Settlement | `crates/tektomancer-settle/src/model.rs:17` | `society/settlements.json` | One settlement, as written to `society/settlements.json`. |
+| SettlementsFile | `crates/tektomancer-settle/src/output.rs:27` | `society/settlements.json` | `settlements.json`. |
+| Stamp | `crates/tektomancer-settle/src/stamp.rs:21` | `society/settlements.json` | The generation stamp in `settlements.json`. |
+| RoadsFile | `crates/tektomancer-settle/src/output.rs:48` | `society/roads.json` | `roads.json`. |
+| RealmsFile | `crates/tektomancer-settle/src/output.rs:61` | `society/realms.json` | `realms.json`. |
+| NamedRiver | `crates/tektomancer-settle/src/output.rs:70` | `society/names.json` | A named river. |
+| NamedPeak | `crates/tektomancer-settle/src/output.rs:90` | `society/names.json` | A named mountain. |
+| NamedRegion | `crates/tektomancer-settle/src/output.rs:103` | `society/names.json` | A named culture region. |
+| NamesFile | `crates/tektomancer-settle/src/output.rs:119` | `society/names.json` | `names.json`. |
+| GazetteerFeature | `crates/tektomancer-settle/src/gazetteer/mod.rs:136` | `society/gazetteer.json` | A named natural feature with anchor, label path, extent, rank and first zoom. |
+| GazetteerFile | `crates/tektomancer-settle/src/gazetteer/mod.rs:171` | `society/gazetteer.json` | `gazetteer.json`. |
+| GazetteerPoint | `crates/tektomancer-settle/src/gazetteer/list.rs:13` | `GET /v1/gazetteer` | A settlement as a map point (`kind` hamlet to city, `at_m`, `rank` 2 to 5). |
+| GazetteerList | `crates/tektomancer-settle/src/gazetteer/list.rs:88` | `GET /v1/gazetteer` | `{format_version, features: [GazetteerFeature or GazetteerPoint]}`. |
+| Gazetteer | `crates/tektomancer-settle/src/gazetteer/list.rs:88` | HTTP JSON; schema name of `GazetteerList` (`crates/tektomancer-server/src/schema/mod.rs:163`) | `GET /v1/gazetteer`: natural features and settlements together, filtered. |
+| GazetteerItem | `crates/tektomancer-settle/src/gazetteer/list.rs:40` | `GET /v1/gazetteer` | One list entry: a `GazetteerFeature` or a `GazetteerPoint`, untagged. |
+| RealmStats | `crates/tektomancer-settle/src/realm_stats.rs:15` | `society/stats.json` | The realm summary written into `stats.json`. |
+| Realm | `crates/tektomancer-settle/src/realms.rs:40` | `society/realms.json` | One realm, as written to `society/realms.json`. |
+| Road | `crates/tektomancer-settle/src/roads.rs:29` | `society/roads.json` | One road object: the new cells a route added to the network. |
+| Terrain | `crates/tektomancer-settle/src/roads.rs:66` | `society/roads.json` | Terrain class of a route, by the median slope along it. |
+| Spread | `crates/tektomancer-settle/src/stats.rs:19` | `society/stats.json` | Distribution of one measure over a set of routes. |
+| Stats | `crates/tektomancer-settle/src/stats.rs:52` | `society/stats.json` | The summary written to `stats.json` and printed by the CLI. |
+| BuildingRef | `crates/tektomancer-society/src/buildings.rs:15` | in-memory | One building as society sees it. |
+| GoodRole | `crates/tektomancer-society/src/economy/mod.rs:16` | `society/society.json` | How a key good moves through a market. |
+| KeyGood | `crates/tektomancer-society/src/economy/mod.rs:28` | `society/society.json` | One of a market's key trade goods. |
+| SettlementEconomy | `crates/tektomancer-society/src/economy/mod.rs:40` | `society/society.json` | Economy of one settlement. |
+| RoadTraffic | `crates/tektomancer-society/src/economy/mod.rs:53` | `society/society.json` | Traffic on one road. |
+| GoodTotals | `crates/tektomancer-society/src/economy/mod.rs:65` | `society/society.json` | World totals for one good. |
+| Economy | `crates/tektomancer-society/src/economy/mod.rs:86` | `society/society.json` | World economy. |
+| TradeFlow | `crates/tektomancer-society/src/economy/trade.rs:30` | `society/society.json` | One settlement-to-settlement shipment of one good per year. |
+| Ledger | `crates/tektomancer-society/src/economy/trade.rs:56` | `society/society.json` | Where each load of one settlement went. |
+| HistoryHook | `crates/tektomancer-society/src/history/lore.rs:19` | `society/society.json` | One line of settlement history. |
+| EventKind | `crates/tektomancer-society/src/history/mod.rs:29` | `society/society.json` | What happened. |
+| Event | `crates/tektomancer-society/src/history/mod.rs:61` | `society/society.json` | One timeline entry. |
+| Dynasty | `crates/tektomancer-society/src/history/mod.rs:123` | `society/society.json` | A ruling house. |
+| Reign | `crates/tektomancer-society/src/history/mod.rs:142` | `society/society.json` | One reign. |
+| BorderShift | `crates/tektomancer-society/src/history/mod.rs:167` | `society/society.json` | A settlement's change of realm. |
+| War | `crates/tektomancer-society/src/history/mod.rs:185` | `society/society.json` | A war between two realms. |
+| Ruin | `crates/tektomancer-society/src/history/mod.rs:204` | `society/society.json` | A ruin of an abandoned settlement. |
+| Allegiance | `crates/tektomancer-society/src/history/mod.rs:240` | `society/society.json` | The realm a settlement first belonged to. |
+| History | `crates/tektomancer-society/src/history/mod.rs:251` | `society/society.json` | The whole history. |
+| Trend | `crates/tektomancer-society/src/history/prosperity.rs:22` | `society/society.json` | Direction of a settlement's fortunes now. |
+| Prosperity | `crates/tektomancer-society/src/history/prosperity.rs:36` | `society/society.json` | Prosperity history of one settlement. |
+| Hook | `crates/tektomancer-society/src/hooks/mod.rs:32` | `society/society.json` | One plot hook. |
+| Settlement (tektomancer-society) | `crates/tektomancer-society/src/input.rs:13` | read view of `society/*.json` | One settlement record (`settlements.json`). |
+| Road (tektomancer-society) | `crates/tektomancer-society/src/input.rs:82` | read view of `society/*.json` | One road object (`roads.json`). |
+| Realm (tektomancer-society) | `crates/tektomancer-society/src/input.rs:112` | read view of `society/*.json` | One realm (`realms.json`, `logic/06` "State transitions"). |
+| BuildingSpec (tektomancer-society) | `crates/tektomancer-society/src/input.rs:131` | read view of `society/*.json` | An explicit building (vocabulary.md I5–I7): `function` is a plain snake_case key; a workshop's craft is the free tag `craft:<name>`. |
+| WorldSettlements | `crates/tektomancer-society/src/input.rs:147` | read view of `society/*.json` | Everything society is built from. |
+| SettlementSociety | `crates/tektomancer-society/src/lib.rs:61` | `society/society.json` | Society of one settlement. |
+| RealmSociety | `crates/tektomancer-society/src/lib.rs:101` | `society/society.json` | A realm today with its region-level plot hooks. |
+| Society | `crates/tektomancer-society/src/lib.rs:111` | `society/society.json` | The whole society layer of a world. |
+| Faction | `crates/tektomancer-society/src/politics/factions.rs:21` | `society/society.json` | One faction. |
+| FactionStance | `crates/tektomancer-society/src/politics/factions.rs:48` | `society/society.json` | How two factions stand. |
+| FactionRelation | `crates/tektomancer-society/src/politics/factions.rs:75` | `society/society.json` | Stance between factions `a < b` (by id) of one settlement. |
+| Ruler | `crates/tektomancer-society/src/politics/realm.rs:21` | `society/society.json` | The present ruler of a realm. |
+| Vassal | `crates/tektomancer-society/src/politics/realm.rs:51` | `society/society.json` | A vassal lord. |
+| RealmState | `crates/tektomancer-society/src/politics/realm.rs:77` | `society/society.json` | One realm today. |
+| Stance | `crates/tektomancer-society/src/politics/relations.rs:17` | `society/society.json` | How two realms stand. |
+| Relation | `crates/tektomancer-society/src/politics/relations.rs:47` | `society/society.json` | Relation between realms `a < b`. |
+| SettlementsFile (tektomancer-society) | `crates/tektomancer-society/src/read.rs:23` | read view of `society/*.json` | — |
+| RoadsFile (tektomancer-society) | `crates/tektomancer-society/src/read.rs:29` | read view of `society/*.json` | — |
+| RealmsFile (tektomancer-society) | `crates/tektomancer-society/src/read.rs:35` | read view of `society/*.json` | — |
+| EntityRef | `crates/tektomancer-society/src/refs.rs:10` | `society/society.json` | A reference to one entity of the input world or of the society. |
+| ClassLevel | `crates/tektomancer-society/src/roles.rs:17` | `society/society.json` | An SRD 5.1 class and level. |
+| NpcRole | `crates/tektomancer-society/src/roles.rs:27` | `society/society.json` | One notable NPC slot. |
+| Yield | `crates/tektomancer-society/src/tables.rs:12` | `crates/tektomancer-society/data/*.json` (compiled in) | `[good key, amount]`. |
+| Good | `crates/tektomancer-society/src/tables.rs:16` | `crates/tektomancer-society/data/*.json` (compiled in) | One trade good. |
+| Input | `crates/tektomancer-society/src/tables.rs:40` | `crates/tektomancer-society/data/*.json` (compiled in) | A processing input: `per` loads of `good` per 10 loads of output. |
+| BiomeMod | `crates/tektomancer-society/src/tables.rs:49` | `crates/tektomancer-society/data/*.json` (compiled in) | Biome effect on land yields. |
+| GoodsTable | `crates/tektomancer-society/src/tables.rs:60` | `crates/tektomancer-society/data/*.json` (compiled in) | `goods.json`. |
+| Government | `crates/tektomancer-society/src/tables.rs:85` | `crates/tektomancer-society/data/*.json` (compiled in) | A government type. |
+| PoliticsTable | `crates/tektomancer-society/src/tables.rs:107` | `crates/tektomancer-society/data/*.json` (compiled in) | `politics.json`. |
+| FactionKind | `crates/tektomancer-society/src/tables.rs:120` | `crates/tektomancer-society/data/*.json` (compiled in) | One kind of faction. |
+| Affinity | `crates/tektomancer-society/src/tables.rs:154` | `crates/tektomancer-society/data/*.json` (compiled in) | `[kind a, kind b, affinity]`, affinity −2 (hostile) to +2 (allied). |
+| FactionTable | `crates/tektomancer-society/src/tables.rs:158` | `crates/tektomancer-society/data/*.json` (compiled in) | `factions.json`. |
+| Suggestion | `crates/tektomancer-society/src/tables.rs:175` | `crates/tektomancer-society/data/*.json` (compiled in) | SRD 5.1 stat block or class suggestion. |
+| RoleDef | `crates/tektomancer-society/src/tables.rs:186` | `crates/tektomancer-society/data/*.json` (compiled in) | One notable role kind. |
+| RoleTable | `crates/tektomancer-society/src/tables.rs:199` | `crates/tektomancer-society/data/*.json` (compiled in) | `roles.json`. |
+| HistoryTable | `crates/tektomancer-society/src/tables.rs:206` | `crates/tektomancer-society/data/*.json` (compiled in) | `history.json`, `history_text.json` (event and lore templates), `history_backstory.json`. |
+| HookDef | `crates/tektomancer-society/src/tables.rs:246` | `crates/tektomancer-society/data/*.json` (compiled in) | One campaign-hook template set: `[title, text]` pairs, so a title always matches its text. |
+| HookTable | `crates/tektomancer-society/src/tables.rs:253` | `crates/tektomancer-society/data/*.json` (compiled in) | `hooks.json`. |
+| CultureNames | `crates/tektomancer-society/src/tables.rs:262` | `crates/tektomancer-society/data/*.json` (compiled in) | Syllables for one culture. |
+| NameTable | `crates/tektomancer-society/src/tables.rs:284` | `crates/tektomancer-society/data/*.json` (compiled in) | `names.json`. |
+| TraitEntry | `crates/tektomancer-npc/src/data/content.rs:11` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | A personality trait on one axis. |
+| IdealEntry | `crates/tektomancer-npc/src/data/content.rs:19` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | An ideal with its alignment lean and coherence tags. |
+| BondEntry | `crates/tektomancer-npc/src/data/content.rs:29` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | A bond template. |
+| FlawEntry | `crates/tektomancer-npc/src/data/content.rs:36` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | A flaw. |
+| PersonalityTables | `crates/tektomancer-npc/src/data/content.rs:43` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | `personality.json`. |
+| JobData | `crates/tektomancer-npc/src/data/content.rs:55` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | One occupation. |
+| HouseholdStyle | `crates/tektomancer-npc/src/data/content.rs:75` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | How a building's residents form households. |
+| WorkplaceData | `crates/tektomancer-npc/src/data/content.rs:86` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | Staffing of a building function. |
+| CraftData | `crates/tektomancer-npc/src/data/content.rs:98` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | A workshop craft. |
+| LandJob | `crates/tektomancer-npc/src/data/content.rs:105` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | A land job and its weights. |
+| OfficeData | `crates/tektomancer-npc/src/data/content.rs:116` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | A society office (a notable slot's `kind`, logic/14 §soc-offices). |
+| Occupations | `crates/tektomancer-npc/src/data/content.rs:149` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | `occupations.json`. |
+| Culture | `crates/tektomancer-npc/src/data/content.rs:163` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | A culture's ancestry weights (its tongue comes from `tektomancer-names`). |
+| Cultures | `crates/tektomancer-npc/src/data/content.rs:169` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | `cultures.json`. |
+| TierData | `crates/tektomancer-npc/src/data/content.rs:180` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | Per-tier parameters. |
+| LevelException | `crates/tektomancer-npc/src/data/content.rs:195` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | Rare high-level exceptions among notables. |
+| Tiers | `crates/tektomancer-npc/src/data/content.rs:203` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | `tiers.json`. |
+| BackgroundData | `crates/tektomancer-npc/src/data/content.rs:212` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | A flavour background. |
+| Backgrounds | `crates/tektomancer-npc/src/data/content.rs:220` | `crates/tektomancer-npc/data/content/*.json` (compiled in) | `backgrounds.json`. |
+| RaceData | `crates/tektomancer-npc/src/data/srd.rs:11` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | An SRD race (with its SRD subrace folded in). |
+| SubclassData | `crates/tektomancer-npc/src/data/srd.rs:36` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | An SRD subclass. |
+| Loadout | `crates/tektomancer-npc/src/data/srd.rs:46` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | Default equipment for a class, by wealth band (poor, modest, rich). |
+| ClassData | `crates/tektomancer-npc/src/data/srd.rs:54` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | An SRD class. |
+| PactRow | `crates/tektomancer-npc/src/data/srd.rs:76` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | One row of the Pact Magic table. |
+| SlotTables | `crates/tektomancer-npc/src/data/srd.rs:83` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | SRD spell-slot tables. |
+| SpellData | `crates/tektomancer-npc/src/data/srd.rs:90` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | An SRD spell, by name and level only. |
+| ExtraDamage | `crates/tektomancer-npc/src/data/srd.rs:98` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | Additional damage on an SRD stat-block attack. |
+| ActionData | `crates/tektomancer-npc/src/data/srd.rs:106` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | An attack action of an SRD stat block. |
+| BlockSpellcasting | `crates/tektomancer-npc/src/data/srd.rs:116` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | Spellcasting of an SRD stat block. |
+| StatBlockData | `crates/tektomancer-npc/src/data/srd.rs:126` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | An SRD NPC stat block. |
+| ArmorData | `crates/tektomancer-npc/src/data/srd.rs:151` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | SRD armour. |
+| WeaponData | `crates/tektomancer-npc/src/data/srd.rs:162` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | An SRD weapon. |
+| EquipmentData | `crates/tektomancer-npc/src/data/srd.rs:182` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | SRD equipment lists. |
+| Languages | `crates/tektomancer-npc/src/data/srd.rs:191` | `crates/tektomancer-npc/data/srd/*.json` (compiled in) | SRD languages. |
+| SettlementProfile (tektomancer-npc) | `crates/tektomancer-npc/src/input.rs:18` | in-memory input; HTTP request body | One settlement to populate. |
+| OneRequest | `crates/tektomancer-npc/src/one/mod.rs:46` | in-memory input | What a caller asks of `generate_one`: optional salt, job, office, rank, ancestry, sex, tier, culture, borrowed settlement and notability (logic/13 §npc-generate-one). |
+| NotableSlot | `crates/tektomancer-npc/src/input.rs:57` | in-memory input; HTTP request body | A notable slot fixed by the society layer (`tektomancer-society` `NpcRole`, logic/14 §soc-offices; adapter A14): a role in a building, and the name and sex history gave the holder, if any. |
+| BuildingSpec (tektomancer-npc) | `crates/tektomancer-npc/src/input.rs:92` | in-memory input; HTTP request body | One building of a settlement. |
+| HouseholdId (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:16` | `society/notables.json` (notables); regenerated otherwise | Identity of a household: its home building and index inside it. |
+| Sex (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:26` | `society/notables.json` (notables); regenerated otherwise | Biological sex, used for names and gendered titles. |
+| Name (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:35` | `society/notables.json` (notables); regenerated otherwise | A person's name. |
+| JobCategory (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:58` | `society/notables.json` (notables); regenerated otherwise | Broad kind of work. |
+| Job (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:112` | `society/notables.json` (notables); regenerated otherwise | A person's occupation. |
+| SocialRank (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:124` | `society/notables.json` (notables); regenerated otherwise | Standing in local society. |
+| Lifestyle (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:157` | `society/notables.json` (notables); regenerated otherwise | SRD 5.1 lifestyle, derived from wealth. |
+| Ideal (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:206` | `society/notables.json` (notables); regenerated otherwise | An ideal and the alignment it leans toward. |
+| Personality (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:219` | `society/notables.json` (notables); regenerated otherwise | Personality from Tektomancer's original tables. |
+| RelationKind (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:238` | `society/notables.json` (notables); regenerated otherwise | How two people are related. |
+| Relationship (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:283` | `society/notables.json` (notables); regenerated otherwise | One relationship: `other` is this person's `kind` (e.g. |
+| Npc (tektomancer-npc) | `crates/tektomancer-npc/src/npc.rs:292` | `society/notables.json` (notables); regenerated otherwise | One inhabitant. |
+| HouseholdRelation (tektomancer-npc) | `crates/tektomancer-npc/src/population.rs:10` | `society/notables.json` (notables); regenerated otherwise | One family tie inside a household: `to` is `from`'s `kind`. |
+| Household (tektomancer-npc) | `crates/tektomancer-npc/src/population.rs:21` | `society/notables.json` (notables); regenerated otherwise | People sharing a home. |
+| RosterEntry (tektomancer-npc) | `crates/tektomancer-npc/src/population.rs:37` | `society/notables.json` (notables); regenerated otherwise | Compact index entry for one inhabitant (about 40 bytes), so queries work without expanding anyone. |
+| Population (tektomancer-npc) | `crates/tektomancer-npc/src/population.rs:51` | `society/notables.json` (notables); regenerated otherwise | The population of one settlement. |
+| Ability (tektomancer-npc) | `crates/tektomancer-npc/src/rules.rs:11` | `society/notables.json` (notables); regenerated otherwise | One of the six ability scores, in SRD order. |
+| CasterKind | `crates/tektomancer-npc/src/rules.rs:101` | in-memory | How a class casts spells. |
+| SheetKind (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:23` | `society/notables.json` (notables); regenerated otherwise | What the sheet is built from. |
+| Background (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:48` | `society/notables.json` (notables); regenerated otherwise | Original flavour background of a class build. |
+| SaveBonus (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:59` | `society/notables.json` (notables); regenerated otherwise | A saving throw. |
+| SkillBonus (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:70` | `society/notables.json` (notables); regenerated otherwise | A proficient skill. |
+| AttackKind (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:84` | `society/notables.json` (notables); regenerated otherwise | Melee or ranged. |
+| Attack (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:93` | `society/notables.json` (notables); regenerated otherwise | One attack line. |
+| Item (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:114` | `society/notables.json` (notables); regenerated otherwise | An item and how many. |
+| Coins (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:123` | `society/notables.json` (notables); regenerated otherwise | Coins carried. |
+| SpellRef (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:134` | `society/notables.json` (notables); regenerated otherwise | A spell known or prepared. |
+| Spellcasting (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:143` | `society/notables.json` (notables); regenerated otherwise | Spellcasting block. |
+| Sheet (tektomancer-npc) | `crates/tektomancer-npc/src/sheet/mod.rs:160` | `society/notables.json` (notables); regenerated otherwise | A full SRD 5.1 sheet. |
+| BuildReport | `crates/tektomancer-people/src/build.rs:18` | in-memory | What a build produced. |
+| StoredNotable | `crates/tektomancer-people/src/files.rs:23` | `society/notables.json` | One settlement's stored notables (goal 56: only notables are stored; commoners are regenerated). |
+| NotablesFile | `crates/tektomancer-people/src/notables.rs:49` | `society/notables.json` | `notables.json`. |
+| NotableIndex | `crates/tektomancer-people/src/notables.rs:32` | `society/notables.json` header line | One settlement's entry in the header index. |
+| Notables | `crates/tektomancer-people/src/notables.rs:114` | in-memory over `society/notables.json` | A `notables.json` opened for lazy reading. |
+| SocietyFiles | `crates/tektomancer-people/src/files.rs:40` | in-memory | Everything read from `<world>/society/`. |
+| BuildingSource | `crates/tektomancer-people/src/people.rs:33` | in-memory | Where a settlement's buildings come from. |
+| World (tektomancer-people) | `crates/tektomancer-people/src/people.rs:54` | in-memory | A world with its `society/` directory. |
+| Surroundings | `crates/tektomancer-people/src/terrain.rs:22` | in-memory | World cells around a point, with the river channels among them. |
+| FallbackKind | `crates/tektomancer-town/src/block/fallback.rs:23` | in-memory (block JSON when serialised) | What kind of key was replaced. |
+| Fallback | `crates/tektomancer-town/src/block/fallback.rs:36` | in-memory (block JSON when serialised) | One recorded substitution. |
+| Window | `crates/tektomancer-town/src/block/mod.rs:50` | in-memory (block JSON when serialised) | A window of global squares. |
+| BlockBuilding | `crates/tektomancer-town/src/block/mod.rs:63` | in-memory (block JSON when serialised) | A plan building as seen by one block. |
+| SquareRules | `crates/tektomancer-town/src/block/mod.rs:80` | in-memory (block JSON when serialised) | Per-square rules, mirroring `tektomancer-scene` `RulesSidecar` format 2 names. |
+| TownBlock | `crates/tektomancer-town/src/block/mod.rs:97` | in-memory (block JSON when serialised) | A tactical block and its sidecar. |
+| TownFill | `crates/tektomancer-town/src/block/wfc/mod.rs:32` | in-memory (block JSON when serialised) | How the town fabric inside the plan is filled. |
+| Relaxed | `crates/tektomancer-town/src/block/wfc/mod.rs:43` | in-memory (block JSON when serialised) | A problem that fell back to the relaxed fill, for review (goal 47). |
+| Report | `crates/tektomancer-town/src/block/wfc/mod.rs:61` | in-memory (block JSON when serialised) | Counts of WFC problems and relaxed fills, for review and the gates. |
+| BuildingFunction (tektomancer-town) | `crates/tektomancer-town/src/function.rs:14` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A building function key (vocabulary `function:*`). |
+| Vec2 | `crates/tektomancer-town/src/geom.rs:12` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A point or vector in world metres. |
+| Side | `crates/tektomancer-town/src/plan/grid.rs:278` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A side of a rectangle or the direction a front faces. |
+| SquareRect | `crates/tektomancer-town/src/plan/grid.rs:350` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A half-open rectangle of global squares. |
+| BuildingSpec (tektomancer-town) | `crates/tektomancer-town/src/plan/spec.rs:14` | in-memory; `GET /v1/settlements/{id}/plan` JSON | One building as `tektomancer-npc` reads it. |
+| StreetId | `crates/tektomancer-town/src/plan/types.rs:14` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Street index within a plan. |
+| PlotId | `crates/tektomancer-town/src/plan/types.rs:20` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Plot index within a plan. |
+| BuildingId (tektomancer-town) | `crates/tektomancer-town/src/plan/types.rs:28` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Building id, unique within the settlement and 1-based like `tektomancer-npc`'s `BuildingId`; stable for a given seed and site, and the key NPC homes and workplaces refer to (goal 45). |
+| StreetClass | `crates/tektomancer-town/src/plan/types.rs:38` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Street hierarchy. |
+| Street | `crates/tektomancer-town/src/plan/types.rs:52` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A street centreline. |
+| FocalKind | `crates/tektomancer-town/src/plan/types.rs:69` | in-memory; `GET /v1/settlements/{id}/plan` JSON | What the town grew around. |
+| Focal | `crates/tektomancer-town/src/plan/types.rs:85` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The focal point and where the market sits. |
+| MarketSquare | `crates/tektomancer-town/src/plan/types.rs:97` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The market square or village green. |
+| DistrictKind | `crates/tektomancer-town/src/plan/types.rs:108` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Functional districts (goal 36: layout reflects function). |
+| Plot | `crates/tektomancer-town/src/plan/types.rs:130` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A plot of land along a street frontage (burgage or toft). |
+| Gate | `crates/tektomancer-town/src/plan/types.rs:152` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A gate in the town wall. |
+| Bridge | `crates/tektomancer-town/src/plan/types.rs:163` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A bridge deck where a street crosses a river: rows of deck squares, each spanning the water from bank to bank. |
+| TownWall | `crates/tektomancer-town/src/plan/types.rs:176` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The town wall. |
+| CastleWard | `crates/tektomancer-town/src/plan/types.rs:188` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A castle ward with its own curtain wall. |
+| WealthLevel | `crates/tektomancer-town/src/plan/types.rs:199` | in-memory; `GET /v1/settlements/{id}/plan` JSON | Coarse wealth band for kits and dressing (vocabulary `wealth:*`). |
+| Door | `crates/tektomancer-town/src/plan/types.rs:233` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A doorway: on edge `side` of global square `(x, y)` inside the building. |
+| Building | `crates/tektomancer-town/src/plan/types.rs:254` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A building on the plan. |
+| TownPlan | `crates/tektomancer-town/src/plan/types.rs:310` | in-memory; `GET /v1/settlements/{id}/plan` JSON | A complete town plan. |
+| Fabric | `crates/tektomancer-town/src/plan/types.rs:374` | in-memory; `GET /v1/settlements/{id}/plan` JSON | The settlement facts behind its building materials (logic/10 §building-materials): the record's wealth, trade, biome and site, and the society's history (great fires, a long golden age) when it… |
+| SettlementId (tektomancer-town) | `crates/tektomancer-town/src/site.rs:20` | read view of `society/settlements.json` | Settlement id, as in `settlements.json` (1-based). |
+| TownSite | `crates/tektomancer-town/src/site.rs:28` | read view of `society/settlements.json` | One settlement record. |
+| EnteringRoad | `crates/tektomancer-town/src/site.rs:124` | read view of `society/settlements.json` | A road polyline passing through or ending at the settlement. |
+| RiverLine | `crates/tektomancer-town/src/site.rs:133` | read view of `society/settlements.json` | A river centreline in world metres. |
+| Dir | `crates/tektomancer-wfc/src/rules.rs:12` | in-memory | A grid direction; y grows south. |
+| Rules | `crates/tektomancer-wfc/src/rules.rs:75` | in-memory | Symmetric adjacency rules over `tiles` tiles and `kinds` edge kinds. |
+| TileSet | `crates/tektomancer-wfc/src/set.rs:10` | in-memory | A set of tile ids `0..MAX_TILES`. |
+| Anchor (tektomancer-wfc) | `crates/tektomancer-wfc/src/solve.rs:27` | in-memory | Before the free fill, make at least `count` of these options hold. |
+| Limit | `crates/tektomancer-wfc/src/solve.rs:37` | in-memory | At most `max` cells of `cells` (every cell when empty) take a tile of `tiles`. |
+| Problem | `crates/tektomancer-wfc/src/solve.rs:51` | in-memory | One WFC problem over a `w × h` grid. |
+| Solution | `crates/tektomancer-wfc/src/solve.rs:77` | in-memory | A solved grid. |
+| Failure | `crates/tektomancer-wfc/src/solve.rs:86` | in-memory | Every attempt failed; the caller applies its relaxed fill. |
+| Block (tektomancer-refine) | `crates/tektomancer-refine/src/block.rs:36` | in-memory | One refined 64 × 64 block. |
+| Class (tektomancer-refine) | `crates/tektomancer-refine/src/classes.rs:8` | in-memory | A natural ground class, assigned to square corners by the WFC. |
+| Map | `crates/tektomancer-refine/src/output.rs:121` | `layout.json` + `meta.json` (tektomancer-refine CLI) | A layout plus its rules sidecar and metadata. |
+| WaterRegion | `crates/tektomancer-refine/src/region.rs:69` | in-memory | Water geometry over a region of global squares. |
+| PlacementMeta | `crates/tektomancer-refine/src/rules.rs:23` | `meta.json` / sidecar JSON | Metadata for one placement, parallel to the layout's placements. |
+| BlockMeta | `crates/tektomancer-refine/src/rules.rs:34` | `meta.json` / sidecar JSON | How one block was generated. |
+| MapMeta | `crates/tektomancer-refine/src/rules.rs:47` | `meta.json` / sidecar JSON | The refiner's metadata beside a layout. |
+| SquareRules (tektomancer-refine) | `crates/tektomancer-refine/src/rules.rs:73` | `meta.json` / sidecar JSON | Full per-square rules as the refiner computes them. |
+| Kind | `crates/tektomancer-refine/src/scatter.rs:22` | in-memory | What a placement stands for, independent of art. |
+| Item (tektomancer-refine) | `crates/tektomancer-refine/src/scatter.rs:47` | in-memory | One placed item in global square units. |
+| CellKey | `crates/tektomancer-refine/src/source.rs:17` | in-memory | A global 100 m cell coordinate. |
+| Edge (tektomancer-refine) | `crates/tektomancer-refine/src/source.rs:40` | in-memory | One saved channel centreline step between neighbouring cells. |
+| LakeInfo | `crates/tektomancer-refine/src/source.rs:55` | in-memory | A lake as seen from one of its cells. |
+| Water | `crates/tektomancer-refine/src/terrain.rs:15` | in-memory | Which water, if any, covers a square. |
+| TileId (tektomancer-refine) | `crates/tektomancer-refine/src/tiles.rs:20` | in-memory | Index of a tile in `vocabulary`. |
+| WorldSource | `crates/tektomancer-refine/src/world_source.rs:49` | in-memory | A stored world as a refinement source. |
+| Group (tektomancer-refine) | `crates/tektomancer-refine/src/coastwet.rs:39` | `tektomancer-refine` coastwet report JSON | Counts for one group of sampled land cells in the coast and wetness report. |
+| PoolStats | `crates/tektomancer-refine/src/coastwet.rs:62` | `tektomancer-refine` coastwet report JSON | Pool statistics over the blocks sampled in one report group. |
+| Strip (tektomancer-refine) | `crates/tektomancer-refine/src/coastwet.rs:78` | `tektomancer-refine` coastwet report JSON | Coast strip width statistics for one shore class. |
+| Report (tektomancer-refine) | `crates/tektomancer-refine/src/coastwet.rs:91` | `tektomancer-refine` coastwet report JSON | The whole coast and wetness report: groups, shore-class shares and strip widths. |
+| FallbackKind (tektomancer-ways) | `crates/tektomancer-ways/src/fallback.rs:14` | in-memory; sidecar JSON when serialised | What kind of key was substituted. |
+| Fallback (tektomancer-ways) | `crates/tektomancer-ways/src/fallback.rs:25` | in-memory; sidecar JSON when serialised | One recorded substitution. |
+| Road (tektomancer-ways) | `crates/tektomancer-ways/src/input.rs:65` | in-memory input | One road object (`tektomancer-settle` `Road`). |
+| Crossing (tektomancer-ways) | `crates/tektomancer-ways/src/input.rs:81` | in-memory input | One crossing object (`tektomancer-settle` `Crossing`). |
+| RiverChannel | `crates/tektomancer-ways/src/input.rs:110` | in-memory input | A river channel at 5-ft resolution: centreline, bank-to-bank width and thalweg depth. |
+| CrossingReport | `crates/tektomancer-ways/src/lib.rs:39` | in-memory; sidecar JSON when serialised | A resolved crossing, for reports. |
+| WaysReport | `crates/tektomancer-ways/src/lib.rs:61` | in-memory; sidecar JSON when serialised | What `apply_ways` did, beyond the sidecar. |
+| Feature | `crates/tektomancer-ways/src/sidecar.rs:26` | in-memory; sidecar JSON when serialised | What a square is, as far as ways are concerned. |
+| SquareRules (tektomancer-ways) | `crates/tektomancer-ways/src/sidecar.rs:65` | in-memory; sidecar JSON when serialised | Per-square rules. |
+| EdgeRule (tektomancer-ways) | `crates/tektomancer-ways/src/sidecar.rs:108` | in-memory; sidecar JSON when serialised | Movement and sight rules for one wall segment of the layout. |
+| Sidecar | `crates/tektomancer-ways/src/sidecar.rs:126` | in-memory; sidecar JSON when serialised | The sidecar document. |
+| CompoundKind | `crates/tektomancer-fields/src/compounds/mod.rs:59` | in-memory; sidecar JSON when serialised | What a compound is. |
+| Fallback (tektomancer-fields) | `crates/tektomancer-fields/src/degrade.rs:19` | in-memory; sidecar JSON when serialised | One substitution, counted over the layout. |
+| FieldKind | `crates/tektomancer-fields/src/fields.rs:15` | in-memory; sidecar JSON when serialised | What a field is used for. |
+| Crop | `crates/tektomancer-fields/src/fields.rs:50` | in-memory; sidecar JSON when serialised | What a field (or strip) looks like this season. |
+| Field | `crates/tektomancer-fields/src/fields.rs:96` | in-memory; sidecar JSON when serialised | One field: a connected parcel of squares with one use. |
+| LandUse (tektomancer-fields) | `crates/tektomancer-fields/src/input.rs:13` | in-memory input | Land use of one 100 m cell (goal 39; `04-settlements-roads.md` step 4), exactly the canonical classes of `vocabulary.md`. |
+| LandUseGrid | `crates/tektomancer-fields/src/input.rs:43` | in-memory input | A dense land-use raster. |
+| Region (tektomancer-fields) | `crates/tektomancer-fields/src/input.rs:139` | in-memory input | The landscape region, which picks the default field boundary. |
+| Settlement (tektomancer-fields) | `crates/tektomancer-fields/src/input.rs:150` | in-memory input | A neighbouring settlement. |
+| Road (tektomancer-fields) | `crates/tektomancer-fields/src/input.rs:201` | in-memory input | A road polyline in world metres. |
+| RiverLine (tektomancer-fields) | `crates/tektomancer-fields/src/input.rs:211` | in-memory input | A straight river channel piece in world metres (between two cell centres, as the world stores them). |
+| Sidecar (tektomancer-fields) | `crates/tektomancer-fields/src/sidecar.rs:20` | in-memory; sidecar JSON when serialised | SRD rules and records for one window. |
+| SquareRules (tektomancer-fields) | `crates/tektomancer-fields/src/sidecar.rs:47` | in-memory; sidecar JSON when serialised | Rules of one square, with the `RulesSidecar` field names (I9). |
+| EdgeRules | `crates/tektomancer-fields/src/sidecar.rs:80` | in-memory; sidecar JSON when serialised | Rules of one edge segment. |
+| FieldRecord | `crates/tektomancer-fields/src/sidecar.rs:105` | in-memory; sidecar JSON when serialised | A field record. |
+| CompoundRecord | `crates/tektomancer-fields/src/sidecar.rs:126` | in-memory; sidecar JSON when serialised | A compound record. |
+| DemoOverlays | `crates/tektomancer-blocks/src/demo/mod.rs:33` | in-memory | Overlays built from the synthetic samples, anchored at a world cell. |
+| Owner | `crates/tektomancer-blocks/src/overlays.rs:33` | in-memory | Who reserves a square, in rising precedence (logic/09 §reservations: town 1 > ways 2 > water 3 > fields 4 > natural ground). |
+| OverlayCtx | `crates/tektomancer-blocks/src/overlays.rs:109` | in-memory | What an overlay provider sees: the window in world squares, the world seed, the refined base layout and the library the result must resolve against. |
+| OverlayLayer | `crates/tektomancer-blocks/src/overlays.rs:128` | in-memory | One overlay's contribution to a window. |
+| Composed | `crates/tektomancer-blocks/src/pipeline.rs:28` | in-memory | A composed window: what the compositor draws and what the scene reads. |
+| Pipeline | `crates/tektomancer-blocks/src/pipeline.rs:76` | in-memory | Refines and composes tactical windows of one world. |
+| Cut | `crates/tektomancer-blocks/src/crop.rs:27` | in-memory | A sub-window `[x, x + w) × [y, y + h)` in a layout's own squares. |
+| LandUseRaster | `crates/tektomancer-blocks/src/society/layers.rs:91` | in-memory | The world's land-use raster, one code per 100 m cell. |
+| SocietyOverlays | `crates/tektomancer-blocks/src/society/mod.rs:92` | in-memory | The world's society as the three overlay layers. |
+| Catalog | `crates/tektomancer-tactical/src/catalog.rs:15` | library `catalog.json` | A whole asset library: metadata plus every asset record. |
+| TagVocabulary | `crates/tektomancer-tactical/src/catalog.rs:34` | library `catalog.json` | The controlled vocabularies that asset tags are checked against. |
+| Asset | `crates/tektomancer-tactical/src/catalog.rs:70` | library `catalog.json` | One asset record. |
+| AssetClass | `crates/tektomancer-tactical/src/catalog.rs:212` | library `catalog.json` | The asset classes of goal 59. |
+| Footprint | `crates/tektomancer-tactical/src/catalog.rs:255` | library `catalog.json` | Footprint in squares. |
+| Anchor | `crates/tektomancer-tactical/src/catalog.rs:265` | library `catalog.json` | A pivot point, in squares from the image's top-left corner. |
+| Tags | `crates/tektomancer-tactical/src/catalog.rs:276` | library `catalog.json` | Classification tags. |
+| PlacementRules | `crates/tektomancer-tactical/src/catalog.rs:297` | library `catalog.json` | Placement rules for dressing (goal 64 consumes these). |
+| Cover (tektomancer-tactical) | `crates/tektomancer-tactical/src/catalog.rs:318` | library `catalog.json` | SRD cover levels. |
+| Light | `crates/tektomancer-tactical/src/catalog.rs:357` | library `catalog.json` | A light source. |
+| Layer | `crates/tektomancer-tactical/src/catalog.rs:367` | library `catalog.json` | Render layers, drawn in declaration order (goal 62). |
+| WallPiece | `crates/tektomancer-tactical/src/catalog.rs:385` | library `catalog.json` | Membership of a wall kit. |
+| WallRole | `crates/tektomancer-tactical/src/catalog.rs:397` | library `catalog.json` | Wall-kit piece roles. |
+| TacticalLayout | `crates/tektomancer-tactical/src/layout.rs:15` | layout JSON (`*.layout.json`, `layout.json`) | A W × H battle map. |
+| Square | `crates/tektomancer-tactical/src/layout.rs:43` | layout JSON (`*.layout.json`, `layout.json`) | One 5-ft square. |
+| EdgeAxis | `crates/tektomancer-tactical/src/layout.rs:69` | layout JSON (`*.layout.json`, `layout.json`) | Which edge of a square a segment lies on. |
+| WallSegment | `crates/tektomancer-tactical/src/layout.rs:80` | layout JSON (`*.layout.json`, `layout.json`) | A wall-kit edge feature. |
+| AssetRef | `crates/tektomancer-tactical/src/layout.rs:146` | layout JSON (`*.layout.json`, `layout.json`) | An asset chosen by id or by a deterministic tag query. |
+| Placement | `crates/tektomancer-tactical/src/layout.rs:166` | layout JSON (`*.layout.json`, `layout.json`) | A prop or vegetation placement. |
+| LightSource | `crates/tektomancer-tactical/src/layout.rs:184` | layout JSON (`*.layout.json`, `layout.json`) | A light source not attached to an asset. |
+| RulesSidecar | `crates/tektomancer-scene/src/sidecar.rs:37` | rules sidecar JSON (format 2) | Per-square rules produced beside a layout. |
+| EdgeRole | `crates/tektomancer-scene/src/sidecar.rs:56` | rules sidecar JSON (format 2) | Why a rules edge exists. |
+| EdgeRule | `crates/tektomancer-scene/src/sidecar.rs:73` | rules sidecar JSON (format 2) | Movement and sight rules for one unit edge, in layout edge coordinates (as `WallSegment`: `x`, `y` and `axis`). |
+| RulesCell | `crates/tektomancer-scene/src/sidecar.rs:101` | rules sidecar JSON (format 2) | One square's rules. |
+| Sq | `crates/tektomancer-scene/src/types.rs:16` | scene JSON (format 1) | A square, as `[x, y]` in JSON. |
+| Movement | `crates/tektomancer-scene/src/types.rs:35` | scene JSON (format 1) | How a creature moves through a square (SRD 5.1, "Movement"). |
+| Obscurement | `crates/tektomancer-scene/src/types.rs:65` | scene JSON (format 1) | SRD 5.1 vision obscurement of a square. |
+| WallKind | `crates/tektomancer-scene/src/types.rs:78` | scene JSON (format 1) | The type of a wall-edge feature. |
+| Wall | `crates/tektomancer-scene/src/types.rs:102` | scene JSON (format 1) | A wall polyline on grid lines. |
+| BlockerKind | `crates/tektomancer-scene/src/types.rs:131` | scene JSON (format 1) | Where a vision blocker comes from. |
+| VisionBlocker | `crates/tektomancer-scene/src/types.rs:141` | scene JSON (format 1) | A polygon that obscures vision. |
+| SceneLight | `crates/tektomancer-scene/src/types.rs:155` | scene JSON (format 1) | A light source with SRD bright and dim radii. |
+| RegionKind | `crates/tektomancer-scene/src/types.rs:175` | scene JSON (format 1) | What a region marks. |
+| Region | `crates/tektomancer-scene/src/types.rs:187` | scene JSON (format 1) | Merged squares of one kind, as closed rings on grid vertices. |
+| Edge | `crates/tektomancer-scene/src/types.rs:197` | scene JSON (format 1) | A map edge. |
+| EdgeExit | `crates/tektomancer-scene/src/types.rs:212` | scene JSON (format 1) | A run of enterable squares along one map edge, for travel to the neighbouring map. |
+| Entrance | `crates/tektomancer-scene/src/types.rs:224` | scene JSON (format 1) | A square beside a door or gate. |
+| SpawnHints | `crates/tektomancer-scene/src/types.rs:234` | scene JSON (format 1) | Where tokens may be put. |
+| Scene | `crates/tektomancer-scene/src/types.rs:247` | scene JSON (format 1) | Game-facing scene data for one tactical layout. |
+| TokenSlot | `crates/tektomancer-scene/src/types.rs:295` | scene JSON (format 1) | Where an NPC's token stands on the map. |
+| Kind (tektomancer-dungeon) | `crates/tektomancer-dungeon/src/lib.rs:52` | in-memory | What to generate. |
+| Params | `crates/tektomancer-dungeon/src/lib.rs:86` | in-memory | Generation parameters. |
+| Purpose | `crates/tektomancer-dungeon/src/lib.rs:119` | in-memory | The purpose of a built room, which decides its dressing. |
+| Room | `crates/tektomancer-dungeon/src/lib.rs:142` | in-memory | A room: its purpose and its floor rectangle in squares. |
+| Door (tektomancer-dungeon) | `crates/tektomancer-dungeon/src/lib.rs:159` | in-memory | A door on a square edge, in layout edge terms (as `WallSegment`). |
+| ExitKind | `crates/tektomancer-dungeon/src/lib.rs:175` | in-memory | A way in or out of the level. |
+| Exit | `crates/tektomancer-dungeon/src/lib.rs:186` | in-memory | An exit: its kind and the square a token arrives on. |
+| Dungeon | `crates/tektomancer-dungeon/src/lib.rs:197` | in-memory; `out/dungeon/layout.json` via CLI | A generated level. |
+| HeightTile | `crates/tektomancer-midzoom/src/height.rs:11` | in-memory | Refined heights on a lattice `n` times finer than the stored one. |
+| Landscape | `crates/tektomancer-midzoom/src/land/mod.rs:56` | in-memory | A world's society data as relief tiles read it. |
+| LandWindow | `crates/tektomancer-midzoom/src/land/mod.rs:127` | in-memory | Everything one window's land layer reads. |
+| Works | `crates/tektomancer-midzoom/src/land/mod.rs:137` | in-memory | The worked land of a pixel window apart from relief: parcels, coarse land-use tone, roads and settlement plans; shared by `LandWindow` and `AreaLandOverlay`. |
+| AreaLandOverlay | `crates/tektomancer-midzoom/src/land/export.rs:30` | in-memory | The society layer of one area export. |
+| Tone | `crates/tektomancer-midzoom/src/land/tone.rs:15` | in-memory | What a piece of worked land shows from above. |
+| Pyramid | `crates/tektomancer-midzoom/src/pyramid.rs:17` | in-memory | Pyramid geometry of one world. |
+| CellInfo | `crates/tektomancer-midzoom/src/source.rs:19` | in-memory | The saved facts refinement reads from one 100 m cell. |
+| WorldTerrain | `crates/tektomancer-midzoom/src/source.rs:52` | in-memory | A stored `World` as a `Terrain`: the verified fine layer read in 128-node chunks and cached (pure reads only, so caching never changes an answer), saved cells through the world's own area cache. |
+| Rgba | `crates/tektomancer-midzoom/src/tile.rs:28` | in-memory | A rendered RGBA window. |
+| WindowWater | `crates/tektomancer-midzoom/src/water.rs:36` | in-memory | The water of one relief window. |
+| ReliefWorld | `crates/tektomancer-midzoom/src/world.rs:21` | in-memory | A world ready for relief rendering. |
+| Manifest (tektomancer-art-import) | `crates/tektomancer-art-import/src/manifest.rs:37` | `import.toml` | The whole manifest. |
+| LibrarySection | `crates/tektomancer-art-import/src/manifest.rs:52` | `import.toml` | `library`. |
+| GradeSection | `crates/tektomancer-art-import/src/manifest.rs:72` | `import.toml` | `grade`. |
+| AssetEntry | `crates/tektomancer-art-import/src/manifest.rs:86` | `import.toml` | `[asset]`: matches a raw file by `file` name, or every file whose parsed id is `id` when `file` is absent. |
+| AlphaMode | `crates/tektomancer-art-import/src/manifest.rs:144` | `import.toml` | Where an effect's transparency comes from. |
+| HoleMode | `crates/tektomancer-art-import/src/manifest.rs:154` | `import.toml` | What to do with backdrop-coloured pockets the border flood cannot reach. |
+| ShadowMode | `crates/tektomancer-art-import/src/manifest.rs:164` | `import.toml` | What to do with a detected baked shadow. |
+| Status | `crates/tektomancer-art-import/src/report.rs:11` | `report.json` | Whether an asset made it into the catalogue. |
+| AssetReport | `crates/tektomancer-art-import/src/report.rs:21` | `report.json` | One processed raw file. |
+| Skipped | `crates/tektomancer-art-import/src/report.rs:38` | `report.json` | A raw file that could not be mapped to an asset. |
+| Coverage | `crates/tektomancer-art-import/src/report.rs:47` | `report.json` | Which vocabulary slots the import covers. |
+| Report (tektomancer-art-import) | `crates/tektomancer-art-import/src/report.rs:58` | `report.json` | The whole report. |
+| Legend | `crates/tektomancer-server/src/columnar.rs:25` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Legend.ts` | Enum codes: a column value `i` means the `i`-th entry. |
+| AreaColumns | `crates/tektomancer-server/src/columnar.rs:70` | HTTP JSON; ts-rs `bindings/ts/tektomancer/AreaColumns.ts` | One array per `CellSample` field, each 512 × 512 long. |
+| AreaCells | `crates/tektomancer-server/src/columnar.rs:198` | HTTP JSON; ts-rs `bindings/ts/tektomancer/AreaCells.ts` | `/v1/area/{ax}/{ay}/cells` JSON body. |
+| TerrainKindDto | `crates/tektomancer-server/src/contract/mod.rs:39` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TerrainKindDto.ts` | Sea, dry land, or lake surface (source: `Cell::terrain`). |
+| CoverDto | `crates/tektomancer-server/src/contract/mod.rs:51` | HTTP JSON; ts-rs `bindings/ts/tektomancer/CoverDto.ts` | Dominant ground cover (source: `Cell::cover`, `logic/02` vegetation). |
+| RoadDto | `crates/tektomancer-server/src/contract/mod.rs:71` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RoadDto.ts` | Road class crossing the cell (source: `Cell::road`). |
+| LandUseDto | `crates/tektomancer-server/src/contract/mod.rs:87` | HTTP JSON; ts-rs `bindings/ts/tektomancer/LandUseDto.ts` | Land-use class of a cell (`society/landuse.bin`, logic/08 §landuse keys). |
+| CoastSample | `crates/tektomancer-server/src/contract/mod.rs:114` | HTTP JSON; ts-rs `bindings/ts/tektomancer/CoastSample.ts` | Derived coast facts. |
+| SnowSample | `crates/tektomancer-server/src/contract/mod.rs:124` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SnowSample.ts` | Derived snow proxy. |
+| RiverMembership | `crates/tektomancer-server/src/contract/mod.rs:138` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RiverMembership.ts` | The watercourse reach that owns this cell, when a saved river course passes through it. |
+| LakeMembership | `crates/tektomancer-server/src/contract/mod.rs:153` | HTTP JSON; ts-rs `bindings/ts/tektomancer/LakeMembership.ts` | The lake covering this cell, when a saved lake lists it. |
+| FineHeights | `crates/tektomancer-server/src/contract/mod.rs:168` | HTTP JSON; ts-rs `bindings/ts/tektomancer/FineHeights.ts` | Canonical fine terrain (`terrain/fine.bin`, 39.0625 m lattice) over the cell. |
+| CellSample | `crates/tektomancer-server/src/contract/mod.rs:179` | HTTP JSON; ts-rs `bindings/ts/tektomancer/CellSample.ts` | Everything the world knows about one 100 m global cell, in plain units. |
+| HeightSource | `crates/tektomancer-server/src/contract/mod.rs:257` | HTTP JSON; ts-rs `bindings/ts/tektomancer/HeightSource.ts` | Where a `PointSample` height came from. |
+| PointSample | `crates/tektomancer-server/src/contract/mod.rs:266` | HTTP JSON; ts-rs `bindings/ts/tektomancer/PointSample.ts` | A height query at arbitrary world metres, plus the nearest cell's sample. |
+| SizeKmDto | `crates/tektomancer-server/src/dto.rs:16` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SizeKmDto.ts` | Continent extent in kilometres (manifest `config.size_km`). |
+| LatitudeDto | `crates/tektomancer-server/src/dto.rs:25` | HTTP JSON; ts-rs `bindings/ts/tektomancer/LatitudeDto.ts` | Latitude belt the continent sits in, degrees north. |
+| FineTerrainDto | `crates/tektomancer-server/src/dto.rs:34` | HTTP JSON; ts-rs `bindings/ts/tektomancer/FineTerrainDto.ts` | Canonical fine terrain descriptor. |
+| TilePyramidDto | `crates/tektomancer-server/src/dto.rs:43` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TilePyramidDto.ts` | Slippy overview tile pyramid geometry. |
+| WorldInfo | `crates/tektomancer-server/src/dto.rs:61` | HTTP JSON; ts-rs `bindings/ts/tektomancer/WorldInfo.ts` | `/v1/world`: identity, size and grids of the served world. |
+| Health | `crates/tektomancer-server/src/dto.rs:144` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Health.ts` | `/v1/health`. |
+| VersionsDto | `crates/tektomancer-server/src/versions.rs:24` | HTTP JSON; ts-rs `bindings/ts/tektomancer/VersionsDto.ts` | `WorldInfo.versions`: every version family's current version (`docs/capstone/versioning.md`). |
+| Stability | `crates/tektomancer-server/src/versions.rs:117` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Stability.ts` | `stable`, `unstable` or `debug`; `SchemaIndexEntry.stability`. |
+| TerminusDto | `crates/tektomancer-server/src/dto.rs:159` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TerminusDto.ts` | How a river segment ends. |
+| RiverDto | `crates/tektomancer-server/src/dto.rs:187` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RiverDto.ts` | One saved watercourse reach fragment inside an area. |
+| LakeDto | `crates/tektomancer-server/src/dto.rs:208` | HTTP JSON; ts-rs `bindings/ts/tektomancer/LakeDto.ts` | One saved lake fragment inside an area. |
+| AreaRivers | `crates/tektomancer-server/src/dto.rs:225` | HTTP JSON; ts-rs `bindings/ts/tektomancer/AreaRivers.ts` | `/v1/area/{ax}/{ay}/rivers`. |
+| AreaLakes | `crates/tektomancer-server/src/dto.rs:238` | HTTP JSON; ts-rs `bindings/ts/tektomancer/AreaLakes.ts` | `/v1/area/{ax}/{ay}/lakes`. |
+| ApiError | `crates/tektomancer-server/src/error.rs:80` | HTTP JSON; ts-rs `bindings/ts/tektomancer/ApiError.ts` | JSON body of every error response. |
+| NotYetError | `crates/tektomancer-server/src/error.rs:87` | HTTP JSON; ts-rs `bindings/ts/tektomancer/NotYetError.ts` | The 501 body of a feature whose source crate does not exist yet. |
+| ApiErrorBody | `crates/tektomancer-server/src/error.rs:96` | HTTP JSON; ts-rs `bindings/ts/tektomancer/ApiErrorBody.ts` | Machine-readable code, HTTP status and human message. |
+| GenerateNpcRequest (npc.rs runtime) | `crates/tektomancer-server/src/npc.rs:41` | HTTP JSON (runtime body) | Body of `POST /v1/npc/generate` (TS: `GenerateNpcRequest`). |
+| PopulationRequest (npc.rs runtime) | `crates/tektomancer-server/src/npc.rs:77` | HTTP JSON (runtime body) | Body of `POST /v1/npc/population` (TS: `PopulationRequest`). |
+| NpcDemo (npc.rs runtime) | `crates/tektomancer-server/src/npc.rs:88` | HTTP JSON (runtime body) | Body of `GET /v1/npc/demo` (TS: `NpcDemo`). |
+| Tier | `crates/tektomancer-server/src/npc_dto/input.rs:11` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Tier.ts` | Settlement size class. |
+| SettlementFunction | `crates/tektomancer-server/src/npc_dto/input.rs:25` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SettlementFunction.ts` | What a settlement lives on. |
+| Biome | `crates/tektomancer-server/src/npc_dto/input.rs:55` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Biome.ts` | The closed settlement biome list. |
+| SettlementProfile | `crates/tektomancer-server/src/npc_dto/input.rs:79` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SettlementProfile.ts` | One settlement to populate. |
+| Tongue | `crates/tektomancer-server/src/npc_dto/input.rs:116` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Tongue.ts` | Recipe of a place's local speech (`tektomancer_names::Tongue`): seeds are decimal strings. |
+| BuildingFunction | `crates/tektomancer-server/src/npc_dto/input.rs:142` | HTTP JSON; ts-rs `bindings/ts/tektomancer/BuildingFunction.ts` | What a building is for: a plain snake_case string (vocabulary I7). |
+| BuildingSpec | `crates/tektomancer-server/src/npc_dto/input.rs:212` | HTTP JSON; ts-rs `bindings/ts/tektomancer/BuildingSpec.ts` | One building of a settlement. |
+| NpcId | `crates/tektomancer-server/src/npc_dto/mod.rs:32` | HTTP JSON; ts-rs `bindings/ts/tektomancer/NpcId.ts` | An inhabitant's id: the `tektomancer-ids` u64 as a decimal string. |
+| HouseholdId | `crates/tektomancer-server/src/npc_dto/mod.rs:37` | HTTP JSON; ts-rs `bindings/ts/tektomancer/HouseholdId.ts` | A household: its home building and index inside it. |
+| Sex | `crates/tektomancer-server/src/npc_dto/mod.rs:47` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Sex.ts` | Biological sex. |
+| Name | `crates/tektomancer-server/src/npc_dto/mod.rs:57` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Name.ts` | A person's name. |
+| JobCategory | `crates/tektomancer-server/src/npc_dto/mod.rs:69` | HTTP JSON; ts-rs `bindings/ts/tektomancer/JobCategory.ts` | Broad kind of work. |
+| Job | `crates/tektomancer-server/src/npc_dto/mod.rs:101` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Job.ts` | A person's occupation. |
+| SocialRank | `crates/tektomancer-server/src/npc_dto/mod.rs:113` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SocialRank.ts` | Standing in local society. |
+| Lifestyle | `crates/tektomancer-server/src/npc_dto/mod.rs:131` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Lifestyle.ts` | SRD 5.1 lifestyle. |
+| Ideal | `crates/tektomancer-server/src/npc_dto/mod.rs:151` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Ideal.ts` | An ideal and its alignment lean. |
+| Personality | `crates/tektomancer-server/src/npc_dto/mod.rs:165` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Personality.ts` | Personality. |
+| RelationKind | `crates/tektomancer-server/src/npc_dto/mod.rs:183` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RelationKind.ts` | How two people are related. |
+| Relationship | `crates/tektomancer-server/src/npc_dto/mod.rs:209` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Relationship.ts` | One relationship: `other` is this person's `kind`. |
+| Npc | `crates/tektomancer-server/src/npc_dto/mod.rs:219` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Npc.ts` | One inhabitant with a full SRD 5.1 sheet (`logic/13` §npc-game-schema). |
+| HouseholdRelation | `crates/tektomancer-server/src/npc_dto/mod.rs:263` | HTTP JSON; ts-rs `bindings/ts/tektomancer/HouseholdRelation.ts` | One family tie inside a household: `to` is `from`'s `kind`. |
+| Household | `crates/tektomancer-server/src/npc_dto/mod.rs:275` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Household.ts` | People sharing a home. |
+| RosterEntry | `crates/tektomancer-server/src/npc_dto/mod.rs:291` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RosterEntry.ts` | Compact index entry for one inhabitant. |
+| Population | `crates/tektomancer-server/src/npc_dto/mod.rs:305` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Population.ts` | The population of one settlement; notables stored in full. |
+| PopulationRequest | `crates/tektomancer-server/src/npc_dto/mod.rs:327` | HTTP JSON; ts-rs `bindings/ts/tektomancer/PopulationRequest.ts` | Body of `POST /v1/npc/population`. |
+| GenerateNpcRequest | `crates/tektomancer-server/src/npc_dto/mod.rs:340` | HTTP JSON; ts-rs `bindings/ts/tektomancer/GenerateNpcRequest.ts` | Body of `POST /v1/npc/generate`: Tektomancer's own inputs, every field optional. |
+| OccupationList | `crates/tektomancer-server/src/npc_dto/occupations.rs` | HTTP JSON; ts-rs `bindings/ts/tektomancer/OccupationList.ts` | Body of `GET /v1/npc/occupations`: every job and office key `POST /v1/npc/generate` takes. |
+| Occupation | `crates/tektomancer-server/src/npc_dto/occupations.rs` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Occupation.ts` | One key: `kind`, `label`, `label_female`, `category`, `tiers`. Domain `tektomancer_npc::Occupation` (`crates/tektomancer-npc/src/one/catalog.rs`). |
+| OccupationKind | `crates/tektomancer-server/src/npc_dto/occupations.rs` | HTTP JSON; ts-rs `bindings/ts/tektomancer/OccupationKind.ts` | `job` or `office`. |
+| OccupationTier | `crates/tektomancer-server/src/npc_dto/occupations.rs` | HTTP JSON; ts-rs `bindings/ts/tektomancer/OccupationTier.ts` | A tier a key is accepted in and its `SocialRank` there. |
+| NpcDemo | `crates/tektomancer-server/src/npc_dto/mod.rs:386` | HTTP JSON; ts-rs `bindings/ts/tektomancer/NpcDemo.ts` | Body of `GET /v1/npc/demo`: the market-town example and its population. |
+| Ability | `crates/tektomancer-server/src/npc_dto/sheet.rs:9` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Ability.ts` | One of the six abilities, in SRD order. |
+| SheetKind | `crates/tektomancer-server/src/npc_dto/sheet.rs:33` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SheetKind.ts` | What the sheet is built from. |
+| Background | `crates/tektomancer-server/src/npc_dto/sheet.rs:59` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Background.ts` | Flavour background of a class build. |
+| SaveBonus | `crates/tektomancer-server/src/npc_dto/sheet.rs:71` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SaveBonus.ts` | A saving throw. |
+| SkillBonus | `crates/tektomancer-server/src/npc_dto/sheet.rs:83` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SkillBonus.ts` | A proficient skill. |
+| AttackKind | `crates/tektomancer-server/src/npc_dto/sheet.rs:97` | HTTP JSON; ts-rs `bindings/ts/tektomancer/AttackKind.ts` | Melee or ranged. |
+| Attack | `crates/tektomancer-server/src/npc_dto/sheet.rs:107` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Attack.ts` | One attack line. |
+| Item | `crates/tektomancer-server/src/npc_dto/sheet.rs:129` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Item.ts` | An item and how many. |
+| Coins | `crates/tektomancer-server/src/npc_dto/sheet.rs:139` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Coins.ts` | Coins carried. |
+| SpellRef | `crates/tektomancer-server/src/npc_dto/sheet.rs:151` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SpellRef.ts` | A spell known or prepared. |
+| Spellcasting | `crates/tektomancer-server/src/npc_dto/sheet.rs:161` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Spellcasting.ts` | Spellcasting block. |
+| Sheet | `crates/tektomancer-server/src/npc_dto/sheet.rs:179` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Sheet.ts` | A full SRD 5.1 sheet. |
+| NpcEntry | `crates/tektomancer-server/src/npcs/dto.rs:17` | HTTP JSON; ts-rs `bindings/ts/tektomancer/NpcEntry.ts` | One person of a query page. |
+| NpcPage | `crates/tektomancer-server/src/npcs/dto.rs:32` | HTTP JSON; ts-rs `bindings/ts/tektomancer/NpcPage.ts` | A page of people (TS `NpcPage`). |
+| EntryOut | `crates/tektomancer-server/src/npcs/dto.rs:46` | HTTP JSON (serialise-only wire adapter) | Wire form of `NpcEntry` over the domain `Npc`. |
+| PageOut | `crates/tektomancer-server/src/npcs/dto.rs:59` | HTTP JSON (serialise-only wire adapter) | Wire form of `NpcPage` over `EntryOut[]`. |
+| SettlementList | `crates/tektomancer-server/src/schema/bodies.rs:20` | HTTP JSON (schemars only) | `GET /v1/settlements[?tier=&realm=]`. |
+| SettlementDetail | `crates/tektomancer-server/src/schema/bodies.rs:29` | HTTP JSON (schemars only) | `GET /v1/settlements/{id}`. |
+| SettlementNpcs | `crates/tektomancer-server/src/schema/bodies.rs:38` | HTTP JSON (schemars only) | `GET /v1/settlements/{id}/npcs`: the stored notables. |
+| RealmRuler | `crates/tektomancer-server/src/schema/bodies.rs:47` | HTTP JSON | Name and title of a realm's ruler. |
+| RealmSummary | `crates/tektomancer-server/src/schema/bodies.rs` | HTTP JSON | One entry of `GET /v1/realms`. |
+| RealmList | `crates/tektomancer-server/src/schema/bodies.rs` | HTTP JSON (schemars only) | `GET /v1/realms`. |
+| RealmDetail | `crates/tektomancer-server/src/schema/bodies.rs` | HTTP JSON (schemars only) | `GET /v1/realms/{id}`. |
+| MappingFile | `crates/tektomancer-server/src/sheet_map/spec.rs:16` | `--sheet-mapping` JSON file | A whole mapping file. |
+| Base | `crates/tektomancer-server/src/sheet_map/spec.rs:43` | `--sheet-mapping` JSON file | The starting output. |
+| Rule | `crates/tektomancer-server/src/sheet_map/spec.rs:54` | `--sheet-mapping` JSON file | One rule: write one output location. |
+| Unknown | `crates/tektomancer-server/src/sheet_map/spec.rs:94` | `--sheet-mapping` JSON file | What a `table` or `keys` conversion does with a value the table lacks. |
+| Case | `crates/tektomancer-server/src/sheet_map/spec.rs:107` | `--sheet-mapping` JSON file | Letter case and word-separator conversions. |
+| Op | `crates/tektomancer-server/src/sheet_map/spec.rs:123` | `--sheet-mapping` JSON file | A value conversion. |
+| Block (tektomancer-server) | `crates/tektomancer-server/src/tactical/block.rs:21` | in-memory server cache | One world-derived tactical block or window. |
+| TacticalLayouts | `crates/tektomancer-server/src/tactical/dto.rs:14` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TacticalLayouts.ts` | `GET /v1/tactical/layouts`: the built-in test layouts. |
+| TacticalLayoutSummary | `crates/tektomancer-server/src/tactical/dto.rs:29` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TacticalLayoutSummary.ts` | One built-in layout. |
+| TacticalTilesDto | `crates/tektomancer-server/src/tactical/dto.rs:42` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TacticalTilesDto.ts` | Tile pyramid geometry of one render. |
+| TacticalBlockDto | `crates/tektomancer-server/src/tactical/dto.rs:60` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TacticalBlockDto.ts` | `GET /v1/tactical/cell/{gx}/{gy}` and `GET /v1/tactical/window`: one world-derived block or window (logic/16 §api-tactical). |
+| TacticalLayoutDto | `crates/tektomancer-server/src/tactical/dto.rs:102` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TacticalLayoutDto.ts` | Mirror of `tektomancer_tactical::TacticalLayout`: a W × H battle map. |
+| SquareDto | `crates/tektomancer-server/src/tactical/dto.rs:130` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SquareDto.ts` | One 5-ft square. |
+| EdgeAxisDto | `crates/tektomancer-server/src/tactical/dto.rs:155` | HTTP JSON; ts-rs `bindings/ts/tektomancer/EdgeAxisDto.ts` | Which edge of a square a segment lies on. |
+| WallRoleDto | `crates/tektomancer-server/src/tactical/dto.rs:165` | HTTP JSON; ts-rs `bindings/ts/tektomancer/WallRoleDto.ts` | Wall-kit piece roles; layouts use the edge roles `run`, `door`, `window`, `gate`. |
+| AssetClassDto | `crates/tektomancer-server/src/tactical/dto.rs:189` | HTTP JSON; ts-rs `bindings/ts/tektomancer/AssetClassDto.ts` | Catalogue asset classes. |
+| WallSegmentDto | `crates/tektomancer-server/src/tactical/dto.rs:205` | HTTP JSON; ts-rs `bindings/ts/tektomancer/WallSegmentDto.ts` | A wall-kit edge feature. |
+| AssetRefDto | `crates/tektomancer-server/src/tactical/dto.rs:225` | HTTP JSON; ts-rs `bindings/ts/tektomancer/AssetRefDto.ts` | An asset chosen by id or by a deterministic tag query. |
+| PlacementDto | `crates/tektomancer-server/src/tactical/dto.rs:241` | HTTP JSON; ts-rs `bindings/ts/tektomancer/PlacementDto.ts` | A prop or vegetation placement. |
+| LightSourceDto | `crates/tektomancer-server/src/tactical/dto.rs:259` | HTTP JSON; ts-rs `bindings/ts/tektomancer/LightSourceDto.ts` | A light source not attached to an asset. |
+| TacticalLibraryDto | `crates/tektomancer-server/src/tactical/library_dto.rs:13` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TacticalLibraryDto.ts` | The loaded asset library, summarised. |
+| EffectDto | `crates/tektomancer-server/src/tactical/library_dto.rs:40` | HTTP JSON; ts-rs `bindings/ts/tektomancer/EffectDto.ts` | One effect set: a transparent texture or decal with numbered variants. |
+| GroundKeyDto | `crates/tektomancer-server/src/tactical/library_dto.rs:55` | HTTP JSON; ts-rs `bindings/ts/tektomancer/GroundKeyDto.ts` | One ground key and how many texture variants back it. |
+| WallKitDto | `crates/tektomancer-server/src/tactical/library_dto.rs:66` | HTTP JSON; ts-rs `bindings/ts/tektomancer/WallKitDto.ts` | One wall kit and the roles it has pieces for. |
+| LibraryAssetDto | `crates/tektomancer-server/src/tactical/library_dto.rs:75` | HTTP JSON; ts-rs `bindings/ts/tektomancer/LibraryAssetDto.ts` | One placeable asset. |
+| PrefetchRequest | `crates/tektomancer-server/src/tactical/prefetch_dto.rs:10` | HTTP JSON; ts-rs `bindings/ts/tektomancer/PrefetchRequest.ts` | Body of `POST /v1/tactical/prefetch` (TS `PrefetchRequest`). |
+| PrefetchStatus | `crates/tektomancer-server/src/tactical/prefetch_dto.rs:33` | HTTP JSON; ts-rs `bindings/ts/tektomancer/PrefetchStatus.ts` | What happened to one neighbour. |
+| PrefetchCell | `crates/tektomancer-server/src/tactical/prefetch_dto.rs:44` | HTTP JSON; ts-rs `bindings/ts/tektomancer/PrefetchCell.ts` | One neighbour of a prefetch. |
+| PrefetchAccepted | `crates/tektomancer-server/src/tactical/prefetch_dto.rs:57` | HTTP JSON; ts-rs `bindings/ts/tektomancer/PrefetchAccepted.ts` | `202` body of `POST /v1/tactical/prefetch` (TS `PrefetchAccepted`). |
+| BakeRequest | `crates/tektomancer-server/src/tactical/bake_dto.rs:15` | HTTP JSON; ts-rs `bindings/ts/tektomancer/BakeRequest.ts` | Body of `POST /v1/tactical/bake` (TS `BakeRequest`). |
+| BakeState | `crates/tektomancer-server/src/tactical/bake_dto.rs:55` | HTTP JSON; ts-rs `bindings/ts/tektomancer/BakeState.ts` | Where a bake job stands. |
+| BakeIgnored | `crates/tektomancer-server/src/tactical/bake_dto.rs:42` | HTTP JSON; ts-rs `bindings/ts/tektomancer/BakeIgnored.ts` | Posted items a bake could not place in its cell. |
+| BakeAccepted | `crates/tektomancer-server/src/tactical/bake_dto.rs:69` | HTTP JSON; ts-rs `bindings/ts/tektomancer/BakeAccepted.ts` | `202` (or `200` once finished) body of `POST /v1/tactical/bake`. |
+| BakeStatus | `crates/tektomancer-server/src/tactical/bake_dto.rs:91` | HTTP JSON; ts-rs `bindings/ts/tektomancer/BakeStatus.ts` | `GET /v1/tactical/bake/{id}`. |
+| CoverLevelDto | `crates/tektomancer-server/src/tactical/rules_dto.rs:15` | HTTP JSON; ts-rs `bindings/ts/tektomancer/CoverLevelDto.ts` | SRD 5.1 degrees of cover. |
+| EdgeRoleDto | `crates/tektomancer-server/src/tactical/rules_dto.rs:29` | HTTP JSON; ts-rs `bindings/ts/tektomancer/EdgeRoleDto.ts` | Why a rules edge exists. |
+| RulesCellDto | `crates/tektomancer-server/src/tactical/rules_dto.rs:45` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RulesCellDto.ts` | One square's rules; an absent field means "no opinion". |
+| EdgeRuleDto | `crates/tektomancer-server/src/tactical/rules_dto.rs:90` | HTTP JSON; ts-rs `bindings/ts/tektomancer/EdgeRuleDto.ts` | Movement and sight rules of one unit edge. |
+| RulesSidecarDto | `crates/tektomancer-server/src/tactical/rules_dto.rs:115` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RulesSidecarDto.ts` | The per-square rules sidecar, format 2. |
+| SceneTime | `crates/tektomancer-server/src/tactical/scene.rs:30` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SceneTime.ts` | Time of day a scene's tokens are placed for. |
+| TacticalScene | `crates/tektomancer-server/src/tactical/scene.rs:40` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TacticalScene.ts` | `GET /v1/tactical/cell/{gx}/{gy}/scene`: the scene of one block and the NPCs on it. |
+| Runs | `crates/tektomancer-server/src/tactical/scene_dto.rs:19` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Runs.ts` | A row-major per-square layer as runs `[[count, value], …]`, expanding to `width × height` values (`tektomancer_scene::Grid`). |
+| SqDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:23` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SqDto.ts` | A square `[x, y]` (column, row) in the scene's own squares. |
+| MovementDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:28` | HTTP JSON; ts-rs `bindings/ts/tektomancer/MovementDto.ts` | How a creature moves through a square (SRD 5.1 "Movement"). |
+| ObscurementDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:44` | HTTP JSON; ts-rs `bindings/ts/tektomancer/ObscurementDto.ts` | SRD 5.1 vision obscurement of a square. |
+| WallKindDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:56` | HTTP JSON; ts-rs `bindings/ts/tektomancer/WallKindDto.ts` | The type of a wall-edge feature. |
+| SceneWallDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:72` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SceneWallDto.ts` | A wall polyline on grid vertices. |
+| BlockerKindDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:100` | HTTP JSON; ts-rs `bindings/ts/tektomancer/BlockerKindDto.ts` | Where a vision blocker comes from. |
+| VisionBlockerDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:110` | HTTP JSON; ts-rs `bindings/ts/tektomancer/VisionBlockerDto.ts` | A polygon that obscures vision. |
+| SceneLightDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:124` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SceneLightDto.ts` | A light source with SRD bright and dim radii. |
+| RegionKindDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:144` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RegionKindDto.ts` | What a region marks. |
+| RegionDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:156` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RegionDto.ts` | Merged squares of one kind as closed rings on grid vertices (even-odd fill). |
+| EdgeDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:165` | HTTP JSON; ts-rs `bindings/ts/tektomancer/EdgeDto.ts` | A map edge. |
+| EdgeExitDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:179` | HTTP JSON; ts-rs `bindings/ts/tektomancer/EdgeExitDto.ts` | A run of enterable squares along one map edge. |
+| EntranceDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:191` | HTTP JSON; ts-rs `bindings/ts/tektomancer/EntranceDto.ts` | Squares beside a door or gate. |
+| SpawnHintsDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:201` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SpawnHintsDto.ts` | Where tokens may be put. |
+| TokenSlotDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:213` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TokenSlotDto.ts` | Where an NPC's token stands (scene token slot). |
+| SceneDto | `crates/tektomancer-server/src/tactical/scene_dto.rs:227` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SceneDto.ts` | `tektomancer-scene` `Scene` format 1: everything the game needs to run a map. |
+| TokenKind | `crates/tektomancer-server/src/tactical/tokens.rs:29` | HTTP JSON; ts-rs `bindings/ts/tektomancer/TokenKind.ts` | Why a token stands where it does. |
+| Token | `crates/tektomancer-server/src/tactical/tokens.rs:39` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Token.ts` | One token on the scene. |
+| DungeonDto | `crates/tektomancer-server/src/tactical/dungeon_dto.rs:19` | HTTP JSON; ts-rs `bindings/ts/tektomancer/DungeonDto.ts` | `GET /v1/tactical/dungeon`: mirror of `tektomancer_dungeon::Dungeon`. |
+| DungeonParamsDto | `crates/tektomancer-server/src/tactical/dungeon_dto.rs:37` | HTTP JSON; ts-rs `bindings/ts/tektomancer/DungeonParamsDto.ts` | Mirror of `tektomancer_dungeon::Params`, `seed` a decimal string. |
+| DungeonKindDto | `crates/tektomancer-server/src/tactical/dungeon_dto.rs:51` | HTTP JSON; ts-rs `bindings/ts/tektomancer/DungeonKindDto.ts` | Dungeon or cave. |
+| RoomPurposeDto | `crates/tektomancer-server/src/tactical/dungeon_dto.rs:61` | HTTP JSON; ts-rs `bindings/ts/tektomancer/RoomPurposeDto.ts` | The purpose of a dungeon room. |
+| DungeonRoomDto | `crates/tektomancer-server/src/tactical/dungeon_dto.rs:85` | HTTP JSON; ts-rs `bindings/ts/tektomancer/DungeonRoomDto.ts` | A room: its purpose and its floor rectangle in squares. |
+| DungeonDoorDto | `crates/tektomancer-server/src/tactical/dungeon_dto.rs:103` | HTTP JSON; ts-rs `bindings/ts/tektomancer/DungeonDoorDto.ts` | A door on a square edge, in layout edge terms. |
+| DungeonExitKindDto | `crates/tektomancer-server/src/tactical/dungeon_dto.rs:119` | HTTP JSON; ts-rs `bindings/ts/tektomancer/DungeonExitKindDto.ts` | A way in or out of the level. |
+| DungeonExitDto | `crates/tektomancer-server/src/tactical/dungeon_dto.rs:131` | HTTP JSON; ts-rs `bindings/ts/tektomancer/DungeonExitDto.ts` | An exit: its kind and the floor square a token arrives on. |
+| SiteList | `crates/tektomancer-server/src/sites/dto.rs:25` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SiteList.ts` | `GET /v1/sites`. |
+| Site | `crates/tektomancer-server/src/sites/dto.rs:35` | HTTP JSON; ts-rs `bindings/ts/tektomancer/Site.ts` | A dungeon or cave site (Rust `SiteDto`). |
+| SiteLevelRef | `crates/tektomancer-server/src/sites/dto.rs:53` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SiteLevelRef.ts` | One level of a site, as the site record names it. |
+| SiteLevel | `crates/tektomancer-server/src/sites/dto.rs:68` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SiteLevel.ts` | `GET /v1/sites/{id}/levels/{n}`. |
+| SiteLinkTo | `crates/tektomancer-server/src/sites/dto.rs:88` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SiteLinkTo.ts` | Where a link leads. |
+| SiteLink | `crates/tektomancer-server/src/sites/dto.rs:99` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SiteLink.ts` | One exit of a level and where it leads. |
+| SiteTrapKind | `crates/tektomancer-server/src/sites/dto.rs:127` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SiteTrapKind.ts` | The SRD 5.1 sample traps. |
+| SiteTrapDoor | `crates/tektomancer-server/src/sites/dto.rs:155` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SiteTrapDoor.ts` | A door edge, as in `dungeon.doors`. |
+| SiteTrap | `crates/tektomancer-server/src/sites/dto.rs:166` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SiteTrap.ts` | One trap. |
+| SchemaIndex | `crates/tektomancer-server/src/schema/mod.rs:192` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SchemaIndex.ts` | `GET /v1/schema`: the catalogue of published schemas (`index.json`). |
+| SchemaIndexEntry | `crates/tektomancer-server/src/schema/mod.rs:206` | HTTP JSON; ts-rs `bindings/ts/tektomancer/SchemaIndexEntry.ts` | One schema in `SchemaIndex`: name, URL, version family, stability and routes. |
 
 ## Fields and types
 
@@ -824,7 +824,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | 0 | `u64` | yes | Whole L/s, equivalent to thousandths of a cubic metre per second |
 
-### AreaCells (arda-core)
+### AreaCells (tektomancer-core)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -885,7 +885,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | format_version | `u32` | yes | World-format major (`logic/05` version gate). |
-| arda_version | `String` | yes | The arda build that wrote this world. |
+| arda_version | `String` | yes | The tektomancer build that wrote this world. |
 | seed | `u64` | yes | The sole source of nondeterminism (`mockup/01` `--seed`). |
 | config | `GenerateConfig` | yes | Config echo — enough to regenerate. |
 | areas_wide | `i32` | yes | Area tiles across. |
@@ -1253,7 +1253,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | deltas | `DeltaForm[]` | yes | Deltas with their apex in this area. |
 | dolines | `Doline[]` | yes | Karst dolines in this area. |
 | pans | `PanRun[]` | yes | Dry arid-basin floors (recipe 7): row runs sorted by `(y, x0)`. |
-| thalwegs | `Vec<Thalweg>` | yes | Formed channel positions in river cells (recipe 9), sorted by `(y, x)`, one per cell (`Thalweg`, `crates/arda-core/src/water.rs:369`). |
+| thalwegs | `Vec<Thalweg>` | yes | Formed channel positions in river cells (recipe 9), sorted by `(y, x)`, one per cell (`Thalweg`, `crates/tektomancer-core/src/water.rs:369`). |
 
 ### ContinentClimate
 
@@ -1620,7 +1620,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | dir | `PathBuf` | yes | — |
 | manifest | `Manifest` | yes | — |
-| domain | `arda_core::hydrology::HydrologyDomain` | yes | Reconstructed from validated manifest configuration and exported dimensions |
+| domain | `tektomancer_core::hydrology::HydrologyDomain` | yes | Reconstructed from validated manifest configuration and exported dimensions |
 | areas | `BTreeMap<AreaCoord, OnceLock<Area>>` | yes | Empty OnceLock slots at load; area() retains only successfully requested areas |
 
 ### Area
@@ -1629,21 +1629,21 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | cells | `AreaCells` | yes | — |
 | objects | `AreaObjects` | yes | — |
-| water | `Option<arda_core::water::AreaWater>` | no | — |
+| water | `Option<tektomancer_core::water::AreaWater>` | no | — |
 
-### Biome (arda-ids)
+### Biome (tektomancer-ids)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: temperate, warm_temperate, temperate_forest, boreal_forest, highland, alpine, wetland, steppe, coastal |
 
-### Cover (arda-ids)
+### Cover (tektomancer-ids)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: none, half, three_quarters, total (alias full) |
 
-### BuildingFunction (arda-ids)
+### BuildingFunction (tektomancer-ids)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -1673,7 +1673,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | 0 | `u64` | yes | decimal string |
 
-### NpcId (arda-ids)
+### NpcId (tektomancer-ids)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -1685,19 +1685,19 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: none=0, built=1, field=2 (alias arable), pasture=3, orchard=4, woodland=5, mill=6, mine=7 (alias mine_quarry), meadow=8, fallow=9, farmstead=10 |
 
-### RoadClass (arda-ids)
+### RoadClass (tektomancer-ids)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: none=0, track=1, road=2, highway=3, footpath=4 |
 
-### Tier (arda-ids)
+### Tier (tektomancer-ids)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: hamlet, village, town, city |
 
-### SettlementFunction (arda-ids)
+### SettlementFunction (tektomancer-ids)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -1763,7 +1763,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | preset | `Preset` | yes | Preset it was built from. |
-| seed | `u64` | yes | Seed it was built from.; serde with `arda_ids::u64_str` |
+| seed | `u64` | yes | Seed it was built from.; serde with `tektomancer_ids::u64_str` |
 | phonology | `Phonology` | yes | Sounds and phonotactics. |
 | ortho | `Ortho` | yes | Spelling. |
 | grammar | `Grammar` | yes | Customs. |
@@ -1784,7 +1784,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| value | enum | yes | accepted: the lexicon keys of the `meanings!` table (`crates/arda-names/src/meaning.rs:61`), one variant per row, serialized by its key string |
+| value | enum | yes | accepted: the lexicon keys of the `meanings!` table (`crates/tektomancer-names/src/meaning.rs:61`), one variant per row, serialized by its key string |
 
 ### Ortho
 
@@ -1794,7 +1794,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | final_spell | `(Ph, String)[]` | yes | Word-final spellings. |
 | k_front | `Option<String>` | no | Spelling of /k/ before a front vowel, when it differs. |
 
-### Sex (arda-names)
+### Sex (tektomancer-names)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -1804,7 +1804,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Stable identity of the person (an NPC id).; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | Stable identity of the person (an NPC id).; serde with `tektomancer_ids::u64_str` |
 | father | `Option<Name>` | no | The father's given name, for patronymics. |
 | family | `Option<Name>` | no | An inherited family name, used as is. |
 | trade | `Option<M>` | no | The person's or household's trade, for occupational names. |
@@ -1876,14 +1876,14 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | used | `BTreeSet<String>` | yes | — |
 
-### Tongue (arda-names)
+### Tongue (tektomancer-names)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | preset | `Preset` | yes | The culture's preset. |
-| language_seed | `u64` | yes | Seed of the culture's standard language.; serde with `arda_ids::u64_str` |
-| substrate_seed | `u64` | yes | Seed of the world's shared substrate tongue.; serde with `arda_ids::u64_str` |
-| dialect_seed | `u64` | yes | Seed of the dialect map of the culture region.; serde with `arda_ids::u64_str` |
+| language_seed | `u64` | yes | Seed of the culture's standard language.; serde with `tektomancer_ids::u64_str` |
+| substrate_seed | `u64` | yes | Seed of the world's shared substrate tongue.; serde with `tektomancer_ids::u64_str` |
+| dialect_seed | `u64` | yes | Seed of the dialect map of the culture region.; serde with `tektomancer_ids::u64_str` |
 | width | `i64` | yes | Width of the dialect map, in the caller's units (cells). |
 | height | `i64` | yes | Height of the dialect map. |
 | x | `i64` | yes | Where the place lies on the map. |
@@ -1908,7 +1908,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | kind | `PlaceKind` | yes | Place kind. |
 | features | `Meaning[]` | yes | Descriptive features the name should mention (`Oak`, `White`), in order of preference; empty lets the site and kind choose. |
 | site_tags | `SiteTag[]` | yes | Site tags of the place. |
-| key | `u64` | yes | Stable identity.; serde with `arda_ids::u64_str` |
+| key | `u64` | yes | Stable identity.; serde with `tektomancer_ids::u64_str` |
 | from | `Option<Name>` | no | For regions and realms: the capital (or region) to derive from. |
 
 ### Part
@@ -1919,7 +1919,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | gloss | `String` | yes | English form for glosses. |
 | ph | `Ph[]` | yes | Underlying phonemes, before dialect sound changes. |
 
-### Name (arda-names)
+### Name (tektomancer-names)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -1934,7 +1934,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | 1-based id.; serde with `tektomancer_ids::u64_str` |
 | kind | `CrossingKind` | yes | Bridge, ford or ferry. |
 | water | `String` | yes | What is crossed: `river`, `sea` or `lake`. |
 | x_m | `i64` | yes | Position, metres. |
@@ -1948,13 +1948,13 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | 1-based id.; serde with `tektomancer_ids::u64_str` |
 | x_m | `i64` | yes | Position, metres. |
 | y_m | `i64` | yes | Position, metres. |
 | height_m | `i32` | yes | Height of the high point, metres. |
 | rise_from_m | `i32` | yes | Climb from the lowest point on the route's start side, metres. |
 | rise_to_m | `i32` | yes | Climb from the lowest point on the route's end side, metres. |
-| road_id | `u64` | yes | Road whose profile peaks here.; serde with `arda_ids::u64_str` |
+| road_id | `u64` | yes | Road whose profile peaks here.; serde with `tektomancer_ids::u64_str` |
 | name | `String` | yes | Name, filled by the naming stage. |
 | name_gloss | `String` | yes | English gloss of the name. |
 | cell | `usize` | no | Grid cell (not serialised).; not serialized |
@@ -1969,7 +1969,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | population | `u32` | yes | Inhabitants. |
 | functions | `Function[]` | yes | Economic functions, sorted. |
 | wealth | `u8` | yes | Overall wealth, 0–255. |
-| culture | `String` | yes | Culture key (`arda-npc` `data/content/cultures.json`). |
+| culture | `String` | yes | Culture key (`tektomancer-npc` `data/content/cultures.json`). |
 | realm_id | `RealmId` | yes | Owning realm, 1-based (a JSON string, I5). |
 | biome | `Biome` | yes | Biome, from a closed list. |
 | coastal | `bool` | yes | On a sea coast. |
@@ -1984,7 +1984,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | site_tags | `String[]` | yes | Descriptive site tags (see the README). |
 | history | `String` | yes | A one-line origin hook for the referee. |
 | buildings | `BTreeMap<BuildingFunction, u32>` | yes | Estimated building mix: building function → count. |
-| tongue | `Option<arda_names::Tongue>` | no | The local speech the name was drawn in, for naming the settlement's people in the same dialect (A5).; serde default; omitted when empty/none |
+| tongue | `Option<tektomancer_names::Tongue>` | no | The local speech the name was drawn in, for naming the settlement's people in the same dialect (A5).; serde default; omitted when empty/none |
 | tag_bits | `u32` | no | Tag bits of the centre cell (not serialised).; not serialized |
 | score | `u32` | no | Placement score (not serialised).; not serialized |
 
@@ -1993,7 +1993,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | format_version | `u32` | yes | Format version. |
-| seed | `u64` | yes | World seed.; serde with `arda_ids::u64_str` |
+| seed | `u64` | yes | World seed.; serde with `tektomancer_ids::u64_str` |
 | width_cells | `u32` | yes | Grid cells across (100 m each). |
 | height_cells | `u32` | yes | Grid cells down. |
 | settlements | `Settlement[]` | yes | Settlements by id. |
@@ -2005,7 +2005,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | id | `String` | yes | Digest of the fields below and of every file the stage wrote (with this stamp left out of `settlements.json`), 32 hex digits. |
 | seed | `String` | yes | World seed, a decimal string. |
-| arda_version | `String` | yes | Version of the code that settled the world (`arda-settle`). |
+| arda_version | `String` | yes | Version of the code that settled the world (`tektomancer-settle`). |
 | world_arda_version | `String` | yes | Version of the code that generated the world (`world.json`). |
 | recipe_version | `Option<u32>` | yes | Fine-terrain recipe of the world, when it has fine terrain. |
 | world_json | `String` | yes | Digest of the world's `world.json`, 32 hex digits, or `DETACHED`. |
@@ -2030,7 +2030,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | 1-based id.; serde with `tektomancer_ids::u64_str` |
 | name | `String` | yes | Native name. |
 | name_gloss | `String` | yes | English gloss of the name. |
 | mouth_m | `[i64; 2]` | yes | Mouth, metres. |
@@ -2051,7 +2051,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | 1-based id.; serde with `tektomancer_ids::u64_str` |
 | name | `String` | yes | Native name. |
 | name_gloss | `String` | yes | English gloss of the name. |
 | culture | `String` | yes | Culture key. |
@@ -2087,7 +2087,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| format_version | `u32` | yes | Format version (`FORMAT_VERSION` = 1, `crates/arda-settle/src/gazetteer/mod.rs:43`). |
+| format_version | `u32` | yes | Format version (`FORMAT_VERSION` = 1, `crates/tektomancer-settle/src/gazetteer/mod.rs:43`). |
 | features | `GazetteerFeature[]` | yes | Features, by kind then rank. |
 
 ### GazetteerPoint
@@ -2119,7 +2119,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 ### Gazetteer
 
-`Gazetteer` is the published schema name of `GazetteerList` (`"Gazetteer" => arda_settle::gazetteer::GazetteerList`, `crates/arda-server/src/schema/mod.rs:163`), the body of `GET /v1/gazetteer`; its fields are those of `GazetteerList` above.
+`Gazetteer` is the published schema name of `GazetteerList` (`"Gazetteer" => tektomancer_settle::gazetteer::GazetteerList`, `crates/tektomancer-server/src/schema/mod.rs:163`), the body of `GET /v1/gazetteer`; its fields are those of `GazetteerList` above.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -2145,25 +2145,25 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | 1-based id.; serde with `tektomancer_ids::u64_str` |
 | name | `String` | yes | Name, filled by the naming stage. |
 | name_gloss | `String` | yes | English gloss of the name ("Oakmark"). |
-| seat | `u64` | yes | Seat settlement id.; serde with `arda_ids::u64_str` |
+| seat | `u64` | yes | Seat settlement id.; serde with `tektomancer_ids::u64_str` |
 | culture | `String` | yes | Culture of the seat. |
-| settlements | `u64[]` | yes | Member settlement ids.; serde with `arda_ids::u64_str::vec` |
+| settlements | `u64[]` | yes | Member settlement ids.; serde with `tektomancer_ids::u64_str::vec` |
 | population | `u64` | yes | Total population of members. |
 | land_cells | `u64` | yes | Land cells (hectares). |
-| neighbours | `u64[]` | yes | Realms sharing a land border.; serde with `arda_ids::u64_str::vec` |
+| neighbours | `u64[]` | yes | Realms sharing a land border.; serde with `tektomancer_ids::u64_str::vec` |
 | borders | `[i64; 2][][]` | yes | Land borders as polylines of `[x_m, y_m]` cell corners. |
 
 ### Road
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id in build order.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | 1-based id in build order.; serde with `tektomancer_ids::u64_str` |
 | class | `RoadClass` | yes | Class. |
-| from | `u64` | yes | Settlement the route starts at.; serde with `arda_ids::u64_str` |
-| to | `Option<u64>` | no | Settlement the route ends at, if any.; serde with `arda_ids::u64_str::opt` |
+| from | `u64` | yes | Settlement the route starts at.; serde with `tektomancer_ids::u64_str` |
+| to | `Option<u64>` | no | Settlement the route ends at, if any.; serde with `tektomancer_ids::u64_str::opt` |
 | to_edge | `Option<String>` | no | Map edge the route leaves through (`north`, `east`, `south`, `west`). |
 | length_m | `u64` | yes | Length of the whole route, shared stretches included, metres. |
 | straight_m | `u64` | yes | Straight-line distance between the ends, metres. |
@@ -2226,7 +2226,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Building id, unique within the settlement.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | Building id, unique within the settlement.; serde with `tektomancer_ids::u64_str` |
 | function | `String` | yes | Building-function key (plain snake_case). |
 | tags | `String[]` | no | Free tags; a workshop carries `craft:<name>`.; serde default; omitted when empty/none |
 
@@ -2257,7 +2257,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| road | `u64` | yes | Road id.; serde with `arda_ids::u64_str` |
+| road | `u64` | yes | Road id.; serde with `tektomancer_ids::u64_str` |
 | value_sp | `u64` | yes | Value carried per year, silver pieces. |
 | goods | `String[]` | yes | Most valuable goods carried, up to three. |
 
@@ -2287,13 +2287,13 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | good | `String` | yes | Good key. |
-| from | `u64` | yes | Exporting settlement.; serde with `arda_ids::u64_str` |
-| to | `u64` | yes | Importing settlement.; serde with `arda_ids::u64_str` |
+| from | `u64` | yes | Exporting settlement.; serde with `tektomancer_ids::u64_str` |
+| to | `u64` | yes | Importing settlement.; serde with `tektomancer_ids::u64_str` |
 | amount | `u64` | yes | Loads per year. |
 | value_sp | `u64` | yes | Value per year, silver pieces. |
 | distance_m | `u64` | yes | Road distance, metres. |
-| path | `u64[]` | yes | Settlements on the way, both ends included.; serde with `arda_ids::u64_str::vec` |
-| roads | `u64[]` | yes | Road ids on the way, in travel order.; serde with `arda_ids::u64_str::vec` |
+| path | `u64[]` | yes | Settlements on the way, both ends included.; serde with `tektomancer_ids::u64_str::vec` |
+| roads | `u64[]` | yes | Road ids on the way, in travel order.; serde with `tektomancer_ids::u64_str::vec` |
 
 ### Ledger
 
@@ -2332,8 +2332,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | kind | `EventKind` | yes | Kind. |
 | title | `String` | yes | Short title. |
 | text | `String` | yes | One or two sentences of original text. |
-| settlements | `u64[]` | yes | Settlements involved.; serde with `arda_ids::u64_str::vec` |
-| realms | `u64[]` | yes | Realms involved.; serde with `arda_ids::u64_str::vec` |
+| settlements | `u64[]` | yes | Settlements involved.; serde with `tektomancer_ids::u64_str::vec` |
+| realms | `u64[]` | yes | Realms involved.; serde with `tektomancer_ids::u64_str::vec` |
 | refs | `EntityRef[]` | yes | Further references. |
 | cause | `Option<u32>` | no | Event that caused this one. |
 | severity | `u8` | yes | 1 (minor) to 3 (catastrophic). |
@@ -2346,7 +2346,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | `String` | yes | Stable id (`d<realm>.<n>`). |
-| realm_id | `u64` | yes | Realm ruled.; serde with `arda_ids::u64_str` |
+| realm_id | `u64` | yes | Realm ruled.; serde with `tektomancer_ids::u64_str` |
 | name | `String` | yes | House name. |
 | from | `i32` | yes | First year in power. |
 | to | `Option<i32>` | no | Last year in power; `None` if ruling now. |
@@ -2356,7 +2356,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| realm_id | `u64` | yes | Realm ruled.; serde with `arda_ids::u64_str` |
+| realm_id | `u64` | yes | Realm ruled.; serde with `tektomancer_ids::u64_str` |
 | dynasty_id | `String` | yes | Ruling house. |
 | given | `String` | yes | Given name. |
 | regnal | `String` | yes | Regnal style, e.g. |
@@ -2370,9 +2370,9 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| settlement | `u64` | yes | Settlement.; serde with `arda_ids::u64_str` |
-| from_realm | `u64` | yes | Realm it belonged to before.; serde with `arda_ids::u64_str` |
-| to_realm | `u64` | yes | Realm it belongs to now.; serde with `arda_ids::u64_str` |
+| settlement | `u64` | yes | Settlement.; serde with `tektomancer_ids::u64_str` |
+| from_realm | `u64` | yes | Realm it belonged to before.; serde with `tektomancer_ids::u64_str` |
+| to_realm | `u64` | yes | Realm it belongs to now.; serde with `tektomancer_ids::u64_str` |
 | year | `i32` | yes | Year it changed hands. |
 | war_event | `u32` | yes | War that moved it. |
 
@@ -2382,10 +2382,10 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | event | `u32` | yes | War event id. |
 | name | `String` | yes | Name. |
-| realms | `[u64; 2]` | yes | The two realms, lower id first.; serde with `arda_ids::u64_str::pair` |
+| realms | `[u64; 2]` | yes | The two realms, lower id first.; serde with `tektomancer_ids::u64_str::pair` |
 | from | `i32` | yes | First year. |
 | to | `Option<i32>` | no | Last year; `None` if still fought. |
-| winner | `Option<u64>` | no | Winner, once over.; serde default; serde with `arda_ids::u64_str::opt` |
+| winner | `Option<u64>` | no | Winner, once over.; serde default; serde with `tektomancer_ids::u64_str::opt` |
 
 ### Ruin
 
@@ -2397,9 +2397,9 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | former_tier | `Tier` | yes | Size it reached. |
 | x_m | `i64` | yes | Position, metres. |
 | y_m | `i64` | yes | Position, metres. |
-| near | `u64` | yes | Nearest living settlement.; serde with `arda_ids::u64_str` |
-| road | `Option<u64>` | no | Road it lies beside, if any.; serde default; serde with `arda_ids::u64_str::opt` |
-| realm_id | `u64` | yes | Realm whose land it lies in.; serde with `arda_ids::u64_str` |
+| near | `u64` | yes | Nearest living settlement.; serde with `tektomancer_ids::u64_str` |
+| road | `Option<u64>` | no | Road it lies beside, if any.; serde default; serde with `tektomancer_ids::u64_str::opt` |
+| realm_id | `u64` | yes | Realm whose land it lies in.; serde with `tektomancer_ids::u64_str` |
 | founded | `i32` | yes | Year founded. |
 | abandoned | `i32` | yes | Year abandoned. |
 | cause | `String` | yes | Why (`plague`, `flood`, `war`, `famine`, `fire`, `mine_collapse`, `well_failed`, `raiders`, `enclosure`). |
@@ -2410,8 +2410,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| settlement | `u64` | yes | Settlement.; serde with `arda_ids::u64_str` |
-| first_realm | `u64` | yes | Realm it swore to at founding (or at its realm's formation).; serde with `arda_ids::u64_str` |
+| settlement | `u64` | yes | Settlement.; serde with `tektomancer_ids::u64_str` |
+| first_realm | `u64` | yes | Realm it swore to at founding (or at its realm's formation).; serde with `tektomancer_ids::u64_str` |
 
 ### History
 
@@ -2454,19 +2454,19 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | tension | `u8` | yes | How hot the tension is, 0–100. |
 | refs | `EntityRef[]` | yes | Entities involved. |
 
-### Settlement (arda-society)
+### Settlement (tektomancer-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Stable identifier.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | Stable identifier.; serde with `tektomancer_ids::u64_str` |
 | name | `String` | yes | Display name. |
 | tier | `Tier` | yes | Size class. |
 | population | `u32` | yes | Inhabitants. |
 | functions | `Function[]` | yes | Economic functions. |
 | wealth | `u8` | yes | Overall wealth, 0–255. |
 | culture | `String` | yes | Culture key. |
-| realm_id | `u64` | yes | Owning realm.; serde with `arda_ids::u64_str` |
-| biome | `String` | yes | Biome key, snake_case as arda-settle writes it (`temperate_forest`); it must be a key of `data/goods.json` `biomes`. |
+| realm_id | `u64` | yes | Owning realm.; serde with `tektomancer_ids::u64_str` |
+| biome | `String` | yes | Biome key, snake_case as tektomancer-settle writes it (`temperate_forest`); it must be a key of `data/goods.json` `biomes`. |
 | coastal | `bool` | yes | On a sea coast. |
 | riverine | `bool` | yes | On a river. |
 | x_m | `i64` | yes | Centre, metres east of the world's west edge. |
@@ -2479,35 +2479,35 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | history | `String` | no | One-line site history hook from the settlement stage.; serde default |
 | buildings | `BTreeMap<String, u32>` | no | Estimated building mix: building-function key → count.; serde default |
 
-### Road (arda-society)
+### Road (tektomancer-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Stable id (a u64 as a JSON string, I5; numbers are accepted).; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | Stable id (a u64 as a JSON string, I5; numbers are accepted).; serde with `tektomancer_ids::u64_str` |
 | class | `RoadClass` | yes | Class. |
-| from | `u64` | yes | Settlement the route starts at.; serde with `arda_ids::u64_str` |
-| to | `Option<u64>` | no | Settlement the route ends at, if any.; serde default; serde with `arda_ids::u64_str::opt` |
+| from | `u64` | yes | Settlement the route starts at.; serde with `tektomancer_ids::u64_str` |
+| to | `Option<u64>` | no | Settlement the route ends at, if any.; serde default; serde with `tektomancer_ids::u64_str::opt` |
 | to_edge | `Option<String>` | no | Map edge the route leaves through, if any.; serde default |
 | length_m | `u64` | yes | Route length, metres. |
 | straight_m | `u64` | no | Straight-line distance between the ends, metres.; serde default |
 | new_m | `u64` | no | Length of the new cells this road added, metres.; serde default |
 | segments | `[i64; 2][][]` | no | New stretches as polylines of `[x_m, y_m]` points.; serde default |
 
-### Realm (arda-society)
+### Realm (tektomancer-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Stable id (settlements' `realm_id`).; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | Stable id (settlements' `realm_id`).; serde with `tektomancer_ids::u64_str` |
 | name | `String` | yes | Realm name. |
-| seat | `u64` | yes | Seat settlement id.; serde with `arda_ids::u64_str` |
-| members | `u64[]` | no | Member settlement ids (optional; derived from `realm_id` when empty).; serde default; serde with `arda_ids::u64_str::vec` |
+| seat | `u64` | yes | Seat settlement id.; serde with `tektomancer_ids::u64_str` |
+| members | `u64[]` | no | Member settlement ids (optional; derived from `realm_id` when empty).; serde default; serde with `tektomancer_ids::u64_str::vec` |
 
-### BuildingSpec (arda-society)
+### BuildingSpec (tektomancer-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Building id, unique within the settlement.; serde with `arda_ids::u64_str` |
-| settlement_id | `u64` | yes | Owning settlement.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | Building id, unique within the settlement.; serde with `tektomancer_ids::u64_str` |
+| settlement_id | `u64` | yes | Owning settlement.; serde with `tektomancer_ids::u64_str` |
 | function | `String` | yes | Building-function key (`inn`, `keep`, `workshop`, …). |
 | tags | `String[]` | no | Free tags, e.g.; serde default |
 
@@ -2525,11 +2525,11 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Settlement id.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | Settlement id.; serde with `tektomancer_ids::u64_str` |
 | name | `String` | yes | Name. |
-| realm_id | `u64` | yes | Realm today.; serde with `arda_ids::u64_str` |
+| realm_id | `u64` | yes | Realm today.; serde with `tektomancer_ids::u64_str` |
 | founded | `i32` | yes | Year founded. |
-| founded_from | `Option<u64>` | no | Settlement whose settlers founded it.; serde default; serde with `arda_ids::u64_str::opt` |
+| founded_from | `Option<u64>` | no | Settlement whose settlers founded it.; serde default; serde with `tektomancer_ids::u64_str::opt` |
 | founding_event | `u32` | yes | Founding event id. |
 | buildings | `BuildingRef[]` | yes | Buildings with ids. |
 | economy | `SettlementEconomy` | yes | Economy. |
@@ -2552,20 +2552,20 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | format_version | `u32` | yes | Output format version. |
-| seed | `u64` | yes | World seed.; serde with `arda_ids::u64_str` |
+| seed | `u64` | yes | World seed.; serde with `tektomancer_ids::u64_str` |
 | realms | `RealmSociety[]` | yes | Realms, by id. |
 | relations | `Relation[]` | yes | Relations, one per realm pair. |
 | settlements | `SettlementSociety[]` | yes | Settlements, in input order. |
 | economy | `Economy` | yes | World economy. |
 | history | `History` | yes | History. |
-| settle_stamp | `Option<String>` | no | The generation stamp id (`Stamp.id`) of the settlement files this society was built from, set by `arda society build`; readers refuse a society whose stamp is not the settlement files'.; serde default; omitted when empty/none |
+| settle_stamp | `Option<String>` | no | The generation stamp id (`Stamp.id`) of the settlement files this society was built from, set by `tektomancer society build`; readers refuse a society whose stamp is not the settlement files'.; serde default; omitted when empty/none |
 
 ### Faction
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | `String` | yes | Stable id (`f<settlement>.<kind>`). |
-| settlement | `u64` | yes | Settlement.; serde with `arda_ids::u64_str` |
+| settlement | `u64` | yes | Settlement.; serde with `tektomancer_ids::u64_str` |
 | kind | `String` | yes | Kind key. |
 | kind_label | `String` | yes | Readable kind. |
 | name | `String` | yes | Name. |
@@ -2606,7 +2606,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| settlement | `u64` | yes | Settlement held.; serde with `arda_ids::u64_str` |
+| settlement | `u64` | yes | Settlement held.; serde with `tektomancer_ids::u64_str` |
 | role | `String` | yes | NPC slot of the lord. |
 | title | `String` | yes | Title. |
 | given | `String` | yes | Suggested given name. |
@@ -2620,15 +2620,15 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Realm id.; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | Realm id.; serde with `tektomancer_ids::u64_str` |
 | name | `String` | yes | Realm name. |
 | style | `String` | yes | Formal style, e.g. |
 | government | `String` | yes | Government key. |
 | government_label | `String` | yes | Readable government. |
 | rank | `String` | yes | `kingdom`, `duchy` or `county`. |
-| seat | `u64` | yes | Seat settlement.; serde with `arda_ids::u64_str` |
+| seat | `u64` | yes | Seat settlement.; serde with `tektomancer_ids::u64_str` |
 | founded | `i32` | yes | Year formed. |
-| members | `u64[]` | yes | Member settlements.; serde with `arda_ids::u64_str::vec` |
+| members | `u64[]` | yes | Member settlements.; serde with `tektomancer_ids::u64_str::vec` |
 | population | `u64` | yes | Total population. |
 | culture | `String` | yes | Culture of the seat. |
 | tax_pct | `u32` | yes | Levy on trade, percent. |
@@ -2646,31 +2646,31 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| a | `u64` | yes | Lower realm id.; serde with `arda_ids::u64_str` |
-| b | `u64` | yes | Higher realm id.; serde with `arda_ids::u64_str` |
+| a | `u64` | yes | Lower realm id.; serde with `tektomancer_ids::u64_str` |
+| b | `u64` | yes | Higher realm id.; serde with `tektomancer_ids::u64_str` |
 | stance | `Stance` | yes | Stance. |
 | score | `i32` | yes | Underlying score (positive friendly). |
-| border_roads | `u64[]` | yes | Roads crossing their shared border.; serde with `arda_ids::u64_str::vec` |
+| border_roads | `u64[]` | yes | Roads crossing their shared border.; serde with `tektomancer_ids::u64_str::vec` |
 | trade_sp | `u64` | yes | Yearly trade between them, silver pieces. |
 | wars | `u32[]` | yes | War event ids between them. |
 | marriage | `bool` | yes | Whether their houses are joined by marriage. |
 | reasons | `String[]` | yes | Why they stand as they do. |
 
-### SettlementsFile (arda-society)
+### SettlementsFile (tektomancer-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | format_version | `u32` | yes | — |
 | settlements | `Settlement[]` | yes | — |
 
-### RoadsFile (arda-society)
+### RoadsFile (tektomancer-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | format_version | `u32` | yes | — |
 | roads | `Road[]` | yes | — |
 
-### RealmsFile (arda-society)
+### RealmsFile (tektomancer-society)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -2704,10 +2704,10 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | `String` | yes | Stable id. |
-| settlement | `u64` | yes | Settlement.; serde with `arda_ids::u64_str` |
+| settlement | `u64` | yes | Settlement.; serde with `tektomancer_ids::u64_str` |
 | kind | `String` | yes | Role kind key (`ruler`, `captain`, `high_priest`, …). |
 | title | `String` | yes | Title as the NPC would be addressed. |
-| building | `Option<u64>` | no | Workplace building.; serde default; serde with `arda_ids::u64_str::opt` |
+| building | `Option<u64>` | no | Workplace building.; serde default; serde with `tektomancer_ids::u64_str::opt` |
 | faction | `Option<String>` | no | Faction led, if any. |
 | stat_block | `Option<String>` | no | Suggested SRD 5.1 NPC stat block. |
 | class | `Option<ClassLevel>` | no | Suggested SRD 5.1 class and level. |
@@ -2854,7 +2854,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | events | `BTreeMap<String, Vec<String>>` | yes | Event text per event kind (loaded from `history_text.json`). |
 | lore | `BTreeMap<String, Vec<String>>` | yes | History-hook text per hook kind (loaded from `history_text.json`). |
 | backstory | `BTreeMap<String, Vec<String>>` | yes | Origin and cause text per `<kind>_<cause_kind>` family (loaded from `history_backstory.json`). |
-| event_names | `BTreeMap<String, Vec<String>>` | yes | Names of major events, per family (`crates/arda-society/src/families.rs`). |
+| event_names | `BTreeMap<String, Vec<String>>` | yes | Names of major events, per family (`crates/tektomancer-society/src/families.rs`). |
 | war_names | `String[]` | yes | War name patterns. |
 | plague_names | `String[]` | yes | Plague names. |
 | reign_ends | `BTreeMap<String, String>` | yes | How a reign ends, per cause key. |
@@ -3245,7 +3245,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | standard | `String[]` | yes | — |
 | secret | `String[]` | yes | — |
 
-### SettlementProfile (arda-npc)
+### SettlementProfile (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3261,7 +3261,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | coastal | `bool` | yes | On a sea coast. |
 | riverine | `bool` | yes | On a river. |
 | ancestry_mix | `Option<BTreeMap<String, u32>>` | no | Optional per-settlement ancestry weights (ancestry key → weight) that replace the culture's table.; serde default |
-| tongue | `Option<arda_names::Tongue>` | no | The local speech `arda-settle` named the settlement in; its people are named in it too (A5).; serde default; omitted when empty/none |
+| tongue | `Option<tektomancer_names::Tongue>` | no | The local speech `tektomancer-settle` named the settlement in; its people are named in it too (A5).; serde default; omitted when empty/none |
 
 ### NotableSlot
 
@@ -3290,7 +3290,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | settlement | `Option<SettlementProfile>` | no | Context to borrow. |
 | notable | `Option<bool>` | no | Required notability. |
 
-### BuildingSpec (arda-npc)
+### BuildingSpec (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3302,20 +3302,20 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | workplace_slots | `u16` | yes | How many people work here, master included. |
 | wealth | `u8` | yes | Building wealth, 0–255. |
 
-### HouseholdId (arda-npc)
+### HouseholdId (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | building | `BuildingId` | yes | Home building. |
 | index | `u32` | yes | Index among the building's households. |
 
-### Sex (arda-npc)
+### Sex (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: female, male |
 
-### Name (arda-npc)
+### Name (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3323,13 +3323,13 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | family | `String` | yes | Family name, shared within a family household. |
 | byname | `Option<String>` | no | Optional nickname or epithet. |
 
-### JobCategory (arda-npc)
+### JobCategory (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: agriculture, craft, trade, service, religion, military, government, maritime, extraction, scholar, labour, nobility, dependent |
 
-### Job (arda-npc)
+### Job (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3337,19 +3337,19 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | title | `String` | yes | Display title, e.g. |
 | category | `JobCategory` | yes | Broad category. |
 
-### SocialRank (arda-npc)
+### SocialRank (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: dependent, labourer, tradesfolk, master, gentry, noble |
 
-### Lifestyle (arda-npc)
+### Lifestyle (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: wretched, squalid, poor, modest, comfortable, wealthy, aristocratic |
 
-### Ideal (arda-npc)
+### Ideal (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3358,7 +3358,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | alignment | `String` | yes | Alignment lean, e.g. |
 | tags | `String[]` | yes | Coherence tags such as `faith` or `wealth`. |
 
-### Personality (arda-npc)
+### Personality (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3369,20 +3369,20 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | mannerism | `String` | yes | A voice or mannerism hook. |
 | summary | `String` | yes | One-line summary. |
 
-### RelationKind (arda-npc)
+### RelationKind (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: spouse, parent, child, sibling, landlord, lodger, employer, employee, friend, rival |
 
-### Relationship (arda-npc)
+### Relationship (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | kind | `RelationKind` | yes | What the other person is to this one. |
 | other | `NpcId` | yes | The other person. |
 
-### Npc (arda-npc)
+### Npc (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3406,7 +3406,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | sheet | `Sheet` | yes | SRD 5.1 character sheet. |
 | notable | `bool` | yes | Whether the person is a stored notable. |
 
-### HouseholdRelation (arda-npc)
+### HouseholdRelation (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3414,7 +3414,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | kind | `RelationKind` | yes | What `to` is to `from`. |
 | to | `NpcId` | yes | The other person. |
 
-### Household (arda-npc)
+### Household (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3424,7 +3424,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | members | `NpcId[]` | yes | Members, head first. |
 | relations | `HouseholdRelation[]` | yes | Spouse, parent/child, sibling and lodger ties, both directions. |
 
-### RosterEntry (arda-npc)
+### RosterEntry (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3433,7 +3433,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | workplace | `Option<BuildingId>` | no | Workplace, if any. |
 | notable | `bool` | yes | Whether the person is a stored notable. |
 
-### Population (arda-npc)
+### Population (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3446,7 +3446,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | job_categories | `JobCategory[]` | yes | Category of each job key, same order. |
 | roster | `RosterEntry[]` | yes | One compact entry per inhabitant, in skeleton order (home building id, then resident index). |
 
-### Ability (arda-npc)
+### Ability (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3458,14 +3458,14 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: none, full, half, pact |
 
-### SheetKind (arda-npc)
+### SheetKind (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | stat_block | `{name: String, challenge_rating: String, xp: u32}` | no | variant (internally tagged `type`); An SRD NPC stat block, used as printed. |
 | class | `{class: String, subclass: Option<String>, level: u8, background: Background}` | no | variant (internally tagged `type`); A character built with SRD class levels. |
 
-### Background (arda-npc)
+### Background (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3473,7 +3473,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | text | `String` | yes | One-line description. |
 | skills | `String[]` | yes | The two skills it grants. |
 
-### SaveBonus (arda-npc)
+### SaveBonus (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3481,7 +3481,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | bonus | `i8` | yes | Total bonus. |
 | proficient | `bool` | yes | Whether proficiency applies. |
 
-### SkillBonus (arda-npc)
+### SkillBonus (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3490,13 +3490,13 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | bonus | `i8` | yes | Total bonus. |
 | expertise | `bool` | yes | Whether proficiency is doubled. |
 
-### AttackKind (arda-npc)
+### AttackKind (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: melee, ranged |
 
-### Attack (arda-npc)
+### Attack (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3509,14 +3509,14 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | range | `String` | yes | Reach or range, e.g. |
 | extra | `String[]` | yes | Extra effects, e.g. |
 
-### Item (arda-npc)
+### Item (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | name | `String` | yes | SRD item name. |
 | quantity | `u16` | yes | Quantity. |
 
-### Coins (arda-npc)
+### Coins (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3524,14 +3524,14 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | sp | `u32` | yes | Silver pieces. |
 | cp | `u32` | yes | Copper pieces. |
 
-### SpellRef (arda-npc)
+### SpellRef (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | name | `String` | yes | SRD spell name. |
 | level | `u8` | yes | Spell level, 0 for cantrips. |
 
-### Spellcasting (arda-npc)
+### Spellcasting (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3542,7 +3542,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | pact_magic | `bool` | yes | Whether the slots are Pact Magic slots. |
 | spells | `SpellRef[]` | yes | Cantrips and spells. |
 
-### Sheet (arda-npc)
+### Sheet (tektomancer-npc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3581,8 +3581,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| settlement_id | `arda_ids::SettlementId` | yes | The settlement. |
-| buildings | `String` | yes | Where its buildings came from: `plan` (arda-town) or `mix` (the settlement's estimated building mix). |
+| settlement_id | `tektomancer_ids::SettlementId` | yes | The settlement. |
+| buildings | `String` | yes | Where its buildings came from: `plan` (tektomancer-town) or `mix` (the settlement's estimated building mix). |
 | npcs | `Npc[]` | yes | The notables, in id order. |
 | plan_fingerprint | `Option<String>` | no | Fingerprint of the plan buildings the notables were generated in (`town::fingerprint`); `None` for `mix`.; serde default; omitted when empty/none |
 
@@ -3626,7 +3626,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | dir | `PathBuf` | yes | The directory. |
 | settlements | `SettlementsFile` | yes | `settlements.json`. |
-| records | `serde_json::Value[]` | yes | The same records as raw JSON, for the crates that read their own view of a record (`arda-town` `TownSite`, `arda-npc` `SettlementProfile`; adapter A2). |
+| records | `serde_json::Value[]` | yes | The same records as raw JSON, for the crates that read their own view of a record (`tektomancer-town` `TownSite`, `tektomancer-npc` `SettlementProfile`; adapter A2). |
 | roads | `RoadsFile` | yes | `roads.json`. |
 | realms | `Option<RealmsFile>` | no | `realms.json`; `None` when the file is absent. |
 | gazetteer | `Option<GazetteerFile>` | no | `gazetteer.json`; `None` for worlds settled before the gazetteer existed. |
@@ -3638,14 +3638,14 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: Plan, Mix |
 
-### World (arda-people)
+### World (tektomancer-people)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | src | `SharedSource` | yes | The world's cells, shared with the tactical pipeline. |
 | files | `SocietyFiles` | yes | The settlement stage's files. |
-| society | `Option<Society>` | no | `society.json`, when `arda society build` has run. |
-| notables | `Option<Notables>` | no | `notables.json`, when `arda society build` has run. |
+| society | `Option<Society>` | no | `society.json`, when `tektomancer society build` has run. |
+| notables | `Option<Notables>` | no | `notables.json`, when `tektomancer society build` has run. |
 | society_index | `BTreeMap<u64, usize>` | yes | — |
 | plans | `Mutex<Plans>` | yes | — |
 | drawn | `Condvar` | yes | — |
@@ -3749,7 +3749,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | chunks | `usize` | yes | Outdoor chunks solved by WFC. |
 | chunks_relaxed | `usize` | yes | Outdoor chunks that used the relaxed fill. |
 
-### BuildingFunction (arda-town)
+### BuildingFunction (tektomancer-town)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3777,7 +3777,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | x1 | `i64` | yes | One past the last column. |
 | y1 | `i64` | yes | One past the last row. |
 
-### BuildingSpec (arda-town)
+### BuildingSpec (tektomancer-town)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3801,7 +3801,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | 0 | `u32` | yes | — |
 
-### BuildingId (arda-town)
+### BuildingId (tektomancer-town)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3932,7 +3932,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | name | `String` | yes | Settlement name. |
 | tier | `Tier` | yes | Tier. |
 | culture | `String` | yes | Culture key. |
-| seed | `u64` | yes | Plan seed (world seed mixed with the site id), as a JSON string.; serde with `arda_ids::u64_str` |
+| seed | `u64` | yes | Plan seed (world seed mixed with the site id), as a JSON string.; serde with `tektomancer_ids::u64_str` |
 | base_height_m | `f64` | yes | Ground height at the market, metres above sea level; grid heights are relative to it. |
 | water_level_m | `f64` | yes | Water surface level within the plan, metres above sea level. |
 | focal | `Focal` | yes | Focal point. |
@@ -3959,10 +3959,10 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | biome | `String` | yes | Biome key. |
 | forest | `bool` | yes | Woodland at hand (`forest` or `timber` site tags, logging, forest biomes). |
 | stone | `bool` | yes | Building stone at hand (`hill`, `mountain` or `quarry` site tags, mining, highland and alpine biomes). |
-| fires | `u8` | no | Great fires in the settlement's history (`arda-society`).; serde default |
-| golden_age | `bool` | no | Prosperous through most of its history (`arda-society`).; serde default |
+| fires | `u8` | no | Great fires in the settlement's history (`tektomancer-society`).; serde default |
+| golden_age | `bool` | no | Prosperous through most of its history (`tektomancer-society`).; serde default |
 
-### SettlementId (arda-town)
+### SettlementId (tektomancer-town)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3979,7 +3979,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | functions | `SettlementFunction[]` | yes | Economic functions. |
 | wealth | `u8` | yes | Overall wealth, 0–255. |
 | culture | `String` | yes | Culture key (`heartland`, `highland`, `sylvan`, `coastal`, `southern`, `borderland`; others fall back by hash). |
-| realm_id | `u64` | no | Owning realm; a JSON string as `arda-settle` writes it (I5), numbers are also read.; serde default; serde with `arda_ids::u64_str` |
+| realm_id | `u64` | no | Owning realm; a JSON string as `tektomancer-settle` writes it (I5), numbers are also read.; serde default; serde with `tektomancer_ids::u64_str` |
 | biome | `String` | no | Biome name.; serde default |
 | coastal | `bool` | no | On a sea coast.; serde default |
 | riverine | `bool` | no | On a river.; serde default |
@@ -4023,7 +4023,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | 0 | `[u64; WORDS]` | yes | — |
 
-### Anchor (arda-wfc)
+### Anchor (tektomancer-wfc)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4067,7 +4067,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | attempts | `u8` | yes | Attempts made. |
 | rejected | `u8` | yes | Attempts that finished but failed the caller's check (the rest met a contradiction). |
 
-### Block (arda-refine)
+### Block (tektomancer-refine)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4086,7 +4086,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | attempts | `u8` | yes | WFC attempts used. |
 | repairs | `u32` | yes | Local WFC repairs. |
 
-### Class (arda-refine)
+### Class (tektomancer-refine)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4096,8 +4096,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| layout | `TacticalLayout` | yes | The layout in the `arda-tactical` schema. |
-| rules | `RulesSidecar` | yes | The SRD rules sidecar (`arda-scene` field names). |
+| layout | `TacticalLayout` | yes | The layout in the `tektomancer-tactical` schema. |
+| rules | `RulesSidecar` | yes | The SRD rules sidecar (`tektomancer-scene` field names). |
 | meta | `MapMeta` | yes | Origin, review flags, block records and placement tags. |
 
 ### WaterRegion
@@ -4139,7 +4139,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | blocks | `BlockMeta[]` | yes | Per-block generation records. |
 | placements | `PlacementMeta[]` | yes | Placement metadata, parallel to the layout's placements. |
 
-### SquareRules (arda-refine)
+### SquareRules (tektomancer-refine)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4156,7 +4156,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: TreeLarge, TreeSmall, Undergrowth, Boulder, Rock, Log, Reeds, Lilies, Low, Outcrop |
 
-### Item (arda-refine)
+### Item (tektomancer-refine)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4175,7 +4175,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | x | `i64` | yes | Column. |
 | y | `i64` | yes | Row. |
 
-### Edge (arda-refine)
+### Edge (tektomancer-refine)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4198,7 +4198,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: Dry, River, Lake, Sea, Pool |
 
-### TileId (arda-refine)
+### TileId (tektomancer-refine)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4215,7 +4215,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | fine | `Arc<Mutex<Option<Fine>>>` | yes | — |
 | shore | `Option<Arc<ShoreLayer>>` | no | The world's shore layer, read at open; `Source::shore` answers `ShoreClass::None` without it. |
 
-### Group (arda-refine)
+### Group (tektomancer-refine)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4239,7 +4239,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | pool_area_pct_wet | `f64` | yes | Share of probed squares in wet cells that lie in a pool, percent. |
 | pool_area_pct_outside_marsh | `f64` | yes | Share of probed squares in non-marsh cells that lie in a pool, percent. |
 
-### Strip (arda-refine)
+### Strip (tektomancer-refine)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4248,7 +4248,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | width_hist | `u64[]` | yes | Cells by strip width `0..=WALK_MAX` (last bucket "or more"). |
 | sand_ground_pct | `f64` | yes | Share whose strongest prior ground is sand, percent. |
 
-### Report (arda-refine)
+### Report (tektomancer-refine)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4260,13 +4260,13 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | coast_class_pct | `BTreeMap<String, f64>` | yes | Share of sea-touching land cells by shore class, percent. |
 | strip | `BTreeMap<String, Strip>` | yes | Coast strip width by shore class (`unclassified` without a layer). |
 
-### FallbackKind (arda-ways)
+### FallbackKind (tektomancer-ways)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: ground, kit, asset |
 
-### Fallback (arda-ways)
+### Fallback (tektomancer-ways)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4275,20 +4275,20 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | used | `String` | yes | The key drawn instead, or `(dropped)`. |
 | count | `u32` | yes | How many squares, segments or placements were affected. |
 
-### Road (arda-ways)
+### Road (tektomancer-ways)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id in build order (u64, as `arda-settle` writes it).; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | 1-based id in build order (u64, as `tektomancer-settle` writes it).; serde with `tektomancer_ids::u64_str` |
 | class | `RoadClass` | yes | Class. |
 | segments | `[i64; 2][][]` | yes | Stretches as polylines of `[x_m, y_m]` world metres (x east, y south). |
 | wealth | `u8` | no | Wealth of the land the road serves, 0–255 (not in `roads.json`; the caller fills it from the settlements, default 128).; serde default |
 
-### Crossing (arda-ways)
+### Crossing (tektomancer-ways)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | 1-based id (u64, as `arda-settle` writes it).; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | 1-based id (u64, as `tektomancer-settle` writes it).; serde with `tektomancer_ids::u64_str` |
 | kind | `CrossingKind` | yes | Bridge, ford or ferry. |
 | water | `String` | no | What is crossed: `river`, `sea` or `lake`.; serde default |
 | x_m | `i64` | yes | Position, metres east. |
@@ -4311,7 +4311,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| id | `u64` | yes | Crossing id (a JSON string).; serde with `arda_ids::u64_str` |
+| id | `u64` | yes | Crossing id (a JSON string).; serde with `tektomancer_ids::u64_str` |
 | kind | `CrossingKind` | yes | Kind. |
 | stone | `bool` | yes | Stone arch (bridges only). |
 | axis | `&'static str` | yes | Span axis: `east_west` or `north_south`. |
@@ -4338,7 +4338,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: none, road, ruts, verge, ditch, shoulder, cut_face, bank, bridge, abutment, ford, gravel_bar, landing, ferry_rope, building |
 
-### SquareRules (arda-ways)
+### SquareRules (tektomancer-ways)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4354,7 +4354,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | building | `Option<String>` | no | The building on the square, a `BuildingId` as a decimal string (toll houses and waystations; goal 45).; serde default; omitted when empty/none |
 | building_function | `Option<String>` | no | The building's function: `toll_house` or `waystation`.; serde default; omitted when empty/none |
 
-### EdgeRule (arda-ways)
+### EdgeRule (tektomancer-ways)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4382,7 +4382,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | value | enum | yes | accepted: farmstead, mill, mine, quarry |
 
-### Fallback (arda-fields)
+### Fallback (tektomancer-fields)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4416,7 +4416,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | sum | `[f64; 2]` | no | Sum of square centres, for the centroid.; not serialized |
 | site | `usize` | no | Index of the generating site.; not serialized |
 
-### LandUse (arda-fields)
+### LandUse (tektomancer-fields)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4432,13 +4432,13 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | cells | `Option<LandUse>[]` | yes | Row-major classes. |
 | outside | `Option<LandUse>` | no | Class reported outside the raster. |
 
-### Region (arda-fields)
+### Region (tektomancer-fields)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | value | enum | yes | accepted: lowland, upland, mixed |
 
-### Settlement (arda-fields)
+### Settlement (tektomancer-fields)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4447,14 +4447,14 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | tier | `Tier` | yes | Size tier. |
 | population | `u32` | yes | Inhabitants. |
 
-### Road (arda-fields)
+### Road (tektomancer-fields)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | class | `RoadClass` | yes | Class. |
 | points | `[f64; 2][]` | yes | Vertices in world metres. |
 
-### RiverLine (arda-fields)
+### RiverLine (tektomancer-fields)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4462,7 +4462,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | b | `[f64; 2]` | yes | The other end. |
 | width_m | `f64` | yes | Channel width, metres. |
 
-### Sidecar (arda-fields)
+### Sidecar (tektomancer-fields)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4478,7 +4478,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | fields | `FieldRecord[]` | yes | Fields touching the window. |
 | compounds | `CompoundRecord[]` | yes | Compounds touching the window. |
 
-### SquareRules (arda-fields)
+### SquareRules (tektomancer-fields)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4571,8 +4571,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | layout | `TacticalLayout` | yes | The layout, with `origin` set to the window's world square (I10). |
-| rules | `RulesSidecar` | yes | The merged rules, `arda-scene` format 2 (I9). |
-| meta | `MapMeta` | yes | arda-refine's review record: relaxed fills, WFC attempts, tags. |
+| rules | `RulesSidecar` | yes | The merged rules, `tektomancer-scene` format 2 (I9). |
+| meta | `MapMeta` | yes | tektomancer-refine's review record: relaxed fills, WFC attempts, tags. |
 | owners | `Owner[]` | yes | Row-major owner of every square after composition. |
 | overlays | `&'static str[]` | yes | Overlay layers that claimed at least one square, in order. |
 
@@ -4607,9 +4607,9 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | world | `Arc<World>` | yes | — |
-| ways_roads | `(Bbox, arda_ways::Road)[]` | yes | — |
-| crossings | `arda_ways::Crossing[]` | yes | — |
-| field_roads | `(Bbox, arda_fields::Road)[]` | yes | — |
+| ways_roads | `(Bbox, tektomancer_ways::Road)[]` | yes | — |
+| crossings | `tektomancer_ways::Crossing[]` | yes | — |
+| field_roads | `(Bbox, tektomancer_fields::Road)[]` | yes | — |
 | landuse | `LandUseRaster` | yes | — |
 | channels | `rivers::ChannelCache` | yes | — |
 
@@ -4701,7 +4701,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | clearance_squares | `u8` | no | Empty squares required around the footprint.; serde default |
 | ground | `String[]` | no | Ground types it may stand on; empty means any.; serde default |
 
-### Cover (arda-tactical)
+### Cover (tektomancer-tactical)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4955,7 +4955,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | name | `String` | yes | Layout name. |
 | width | `u32` | yes | Width in squares. |
 | height | `u32` | yes | Height in squares. |
-| seed | `u64` | yes | Seed the layout's asset queries were resolved with; a JSON string.; serde with `arda_ids::u64_str` |
+| seed | `u64` | yes | Seed the layout's asset queries were resolved with; a JSON string.; serde with `tektomancer_ids::u64_str` |
 | library | `String` | yes | Library name. |
 | library_version | `String` | yes | Library art version; with the seed, the scene's identity. |
 | movement | `Grid<Movement>` | yes | Per-square movement. |
@@ -4980,7 +4980,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | y | `f32` | yes | Token centre in squares. |
 | facing | `u16` | no | Facing in degrees clockwise from north, `0..360`.; serde default |
 
-### Kind (arda-dungeon)
+### Kind (tektomancer-dungeon)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -4990,7 +4990,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| seed | `u64` | yes | Seed; a decimal string on the wire (`arda_ids::u64_str`), a number also read. |
+| seed | `u64` | yes | Seed; a decimal string on the wire (`tektomancer_ids::u64_str`), a number also read. |
 | kind | `Kind` | yes | Dungeon or cave. |
 | width | `u32` | yes | Width in squares. |
 | height | `u32` | yes | Height in squares. |
@@ -5012,7 +5012,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | w | `u32` | yes | Width in squares. |
 | h | `u32` | yes | Height in squares. |
 
-### Door (arda-dungeon)
+### Door (tektomancer-dungeon)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -5146,12 +5146,12 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | terrain | `WorldTerrain` | yes | — |
-| water | `arda_refine::WorldSource<'static>` | yes | The tactical layer's view of the world, which relief water is drawn from (logic/17 §water). |
+| water | `tektomancer_refine::WorldSource<'static>` | yes | The tactical layer's view of the world, which relief water is drawn from (logic/17 §water). |
 | contexts | `Cache<(i32, i32), AtlasTerrain>` | yes | — |
 | build | `Mutex<Shore>` | yes | Serialises context builds so peak memory stays bounded; it also holds the shore layer, which every context paints from. |
 | land | `Option<crate::land::Landscape>` | no | The world's society (land use, roads, town plans), when relief tiles draw worked land (logic/17 §land). |
 
-### Manifest (arda-art-import)
+### Manifest (tektomancer-art-import)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -5255,7 +5255,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | fallback | `String[]` | yes | Slots that fall back to the base library. |
 | missing | `String[]` | yes | Slots no library provides. |
 
-### Report (arda-art-import)
+### Report (tektomancer-art-import)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -5473,7 +5473,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | cells_high | `u32` | yes | Global cell rows (`areas_high × 512`). |
 | fine_terrain | `Option<FineTerrainDto>` | no | Fine terrain, when the world has it. |
 | tiles | `TilePyramidDto` | yes | Overview tile pyramid. |
-| server_version | `String` | yes | The `arda-server` build serving the world (Cargo package version). |
+| server_version | `String` | yes | The `tektomancer-server` build serving the world (Cargo package version). |
 | versions | `VersionsDto` | yes | Current version of every family. |
 
 ### Stability
@@ -5489,8 +5489,8 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | contract_version | `u32` | yes | Cell contract (3). |
 | tactical_format | `u32` | yes | Tactical envelopes, dungeon, library and prefetch bodies (1). |
 | layout_schema | `u32` | yes | `TacticalLayoutDto` (1). |
-| scene_format | `u32` | yes | `arda-scene` scene (1). |
-| rules_sidecar_format | `u32` | yes | `arda-scene` rules sidecar (2). |
+| scene_format | `u32` | yes | `tektomancer-scene` scene (1). |
+| rules_sidecar_format | `u32` | yes | `tektomancer-scene` rules sidecar (2). |
 | bake_format | `u32` | yes | Bake bodies (1). |
 | npc_format | `u32` | yes | `Npc` and the bodies built from it (1). |
 | npc_page_format | `u32` | yes | `NpcPage` (1). |
@@ -5509,7 +5509,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | status | `String` | yes | Always `"ok"` when the service answers. |
 | contract_version | `u32` | yes | Cell contract version. |
 | seed | `String` | yes | Seed of the served world, decimal string. |
-| server_version | `String` | yes | The `arda-server` build answering. |
+| server_version | `String` | yes | The `tektomancer-server` build answering. |
 
 ### TerminusDto
 
@@ -5570,7 +5570,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | error | `ApiErrorBody` | yes | The error details; `code` is `not_implemented`. |
-| planned_source | `String` | yes | Crate planned to provide the feature, for example `arda-refine`. |
+| planned_source | `String` | yes | Crate planned to provide the feature, for example `tektomancer-refine`. |
 
 ### ApiErrorBody
 
@@ -5643,7 +5643,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | coastal | `bool` | yes | On a sea coast. |
 | riverine | `bool` | yes | On a river. |
 | ancestry_mix | `Option<BTreeMap<String, u32>>` | no | Optional ancestry weights replacing the culture's table.; serde default |
-| tongue | `Option<Tongue>` | no | The local speech the settlement was named in (`arda_names::Tongue`).; serde default; omitted when empty/none |
+| tongue | `Option<Tongue>` | no | The local speech the settlement was named in (`tektomancer_names::Tongue`).; serde default; omitted when empty/none |
 
 ### Tongue
 
@@ -5996,7 +5996,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | npc_ref | `String` | yes | See `NpcEntry::npc_ref`. |
 | settlement_id | `String` | yes | See `NpcEntry::settlement_id`. |
 | notable | `bool` | yes | See `NpcEntry::notable`. |
-| npc | `arda_npc::Npc` | yes | The domain record. |
+| npc | `tektomancer_npc::Npc` | yes | The domain record. |
 
 ### PageOut
 
@@ -6012,14 +6012,14 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | format_version | `u32` | yes | Version of this body (1). |
-| settlements | `arda_settle::model::Settlement[]` | yes | The `arda-settle` records, filtered. |
+| settlements | `tektomancer_settle::model::Settlement[]` | yes | The `tektomancer-settle` records, filtered. |
 
 ### SettlementDetail
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| record | `arda_settle::model::Settlement` | yes | The `arda-settle` record. |
-| society | `Option<arda_society::SettlementSociety>` | no | Its `arda-society` record, or `null` when the society layer has none. |
+| record | `tektomancer_settle::model::Settlement` | yes | The `tektomancer-settle` record. |
+| society | `Option<tektomancer_society::SettlementSociety>` | no | Its `tektomancer-society` record, or `null` when the society layer has none. |
 
 ### SettlementNpcs
 
@@ -6050,16 +6050,16 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | name, name_gloss, culture | `String` | yes | |
 | settlements, neighbours | `String[]` | yes | Decimal ids. |
 | population, land_cells | `u64` | yes | |
-| style, rank, government_label | `Option<String>` | no | Absent before `arda society build`. |
-| ruler | `Option<RealmRuler>` | no | `{name, title}`; absent before `arda society build`. |
+| style, rank, government_label | `Option<String>` | no | Absent before `tektomancer society build`. |
+| ruler | `Option<RealmRuler>` | no | `{name, title}`; absent before `tektomancer society build`. |
 | colour | `Option<String>` | no | The realm's colour on the political map (`#rrggbb`); no two realms of a world share one.; omitted when empty/none |
 
 ### RealmDetail
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| record | `arda_settle::realms::Realm` | yes | With borders. |
-| politics | `Option<arda_society::RealmSociety>` | no | `null` before `arda society build`. |
+| record | `tektomancer_settle::realms::Realm` | yes | With borders. |
+| politics | `Option<tektomancer_society::RealmSociety>` | no | `null` before `tektomancer society build`. |
 | relations | `Relation[]` | yes | Those involving the realm. |
 | events | `Event[]` | yes | History events listing the realm. |
 | reigns | `Reign[]` | yes | The realm's reigns. |
@@ -6070,9 +6070,9 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 |---|---|---|---|
 | format | `String` | yes | Must be `FORMAT`. |
 | version | `u32` | yes | Must be `VERSION`. |
-| name | `String` | yes | Short name, sent back in the `X-Arda-Sheet-Mapping` header (`[A-Za-z0-9._-]`, 1–64 characters). |
+| name | `String` | yes | Short name, sent back in the `X-Tektomancer-Sheet-Mapping` header (`[A-Za-z0-9._-]`, 1–64 characters). |
 | description | `String` | no | Free text for humans.; serde default |
-| base | `Base` | yes | What the output starts from: `copy` (the Arda NPC) or `empty` (`{}`). |
+| base | `Base` | yes | What the output starts from: `copy` (the Tektomancer NPC) or `empty` (`{}`). |
 | tables | `BTreeMap<String, BTreeMap<String, Value>>` | no | Named lookup tables for `table` and `keys` conversions.; serde default |
 | rules | `Rule[]` | no | Rules, applied in order; a later rule overwrites an earlier one.; serde default |
 | drop | `String[]` | no | Output pointers removed after the rules (missing ones are ignored).; serde default |
@@ -6126,12 +6126,12 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | to_number | `unit` | no | variant (internally tagged `op`); A numeric string as a number (numbers unchanged). |
 | each | `{convert: Vec<Op>}` | no | variant (internally tagged `op`); Applies `convert` to every element of an array. |
 
-### Block (arda-server)
+### Block (tektomancer-server)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | layout | `TacticalLayout` | yes | What the compositor draws; its `origin` is the world square of its top-left square (I10). |
-| rules | `Option<RulesSidecar>` | no | Per-square rules, `arda-scene` format 2, the layout's size. |
+| rules | `Option<RulesSidecar>` | no | Per-square rules, `tektomancer-scene` format 2, the layout's size. |
 | origin | `[i64; 2]` | yes | The layout's top-left square in world squares (64 per cell, I2). |
 | meta | `BTreeMap<String, String>` | yes | Provenance, for example `source`, `relaxed` and `overlays`. |
 | review | `Vec<u32>` | yes | Row-major squares a relaxed fill laid, marked for review (goal 47).; serde skip |
@@ -6176,9 +6176,9 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | size | `[u32; 2]` | yes | Width and height in squares. |
 | render_seed | `String` | yes | Compositor seed of the images (a decimal string); the scene resolves asset queries with the same seed. |
 | layout | `TacticalLayoutDto` | yes | What the compositor draws. |
-| rules | `Option<super::rules_dto::RulesSidecarDto>` | no | Per-square rules, `arda-scene` `RulesSidecar` format 2, or `null`. |
+| rules | `Option<super::rules_dto::RulesSidecarDto>` | no | Per-square rules, `tektomancer-scene` `RulesSidecar` format 2, or `null`. |
 | meta | `std::collections::BTreeMap<String, String>` | yes | Provenance: `source`, `relaxed`, `overlays`, `demo_at`, …. |
-| scene | `Option<serde_json::Value>` | no | Scene data from the same layout (`arda-scene` `Scene`, format 1: movement, climb, cover, obscurement, walls, lights, regions, spawn hints), or `null` when not requested. |
+| scene | `Option<serde_json::Value>` | no | Scene data from the same layout (`tektomancer-scene` `Scene`, format 1: movement, climb, cover, obscurement, walls, lights, regions, spawn hints), or `null` when not requested. |
 | tiles | `TacticalTilesDto` | yes | Tile pyramid geometry at the requested ppsq. |
 | generator_version | `String` | no | The release that generated the body (`server_version`). Added in 0.9.; serde default |
 
@@ -6460,7 +6460,7 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 | tactical_format | `u32` | yes | Envelope version (`SCENE_FORMAT`). |
 | origin_gs | `[i64; 2]` | yes | World square of the block's top-left square. |
 | time | `SceneTime` | yes | `day` or `night`. |
-| scene | `arda_scene::Scene` | yes | The `arda-scene` scene (format 1), described by `SceneDto`. |
+| scene | `tektomancer_scene::Scene` | yes | The `tektomancer-scene` scene (format 1), described by `SceneDto`. |
 | tokens | `Token[]` | yes | NPC tokens. |
 | generator_version | `String` | no | The release that generated the scene (`server_version`). Added in 0.9.; serde default |
 
@@ -6800,127 +6800,127 @@ Required `no` marks an `Option` field, a serde default, a field omitted when emp
 
 ## Relationships
 
-### Saved world (arda-core, arda-gen, arda-render, arda)
+### Saved world (tektomancer-core, tektomancer-gen, tektomancer-render, tektomancer)
 
-`World` (`crates/arda/src/world.rs:19`) owns its `Manifest`, a derived `HydrologyDomain` and one `BTreeMap<AreaCoord, OnceLock<Area>>` cache. `World::load` (`crates/arda/src/world.rs:33`) fills empty slots only; `area()` caches a requested `Area` (`crates/arda/src/world.rs:204`), `read_area()` returns owned uncached data (`crates/arda/src/world.rs:220`). Each `Area` owns cells, objects and the optional `AreaWater` forms (`crates/arda/src/world/area.rs:6`); `World::shore` reads the optional `ShoreLayer` (`crates/arda/src/world.rs:177`) and `World::fine_terrain` the canonical fine lattice (`crates/arda/src/world.rs:133`).
+`World` (`crates/tektomancer/src/world.rs:19`) owns its `Manifest`, a derived `HydrologyDomain` and one `BTreeMap<AreaCoord, OnceLock<Area>>` cache. `World::load` (`crates/tektomancer/src/world.rs:33`) fills empty slots only; `area()` caches a requested `Area` (`crates/tektomancer/src/world.rs:204`), `read_area()` returns owned uncached data (`crates/tektomancer/src/world.rs:220`). Each `Area` owns cells, objects and the optional `AreaWater` forms (`crates/tektomancer/src/world/area.rs:6`); `World::shore` reads the optional `ShoreLayer` (`crates/tektomancer/src/world.rs:177`) and `World::fine_terrain` the canonical fine lattice (`crates/tektomancer/src/world.rs:133`).
 
-`AreaWater.segments` and `.lakes` are positional: one `SegmentForm` per `RiverSegment` and one `LakeForm` per `Lake`, in the area's object order (`crates/arda-core/src/water.rs:382`).
+`AreaWater.segments` and `.lakes` are positional: one `SegmentForm` per `RiverSegment` and one `LakeForm` per `Lake`, in the area's object order (`crates/tektomancer-core/src/water.rs:382`).
 
-`BasinNodeRow.parent` and child-table spans describe physical containment, independently of annual wet occupancy. `GlobalLake.basin` is shared by every local `Lake.global_id` fragment; `GlobalReach.id` is shared by `RiverSegment.global_id` and by `SharedCrossing.reach`. `AnnualCatchment` keeps original contributing ownership separate from final drainage. `ReceivingAccount::Lake` can name a dry physical basin; `representative_lake` names actual positive-depth water. `SharedCrossing` is a directed D8 adjacency across areas whose undirected `CrossingId` sorts endpoints by `(x,y)`. `JunctionId` names a dry coordinate without a table (`crates/arda-core/src/hydrology.rs:28`); tagged point reaches represent physical terminals (`crates/arda-core/src/hydrology.rs:24`). `AreaHydrologyContext` carries the global records one area needs, including neighbouring channel halos; reading an area does not fetch referenced downstream identities outside it (`crates/arda-core/src/hydrology.rs:296`). Local fragment IDs are `u32`; continent river IDs stay continent-local `u16` (`crates/arda-core/src/objects.rs:36`, `crates/arda-core/src/continent.rs:59`).
+`BasinNodeRow.parent` and child-table spans describe physical containment, independently of annual wet occupancy. `GlobalLake.basin` is shared by every local `Lake.global_id` fragment; `GlobalReach.id` is shared by `RiverSegment.global_id` and by `SharedCrossing.reach`. `AnnualCatchment` keeps original contributing ownership separate from final drainage. `ReceivingAccount::Lake` can name a dry physical basin; `representative_lake` names actual positive-depth water. `SharedCrossing` is a directed D8 adjacency across areas whose undirected `CrossingId` sorts endpoints by `(x,y)`. `JunctionId` names a dry coordinate without a table (`crates/tektomancer-core/src/hydrology.rs:28`); tagged point reaches represent physical terminals (`crates/tektomancer-core/src/hydrology.rs:24`). `AreaHydrologyContext` carries the global records one area needs, including neighbouring channel halos; reading an area does not fetch referenced downstream identities outside it (`crates/tektomancer-core/src/hydrology.rs:296`). Local fragment IDs are `u32`; continent river IDs stay continent-local `u16` (`crates/tektomancer-core/src/objects.rs:36`, `crates/tektomancer-core/src/continent.rs:59`).
 
-Published generation runs accepted `Continent` → one evolved `SharedTerrain` → immutable `PreparedTerrain` slices → shared routing and annual support → per-area composition through `SolvedCell` (`crates/arda-gen/src/area/prepare.rs:13`, `crates/arda-gen/src/hydrology/types.rs:31`, `crates/arda-gen/src/area/shared_compose.rs:16`). `Plate` is transient generation state.
+Published generation runs accepted `Continent` → one evolved `SharedTerrain` → immutable `PreparedTerrain` slices → shared routing and annual support → per-area composition through `SolvedCell` (`crates/tektomancer-gen/src/area/prepare.rs:13`, `crates/tektomancer-gen/src/hydrology/types.rs:31`, `crates/tektomancer-gen/src/area/shared_compose.rs:16`). `Plate` is transient generation state.
 
-`Cell.road` and `Cell.built_by` keep their defaults in generation; no generator stage writes them (`crates/arda-core/src/cell.rs:103`). Roads, land-use ownership and realms live in separate `society/` rasters that the server overlays onto each `CellSample` (`crates/arda-server/src/contract/convert.rs:172`).
+`Cell.road` and `Cell.built_by` keep their defaults in generation; no generator stage writes them (`crates/tektomancer-core/src/cell.rs:103`). Roads, land-use ownership and realms live in separate `society/` rasters that the server overlays onto each `CellSample` (`crates/tektomancer-server/src/contract/convert.rs:172`).
 
-### Settlements, roads, realms, names (arda-settle)
+### Settlements, roads, realms, names (tektomancer-settle)
 
-`Settlement.realm_id` → `Realm.id`; `Realm.seat` and `Realm.settlements[]` → `Settlement.id`; `Realm.neighbours[]` → `Realm.id` (`crates/arda-settle/src/model.rs:17`, `crates/arda-settle/src/realms.rs:40`). `Road.from` and `Road.to` → `Settlement.id`, with `Road.to_edge` naming a map edge when `to` is absent (`crates/arda-settle/src/roads.rs:29`). `Pass.road_id` → `Road.id` (`crates/arda-settle/src/crossings.rs:47`). `Crossing` carries its road class and river name but no road id (`crates/arda-settle/src/crossings.rs:23`). `Settlement.tongue` is the `arda-names` `Tongue` its name was drawn in (`crates/arda-settle/src/model.rs:63`). Every id is an `arda-ids` newtype (`SettlementId`, `RealmId`), 1-based in placement order.
+`Settlement.realm_id` → `Realm.id`; `Realm.seat` and `Realm.settlements[]` → `Settlement.id`; `Realm.neighbours[]` → `Realm.id` (`crates/tektomancer-settle/src/model.rs:17`, `crates/tektomancer-settle/src/realms.rs:40`). `Road.from` and `Road.to` → `Settlement.id`, with `Road.to_edge` naming a map edge when `to` is absent (`crates/tektomancer-settle/src/roads.rs:29`). `Pass.road_id` → `Road.id` (`crates/tektomancer-settle/src/crossings.rs:47`). `Crossing` carries its road class and river name but no road id (`crates/tektomancer-settle/src/crossings.rs:23`). `Settlement.tongue` is the `tektomancer-names` `Tongue` its name was drawn in (`crates/tektomancer-settle/src/model.rs:63`). Every id is a `tektomancer-ids` newtype (`SettlementId`, `RealmId`), 1-based in placement order.
 
-The rasters `landuse.bin` (code + owning settlement id per cell), `realms.bin` (realm id per cell, 0 on water) and `roads.bin` (road code per cell) are aligned to the 100 m world cell grid stitched by `Grid` (`crates/arda-settle/src/grid.rs:27`, `crates/arda-settle/src/output.rs:248`, `crates/arda-settle/src/output.rs:297`, `crates/arda-settle/src/output.rs:343`).
+The rasters `landuse.bin` (code + owning settlement id per cell), `realms.bin` (realm id per cell, 0 on water) and `roads.bin` (road code per cell) are aligned to the 100 m world cell grid stitched by `Grid` (`crates/tektomancer-settle/src/grid.rs:27`, `crates/tektomancer-settle/src/output.rs:248`, `crates/tektomancer-settle/src/output.rs:297`, `crates/tektomancer-settle/src/output.rs:343`).
 
-### Society, history, offices, factions (arda-society)
+### Society, history, offices, factions (tektomancer-society)
 
-`Society` (`crates/arda-society/src/lib.rs:111`) composes `RealmSociety[]`, realm-pair `Relation[]`, `SettlementSociety[]`, `Economy` and `History`. Each `SettlementSociety` references its settlement and realm by id and owns its `BuildingRef[]`, `Faction[]`, `FactionRelation[]`, `NpcRole[]` (offices: notable slots), `HistoryHook[]` and `Hook[]` (`crates/arda-society/src/lib.rs:61`). `NpcRole.building` → `BuildingRef.id`, `NpcRole.faction` → `Faction.id`, `Faction.leader_role` → `NpcRole.id` (`crates/arda-society/src/roles.rs:27`, `crates/arda-society/src/politics/factions.rs:37`). `Event.cause` → `Event.id` (`crates/arda-society/src/history/mod.rs:87`). Cross-entity references in hooks and events use the internally tagged `EntityRef` (settlement, realm, road, building, faction, role, ruin, event, dynasty, good) (`crates/arda-society/src/refs.rs:10`). Input records (`WorldSettlements`, `crates/arda-society/src/input.rs:147`) mirror `arda-settle`'s files field for field.
+`Society` (`crates/tektomancer-society/src/lib.rs:111`) composes `RealmSociety[]`, realm-pair `Relation[]`, `SettlementSociety[]`, `Economy` and `History`. Each `SettlementSociety` references its settlement and realm by id and owns its `BuildingRef[]`, `Faction[]`, `FactionRelation[]`, `NpcRole[]` (offices: notable slots), `HistoryHook[]` and `Hook[]` (`crates/tektomancer-society/src/lib.rs:61`). `NpcRole.building` → `BuildingRef.id`, `NpcRole.faction` → `Faction.id`, `Faction.leader_role` → `NpcRole.id` (`crates/tektomancer-society/src/roles.rs:27`, `crates/tektomancer-society/src/politics/factions.rs:37`). `Event.cause` → `Event.id` (`crates/tektomancer-society/src/history/mod.rs:87`). Cross-entity references in hooks and events use the internally tagged `EntityRef` (settlement, realm, road, building, faction, role, ruin, event, dynasty, good) (`crates/tektomancer-society/src/refs.rs:10`). Input records (`WorldSettlements`, `crates/tektomancer-society/src/input.rs:147`) mirror `tektomancer-settle`'s files field for field.
 
-### People: NPCs, households, sheets, ranks (arda-npc, arda-people, arda-ids)
+### People: NPCs, households, sheets, ranks (tektomancer-npc, tektomancer-people, tektomancer-ids)
 
-`Population` (`crates/arda-npc/src/population.rs:51`) owns `Household[]`, the stored notable `Npc[]` and a `RosterEntry[]` with one entry per inhabitant; `RosterEntry.job` indexes `Population.job_keys`. `Npc.household` → `Household.id`; `Household.members[]` → `Npc.id`; `Npc.home_building` and `Npc.workplace_building` → `BuildingSpec.id`; `Npc.employer` → `Npc.id`; `Relationship.other` → `Npc.id`; `Npc.sheet` is an owned `Sheet`; `Npc.social_rank` is the `SocialRank` enum (`crates/arda-npc/src/npc.rs:124`). `NpcId::from_parts(settlement, building, index)` derives a world-unique id from the `arda-ids` subseed (`crates/arda-ids/src/ids.rs:138`).
+`Population` (`crates/tektomancer-npc/src/population.rs:51`) owns `Household[]`, the stored notable `Npc[]` and a `RosterEntry[]` with one entry per inhabitant; `RosterEntry.job` indexes `Population.job_keys`. `Npc.household` → `Household.id`; `Household.members[]` → `Npc.id`; `Npc.home_building` and `Npc.workplace_building` → `BuildingSpec.id`; `Npc.employer` → `Npc.id`; `Relationship.other` → `Npc.id`; `Npc.sheet` is an owned `Sheet`; `Npc.social_rank` is the `SocialRank` enum (`crates/tektomancer-npc/src/npc.rs:124`). `NpcId::from_parts(settlement, building, index)` derives a world-unique id from the `tektomancer-ids` subseed (`crates/tektomancer-ids/src/ids.rs:138`).
 
-The society's `NpcRole` becomes an `arda-npc` `NotableSlot` in `arda_people::slot` (`crates/arda-people/src/people.rs:440`), and `Generator::with_notables` binds the slots to inhabitants (`crates/arda-npc/src/lib.rs:75`). `StoredNotable` groups one settlement's notables with the source of its buildings (`plan` or `mix`) (`crates/arda-people/src/files.rs:23`). Commoners are never stored: `World::population` regenerates them from the seed, profile, buildings and slots (`crates/arda-people/src/people.rs:240`).
+The society's `NpcRole` becomes a `tektomancer-npc` `NotableSlot` in `tektomancer_people::slot` (`crates/tektomancer-people/src/people.rs:444`), and `Generator::with_notables` binds the slots to inhabitants (`crates/tektomancer-npc/src/lib.rs:75`). `StoredNotable` groups one settlement's notables with the source of its buildings (`plan` or `mix`) (`crates/tektomancer-people/src/files.rs:23`). Commoners are never stored: `World::population` regenerates them from the seed, profile, buildings and slots (`crates/tektomancer-people/src/people.rs:244`).
 
-### Town plans (arda-town)
+### Town plans (tektomancer-town)
 
-`TownPlan` (`crates/arda-town/src/plan/types.rs:310`) owns `Street[]`, `Bridge[]`, an optional `MarketSquare`, `Plot[]`, districts as `(DistrictKind, PlotId[])`, optional `TownWall` and `CastleWard`, `Building[]` and `Fabric`. `Plot.street` → `Street.id`; `Building.plot` → `Plot.id`; `Building.doors[]` are owned `Door` values. `TownPlan.site` is the settlement id. Plan buildings become `arda-npc` `BuildingSpec`s in `plan_specs` (`crates/arda-people/src/town.rs:233`) and `arda-society` `BuildingSpec`s in `society_buildings` (`crates/arda-people/src/town.rs:286`); town tactical squares carry `ext.building` with the plan building id as a string (`crates/arda-town/src/block/mod.rs:457`).
+`TownPlan` (`crates/tektomancer-town/src/plan/types.rs:310`) owns `Street[]`, `Bridge[]`, an optional `MarketSquare`, `Plot[]`, districts as `(DistrictKind, PlotId[])`, optional `TownWall` and `CastleWard`, `Building[]` and `Fabric`. `Plot.street` → `Street.id`; `Building.plot` → `Plot.id`; `Building.doors[]` are owned `Door` values. `TownPlan.site` is the settlement id. Plan buildings become `tektomancer-npc` `BuildingSpec`s in `plan_specs` (`crates/tektomancer-people/src/town.rs:235`) and `tektomancer-society` `BuildingSpec`s in `society_buildings` (`crates/tektomancer-people/src/town.rs:297`); town tactical squares carry `ext.building` with the plan building id as a string (`crates/tektomancer-town/src/block/mod.rs:457`).
 
 ### Tactical layout, blocks, scene, tokens, lights
 
-`TacticalLayout` (`crates/arda-tactical/src/layout.rs:15`) owns `Square[]` (row-major, `width × height`), `WallSegment[]`, `Placement[]`, `LightSource[]` and an optional world `origin`. `Placement.asset` is an `AssetRef`: an `Asset.id` of the loaded `Catalog` or a deterministic class/tag query (`crates/arda-tactical/src/layout.rs:146`); `Square.ground` names a catalogue ground key. `RulesSidecar` (`crates/arda-scene/src/sidecar.rs:37`) is parallel to the layout: `squares[]` in the same row-major order plus edge rules.
+`TacticalLayout` (`crates/tektomancer-tactical/src/layout.rs:15`) owns `Square[]` (row-major, `width × height`), `WallSegment[]`, `Placement[]`, `LightSource[]` and an optional world `origin`. `Placement.asset` is an `AssetRef`: an `Asset.id` of the loaded `Catalog` or a deterministic class/tag query (`crates/tektomancer-tactical/src/layout.rs:146`); `Square.ground` names a catalogue ground key. `RulesSidecar` (`crates/tektomancer-scene/src/sidecar.rs:37`) is parallel to the layout: `squares[]` in the same row-major order plus edge rules.
 
-`arda-refine` produces one `Block` per 100 m cell (64 × 64 squares) and a `Map` of `TacticalLayout` + `RulesSidecar` + `MapMeta` (`crates/arda-refine/src/block.rs:36`, `crates/arda-refine/src/output.rs:86`). `arda-blocks` `Pipeline` caches refined blocks and composes overlay layers (ways, then fields, then town) by `Owner` precedence into `Composed` (`crates/arda-blocks/src/pipeline.rs:28`, `crates/arda-blocks/src/overlays.rs:33`, `crates/arda-blocks/src/overlays/compose.rs:307`). `SocietyOverlays` fills those layers from `society/` (`crates/arda-blocks/src/society/mod.rs:92`).
+`tektomancer-refine` produces one `Block` per 100 m cell (64 × 64 squares) and a `Map` of `TacticalLayout` + `RulesSidecar` + `MapMeta` (`crates/tektomancer-refine/src/block.rs:36`, `crates/tektomancer-refine/src/output.rs:86`). `tektomancer-blocks` `Pipeline` caches refined blocks and composes overlay layers (ways, then fields, then town) by `Owner` precedence into `Composed` (`crates/tektomancer-blocks/src/pipeline.rs:28`, `crates/tektomancer-blocks/src/overlays.rs:33`, `crates/tektomancer-blocks/src/overlays/compose.rs:307`). `SocietyOverlays` fills those layers from `society/` (`crates/tektomancer-blocks/src/society/mod.rs:92`).
 
-`build_scene` turns a layout, its library and an optional sidecar into a `Scene` (`crates/arda-scene/src/lib.rs:47`); `Scene.lights` are derived from the layout and its placed assets (`crates/arda-scene/src/lib.rs:85`); `Scene.tokens` are `TokenSlot`s. The server wraps one scene and its `Token[]` in `TacticalScene` (`crates/arda-server/src/tactical/scene.rs:40`); each `Token` names a stored notable (`npc_id`), its settlement and plan building, placed at the workplace by day and at home by night (`crates/arda-server/src/tactical/tokens.rs:41`). The server's internal `Block` (`crates/arda-server/src/tactical/block.rs:21`) is the source of `TacticalBlockDto`.
+`build_scene` turns a layout, its library and an optional sidecar into a `Scene` (`crates/tektomancer-scene/src/lib.rs:47`); `Scene.lights` are derived from the layout and its placed assets (`crates/tektomancer-scene/src/lib.rs:85`); `Scene.tokens` are `TokenSlot`s. The server wraps one scene and its `Token[]` in `TacticalScene` (`crates/tektomancer-server/src/tactical/scene.rs:40`); each `Token` names a stored notable (`npc_id`), its settlement and plan building, placed at the workplace by day and at home by night (`crates/tektomancer-server/src/tactical/tokens.rs:41`). The server's internal `Block` (`crates/tektomancer-server/src/tactical/block.rs:21`) is the source of `TacticalBlockDto`.
 
 ### Dungeon, midzoom, art import
 
-A site (`Site`, `crates/arda-server/src/sites/mod.rs:54`: `SiteId`, kind, entrance cell, optional `SettlementId`, `LevelRef[]`) references its levels by seed and size and its settlement by id; `Sites` holds them in memory, ordered by id (`:80`). A level's `Link[]` and `Trap[]` are derived per request (`crates/arda-dungeon/src/site.rs:82`, `crates/arda-dungeon/src/traps.rs:41`). `Dungeon` owns an ordinary `TacticalLayout`, a `RulesSidecar`, `Room[]`, `Door[]` and `Exit[]`, all a function of `Params` (`crates/arda-dungeon/src/lib.rs:88`, `crates/arda-dungeon/src/lib.rs:227`). `ReliefWorld` combines `WorldTerrain`, an `arda-refine` `WorldSource` for water geometry and an optional `Landscape` that wraps `arda-blocks` `SocietyOverlays` (`crates/arda-midzoom/src/world.rs:21`, `crates/arda-midzoom/src/land/mod.rs:56`). `arda-art-import` reads `Manifest` (`import.toml`) and writes an `arda-tactical` `Catalog` plus a `Report` (`crates/arda-art-import/src/manifest.rs:37`, `crates/arda-art-import/src/report.rs:58`).
+A site (`Site`, `crates/tektomancer-server/src/sites/mod.rs:54`: `SiteId`, kind, entrance cell, optional `SettlementId`, `LevelRef[]`) references its levels by seed and size and its settlement by id; `Sites` holds them in memory, ordered by id (`:80`). A level's `Link[]` and `Trap[]` are derived per request (`crates/tektomancer-dungeon/src/site.rs:82`, `crates/tektomancer-dungeon/src/traps.rs:41`). `Dungeon` owns an ordinary `TacticalLayout`, a `RulesSidecar`, `Room[]`, `Door[]` and `Exit[]`, all a function of `Params` (`crates/tektomancer-dungeon/src/lib.rs:88`, `crates/tektomancer-dungeon/src/lib.rs:227`). `ReliefWorld` combines `WorldTerrain`, a `tektomancer-refine` `WorldSource` for water geometry and an optional `Landscape` that wraps `tektomancer-blocks` `SocietyOverlays` (`crates/tektomancer-midzoom/src/world.rs:21`, `crates/tektomancer-midzoom/src/land/mod.rs:56`). `tektomancer-art-import` reads `Manifest` (`import.toml`) and writes a `tektomancer-tactical` `Catalog` plus a `Report` (`crates/tektomancer-art-import/src/manifest.rs:37`, `crates/tektomancer-art-import/src/report.rs:58`).
 
-### Wire DTOs (arda-server)
+### Wire DTOs (tektomancer-server)
 
-`TacticalBlockDto` composes `TacticalLayoutDto`, optional `RulesSidecarDto`, a scene value described by `SceneDto` and `TacticalTilesDto` (`crates/arda-server/src/tactical/dto.rs:42`). `NpcPage` owns `NpcEntry[]`, each wrapping an `Npc` (`crates/arda-server/src/npcs/dto.rs:32`). `SettlementList.settlements[]` and `SettlementDetail.record` are `arda-settle` `Settlement`; `SettlementDetail.society` is `SettlementSociety`; `SettlementNpcs.npcs[]` is `Npc` (`crates/arda-server/src/schema/bodies.rs:42`). `ApiError` wraps `ApiErrorBody`; `NotYetError` adds `planned_source` (`crates/arda-server/src/error.rs:80`, `crates/arda-server/src/error.rs:96`). `PrefetchAccepted.cells[]` are `PrefetchCell`s with a `PrefetchStatus` (`crates/arda-server/src/tactical/prefetch_dto.rs:33`). `DungeonDto` mirrors `arda_dungeon::Dungeon` with `TacticalLayoutDto` and `RulesSidecarDto` parts (`crates/arda-server/src/tactical/dungeon_dto.rs:25`). `SchemaIndex` owns `SchemaIndexEntry[]` and is built by `index()` (`crates/arda-server/src/schema/mod.rs:192`).
+`TacticalBlockDto` composes `TacticalLayoutDto`, optional `RulesSidecarDto`, a scene value described by `SceneDto` and `TacticalTilesDto` (`crates/tektomancer-server/src/tactical/dto.rs:42`). `NpcPage` owns `NpcEntry[]`, each wrapping an `Npc` (`crates/tektomancer-server/src/npcs/dto.rs:32`). `SettlementList.settlements[]` and `SettlementDetail.record` are `tektomancer-settle` `Settlement`; `SettlementDetail.society` is `SettlementSociety`; `SettlementNpcs.npcs[]` is `Npc` (`crates/tektomancer-server/src/schema/bodies.rs:42`). `ApiError` wraps `ApiErrorBody`; `NotYetError` adds `planned_source` (`crates/tektomancer-server/src/error.rs:80`, `crates/tektomancer-server/src/error.rs:96`). `PrefetchAccepted.cells[]` are `PrefetchCell`s with a `PrefetchStatus` (`crates/tektomancer-server/src/tactical/prefetch_dto.rs:33`). `DungeonDto` mirrors `tektomancer_dungeon::Dungeon` with `TacticalLayoutDto` and `RulesSidecarDto` parts (`crates/tektomancer-server/src/tactical/dungeon_dto.rs:25`). `SchemaIndex` owns `SchemaIndexEntry[]` and is built by `index()` (`crates/tektomancer-server/src/schema/mod.rs:192`).
 
 ## Boundaries
 
 | Representation | Produced by | Consumed by | Conversion site |
 |---|---|---|---|
-| Binary world (`world.json`, `areas/`, `continent/`, `hydrology/`, `terrain/`; a `blocks/` folder in a pre-1.0 world is ignored) | `arda-gen` writers | `arda` `World` | codecs in `crates/arda-core/src/formats/`; `World::load` `crates/arda/src/world.rs:33` |
-| `CellSample` / `PointSample` (contract 3) | `arda-server` | HTTP clients, viewer | `cell_sample` `crates/arda-server/src/contract/convert.rs:190`; society overlay `crates/arda-server/src/contract/convert.rs:172`, rasters `crates/arda-server/src/society_cells.rs:59` |
-| `AreaCells` JSON / `ARDACOLS` v2 binary | `arda-server` | viewer | `build` `crates/arda-server/src/columnar.rs:223`, `encode` `crates/arda-server/src/columnar.rs:248` |
-| Export JSON (`AreaOut` schema 2) | `arda-render` | `arda export` files | `crates/arda-render/src/json.rs:63`, `crates/arda-render/src/hydrology_json.rs:145` |
-| `society/settlements.json`, `roads.json`, `realms.json`, `names.json`, `stats.json`, three rasters | `arda-settle` domain types | readers below | `encode` `crates/arda-settle/src/lib.rs:68`, `write` `crates/arda-settle/src/lib.rs:180` |
-| `arda-society` input view of `society/*.json` | `WorldSettlements::read_dir` | `simulate_society` | `crates/arda-society/src/read.rs:75`, `crates/arda-society/src/lib.rs:141` |
-| `SocietyFiles` (typed + raw JSON records) | `arda-people` | town, NPC, server routes | `crates/arda-people/src/files.rs:40`; raw record → `TownSite` `crates/arda-people/src/town.rs:71`; raw record → `SettlementProfile` `crates/arda-people/src/people.rs:187` |
-| `society/society.json`, `society/notables.json` | `arda society build` | `arda-people` `World` | written `crates/arda-people/src/build.rs:48`; read `crates/arda-people/src/people.rs:100` |
-| settle roads/land use → `arda-ways` / `arda-fields` inputs | `arda-blocks` | overlay layers | `crates/arda-blocks/src/society/layers.rs:25`, `crates/arda-blocks/src/society/layers.rs:106`, `crates/arda-blocks/src/society/layers.rs:314` |
-| `arda-npc` domain JSON ↔ `npc_dto` mirrors | handlers serialise domain types | ts-rs / schemars | mirror rule `crates/arda-server/src/npc_dto/mod.rs:1`; page wire form `crates/arda-server/src/npcs/dto.rs:1` |
-| `arda-tactical` `TacticalLayout` ↔ `TacticalLayoutDto` | handlers | ts-rs / schemars | `crates/arda-server/src/tactical/dto.rs:1` |
-| `arda-scene` `Scene` ↔ `SceneDto`; `RulesSidecar` ↔ `RulesSidecarDto` | handlers | ts-rs / schemars | `crates/arda-server/src/tactical/scene_dto.rs:1`, `crates/arda-server/src/tactical/rules_dto.rs:1` |
-| `arda-dungeon` `Dungeon` ↔ `DungeonDto` | handlers | ts-rs / schemars | `crates/arda-server/src/tactical/dungeon_dto.rs:1` |
-| Arda NPC JSON → mapped sheet JSON | `--sheet-mapping` `MappingFile` | HTTP clients | `SheetMapping::reshape` `crates/arda-server/src/sheet_map/mod.rs:224` |
-| Rust DTOs → TypeScript | ts-rs | `apps/viewer` | `crates/arda-server/src/bindings.rs:87` |
-| Rust DTOs → JSON Schema draft 2020-12 | schemars | `GET /v1/schema` | `crates/arda-server/src/schema/mod.rs:110` |
+| Binary world (`world.json`, `areas/`, `continent/`, `hydrology/`, `terrain/`; a `blocks/` folder in a pre-1.0 world is ignored) | `tektomancer-gen` writers | `tektomancer` `World` | codecs in `crates/tektomancer-core/src/formats/`; `World::load` `crates/tektomancer/src/world.rs:33` |
+| `CellSample` / `PointSample` (contract 3) | `tektomancer-server` | HTTP clients, viewer | `cell_sample` `crates/tektomancer-server/src/contract/convert.rs:190`; society overlay `crates/tektomancer-server/src/contract/convert.rs:172`, rasters `crates/tektomancer-server/src/society_cells.rs:59` |
+| `AreaCells` JSON / `ARDACOLS` v2 binary | `tektomancer-server` | viewer | `build` `crates/tektomancer-server/src/columnar.rs:223`, `encode` `crates/tektomancer-server/src/columnar.rs:248` |
+| Export JSON (`AreaOut` schema 2) | `tektomancer-render` | `tektomancer export` files | `crates/tektomancer-render/src/json.rs:65`, `crates/tektomancer-render/src/hydrology_json.rs:145` |
+| `society/settlements.json`, `roads.json`, `realms.json`, `names.json`, `stats.json`, three rasters | `tektomancer-settle` domain types | readers below | `encode` `crates/tektomancer-settle/src/lib.rs:68`, `write` `crates/tektomancer-settle/src/lib.rs:180` |
+| `tektomancer-society` input view of `society/*.json` | `WorldSettlements::read_dir` | `simulate_society` | `crates/tektomancer-society/src/read.rs:75`, `crates/tektomancer-society/src/lib.rs:141` |
+| `SocietyFiles` (typed + raw JSON records) | `tektomancer-people` | town, NPC, server routes | `crates/tektomancer-people/src/files.rs:40`; raw record → `TownSite` `crates/tektomancer-people/src/town.rs:71`; raw record → `SettlementProfile` `crates/tektomancer-people/src/people.rs:189` |
+| `society/society.json`, `society/notables.json` | `tektomancer society build` | `tektomancer-people` `World` | written `crates/tektomancer-people/src/build.rs:48`; read `crates/tektomancer-people/src/people.rs:102` |
+| settle roads/land use → `tektomancer-ways` / `tektomancer-fields` inputs | `tektomancer-blocks` | overlay layers | `crates/tektomancer-blocks/src/society/layers.rs:25`, `crates/tektomancer-blocks/src/society/layers.rs:106`, `crates/tektomancer-blocks/src/society/layers.rs:319` |
+| `tektomancer-npc` domain JSON ↔ `npc_dto` mirrors | handlers serialise domain types | ts-rs / schemars | mirror rule `crates/tektomancer-server/src/npc_dto/mod.rs:1`; page wire form `crates/tektomancer-server/src/npcs/dto.rs:1` |
+| `tektomancer-tactical` `TacticalLayout` ↔ `TacticalLayoutDto` | handlers | ts-rs / schemars | `crates/tektomancer-server/src/tactical/dto.rs:1` |
+| `tektomancer-scene` `Scene` ↔ `SceneDto`; `RulesSidecar` ↔ `RulesSidecarDto` | handlers | ts-rs / schemars | `crates/tektomancer-server/src/tactical/scene_dto.rs:1`, `crates/tektomancer-server/src/tactical/rules_dto.rs:1` |
+| `tektomancer-dungeon` `Dungeon` ↔ `DungeonDto` | handlers | ts-rs / schemars | `crates/tektomancer-server/src/tactical/dungeon_dto.rs:1` |
+| Tektomancer NPC JSON → mapped sheet JSON | `--sheet-mapping` `MappingFile` | HTTP clients | `SheetMapping::reshape` `crates/tektomancer-server/src/sheet_map/mod.rs:226` |
+| Rust DTOs → TypeScript | ts-rs | `apps/viewer` | `crates/tektomancer-server/src/bindings.rs:87` |
+| Rust DTOs → JSON Schema draft 2020-12 | schemars | `GET /v1/schema` | `crates/tektomancer-server/src/schema/mod.rs:110` |
 
-TypeScript bindings. `bindings/ts/arda/` holds one generated `<Name>.ts` per type in the `exported!` list plus `index.ts`, which also exports `API_VERSION` and one upper-cased constant per `VersionsDto` field, `CONTRACT_VERSION` first (`crates/arda-server/src/bindings.rs:67`, `crates/arda-server/src/bindings.rs:70`). The test `committed_bindings_are_fresh` fails when the committed files differ from ts-rs output; `ARDA_BLESS_BINDINGS=1` rewrites them (`crates/arda-server/src/bindings.rs:247`). Only `arda-server` depends on ts-rs; domain crates stay free of it, which is why the server keeps wire mirrors (`crates/arda-server/src/npc_dto/mod.rs:3`). JSON Schemas in `bindings/schema/` come from the same Rust types through schemars, including the domain types `Settlement`, `SettlementSociety`, `TownPlan`, `Realm`, `RealmSociety`, `Relation`, `Event` and the gazetteer types behind their `schema` features (`crates/arda-server/src/schema/mod.rs:110`).
+TypeScript bindings. `bindings/ts/tektomancer/` holds one generated `<Name>.ts` per type in the `exported!` list plus `index.ts`, which also exports `API_VERSION` and one upper-cased constant per `VersionsDto` field, `CONTRACT_VERSION` first (`crates/tektomancer-server/src/bindings.rs:67`, `crates/tektomancer-server/src/bindings.rs:70`). The test `committed_bindings_are_fresh` fails when the committed files differ from ts-rs output; `TEKTOMANCER_BLESS_BINDINGS=1` rewrites them (`crates/tektomancer-server/src/bindings.rs:247`). Only `tektomancer-server` depends on ts-rs; domain crates stay free of it, which is why the server keeps wire mirrors (`crates/tektomancer-server/src/npc_dto/mod.rs:3`). JSON Schemas in `bindings/schema/` come from the same Rust types through schemars, including the domain types `Settlement`, `SettlementSociety`, `TownPlan`, `Realm`, `RealmSociety`, `Relation`, `Event` and the gazetteer types behind their `schema` features (`crates/tektomancer-server/src/schema/mod.rs:110`).
 
-Mirror exceptions. `TacticalBlockDto.scene` is typed `Option<serde_json::Value>` and documented as `SceneDto` in the schema catalog (`crates/arda-server/src/tactical/dto.rs:84`); `TacticalScene.scene` is the domain `arda_scene::Scene` (`crates/arda-server/src/tactical/scene.rs:51`). Settlement routes assemble bodies as `serde_json::Value` from the stored raw records; `SettlementList`, `SettlementDetail` and `SettlementNpcs` exist for schemars only (`crates/arda-server/src/schema/bodies.rs:38`, `crates/arda-server/src/npcs/mod.rs:116`). The runtime `PopulationRequest (npc.rs runtime)` and `NpcDemo (npc.rs runtime)` embed domain types; their TypeScript form comes from the `npc_dto` mirrors (`crates/arda-server/src/npc.rs:5`).
+Mirror exceptions. `TacticalBlockDto.scene` is typed `Option<serde_json::Value>` and documented as `SceneDto` in the schema catalog (`crates/tektomancer-server/src/tactical/dto.rs:84`); `TacticalScene.scene` is the domain `tektomancer_scene::Scene` (`crates/tektomancer-server/src/tactical/scene.rs:51`). Settlement routes assemble bodies as `serde_json::Value` from the stored raw records; `SettlementList`, `SettlementDetail` and `SettlementNpcs` exist for schemars only (`crates/tektomancer-server/src/schema/bodies.rs:38`, `crates/tektomancer-server/src/npcs/mod.rs:116`). The runtime `PopulationRequest (npc.rs runtime)` and `NpcDemo (npc.rs runtime)` embed domain types; their TypeScript form comes from the `npc_dto` mirrors (`crates/tektomancer-server/src/npc.rs:5`).
 
-Ids. Every `arda-ids` id serialises as a decimal JSON string and deserialises from a string or a non-negative integer (`crates/arda-ids/src/ids.rs:1`). Plain `u64` id and seed fields go through the serde adapter `arda_ids::u64_str` and its `opt`, `vec` and `pair` forms (field notes above).
+Ids. Every `tektomancer-ids` id serialises as a decimal JSON string and deserialises from a string or a non-negative integer (`crates/tektomancer-ids/src/ids.rs:1`). Plain `u64` id and seed fields go through the serde adapter `tektomancer_ids::u64_str` and its `opt`, `vec` and `pair` forms (field notes above).
 
-Core codecs write explicit little-endian fields; Rust padding is never persisted. A basin is stored as the fixed `BasinNodeRow` plus a streamed child table. Export JSON converts global IDs and `u128` litres to decimal strings and keeps `*_milli_cumecs` names in whole L/s; account JSON uses a snake_case `kind` discriminator (`crates/arda-render/src/hydrology_json.rs:7`). `CellOut` omits temperature, rainfall, moisture, forest density, road and built_by (`crates/arda-render/src/json.rs:15`); `CellSample` carries all of them (`crates/arda-server/src/contract/mod.rs:179`).
+Core codecs write explicit little-endian fields; Rust padding is never persisted. A basin is stored as the fixed `BasinNodeRow` plus a streamed child table. Export JSON converts global IDs and `u128` litres to decimal strings and keeps `*_milli_cumecs` names in whole L/s; account JSON uses a snake_case `kind` discriminator (`crates/tektomancer-render/src/hydrology_json.rs:7`). `CellOut` omits temperature, rainfall, moisture, forest density, road and built_by (`crates/tektomancer-render/src/json.rs:17`); `CellSample` carries all of them (`crates/tektomancer-server/src/contract/mod.rs:179`).
 
 ## Validation
 
 | Data | Rule | Site |
 |---|---|---|
-| `GenerateConfig` | axes 64–4000 km, density 1–200, ordered latitudes within −80..80; serde alone bypasses it, so `World::load` re-runs the constructor | `crates/arda-core/src/config.rs:73`, `crates/arda/src/world.rs:36` |
-| `Manifest` | format major exactly 4; area dimensions must match the validated config; fine recipe 1–8; a recipe-5 manifest beside `terrain/shore.bin` reads as recipe 6 | `crates/arda-core/src/formats/manifest.rs:145`, `crates/arda/src/world.rs:45`, `crates/arda/src/world.rs:52`, `crates/arda-core/src/formats/manifest.rs:162` |
-| Hydrology rows | each `structure!` row carries its invariant (canonical crossing pair, spill consistency, annual/mean pairing, model revision 2) | `crates/arda-core/src/formats/hydrology.rs:247`–`crates/arda-core/src/formats/hydrology.rs:385` |
-| Continent acceptance | land fraction 250–900 per mille | `crates/arda-gen/src/orchestrator.rs:65` |
-| `ImageQuality`, overview sizes | 512–32,768 px; `k`/`K` suffix; exact overview axes 1–32,768 and ≤ 134,217,728 px buffered | `crates/arda-render/src/quality.rs:21`, `crates/arda-render/src/quality.rs:71`, `crates/arda-render/src/overview.rs:159`, `crates/arda-render/src/overview.rs:167` |
-| `society/*.bin` rasters | magic, format version 1, `0 < w·h ≤ 2^28` before allocation, exact decompressed length | `crates/arda-settle/src/output.rs:192` |
-| `society/*.json` for society | `format_version` must equal 1 | `crates/arda-society/src/read.rs:56` |
-| Server rasters | `landuse.bin`, `realms.bin`, `roads.bin` must match the world's cell dimensions | `crates/arda-server/src/society_cells.rs:59` |
-| NPC content tables | compiled-in JSON parsed, then cross-file references (job stat blocks and others) must resolve | `crates/arda-npc/src/data/mod.rs:88` |
-| `PopulationRequest` | population ≤ 50,000, buildings ≤ 20,000, body ≤ 2 MiB; unknown fields refused | `crates/arda-server/src/npc.rs:28`, `crates/arda-server/src/npc.rs:152`, `crates/arda-server/src/npc.rs:76` |
-| `PrefetchRequest` | radius 1–2 (default 1), queue ≤ 64 cells, workers ≤ 8 | `crates/arda-server/src/tactical/prefetch.rs:36`, `crates/arda-server/src/tactical/prefetch.rs:164` |
-| `BakeRequest` | unknown fields refused; body ≤ 4 MiB; layout exactly 64 × 64 at the cell's origin and valid for the library (422); ppsq 64/96/128; queue ≤ 8 jobs (503 `busy`) | `crates/arda-server/src/tactical/bake_render.rs:24`, `crates/arda-server/src/tactical/bake.rs:37` |
-| Wire mirrors | `#[serde(deny_unknown_fields)]` on `npc_dto`, `NpcPage`, `Token` and others; tests re-serialise domain JSON through each mirror | `crates/arda-server/src/npc_dto/mod.rs:1` |
-| Asset catalogue | validator over catalogue and images; library directory check at load | `crates/arda-tactical/src/validate.rs:127`, `crates/arda-tactical/src/library.rs:89` |
-| `TacticalLayout` | sizes, ground keys, wall kits and roles, placements and rotations checked against the library (422 `invalid_layout`) | `crates/arda-tactical/src/layout.rs:269`, `crates/arda-server/src/error.rs:5` |
-| `RulesSidecar` | dimensions match the layout | `crates/arda-scene/src/sidecar.rs:290` |
-| Art-import manifest | `deny_unknown_fields` on every TOML section | `crates/arda-art-import/src/manifest.rs:37` |
-| `--sheet-mapping` file | parsed, checked, then dry-run against probe NPCs | `crates/arda-server/src/sheet_map/mod.rs:158` |
+| `GenerateConfig` | axes 64–4000 km, density 1–200, ordered latitudes within −80..80; serde alone bypasses it, so `World::load` re-runs the constructor | `crates/tektomancer-core/src/config.rs:73`, `crates/tektomancer/src/world.rs:36` |
+| `Manifest` | format major exactly 4; area dimensions must match the validated config; fine recipe 1–8; a recipe-5 manifest beside `terrain/shore.bin` reads as recipe 6 | `crates/tektomancer-core/src/formats/manifest.rs:145`, `crates/tektomancer/src/world.rs:45`, `crates/tektomancer/src/world.rs:52`, `crates/tektomancer-core/src/formats/manifest.rs:162` |
+| Hydrology rows | each `structure!` row carries its invariant (canonical crossing pair, spill consistency, annual/mean pairing, model revision 2) | `crates/tektomancer-core/src/formats/hydrology.rs:247`–`crates/tektomancer-core/src/formats/hydrology.rs:385` |
+| Continent acceptance | land fraction 250–900 per mille | `crates/tektomancer-gen/src/orchestrator.rs:65` |
+| `ImageQuality`, overview sizes | 512–32,768 px; `k`/`K` suffix; exact overview axes 1–32,768 and ≤ 134,217,728 px buffered | `crates/tektomancer-render/src/quality.rs:21`, `crates/tektomancer-render/src/quality.rs:71`, `crates/tektomancer-render/src/overview.rs:159`, `crates/tektomancer-render/src/overview.rs:167` |
+| `society/*.bin` rasters | magic, format version 1, `0 < w·h ≤ 2^28` before allocation, exact decompressed length | `crates/tektomancer-settle/src/output.rs:192` |
+| `society/*.json` for society | `format_version` must equal 1 | `crates/tektomancer-society/src/read.rs:56` |
+| Server rasters | `landuse.bin`, `realms.bin`, `roads.bin` must match the world's cell dimensions | `crates/tektomancer-server/src/society_cells.rs:59` |
+| NPC content tables | compiled-in JSON parsed, then cross-file references (job stat blocks and others) must resolve | `crates/tektomancer-npc/src/data/mod.rs:88` |
+| `PopulationRequest` | population ≤ 50,000, buildings ≤ 20,000, body ≤ 2 MiB; unknown fields refused | `crates/tektomancer-server/src/npc.rs:28`, `crates/tektomancer-server/src/npc.rs:152`, `crates/tektomancer-server/src/npc.rs:76` |
+| `PrefetchRequest` | radius 1–2 (default 1), queue ≤ 64 cells, workers ≤ 8 | `crates/tektomancer-server/src/tactical/prefetch.rs:36`, `crates/tektomancer-server/src/tactical/prefetch.rs:164` |
+| `BakeRequest` | unknown fields refused; body ≤ 4 MiB; layout exactly 64 × 64 at the cell's origin and valid for the library (422); ppsq 64/96/128; queue ≤ 8 jobs (503 `busy`) | `crates/tektomancer-server/src/tactical/bake_render.rs:24`, `crates/tektomancer-server/src/tactical/bake.rs:37` |
+| Wire mirrors | `#[serde(deny_unknown_fields)]` on `npc_dto`, `NpcPage`, `Token` and others; tests re-serialise domain JSON through each mirror | `crates/tektomancer-server/src/npc_dto/mod.rs:1` |
+| Asset catalogue | validator over catalogue and images; library directory check at load | `crates/tektomancer-tactical/src/validate.rs:127`, `crates/tektomancer-tactical/src/library.rs:89` |
+| `TacticalLayout` | sizes, ground keys, wall kits and roles, placements and rotations checked against the library (422 `invalid_layout`) | `crates/tektomancer-tactical/src/layout.rs:269`, `crates/tektomancer-server/src/error.rs:5` |
+| `RulesSidecar` | dimensions match the layout | `crates/tektomancer-scene/src/sidecar.rs:290` |
+| Art-import manifest | `deny_unknown_fields` on every TOML section | `crates/tektomancer-art-import/src/manifest.rs:37` |
+| `--sheet-mapping` file | parsed, checked, then dry-run against probe NPCs | `crates/tektomancer-server/src/sheet_map/mod.rs:160` |
 
 No validation library is used beyond serde attributes; every rule above is hand-written.
 
 ## Schema
 
-No database or migration layer exists. Version authorities are separate: world format major 4 (`crates/arda-core/src/formats/mod.rs:21`), hydrology model revision 2 (`crates/arda-core/src/formats/hydrology.rs:19`), export JSON schema 2 (`crates/arda-render/src/json.rs:12`), canonical fine terrain file 1.0 (`crates/arda-core/src/formats/terrain.rs:21`), world contract 3 and API `v1` (`crates/arda-server/src/contract/mod.rs:31`, `crates/arda-server/src/dto.rs:12`), tactical envelope 1 and layout schema 1 (`crates/arda-server/src/tactical/dto.rs:95`), scene format 1 (`crates/arda-scene/src/types.rs:12`), rules sidecar format 2 (`crates/arda-scene/src/sidecar.rs:32`), society files 1 (`crates/arda-settle/src/output.rs:14`, `crates/arda-society/src/lib.rs:56`), notables file 2 (`crates/arda-people/src/notables.rs:28`; format 1 still read), catalogue format 1 (`crates/arda-tactical/src/catalog.rs:10`), refine metadata `arda-refine.meta/2` (`crates/arda-refine/src/rules.rs:13`).
+No database or migration layer exists. Version authorities are separate: world format major 4 (`crates/tektomancer-core/src/formats/mod.rs:24`), hydrology model revision 2 (`crates/tektomancer-core/src/formats/hydrology.rs:19`), export JSON schema 2 (`crates/tektomancer-render/src/json.rs:14`), canonical fine terrain file 1.0 (`crates/tektomancer-core/src/formats/terrain.rs:21`), world contract 3 and API `v1` (`crates/tektomancer-server/src/contract/mod.rs:31`, `crates/tektomancer-server/src/dto.rs:12`), tactical envelope 1 and layout schema 1 (`crates/tektomancer-server/src/tactical/dto.rs:95`), scene format 1 (`crates/tektomancer-scene/src/types.rs:12`), rules sidecar format 2 (`crates/tektomancer-scene/src/sidecar.rs:32`), society files 1 (`crates/tektomancer-settle/src/output.rs:14`, `crates/tektomancer-society/src/lib.rs:56`), notables file 2 (`crates/tektomancer-people/src/notables.rs:28`; format 1 still read), catalogue format 1 (`crates/tektomancer-tactical/src/catalog.rs:10`), refine metadata `tektomancer-refine.meta/2` (`crates/tektomancer-refine/src/rules.rs:13`).
 
 ### World directory
 
 | File | Layout | Codec |
 |---|---|---|
-| world.json | `Manifest` in serde field order; `river_count` defaults to 0 and `fine_terrain` is omitted when absent | `crates/arda-core/src/formats/manifest.rs:67`, `crates/arda-core/src/formats/manifest.rs:113` |
-| areas/AX_AY/cells.bin | no header; 262,144 rows × 39 bytes | `crates/arda-core/src/formats/cells.rs:17` |
-| areas/AX_AY/objects.bin | `ARDAOBJ\0`, u16 section count; tags rivers=1, lakes=2, channels=3, global=4; river prefix 34 B + 4 B/cell, lake prefix 29 B + 4 B/member | `crates/arda-core/src/formats/area_objects_v4.rs:17`, `crates/arda-core/src/formats/area_objects_v4.rs:24` |
-| area objects global context | `ARDACTX4`, model revision, four u32 counts; 28-byte header | `crates/arda-core/src/formats/hydrology.rs:23`, `crates/arda-core/src/formats/hydrology/context.rs:68` |
-| areas/AX_AY/water.bin (optional) | `ARDAWTR\0`; v1: four counts, segment 19 B, lake 2 B, delta 12 B, doline 8 B; v2 (recipe 7): five counts, lake 3 B, pan 7 B | `crates/arda-core/src/formats/water.rs:1` |
-| continent/overview.bin | `ARDAOVR\0`, width, height, 22-byte `ContinentCell` rows | `crates/arda-core/src/formats/overview.rs:18` |
-| continent/objects.bin | `ARDACOB\0` plus tagged continent-river section | `crates/arda-core/src/formats/objects.rs:14` |
-| terrain/fine.bin (optional) | 88-byte header (`ARDATERR`, major/minor, finalized, origin µm, spacing/width/height, payload length, BLAKE3) then row-major i32 mm | `crates/arda-core/src/formats/terrain.rs:1` |
-| terrain/shore.bin (optional) | `ARDASHOR`, major/minor, spacing, width, height, run/island/landform counts; runs 11 B, islands 23 B, landforms 24 B; trailing BLAKE3 | `crates/arda-core/src/formats/shore.rs:1` |
+| world.json | `Manifest` in serde field order; `river_count` defaults to 0 and `fine_terrain` is omitted when absent | `crates/tektomancer-core/src/formats/manifest.rs:67`, `crates/tektomancer-core/src/formats/manifest.rs:113` |
+| areas/AX_AY/cells.bin | no header; 262,144 rows × 39 bytes | `crates/tektomancer-core/src/formats/cells.rs:17` |
+| areas/AX_AY/objects.bin | `ARDAOBJ\0`, u16 section count; tags rivers=1, lakes=2, channels=3, global=4; river prefix 34 B + 4 B/cell, lake prefix 29 B + 4 B/member | `crates/tektomancer-core/src/formats/area_objects_v4.rs:17`, `crates/tektomancer-core/src/formats/area_objects_v4.rs:24` |
+| area objects global context | `ARDACTX4`, model revision, four u32 counts; 28-byte header | `crates/tektomancer-core/src/formats/hydrology.rs:23`, `crates/tektomancer-core/src/formats/hydrology/context.rs:68` |
+| areas/AX_AY/water.bin (optional) | `ARDAWTR\0`; v1: four counts, segment 19 B, lake 2 B, delta 12 B, doline 8 B; v2 (recipe 7): five counts, lake 3 B, pan 7 B | `crates/tektomancer-core/src/formats/water.rs:1` |
+| continent/overview.bin | `ARDAOVR\0`, width, height, 22-byte `ContinentCell` rows | `crates/tektomancer-core/src/formats/overview.rs:18` |
+| continent/objects.bin | `ARDACOB\0` plus tagged continent-river section | `crates/tektomancer-core/src/formats/objects.rs:14` |
+| terrain/fine.bin (optional) | 88-byte header (`ARDATERR`, major/minor, finalized, origin µm, spacing/width/height, payload length, BLAKE3) then row-major i32 mm | `crates/tektomancer-core/src/formats/terrain.rs:1` |
+| terrain/shore.bin (optional) | `ARDASHOR`, major/minor, spacing, width, height, run/island/landform counts; runs 11 B, islands 23 B, landforms 24 B; trailing BLAKE3 | `crates/tektomancer-core/src/formats/shore.rs:1` |
 
-Every `hydrology/*.bin` begins with the 32-byte header `ARDAHYD4`, kind u32, record_bytes u32, count u64, payload_bytes u64; keyed tables require unique ascending keys (`crates/arda-core/src/formats/hydrology.rs:22`, `crates/arda-core/src/formats/hydrology.rs:25`, `crates/arda-core/src/formats/hydrology/table.rs:127`). Field sequences come from `structure!` (`crates/arda-core/src/formats/hydrology.rs:315`–`crates/arda-core/src/formats/hydrology.rs:385`); files are streamed by `global_output::write` (`crates/arda-gen/src/orchestrator/global_output.rs:68`); record layouts are pinned by `crates/arda-core/tests/it/hydrology.rs`.
+Every `hydrology/*.bin` begins with the 32-byte header `ARDAHYD4`, kind u32, record_bytes u32, count u64, payload_bytes u64; keyed tables require unique ascending keys (`crates/tektomancer-core/src/formats/hydrology.rs:22`, `crates/tektomancer-core/src/formats/hydrology.rs:25`, `crates/tektomancer-core/src/formats/hydrology/table.rs:127`). Field sequences come from `structure!` (`crates/tektomancer-core/src/formats/hydrology.rs:315`–`crates/tektomancer-core/src/formats/hydrology.rs:385`); files are streamed by `global_output::write` (`crates/tektomancer-gen/src/orchestrator/global_output.rs:68`); record layouts are pinned by `crates/tektomancer-core/tests/it/hydrology.rs`.
 
 | Table | Kind | Row bytes | Row / ordering |
 |---|---|---|---|
@@ -6934,31 +6934,31 @@ Every `hydrology/*.bin` begins with the 32-byte header `ARDAHYD4`, kind u32, rec
 
 ### society/ directory
 
-Written by `arda settle` except the last two rows, which `arda society build` adds. JSON files are pretty-printed serde output of the types named (`crates/arda-settle/src/lib.rs:68`, `crates/arda-people/src/files.rs:74`).
+Written by `tektomancer settle` except the last two rows, which `tektomancer society build` adds. JSON files are pretty-printed serde output of the types named (`crates/tektomancer-settle/src/lib.rs:68`, `crates/tektomancer-people/src/files.rs:74`).
 
 | File | Content | Codec |
 |---|---|---|
-| settlements.json | `SettlementsFile` { format_version, seed (decimal string), width_cells, height_cells, `Settlement[]`, optional `Stamp` } | `crates/arda-settle/src/output.rs:27` |
-| roads.json | `RoadsFile` { format_version, `Road[]`, `Crossing[]`, `Pass[]` } | `crates/arda-settle/src/output.rs:48` |
-| realms.json | `RealmsFile` { format_version, `Realm[]` } | `crates/arda-settle/src/output.rs:61` |
-| gazetteer.json | `GazetteerFile` { format_version, `GazetteerFeature[]` } | `crates/arda-settle/src/gazetteer/mod.rs:171` |
-| names.json | `NamesFile` { format_version, `NamedRiver[]`, `NamedPeak[]`, `NamedRegion[]` } | `crates/arda-settle/src/output.rs:119` |
-| stats.json | `Stats` with nested `RealmStats` | `crates/arda-settle/src/stats.rs:52` |
-| landuse.bin | `ARDALND\0`, version u32 = 1, width u32, height u32, then zstd level 9 of u8 code per cell followed by u32 LE owner per cell | `crates/arda-settle/src/output.rs:16`, `crates/arda-settle/src/output.rs:248` |
-| realms.bin | `ARDARLM\0`, same 20-byte header, zstd of u16 LE realm id per cell (0 on water) | `crates/arda-settle/src/output.rs:18`, `crates/arda-settle/src/output.rs:297` |
-| roads.bin | `ARDARDS\0`, same header, zstd of u8 road code per cell | `crates/arda-settle/src/output.rs:20`, `crates/arda-settle/src/output.rs:343` |
-| society.json | `Society` | `crates/arda-people/src/build.rs:48` |
-| notables.json | Format 2: a header line `NotablesFile` { format_version 2, seed string, `settle_stamp`, `NotableIndex[]` }, then one compact `StoredNotable` per line; the whole file parses as one `NotablesFile`. Format 1 (pretty, no index) is read whole. | `crates/arda-people/src/notables.rs:49`, `crates/arda-people/src/notables.rs:70`, `crates/arda-people/src/build.rs:115` |
+| settlements.json | `SettlementsFile` { format_version, seed (decimal string), width_cells, height_cells, `Settlement[]`, optional `Stamp` } | `crates/tektomancer-settle/src/output.rs:27` |
+| roads.json | `RoadsFile` { format_version, `Road[]`, `Crossing[]`, `Pass[]` } | `crates/tektomancer-settle/src/output.rs:48` |
+| realms.json | `RealmsFile` { format_version, `Realm[]` } | `crates/tektomancer-settle/src/output.rs:61` |
+| gazetteer.json | `GazetteerFile` { format_version, `GazetteerFeature[]` } | `crates/tektomancer-settle/src/gazetteer/mod.rs:171` |
+| names.json | `NamesFile` { format_version, `NamedRiver[]`, `NamedPeak[]`, `NamedRegion[]` } | `crates/tektomancer-settle/src/output.rs:119` |
+| stats.json | `Stats` with nested `RealmStats` | `crates/tektomancer-settle/src/stats.rs:52` |
+| landuse.bin | `ARDALND\0`, version u32 = 1, width u32, height u32, then zstd level 9 of u8 code per cell followed by u32 LE owner per cell | `crates/tektomancer-settle/src/output.rs:16`, `crates/tektomancer-settle/src/output.rs:248` |
+| realms.bin | `ARDARLM\0`, same 20-byte header, zstd of u16 LE realm id per cell (0 on water) | `crates/tektomancer-settle/src/output.rs:18`, `crates/tektomancer-settle/src/output.rs:297` |
+| roads.bin | `ARDARDS\0`, same header, zstd of u8 road code per cell | `crates/tektomancer-settle/src/output.rs:20`, `crates/tektomancer-settle/src/output.rs:343` |
+| society.json | `Society` | `crates/tektomancer-people/src/build.rs:48` |
+| notables.json | Format 2: a header line `NotablesFile` { format_version 2, seed string, `settle_stamp`, `NotableIndex[]` }, then one compact `StoredNotable` per line; the whole file parses as one `NotablesFile`. Format 1 (pretty, no index) is read whole. | `crates/tektomancer-people/src/notables.rs:49`, `crates/tektomancer-people/src/notables.rs:70`, `crates/tektomancer-people/src/build.rs:115` |
 
 ### Other files
 
 | File | Content | Site |
 |---|---|---|
-| library `catalog.json` | `Catalog` beside the asset images | `crates/arda-tactical/src/library.rs:14` |
-| `import.toml` / `report.json` | art-import `Manifest` in; `Report` out | `crates/arda-art-import/src/manifest.rs:37`, `crates/arda-art-import/src/output.rs:270` |
-| `layout.json` / `meta.json` | `arda-refine` CLI: `TacticalLayout` and `MapMeta` | `crates/arda-refine/src/bin/arda-refine.rs:122`, `crates/arda-refine/src/bin/arda-refine.rs:130` |
-| `out/dungeon/layout.json` | dungeon `TacticalLayout` from `arda dungeon` | `crates/arda-cli/src/dungeon.rs:31` |
-| compiled-in tables | `crates/arda-npc/data/{srd,content}/*.json`, `crates/arda-society/data/*.json` via `include_str!` | `crates/arda-npc/src/data/mod.rs:45`, `crates/arda-society/src/tables.rs:349` |
-| `ARDACOLS` v2 (HTTP only) | 48-byte header (magic, layout version, contract version, ax, ay, gx0, gy0, width, height, column count, data offset), column table, 4-byte aligned column data | `crates/arda-server/src/columnar.rs:16`, `crates/arda-server/src/columnar.rs:248` |
+| library `catalog.json` | `Catalog` beside the asset images | `crates/tektomancer-tactical/src/library.rs:14` |
+| `import.toml` / `report.json` | art-import `Manifest` in; `Report` out | `crates/tektomancer-art-import/src/manifest.rs:37`, `crates/tektomancer-art-import/src/output.rs:270` |
+| `layout.json` / `meta.json` | `tektomancer-refine` CLI: `TacticalLayout` and `MapMeta` | `crates/tektomancer-refine/src/bin/tektomancer-refine.rs:122`, `crates/tektomancer-refine/src/bin/tektomancer-refine.rs:130` |
+| `out/dungeon/layout.json` | dungeon `TacticalLayout` from `tektomancer dungeon` | `crates/tektomancer-cli/src/dungeon.rs:31` |
+| compiled-in tables | `crates/tektomancer-npc/data/{srd,content}/*.json`, `crates/tektomancer-society/data/*.json` via `include_str!` | `crates/tektomancer-npc/src/data/mod.rs:45`, `crates/tektomancer-society/src/tables.rs:349` |
+| `ARDACOLS` v2 (HTTP only) | 48-byte header (magic, layout version, contract version, ax, ay, gx0, gy0, width, height, column count, data offset), column table, 4-byte aligned column data | `crates/tektomancer-server/src/columnar.rs:16`, `crates/tektomancer-server/src/columnar.rs:248` |
 
-Server caches (tactical blocks, JSON bodies, image pyramids, town plans) are in-memory (`crates/arda-blocks/src/pipeline.rs:76`, `crates/arda-people/src/people.rs:141`); the only server file writes outside tests are overview renders in a per-request scratch directory under the system temp directory, removed on drop (`crates/arda-server/src/overview.rs:301`, `crates/arda-server/src/overview.rs:338`).
+Server caches (tactical blocks, JSON bodies, image pyramids, town plans) are in-memory (`crates/tektomancer-blocks/src/pipeline.rs:76`, `crates/tektomancer-people/src/people.rs:143`); the only server file writes outside tests are overview renders in a per-request scratch directory under the system temp directory, removed on drop (`crates/tektomancer-server/src/overview.rs:302`, `crates/tektomancer-server/src/overview.rs:339`).

@@ -17,7 +17,7 @@ Extraction mode: the incumbent direction of `apps/viewer` as found in code. No d
 
 ## Design read
 
-`apps/viewer` is a developer viewer for the `arda-server` v1 HTTP API, described by its own README as "a demo, a verification tool, and a reference" for game clients (`apps/viewer/README.md:3-5`). It is a single-page React app with five hash-routed views behind one top bar (`apps/viewer/src/App.tsx:12`, `:48-79`). Every view renders server data (map tiles, layouts, cell samples) and exposes the HTTP mechanics behind it: endpoint paths in copy, cache headers, status codes.
+`apps/viewer` is a developer viewer for the `tektomancer-server` v1 HTTP API, described by its own README as "a demo, a verification tool, and a reference" for game clients (`apps/viewer/README.md:3-5`). It is a single-page React app with five hash-routed views behind one top bar (`apps/viewer/src/App.tsx:12`, `:48-79`). Every view renders server data (map tiles, layouts, cell samples) and exposes the HTTP mechanics behind it: endpoint paths in copy, cache headers, status codes.
 
 ## Mode map
 

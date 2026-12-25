@@ -6,7 +6,7 @@ absorbed_from: features/03-climate-driven-refinement@2026-08-27
 capstone_version: 6.4
 ---
 
-# 01 — `arda generate` (CLI): the batch
+# 01 — `tektomancer generate` (CLI): the batch
 
 > Retained design and dated implementation history. Current implementation: `../01-architecture.md`, `../04-data-flow.md`.
 
@@ -17,8 +17,8 @@ Command and flag names are design assumptions; the intended semantics are confir
 ## Layout
 
 ```text
-$ arda generate --seed 42 --out./worlds/w42
-arda 0.1.0 — deterministic worldgen (seed 42, size 500x1000km, 190 areas)
+$ tektomancer generate --seed 42 --out./worlds/w42
+tektomancer 0.1.0 — deterministic worldgen (seed 42, size 500x1000km, 190 areas)
 
 [1/3] continent   ██████████████████████  done   18m
       relief · climate · regions · inter-area rivers · settlement density
@@ -39,7 +39,7 @@ Element tree: command → progress section (one row per tier, three tiers) → s
 
 | Element | Exact form | Does | Status / notes |
 | --- | --- | --- | --- |
-| `generate` subcommand | `arda generate` | Runs the whole batch: continent → all areas → all block tile-IDs | (name assumed) |
+| `generate` subcommand | `tektomancer generate` | Runs the whole batch: continent → all areas → all block tile-IDs | (name assumed) |
 | `--seed <u64>` | required-or-random; printed either way | Sole source of nondeterminism; same seed + config = identical world | Confirmed design |
 | `--size <WxH>` | default `500x1000` (km) | Continent extent; flat map, ocean at edges | (flag name assumed) |
 | `--out <dir>` | required | World directory to create (the docker volume target) | Confirmed design |

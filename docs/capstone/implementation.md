@@ -4,7 +4,7 @@ generated_at_commit: 342d03e55120
 capstone_version: 6.4
 ---
 
-# Implementation plan — arda
+# Implementation plan — tektomancer
 
 Backend only (no frontend — design skipped, no UI). Every step follows
 `standards.md` and code-craft (TDD, YAGNI); citations name the doc
@@ -36,13 +36,13 @@ exact inventory of current modules. Current structure is in
 ## Workspace layout — retained original plan
 
 ```text
-arda/
+tektomancer/
 ├── Cargo.toml                  # [workspace] members = crates/*
-├── Dockerfile                  # multi-arch, entrypoint arda (07-operations)
+├── Dockerfile                  # multi-arch, entrypoint tektomancer (07-operations)
 ├──.github/workflows/{ci,release}.yml
 ├── deny.toml                   # cargo-deny (standards.md § Tooling)
 ├── crates/
-│   ├── arda-core/src/
+│   ├── tektomancer-core/src/
 │   │   ├── lib.rs
 │   │   ├── coords.rs           # AreaCoord, CellCoord, SquareCoord newtypes (standards.md § Typing)
 │   │   ├── fixed.rs            # Q-format i32/i64 newtypes: HeightMm, Discharge, …
@@ -56,7 +56,7 @@ arda/
 │   │       ├── manifest.rs     # world.json, format_version gate (logic/05)
 │   │       ├── cells.rs        # cells.bin fixed little-endian layout
 │   │       ├── objects.rs      # objects.bin
-│   ├── arda-gen/src/
+│   ├── tektomancer-gen/src/
 │   │   ├── lib.rs              # World::generate orchestrator + rayon fan-out
 │   │   ├── continent/
 │   │   │   ├── plates.rs       # Voronoi seeding, drift, boundary typing (logic/01)
@@ -80,20 +80,20 @@ arda/
 │   │       ├── constraints.rs  # cell+8-neighbors → WFC constraints (logic/03)
 │   │       ├── edges.rs        # shared-edge entry/exit points from coarse+seed (artifact)
 │   │       └── wfc.rs          # most-constrained fill, ≤8 retries, relaxed fallback
-│   ├── arda-render/src/
+│   ├── tektomancer-render/src/
 │   │   ├── lib.rs
 │   │   ├── symbolic.rs         # built-in block style (logic/04)
 │   │   ├── tileset.rs          # tileset-manifest renderer (deferred until custom-art user — deferred; stub error)
 │   │   ├── carto.rs            # area/continent cartographic maps
 │   │   └── json.rs             # versioned export schema
-│   ├── arda/src/lib.rs         # facade: World::{generate,load}, Area, Cell, Block views (mockup/04)
-│   └── arda-cli/src/main.rs    # clap: generate | export (mockup/01, 03)
+│   ├── tektomancer/src/lib.rs         # facade: World::{generate,load}, Area, Cell, Block views (mockup/04)
+│   └── tektomancer-cli/src/main.rs    # clap: generate | export (mockup/01, 03)
 └── tests/                      # workspace golden-world hashes (06-testing)
 ```
 
 ## Load-bearing seams (sketches)
 
-**Subseeding** (`arda-core/src/rng.rs`) — the determinism spine
+**Subseeding** (`tektomancer-core/src/rng.rs`) — the determinism spine
 ; every random draw everywhere goes through this:
 
 ```rust
@@ -105,7 +105,7 @@ pub fn rng(world_seed: u64, k: SeedKey) -> ChaCha8Rng {
 ```
 
 **Correction (built).** This makes `blake3` a *runtime* dependency of
-`arda-core`, not the dev/tooling-only crate `05-dependencies.md`
+`tektomancer-core`, not the dev/tooling-only crate `05-dependencies.md`
 originally listed; that chapter now says so. The derivation is prefixed
 with a domain separator (`arda-subseed-v1`) and hashes every field
 little-endian in a fixed order, so it is endianness-independent. A
@@ -113,7 +113,7 @@ reference-vector test pins the byte layout — changing it changes every
 world ever generated, so it may only move with a `format_version`
 major.
 
-**Stage purity** (`arda-gen`) — the causal rule (logic/02) as
+**Stage purity** (`tektomancer-gen`) — the causal rule (logic/02) as
 signatures; each stage takes only prior outputs by value/ref:
 
 ```rust
@@ -138,7 +138,7 @@ equal. With absolute coordinates the whole relief field is edge-safe by
 construction, so pinning stops being a repair step and becomes the
 definition.
 
-**Continent validation reroll** (`arda-gen/src/orchestrator.rs`,
+**Continent validation reroll** (`tektomancer-gen/src/orchestrator.rs`,
 logic/01) — **missing from this plan until it was built**. The
 continent stage is not "generate once": a continent failing the step-9
 gate is regenerated from a derived subseed, up to 5 attempts, then a
@@ -159,11 +159,11 @@ This is not hypothetical: at the micro size, seed 42 passes at attempt
 0 but seed 43 produces 197‰ land and needs the ladder. A plan without
 it hard-errors on ordinary seeds.
 
-**Formats** (`arda-core/formats/cells.rs`): fixed-layout row = one
+**Formats** (`tektomancer-core/formats/cells.rs`): fixed-layout row = one
 `#[repr(C)]`-documented struct serialized field-by-field little-endian
 (no `unsafe` transmute — standards.md § Typing); round-trip property tests.
 
-**Facade** (`crates/arda/src/lib.rs`): thin re-exports; `World::load`
+**Facade** (`crates/tektomancer/src/lib.rs`): thin re-exports; `World::load`
 eager manifest, `OnceLock`-cached lazy areas, lazy block decompression
 (logic/05).
 
@@ -175,8 +175,8 @@ then its verification. Conventional commit per step.
 | # | Step | Verification | State |
 | --- | --- | --- | --- |
 | 0 | Workspace scaffold: five crates, lints (`deny(unsafe_code)`, missing_docs), CI (3-OS test+clippy+fmt+deny), Dockerfile stub | `cargo test --workspace` green in CI on 3 OSes | done |
-| 1 | `arda-core`: coords, fixed-point, rng, error enums, config | unit tests incl. rng reference vectors (same key → same stream) | done |
-| 2 | `arda-core::formats`: manifest + cells + objects + blocks codecs | round-trip property tests; version-skew refusal test | done |
+| 1 | `tektomancer-core`: coords, fixed-point, rng, error enums, config | unit tests incl. rng reference vectors (same key → same stream) | done |
+| 2 | `tektomancer-core::formats`: manifest + cells + objects + blocks codecs | round-trip property tests; version-skew refusal test | done |
 | 3 | **Walking skeleton**: micro-continent config (8 tiles) through minimal-but-real stages — kinematic-lite tectonics pass, relief+water only area, ~24-tile WFC subset, symbolic PNG + JSON export, load round-trip | skeleton runs end to end; blake3 stage hashes identical on 3 OSes in CI — **`status: formalized` lands here** | done |
 | 4 | Spike S1 then continent full: plates → coupled tectonics/erosion → coast → climate → hydrology → people → naming → validate+reroll → bundles (logic/01 steps 1–10) | S1 eyeball + Horton on fixtures; unit tests per rule; continent stage ≤30 min release-mode | partial: physical terrain, climate, drainage/rivers, validation/rerolls, bundles and overview persistence implemented; people/naming and remaining full-fidelity acceptance open |
 | 5 | Area full: seven stages at artifact fidelity, pinned edges, cross-tile agreement | per-rule unit tests from logic/02; two adjacent fixture tiles agree on shared edge byte-for-byte | partial: shared terrain evolution replaces internal edge pinning; annual water, climate fields, basic cover and cross-area water records implemented; full vegetation/soil moisture, settlement, land use and roads open |
@@ -185,11 +185,11 @@ then its verification. Conventional commit per step.
 | 8 | Tile attributes + POI layer: vocabulary attribute table, sparse per-block POIs | legend JSON carries attrs; POI determinism test | pending |
 | 9 | Export full: carto renders, block symbolic render, versioned JSON incl. realms/buildings/npcs/poi | byte-identical re-export test; refusal cases (logic/04); export benches ≤60 s area / ≤5 s block | partial: Classic/Atlas cartographic/overview PNGs through 32K, smooth display interpolation over saved 100 m terrain, symbolic blocks and versioned terrain/water/block JSON implemented; society/POI export waits on its producers; original full-scope performance acceptance remains distinct |
 | 10 | Facade + CLI + docker + release workflow | `mockup/01`/`03` transcripts reproduced; `World::load` ≤100 ms bench; image runs `generate` via volume | partial: facade, lazy loading, generate/preview/export CLI, Docker and CI implemented; dedicated release workflow and remaining full-scope acceptance pending |
-| 11 | `arda serve` (`mockup/06`): tiny_http sync server, read-only endpoints reusing export renderers; docker EXPOSE | endpoint tests against a fixture world; ETag byte-identity; refuses partial worlds | pending |
+| 11 | `tektomancer serve` (`mockup/06`): tiny_http sync server, read-only endpoints reusing export renderers; docker EXPOSE | endpoint tests against a fixture world; ETag byte-identity; refuses partial worlds | pending |
 | 12 | Statistical validation suite as CI gate (Horton/Hack/rank-size/sinuosity/farmland) + full-batch measurement | gates green on fixture continents; default-continent batch time recorded vs ≤12 h target | partial: terrain/water/boundary/resource/determinism tests and batch measurements exist; full combined calibration suite pending; latest CI is not fully green |
 
-New crate paths for the additions: `arda-gen/src/society/{realms,buildings,npcs}.rs`,
-`arda-core/src/tiles.rs` gains the attribute table, `arda-cli` gains
+New crate paths for the additions: `tektomancer-gen/src/society/{realms,buildings,npcs}.rs`,
+`tektomancer-core/src/tiles.rs` gains the attribute table, `tektomancer-cli` gains
 `serve.rs` (tiny_http, MIT — synchronous by design; now recorded in
 `05-dependencies.md`).
 
@@ -223,13 +223,13 @@ Constraints discovered by construction, binding on the steps named:
 ## Current disposition of the original skeleton ceilings
 
 - **Retired in 1.0:** the sampled block archive (`blocks/`) is no longer written (OI-43).
-- **Resolved:** `World::load` reads the manifest and uses lazy requested-area/archive caches; owned area reads support exports. The planned `OnceLock` layer exists. `crates/arda/src/world.rs:93`, `crates/arda/src/world.rs:192`.
-- **Resolved:** `continent/overview.bin` contains real relief, climate and drainage records; continent river objects are stored too. `crates/arda-gen/src/orchestrator.rs:308`.
-- **Still present:** block access decompresses/caches the area's complete archive. Per-block frames and an offset index remain future work. `crates/arda/src/world.rs:265`.
-- **Resolved:** final discharge comes from shared annual water processing, with rainfall/runoff/evaporation support, not only upstream cell count. `crates/arda-gen/src/orchestrator/shared_solve.rs:331`, `crates/arda-gen/src/area/shared_compose.rs:196`.
-- **Resource handling advanced:** admission and stage budgets are implemented; describing memory control as only an areas-in-flight cap is obsolete. `crates/arda-gen/src/orchestrator/final_writes.rs:122`.
+- **Resolved:** `World::load` reads the manifest and uses lazy requested-area/archive caches; owned area reads support exports. The planned `OnceLock` layer exists. `crates/tektomancer/src/world.rs:93`, `crates/tektomancer/src/world.rs:192`.
+- **Resolved:** `continent/overview.bin` contains real relief, climate and drainage records; continent river objects are stored too. `crates/tektomancer-gen/src/orchestrator.rs:310`.
+- **Still present:** block access decompresses/caches the area's complete archive. Per-block frames and an offset index remain future work. `crates/tektomancer/src/world.rs:265`.
+- **Resolved:** final discharge comes from shared annual water processing, with rainfall/runoff/evaporation support, not only upstream cell count. `crates/tektomancer-gen/src/orchestrator/shared_solve.rs:331`, `crates/tektomancer-gen/src/area/shared_compose.rs:196`.
+- **Resource handling advanced:** admission and stage budgets are implemented; describing memory control as only an areas-in-flight cap is obsolete. `crates/tektomancer-gen/src/orchestrator/final_writes.rs:122`.
 
 Detailed custom-art rendering, a region-file front door and a mutable runtime
 game API remain outside the implemented surface. The existing read/query Rust
-API is implemented; it is not an absent feature. See `crates/arda/src/lib.rs`
+API is implemented; it is not an absent feature. See `crates/tektomancer/src/lib.rs`
 and [export behavior](mockup/03-export.md).

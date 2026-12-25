@@ -4,7 +4,7 @@ generated_at_commit: 987aeca04c77
 capstone_version: 6.4
 ---
 
-# Standards — Arda
+# Standards — Tektomancer
 
 > User-stated requirements, retained separately from observed code. Unspecified domains have not been decided by this refresh.
 
@@ -31,7 +31,7 @@ capstone_version: 6.4
 
 ## Error handling
 
-- Per-crate error enums, thiserror-style derives; no `anyhow` in library crates — `arda-cli` only.
+- Per-crate error enums, thiserror-style derives; no `anyhow` in library crates — `tektomancer-cli` only.
 - Panics are bugs; invariant-backed indexing may panic with a message naming the invariant.
 - Never swallow an error: propagate, or log at the CLI boundary. No logging framework inside library crates.
 

@@ -1,35 +1,35 @@
-# Arda — reference index
+# Tektomancer — reference index
 
-Deterministic offline tabletop world generator in a Rust 2021 Cargo workspace (23 crates): continent → 100 m world cells → settlements, roads, realms, society and NPCs → on-demand 64 × 64 five-foot tactical maps, dungeons and mid-zoom relief, served read-only over HTTP by `arda-server` (axum) and browsed with a React/Vite/Leaflet viewer. Tactical art comes from an AI art pipeline (`tools/art-gen`) imported into a validated asset library. Apache-2.0; first consumer is the DiceMaster VTT.
+Deterministic offline tabletop world generator in a Rust 2021 Cargo workspace (23 crates): continent → 100 m world cells → settlements, roads, realms, society and NPCs → on-demand 64 × 64 five-foot tactical maps, dungeons and mid-zoom relief, served read-only over HTTP by `tektomancer-server` (axum) and browsed with a React/Vite/Leaflet viewer. Tactical art comes from an AI art pipeline (`tools/art-gen`) imported into a validated asset library. Apache-2.0; first consumer is the DiceMaster VTT.
 
 ## Module map
 
 | Module | Purpose | Entry points |
 |---|---|---|
-| arda-core | Shared types, keyed PRNG, the only world byte codec | `crates/arda-core/src/lib.rs:1` |
-| arda-ids | Shared ids, canonical enums, stable hash for product layers | `crates/arda-ids/src/lib.rs:1` |
-| arda-names | Deterministic phonotactic naming languages | `crates/arda-names/src/lib.rs:46` |
-| arda-society | Realm politics, economy, factions, history, campaign hooks | `crates/arda-society/src/lib.rs:133` |
-| arda-tactical | Asset catalogue, validator, placeholders, `TacticalLayout`, compositor | `crates/arda-tactical/src/lib.rs:22` |
-| arda-wfc | Generic deterministic wave-function collapse | `crates/arda-wfc/src/lib.rs:21` |
-| arda-gen | Continent, area, formation and hydrology generation | `crates/arda-gen/src/lib.rs:27` |
-| arda-render | PNG/JSON export of stored worlds | `crates/arda-render/src/lib.rs:1` |
-| arda-npc | NPC populations with jobs, personalities, ranks, SRD 5.1 sheets | `crates/arda-npc/src/lib.rs:214` |
-| arda-scene | SRD movement/sight/cover/light scene from a `TacticalLayout` | `crates/arda-scene/src/lib.rs:47` |
-| arda | Public world facade: generate, `World` load/query, exports | `crates/arda/src/lib.rs:44`, `crates/arda/src/world.rs:34` |
-| arda-art-import | Raw AI images to a valid tactical asset library | `crates/arda-art-import/src/lib.rs:96` |
-| arda-dungeon | Dungeon and cave battle maps; site levels, links and traps | `crates/arda-dungeon/src/lib.rs:225` |
-| arda-fields | 5-ft land use around settlements | `crates/arda-fields/src/lib.rs:43` |
-| arda-ways | 5-ft roads, verges, bridges, fords, ferries, toll houses | `crates/arda-ways/src/lib.rs:103` |
-| arda-town | Town street/plot plans and 5-ft building blocks; `arda-town` binary | `crates/arda-town/src/plan/mod.rs:60`, `crates/arda-town/src/main.rs:255` |
-| arda-refine | 100 m world cell → 64 × 64 five-foot squares; `arda-refine` binary | `crates/arda-refine/src/block.rs:200`, `crates/arda-refine/src/bin/arda-refine.rs:75` |
-| arda-settle | Settlements, roads, realms, names into `<world>/society/`; `arda-settle` binary | `crates/arda-settle/src/lib.rs:160`, `crates/arda-settle/src/main.rs:42` |
-| arda-people | Town plans on world terrain, `society.json`, `notables.json` | `crates/arda-people/src/build.rs:46` |
-| arda-blocks | World-derived tactical blocks: refine plus ways/fields/town overlays | `crates/arda-blocks/src/pipeline.rs:163` |
-| arda-midzoom | On-demand ~10 m relief refinement and tiles; `arda-midzoom` binary | `crates/arda-midzoom/src/lib.rs:59`, `crates/arda-midzoom/src/bin/arda-midzoom.rs:41` |
-| arda-cli | The `arda` binary: generate, preview, export, settle, society, tactical, dungeon | `crates/arda-cli/src/main.rs:384` |
-| arda-server | Versioned world-query contract and HTTP service under `/v1` | `crates/arda-server/src/main.rs:94`, `crates/arda-server/src/routes.rs:26` |
-| apps/viewer | React/Vite/Leaflet developer viewer for the arda-server API | `apps/viewer/src/main.tsx:9`, `apps/viewer/src/App.tsx:22` |
+| tektomancer-core | Shared types, keyed PRNG, the only world byte codec | `crates/tektomancer-core/src/lib.rs:1` |
+| tektomancer-ids | Shared ids, canonical enums, stable hash for product layers | `crates/tektomancer-ids/src/lib.rs:1` |
+| tektomancer-names | Deterministic phonotactic naming languages | `crates/tektomancer-names/src/lib.rs:46` |
+| tektomancer-society | Realm politics, economy, factions, history, campaign hooks | `crates/tektomancer-society/src/lib.rs:133` |
+| tektomancer-tactical | Asset catalogue, validator, placeholders, `TacticalLayout`, compositor | `crates/tektomancer-tactical/src/lib.rs:22` |
+| tektomancer-wfc | Generic deterministic wave-function collapse | `crates/tektomancer-wfc/src/lib.rs:21` |
+| tektomancer-gen | Continent, area, formation and hydrology generation | `crates/tektomancer-gen/src/lib.rs:27` |
+| tektomancer-render | PNG/JSON export of stored worlds | `crates/tektomancer-render/src/lib.rs:1` |
+| tektomancer-npc | NPC populations with jobs, personalities, ranks, SRD 5.1 sheets | `crates/tektomancer-npc/src/lib.rs:214` |
+| tektomancer-scene | SRD movement/sight/cover/light scene from a `TacticalLayout` | `crates/tektomancer-scene/src/lib.rs:47` |
+| tektomancer | Public world facade: generate, `World` load/query, exports | `crates/tektomancer/src/lib.rs:44`, `crates/tektomancer/src/world.rs:34` |
+| tektomancer-art-import | Raw AI images to a valid tactical asset library | `crates/tektomancer-art-import/src/lib.rs:96` |
+| tektomancer-dungeon | Dungeon and cave battle maps; site levels, links and traps | `crates/tektomancer-dungeon/src/lib.rs:225` |
+| tektomancer-fields | 5-ft land use around settlements | `crates/tektomancer-fields/src/lib.rs:42` |
+| tektomancer-ways | 5-ft roads, verges, bridges, fords, ferries, toll houses | `crates/tektomancer-ways/src/lib.rs:103` |
+| tektomancer-town | Town street/plot plans and 5-ft building blocks; `tektomancer-town` binary | `crates/tektomancer-town/src/plan/mod.rs:60`, `crates/tektomancer-town/src/main.rs:260` |
+| tektomancer-refine | 100 m world cell → 64 × 64 five-foot squares; `tektomancer-refine` binary | `crates/tektomancer-refine/src/block.rs:200`, `crates/tektomancer-refine/src/bin/tektomancer-refine.rs:75` |
+| tektomancer-settle | Settlements, roads, realms, names into `<world>/society/`; `tektomancer-settle` binary | `crates/tektomancer-settle/src/lib.rs:160`, `crates/tektomancer-settle/src/main.rs:42` |
+| tektomancer-people | Town plans on world terrain, `society.json`, `notables.json` | `crates/tektomancer-people/src/build.rs:46` |
+| tektomancer-blocks | World-derived tactical blocks: refine plus ways/fields/town overlays | `crates/tektomancer-blocks/src/pipeline.rs:163` |
+| tektomancer-midzoom | On-demand ~10 m relief refinement and tiles; `tektomancer-midzoom` binary | `crates/tektomancer-midzoom/src/lib.rs:59`, `crates/tektomancer-midzoom/src/bin/tektomancer-midzoom.rs:41` |
+| tektomancer-cli | The `tektomancer` binary: generate, preview, export, settle, society, tactical, dungeon | `crates/tektomancer-cli/src/main.rs:386` |
+| tektomancer-server | Versioned world-query contract and HTTP service under `/v1` | `crates/tektomancer-server/src/main.rs:94`, `crates/tektomancer-server/src/routes.rs:26` |
+| apps/viewer | React/Vite/Leaflet developer viewer for the tektomancer-server API | `apps/viewer/src/main.tsx:9`, `apps/viewer/src/App.tsx:22` |
 | tools/art-gen | Node driver generating tactical art through Slopify, writing `import.toml` | `tools/art-gen/submit.mjs:61`, `tools/art-gen/build-prompts.mjs:1` |
 
 ## Topics
@@ -73,7 +73,7 @@ Deterministic offline tabletop world generator in a Rust 2021 Cargo workspace (2
 
 | File | What it is |
 |---|---|
-| `contract-dicemaster.md` (local only) | Arda ↔ DiceMaster contract; ignored by Git. |
+| `contract-dicemaster.md` (local only) | Tektomancer ↔ DiceMaster contract; ignored by Git. |
 | [open-items.md](open-items.md) | Open work only: current state, remaining scope, work queue and items OI-32 … OI-64. |
 | [versioning.md](versioning.md) | `/v1` versioning and compatibility policy: route stability review, version families, enums, deprecation, output stability, freeze guard. |
 | [standards.md](standards.md) | Normative coding rules. |

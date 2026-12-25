@@ -17,14 +17,14 @@ commands as 01/03; the volume is the interface. Registry GHCR assumed
 ## Layout
 
 ```text
-$ docker run -v $PWD/worlds:/worlds ghcr.io/<owner>/arda \
+$ docker run -v $PWD/worlds:/worlds ghcr.io/<owner>/tektomancer \
     generate --seed 42 --out /worlds/w42
 ... identical output to 01...
 
 $ ls worlds/w42          # inspect/copy from the host — the volume-inspection scenario
 world.json  continent/  areas/  blocks/
 
-$ docker run -v $PWD/worlds:/worlds -v $PWD/maps:/maps ghcr.io/<owner>/arda \
+$ docker run -v $PWD/worlds:/worlds -v $PWD/maps:/maps ghcr.io/<owner>/tektomancer \
     export --world /worlds/w42 --area 03_11 --out /maps
 ```
 
@@ -35,9 +35,9 @@ Element tree: image → entrypoint (the CLI) → mounted volume(s) holding
 
 | Element | Does | Status / notes |
 | --- | --- | --- |
-| Image `ghcr.io/<owner>/arda` | Ships the CLI; no daemon, no ports — runs to completion and exits | (registry assumed) |
+| Image `ghcr.io/<owner>/tektomancer` | Ships the CLI; no daemon, no ports — runs to completion and exits | (registry assumed) |
 | `/worlds` volume | Host-visible world directories (02); the "look at or import or copy" surface | Confirmed design |
-| Entrypoint = `arda` | Any 01/03 subcommand passes through verbatim | (assumed) |
+| Entrypoint = `tektomancer` | Any 01/03 subcommand passes through verbatim | (assumed) |
 
 ## States
 

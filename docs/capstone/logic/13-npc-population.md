@@ -1,13 +1,13 @@
 ---
 generated_date: 2026-09-30
 scenario: npc-population
-status: normative design; implemented on feat/npc-population (crate arda-npc); inputs come from 08 and 10 through adapters
+status: normative design; implemented on feat/npc-population (crate tektomancer-npc); inputs come from 08 and 10 through adapters
 goals: 51, 52, 53, 54, 55, 56, 57, 69
 ---
 
 # 13 — NPC population: jobs, personality, SRD sheets and regeneration
 
-> Normative design for the inhabitants of every settlement. It refines [06 — Society generation](06-society-generation.md) steps 5–6 (notables stored, commoners on demand) and adds job titles and personalities. `arda-npc` is a pure library driven by a `SettlementProfile` (from [08](08-settlements-roads-realms.md)) and a list of `BuildingSpec`s (from [10](10-town-layout.md) §town-building-spec). NPCs are placed on tactical maps as tokens by [12](12-scene-data.md) §scene-tokens and served by [16](16-service-api.md). Names come from [15 — Naming](15-naming.md) once `arda-names` merges. SRD 5.1 content only, CC-BY-4.0, attributed in the root `NOTICE` and `crates/arda-npc/data/srd/SOURCE.md`.
+> Normative design for the inhabitants of every settlement. It refines [06 — Society generation](06-society-generation.md) steps 5–6 (notables stored, commoners on demand) and adds job titles and personalities. `tektomancer-npc` is a pure library driven by a `SettlementProfile` (from [08](08-settlements-roads-realms.md)) and a list of `BuildingSpec`s (from [10](10-town-layout.md) §town-building-spec). NPCs are placed on tactical maps as tokens by [12](12-scene-data.md) §scene-tokens and served by [16](16-service-api.md). Names come from [15 — Naming](15-naming.md) once `tektomancer-names` merges. SRD 5.1 content only, CC-BY-4.0, attributed in the root `NOTICE` and `crates/tektomancer-npc/data/srd/SOURCE.md`.
 
 Code cites rules as `// logic/13 §<rule>`.
 
@@ -40,7 +40,7 @@ Every random draw comes from a stream keyed by BLAKE3 of `"arda-npc/v1"`, world 
 
 ### §npc-storage
 
-Only notables are stored (as full `Npc` records inside `Population`); every other inhabitant is derivable (goal 56). The service stores nothing: it recomputes the skeleton from the town plan and keeps the skeletons of the most recently used settlements (`Generator::into_owned` gives a generator that owns its inputs; `arda_people::World::generator` keeps 16), so a commoner lookup does not rebuild its settlement (review 3.3-10). Stored size is O(notables) = O(settlements) because notable counts are bounded per tier (§npc-notables); `notables.json` is written one settlement a line behind an index and read lazily (logic/21 §build-write), and each settlement's notables carry the fingerprint of the plan buildings they were generated in, checked when the service draws the plan again (logic/21 §build-read-path).
+Only notables are stored (as full `Npc` records inside `Population`); every other inhabitant is derivable (goal 56). The service stores nothing: it recomputes the skeleton from the town plan and keeps the skeletons of the most recently used settlements (`Generator::into_owned` gives a generator that owns its inputs; `tektomancer_people::World::generator` keeps 16), so a commoner lookup does not rebuild its settlement (review 3.3-10). Stored size is O(notables) = O(settlements) because notable counts are bounded per tier (§npc-notables); `notables.json` is written one settlement a line behind an index and read lazily (logic/21 §build-write), and each settlement's notables carry the fingerprint of the plan buildings they were generated in, checked when the service draws the plan again (logic/21 §build-read-path).
 
 ### §npc-households
 
@@ -55,7 +55,7 @@ Jobs attach to buildings in this order (goal 52):
 3. The society layer's offices bind (14 §soc-offices; holder = the master or a worker of the office's building, else a mature resident or household head), then the tier appoints its officials: village `reeve`; town `mayor`, `magistrate`, `tax_collector`; city `lord_mayor`, two `magistrate`s, two `tax_collector`s; a capital adds a `herald` (`tiers.json`). An official is skipped when a held office covers it (a `reeve` office stands in for the reeve, an `elder` office for a headman or elder; `occupations.json` `offices[].covers`) or when the tier's civic cap is reached (hamlet 1, village 3, town 8, city 16; `tiers.json` `civic_cap`; assumed, tunable). Office holders keep their own job: a hamlet's elder is usually also its farmer, woodcutter or fisher.
 4. Everyone left takes a land job weighted by `occupations.json`, the settlement's functions and the tier's rural/urban factor (per mille: hamlet 1000/150, village 1000/300, town 220/1000, city 60/1400). Children and elders get the nominal jobs `child` and `retired`.
 
-Target statistics (`arda-npc/tests/it/settlements.rs` checks looser bounds): farming 60–80 % of working adults in hamlets and villages (goal-prompt text "roughly 60–80 %"), 5–35 % in towns, about 1 % in cities; port towns 30–45 % maritime; one master per inn, temple and smithy.
+Target statistics (`tektomancer-npc/tests/it/settlements.rs` checks looser bounds): farming 60–80 % of working adults in hamlets and villages (goal-prompt text "roughly 60–80 %"), 5–35 % in towns, about 1 % in cities; port towns 30–45 % maritime; one master per inn, temple and smithy.
 
 ### §npc-personality
 
@@ -78,7 +78,7 @@ Every NPC has an SRD 5.1 sheet (goal 54):
 
 Notables are the masters of notable workplaces, the holders of society offices and the officials. Counts per tier (hamlet 2–4, village 6–12, town 20–60 from logic/06 step 5; city 60–200 assumed, tunable: logic/06 gives no city figure). Above the range, the least important masters are demoted to their job's stat block (office holders never are); below it, household heads are promoted by the tier's list (hamlet `headman`, `land`, `yeoman`; village `elder`, `yeoman`; town `elder`, `yeoman`; city `magistrate`, `factor`), where `land` keeps the head's own land job (the woodcutter of a logging hamlet stays a woodcutter) and a civic title (a government job) is skipped once the tier's civic cap is reached. A civic figure is a notable with a government job or a civic office (`ruler`, `lord`, `steward`, `reeve`, `elder`, `commons_voice`, `harbourmaster`). Hence a hamlet of 20–80 people has exactly one civic figure — the elder of 14 §soc-offices, or a promoted headman without the society layer — and its other notables are its boatwright or land folk. A hamlet with fewer than two mature heads may fall short; this is recorded, not an error.
 
-Target statistics on the seed-42 MICRO world: masters ≤ 40 % of notables, tradesfolk ≥ 40 %, labourers 5–30 %, gentry and nobles ≤ 10 %; government jobs ≤ 12 %, religion ≤ 12 %; hamlet notables ≥ 70 % agriculture, extraction, maritime or labour; town and city notables ≥ 45 % craft, trade or service; no settlement above its tier's civic cap. `arda-people/tests/it/built.rs` checks the masters, tradesfolk and gentry-and-noble shares.
+Target statistics on the seed-42 MICRO world: masters ≤ 40 % of notables, tradesfolk ≥ 40 %, labourers 5–30 %, gentry and nobles ≤ 10 %; government jobs ≤ 12 %, religion ≤ 12 %; hamlet notables ≥ 70 % agriculture, extraction, maritime or labour; town and city notables ≥ 45 % craft, trade or service; no settlement above its tier's civic cap. `tektomancer-people/tests/it/built.rs` checks the masters, tradesfolk and gentry-and-noble shares.
 
 ### §npc-ranks
 
@@ -90,7 +90,7 @@ Wealth (0–255) is `settlement/4 + home/4 + 30 × rank + d40`, then held inside
 
 ### §npc-generate-one
 
-`generate_one(world_seed, &OneRequest) -> Npc` (`crates/arda-npc/src/one/`) makes one NPC from optional inputs (`seed` salt, `job`, `office`, `rank`, `ancestry`, `sex`, `tier`, `culture`, a borrowed `SettlementProfile`, `notable`) without a settlement or building list, and stores nothing; `POST /v1/npc/generate` serves it (16 §api-routes).
+`generate_one(world_seed, &OneRequest) -> Npc` (`crates/tektomancer-npc/src/one/`) makes one NPC from optional inputs (`seed` salt, `job`, `office`, `rank`, `ancestry`, `sex`, `tier`, `culture`, a borrowed `SettlementProfile`, `notable`) without a settlement or building list, and stores nothing; `POST /v1/npc/generate` serves it (16 §api-routes).
 
 - **Reserved settlement 0.** The NPC lives in a synthetic settlement with id `0`. World settlement ids start at 1, so 0 names no real settlement and no synthetic id resolves through `GET /v1/npc/{id}`.
 - **Profile.** A borrowed settlement lends its tier, functions, wealth, culture, biome, tongue, ancestry mix and name; otherwise the profile is a `farming` settlement of wealth 120 in the default culture named "the <tier>". `culture` replaces the culture and drops a borrowed mix; `ancestry` sets the mix to that race alone. Population 40.
@@ -104,7 +104,7 @@ Wealth (0–255) is `settlement/4 + home/4 + 30 × rank + d40`, then held inside
 
 ### §npc-occupations
 
-`occupations() -> Vec<Occupation>` (`crates/arda-npc/src/one/catalog.rs`) lists every key §npc-generate-one takes, so a caller never pins a copy of `occupations.json`; `GET /v1/npc/occupations` serves it (16 §api-routes). Every job, then every office, each in key order; `(kind, key)` is unique, since `elder`, `harbourmaster`, `high_priest`, `lord`, `reeve`, `shrine_keeper` and `steward` are both.
+`occupations() -> Vec<Occupation>` (`crates/tektomancer-npc/src/one/catalog.rs`) lists every key §npc-generate-one takes, so a caller never pins a copy of `occupations.json`; `GET /v1/npc/occupations` serves it (16 §api-routes). Every job, then every office, each in key order; `(kind, key)` is unique, since `elder`, `harbourmaster`, `high_priest`, `lord`, `reeve`, `shrine_keeper` and `steward` are both.
 
 - **Job.** `label` is the job's `title`, `label_female` its `title_female`, `category` its category. `tiers` are exactly the tiers in which the job exists by §npc-generate-one's Tier rule, each with the job's rank there by §npc-ranks; a job, a tier and a rank taken from one entry always generate.
 - **Office.** `label` is the office's own `label` in `occupations.json` (its `roles.json` title without the place: "Reeve of {settlement}" is "Reeve"); no female label or category. `tiers` are all four, each with the office's rank there, the lowest rank of a holder (a holder ranks at the higher of job and office).
@@ -116,7 +116,7 @@ Wealth (0–255) is `settlement/4 + home/4 + 30 × rank + d40`, then held inside
 
 ### §npc-game-schema
 
-The game consumes NPC sheets in its own SRD 5.1 creature schema (goal 69). The contract is the `arda-npc` `Npc` and `Sheet` JSON as serialised by serde; the service exposes it through ts-rs DTO mirrors whose JSON is byte-identical to the domain serialisation (16 §api-bindings). `arda-npc` stays free of HTTP and ts-rs dependencies. The contract is also published as JSON Schema (`Npc.json`, `Sheet.json`; 16 §api-schema). Because the game's own schema is not Arda's, the server can reshape every served `Npc` into it through a declarative sheet mapping (16 §api-sheet-mapping); the mapping is data, so the game's schema needs no Arda code change.
+The game consumes NPC sheets in its own SRD 5.1 creature schema (goal 69). The contract is the `tektomancer-npc` `Npc` and `Sheet` JSON as serialised by serde; the service exposes it through ts-rs DTO mirrors whose JSON is byte-identical to the domain serialisation (16 §api-bindings). `tektomancer-npc` stays free of HTTP and ts-rs dependencies. The contract is also published as JSON Schema (`Npc.json`, `Sheet.json`; 16 §api-schema). Because the game's own schema is not Tektomancer's, the server can reshape every served `Npc` into it through a declarative sheet mapping (16 §api-sheet-mapping); the mapping is data, so the game's schema needs no Tektomancer code change.
 
 ## Steps
 

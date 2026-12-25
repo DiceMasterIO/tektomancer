@@ -8,7 +8,7 @@ capstone_version: 6.4
 
 # 03 — Block generation
 
-> **Retired in 1.0: superseded by [09-tactical-refinement](09-tactical-refinement.md).** `arda generate` no longer runs this stage or writes `blocks/<ax>_<ay>.tiles.zst`; `World::block`, `arda export --block`, the 24-tile vocabulary and the archive format were deleted (OI-43). The sampled archive covered a 64-cell stride, was read by nothing that serves maps, and its tile set contradicted the real tactical vocabulary. Tactical blocks are now built on demand by `arda-refine`/`arda-blocks` and served by `arda-server`; `arda-refine render --world <dir> --cell <gx>,<gy>` is the debug render. The text below is kept as design history only.
+> **Retired in 1.0: superseded by [09-tactical-refinement](09-tactical-refinement.md).** `tektomancer generate` no longer runs this stage or writes `blocks/<ax>_<ay>.tiles.zst`; `World::block`, `tektomancer export --block`, the 24-tile vocabulary and the archive format were deleted (OI-43). The sampled archive covered a 64-cell stride, was read by nothing that serves maps, and its tile set contradicted the real tactical vocabulary. Tactical blocks are now built on demand by `tektomancer-refine`/`tektomancer-blocks` and served by `tektomancer-server`; `tektomancer-refine render --world <dir> --cell <gx>,<gy>` is the debug render. The text below is kept as design history only.
 
 > Retained design and dated implementation history. Current implementation: `../01-architecture.md`, `../04-data-flow.md`.
 
@@ -58,7 +58,7 @@ None — appends blocks to `blocks/<ax>_<ay>.tiles.zst`; never mutates cell or o
 
 ## Amendments (build gate, 2026-08-25)
 
-- **Tile attributes**: every tile kind in the vocabulary carries static attributes — material, traversable (yes/difficult/no), movement cost, cover, hazard tags (deep_water, thin_ice, bog, cliff, …). Squares remain 2-byte tile-IDs; attributes live once in the vocabulary and export via the JSON legend. Dynamic states (burning, frozen-now) are the consuming game's, not arda's.
+- **Tile attributes**: every tile kind in the vocabulary carries static attributes — material, traversable (yes/difficult/no), movement cost, cover, hazard tags (deep_water, thin_ice, bog, cliff, …). Squares remain 2-byte tile-IDs; attributes live once in the vocabulary and export via the JSON legend. Dynamic states (burning, frozen-now) are the consuming game's, not tektomancer's.
 - **POI/items layer**: a sparse seeded per-block object list (containers, campsites, shrines, hazard sources) generated with the block, stored as objects, exported in block JSON.
 - **Building layout**: for settlement cells, the building-layout function is the single source of both `Building` objects (type, footprint squares, occupants — `06-society-generation.md`) and the block's building tiles.
 
