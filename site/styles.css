@@ -113,12 +113,17 @@ code, pre { font-family: var(--mono); }
   .nav-links::-webkit-scrollbar { display: none; }
   .nav-links a { white-space: nowrap; padding: 12px 0; }
 }
-@media (max-width: 380px) {
+@media (max-width: 480px) {
   .nav { gap: 4px 10px; }
   .nav .brand img { height: 34px; }
   .nav .btn { padding: 9px 11px; font-size: 14px; }
   .nav .btn .ver { display: none; }
   .nav-links { font-size: 14px; }
+}
+@media (max-width: 375px) { .nav .brand img { height: 29px; } }
+@media (max-width: 350px) {
+  .nav { gap: 4px 6px; }
+  .nav .brand img { height: 23px; }
 }
 @media (max-width: 640px) { .nav-links { justify-content: space-between; gap: 12px; } }
 

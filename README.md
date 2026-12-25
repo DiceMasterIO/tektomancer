@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Arda" width="380">
+  <img src="assets/logo.svg" alt="Tektomancer" width="480">
 </p>
 
 <p align="center">
