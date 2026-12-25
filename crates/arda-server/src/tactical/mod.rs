@@ -3,9 +3,9 @@
 //! world-derived blocks.
 //!
 //! Every image is cached by [`RenderKey`] — world seed, anchor (world origin
-//! or layout name), the BLAKE3 hash of the layout's JSON, ppsq, grid flag
-//! and catalogue `library_version` — so identical requests give identical
-//! bytes, whether cold or cached. The compositor seed derives from the world
+//! or layout name), the BLAKE3 hash of the layout's JSON, ppsq, grid flag,
+//! crop, world grade and catalogue `library_version` — so identical requests
+//! give identical bytes, whether cold or cached. The compositor seed derives from the world
 //! seed and the anchor ([`key::render_seed`]).
 
 pub mod admit;
@@ -24,7 +24,9 @@ pub mod images;
 pub mod key;
 pub mod library_asset;
 pub mod library_dto;
+mod pool;
 pub mod prefetch;
+pub mod prefetch_dto;
 pub mod pyramid;
 mod raw;
 pub mod refine_blocks;
@@ -37,18 +39,20 @@ pub mod tokens;
 pub mod world_grade;
 pub mod world_routes;
 
+pub use images::{encode_webp, tiles_dto_sized};
+pub use key::{Anchor, RenderKey};
+
 use crate::cache::ByteLru;
 use crate::error::{lock, ServerError, ServerResult};
 use arda_tactical::{layouts, Library, Rgba, TacticalLayout};
 use axum::body::Bytes;
 use block::{BlockSource, PendingBlocks};
 use dto::{TacticalLayoutSummary, TacticalLayouts};
-pub use key::{Anchor, RenderKey};
-use pyramid::{Pyramid, TACTICAL_TILE_PX};
+use pyramid::Pyramid;
+use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
 /// Output pixels per square clients may request.
 pub const PPSQ_OPTIONS: [u32; 3] = [64, 96, 128];
@@ -203,17 +207,12 @@ impl Tactical {
         let library = Library::load_stack(dir)?;
         // Scale the ground textures for every served ppsq once, up front,
         // instead of in the first render at each (goal 50).
-        {
-            use rayon::prelude::*;
-            PPSQ_OPTIONS
-                .iter()
-                .chain(&world_routes::WINDOW_PPSQ)
-                .collect::<Vec<_>>()
-                .par_iter()
-                .for_each(|&&p| {
-                    let _ = library.texture_set(p);
-                });
-        }
+        PPSQ_OPTIONS
+            .par_iter()
+            .chain(&world_routes::WINDOW_PPSQ)
+            .for_each(|&p| {
+                let _ = library.texture_set(p);
+            });
         let named = layouts::all()
             .into_iter()
             .map(|l| (l.name.clone(), l))
@@ -274,12 +273,6 @@ impl Tactical {
         self.blocks = source;
     }
 
-    /// The block source.
-    #[must_use]
-    pub fn blocks(&self) -> &dyn BlockSource {
-        self.blocks.as_ref()
-    }
-
     /// Configured limits.
     #[must_use]
     pub const fn limits(&self) -> &TacticalLimits {
@@ -326,7 +319,7 @@ impl Tactical {
                 name: l.name.clone(),
                 width: l.width,
                 height: l.height,
-                tiles: tiles_dto(l, DEFAULT_PPSQ),
+                tiles: tiles_dto_sized(l.width, l.height, DEFAULT_PPSQ),
             })
             .collect();
         TacticalLayouts {
@@ -336,31 +329,6 @@ impl Tactical {
             default_ppsq: DEFAULT_PPSQ,
             layouts,
         }
-    }
-
-    /// Checks size limits, then the layout against the library.
-    ///
-    /// # Errors
-    /// [`ServerError::PayloadTooLarge`] or [`ServerError::InvalidLayout`].
-    pub fn admit(&self, layout: &TacticalLayout, ppsq: u32) -> ServerResult<()> {
-        let squares = u64::from(layout.width) * u64::from(layout.height);
-        if squares > self.limits.max_squares {
-            return Err(ServerError::PayloadTooLarge(format!(
-                "{}x{} is {squares} squares; the limit is {}",
-                layout.width, layout.height, self.limits.max_squares
-            )));
-        }
-        let px = squares * u64::from(ppsq) * u64::from(ppsq);
-        if px > self.limits.max_render_px {
-            return Err(ServerError::PayloadTooLarge(format!(
-                "the render would be {px} px at ppsq {ppsq}; the limit is {}",
-                self.limits.max_render_px
-            )));
-        }
-        admit_work(layout, ppsq, px)?;
-        layout
-            .check(&self.library)
-            .map_err(|e| ServerError::InvalidLayout(e.to_string()))
     }
 
     /// The cache key of `layout` anchored at `anchor`, at `ppsq`, with or
@@ -404,111 +372,4 @@ impl Tactical {
             world_grade: false,
         })
     }
-
-    /// The PNG of `layout`.
-    ///
-    /// # Errors
-    /// Limits, layout validation, render or encoding failures.
-    pub fn png(
-        &self,
-        layout: &TacticalLayout,
-        key: &RenderKey,
-    ) -> ServerResult<(Arc<Encoded>, Hit)> {
-        if let Some(hit) = cached(&self.pngs, key)? {
-            return Ok((hit, Hit::Hit));
-        }
-        let value = self.lanes.pngs.run(
-            key,
-            || cached(&self.pngs, key),
-            || {
-                let img = self.raw(key, layout)?;
-                crate::flight::check()?;
-                let slot = self.lanes.encode_slot()?;
-                let start = Instant::now();
-                let encoded = Encoded::new(encode::encode_png(img.width, img.height, &img.data)?);
-                drop(slot);
-                stage("png encode", &img, start);
-                let bytes = encoded.bytes.len();
-                Ok(lock(&self.pngs)?.insert(key.clone(), Arc::new(encoded), bytes))
-            },
-        )?;
-        Ok((value, Hit::Miss))
-    }
-
-    fn pyramid(&self, layout: &TacticalLayout, key: &RenderKey) -> ServerResult<Arc<Pyramid>> {
-        self.pyramid_in(layout, key, raw::Lane::Request)
-    }
-
-    fn pyramid_in(
-        &self,
-        layout: &TacticalLayout,
-        key: &RenderKey,
-        lane: raw::Lane,
-    ) -> ServerResult<Arc<Pyramid>> {
-        self.lanes.pyramids.run(
-            key,
-            || cached(&self.pyramids, key),
-            || {
-                let img = self.raw_in(key, layout, lane)?;
-                crate::flight::check()?;
-                let slot = self.lanes.encode_slot()?;
-                let start = Instant::now();
-                self.lanes.count_pyramid();
-                let p = Pyramid::build(Arc::clone(&img));
-                drop(slot);
-                stage("pyramid", &img, start);
-                let bytes = p.bytes();
-                let p = lock(&self.pyramids)?.insert(key.clone(), Arc::new(p), bytes);
-                // The pyramid holds the render now (review 3.6-5).
-                lock(&self.renders)?.remove(key);
-                Ok(p)
-            },
-        )
-    }
-
-    /// Tile `(z, x, y)` of `layout` as lossless WebP.
-    ///
-    /// # Errors
-    /// [`ServerError::NotFound`] outside the pyramid, or render failures.
-    pub fn tile(
-        &self,
-        layout: &TacticalLayout,
-        key: &RenderKey,
-        (z, x, y): (u32, u32, u32),
-    ) -> ServerResult<(Arc<Encoded>, Hit)> {
-        let tkey = (key.clone(), z, x, y);
-        if let Some(hit) = cached(&self.tiles, &tkey)? {
-            return Ok((hit, Hit::Hit));
-        }
-        let (sw, sh) = key
-            .crop
-            .map_or((layout.width, layout.height), |c| (c[2], c[3]));
-        let (w, h) = (sw.saturating_mul(key.ppsq), sh.saturating_mul(key.ppsq));
-        let top = pyramid::max_zoom(w, h);
-        let (cols, rows) = pyramid::tile_grid(w, h, top, z.min(top));
-        if z > top || x >= cols || y >= rows {
-            return Err(ServerError::NotFound(format!(
-                "tile {z}/{x}/{y} is outside the pyramid (zoom 0..={top})"
-            )));
-        }
-        let value = self.lanes.tiles.run(
-            &tkey,
-            || cached(&self.tiles, &tkey),
-            || {
-                let rgba = self.pyramid(layout, key)?.tile(z, x, y)?;
-                crate::flight::check()?;
-                let encoded = Encoded::new(encode_webp(&rgba, TACTICAL_TILE_PX)?);
-                let bytes = encoded.bytes.len();
-                Ok(lock(&self.tiles)?.insert(tkey.clone(), Arc::new(encoded), bytes))
-            },
-        )?;
-        Ok((value, Hit::Miss))
-    }
 }
-
-use admit::admit_work;
-pub use admit::{
-    LIGHT_WORK_PER_PX, MAX_NAME_BYTES, PLACEMENTS_PER_SQUARE, PLACEMENT_SLACK, POSITION_MARGIN_SQ,
-};
-use images::stage;
-pub use images::{crop, encode_webp, tiles_dto, tiles_dto_sized};

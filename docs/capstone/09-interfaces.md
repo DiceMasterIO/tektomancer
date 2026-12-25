@@ -80,7 +80,7 @@ edges:
 
 # Interfaces
 
-The only cross-repo surface is `arda-server`'s HTTP API under `/v1` (consumed by the DiceMaster VTT, a sibling repo) and the two committed schema packages generated from the same Rust types. Every route is registered in `router` (`crates/arda-server/src/routes.rs:28-76`) and the nested tactical router (`crates/arda-server/src/tactical/routes.rs:38-68`) (the bake routes merged from `crates/arda-server/src/tactical/bake_routes.rs:34-42`). `apps/viewer` calls the same API from inside this repo (`apps/viewer/src/api/client.ts:52`), so it is not an edge.
+The only cross-repo surface is `arda-server`'s HTTP API under `/v1` (consumed by the DiceMaster VTT, a sibling repo) and the two committed schema packages generated from the same Rust types. Every route is registered in `router` (`crates/arda-server/src/routes.rs:26-81`) and the nested tactical router (`crates/arda-server/src/tactical/routes.rs:33-63`) (the bake routes merged from `crates/arda-server/src/tactical/bake_routes.rs:35-43`). `apps/viewer` calls the same API from inside this repo (`apps/viewer/src/api/client.ts:57`), so it is not an edge.
 
 ## Produces
 
@@ -153,19 +153,19 @@ Contract facts shared by every row:
 | Cell contract version | `CONTRACT_VERSION: u32 = 3`; "Clients must reject a version they do not know"; bumped when a field changes meaning, unit or presence | `crates/arda-server/src/contract/mod.rs:4-5`, `crates/arda-server/src/contract/mod.rs:24-31` |
 | Contract 3 change | `road` gains `footpath`; `built_by` is a settlement id string; `land_use` and `realm_id` added (null without `society/`) | `crates/arda-server/src/contract/mod.rs:26-30` |
 | `contract_version` emitted in | `Health` (`routes.rs:202`), `WorldInfo` (`dto.rs:112`), `CellSample` (`contract/convert.rs:201`), `PointSample` (`query.rs:337`), `AreaCells` (`columnar.rs:271`), `AreaRivers` (`routes.rs:282`), `AreaLakes` (`routes.rs:298`) | `crates/arda-server/src/` |
-| Versions in TS | `export const API_VERSION` and one constant per version family (`CONTRACT_VERSION`, `TACTICAL_FORMAT`, …) written into `index.ts` | `crates/arda-server/src/bindings.rs:79-87` |
+| Versions in TS | `export const API_VERSION` and one constant per version family (`CONTRACT_VERSION`, `TACTICAL_FORMAT`, …) written into `index.ts` | `crates/arda-server/src/bindings.rs:67-75` |
 | Version families | `WorldInfo.versions` (`VersionsDto`) lists every family; `WorldInfo.server_version` and `Health.server_version` name the serving build, `WorldInfo.arda_version` the generator that wrote the world; policy, stability per route and the schema freeze guard in [versioning.md](versioning.md) | `crates/arda-server/src/versions.rs` |
-| API version | `API_VERSION = "v1"`; every route nests under `/v1` | `crates/arda-server/src/dto.rs:12`, `crates/arda-server/src/routes.rs:72` |
-| Tactical envelope versions | `TACTICAL_FORMAT = 1`, `LAYOUT_SCHEMA = 1`, `SCENE_FORMAT = TACTICAL_FORMAT` | `crates/arda-server/src/tactical/dto.rs:95-97`, `crates/arda-server/src/tactical/scene.rs:24` |
-| Unknown path | 404 `not_found` "every endpoint lives under /v1" | `crates/arda-server/src/routes.rs:199-201` |
+| API version | `API_VERSION = "v1"`; every route nests under `/v1` | `crates/arda-server/src/dto.rs:12`, `crates/arda-server/src/routes.rs:77` |
+| Tactical envelope versions | `TACTICAL_FORMAT = 1`, `LAYOUT_SCHEMA = 1`, `SCENE_FORMAT = TACTICAL_FORMAT` | `crates/arda-server/src/tactical/dto.rs:95-97`, `crates/arda-server/src/tactical/scene.rs:25` |
+| Unknown path | 404 `not_found` "every endpoint lives under /v1" | `crates/arda-server/src/routes.rs:229-231` |
 | Error body | every 4xx/5xx is `ApiError { error: ApiErrorBody }`; 501 from unready tactical sources is `NotYetError` (adds `planned_source`) | `crates/arda-server/src/error.rs:80-100` |
 | Error codes | `ServerError::classify` maps variants to status and code | `crates/arda-server/src/error.rs:121-154` |
-| CORS | only `http(s)://localhost`, `127.0.0.1`, `[::1]` origins; methods GET/HEAD/POST/DELETE/OPTIONS; exposes `ETag`, `X-Arda-Cache`, `X-Arda-Sheet-Mapping` | `crates/arda-server/src/routes.rs:80-125` |
-| Image caching | strong `ETag` (BLAKE3 of bytes), `304` on `If-None-Match`, `Cache-Control: no-cache` | `crates/arda-server/src/routes.rs:161-197`, `crates/arda-server/src/tactical/routes.rs:153-180` |
-| Sheet mapping | with `--sheet-mapping`, every NPC-bearing body is reshaped and carries `X-Arda-Sheet-Mapping`; the `Npc` schemas then no longer apply | `crates/arda-server/src/sheet_map/mod.rs:263-277`, `crates/arda-server/src/schema/mod.rs:199` |
+| CORS | only `http(s)://localhost`, `127.0.0.1`, `[::1]` origins; methods GET/HEAD/POST/DELETE/OPTIONS; exposes `ETag`, `X-Arda-Cache`, `X-Arda-Sheet-Mapping` | `crates/arda-server/src/routes.rs:85-130` |
+| Image caching | strong `ETag` (BLAKE3 of bytes), `304` on `If-None-Match`, `Cache-Control: no-cache` | `crates/arda-server/src/routes.rs:166-202`, `crates/arda-server/src/tactical/routes.rs:179-207` |
+| Sheet mapping | with `--sheet-mapping`, every NPC-bearing body is reshaped and carries `X-Arda-Sheet-Mapping`; the `Npc` schemas then no longer apply | `crates/arda-server/src/sheet_map/mod.rs:263-277`, `crates/arda-server/src/schema/mod.rs:185` |
 | Bind address | `--host` default `127.0.0.1`, `--port` default `8787` | `crates/arda-server/src/main.rs:24-29` |
 | Deploy config | `Dockerfile` builds `arda` and `arda-server` (`cargo build --release --locked -p arda-cli -p arda-server`), runs `ENTRYPOINT ["arda-entrypoint"]` (`tools/docker-entrypoint.sh`: with no arguments it serves `/worlds/world` on `0.0.0.0:8787`), `EXPOSE 8787` and a `HEALTHCHECK` running `arda-server --probe`; no compose, Kubernetes or ingress files name the server | `Dockerfile:21`, `Dockerfile:34-43`, `tools/docker-entrypoint.sh:9-22` |
-| Authentication | none; no auth layer in the router | `crates/arda-server/src/routes.rs:28-76` |
+| Authentication | none; no auth layer in the router | `crates/arda-server/src/routes.rs:26-81` |
 
 ### GET /v1/health
 
@@ -188,7 +188,7 @@ Model: CellSample
 
 ### GET /v1/area/{ax}/{ay}/cells
 
-Type `AreaCells` (`crates/arda-server/src/columnar.rs:237`) as `application/json` (default, `?format=json`); `?format=bin` returns the same body as `application/octet-stream` in the `ARDACOLS` v2 layout (`crates/arda-server/src/columnar.rs:283-287`, `crates/arda-server/src/routes.rs:232-265`).
+Type `AreaCells` (`crates/arda-server/src/columnar.rs:198`) as `application/json` (default, `?format=json`); `?format=bin` returns the same body as `application/octet-stream` in the `ARDACOLS` v2 layout (`crates/arda-server/src/columnar.rs:244-248`, `crates/arda-server/src/routes.rs:263-285`).
 
 | Field | Type | Required |
 |---|---|---|
@@ -230,27 +230,27 @@ Model: PointSample
 
 ### GET /v1/overview.png
 
-Response `image/png` (`crates/arda-server/src/routes.rs:325-348`). Query parameters:
+Response `image/png` (`crates/arda-server/src/overview/routes.rs:41-53`). Query parameters:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| quality | u32 | no | long edge in px, 512 doubling up to `--max-overview-px` (`crates/arda-server/src/overview.rs:228-248`) |
-| style | String | no | `atlas` (default), `classic`, `atlas-oblique` (`crates/arda-server/src/overview.rs:50-72`) |
+| quality | u32 | no | long edge in px, 512 doubling up to `--max-overview-px` (`crates/arda-server/src/overview.rs:127-147`) |
+| style | String | no | `atlas` (default), `classic`, `atlas-oblique` (`crates/arda-server/src/overview/options.rs:9-34`) |
 | overlay | String | no | `society` or `none`; default `society` when the world has `society/` (never with `atlas-oblique`); `society` without society files or with oblique is 400 |
 
 ### GET /v1/tiles/overview/{z}/{x}/{y}.webp
 
-Response `image/webp`; `z` above 31 is 404 (`crates/arda-server/src/routes.rs:384-426`). Query parameters:
+Response `image/webp`; `z` above 31 is 404 (`crates/arda-server/src/overview/routes.rs:69-92`). Query parameters:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | oblique | 0 or 1 | no | serves the oblique pyramid |
-| overlay | String | no | `society` or `none`; as on `/v1/overview.png` (`overlay_flag`, `crates/arda-server/src/routes.rs:354-356`) |
-| labels | 0 or 1 | no | default 1; `0` leaves the gazetteer's names off the tile; other values are 400 (`labels_flag`, `crates/arda-server/src/routes.rs:372-381`) |
+| overlay | String | no | `society` or `none`; as on `/v1/overview.png` (`overlay`, `crates/arda-server/src/overview/routes.rs:59-61`) |
+| labels | 0 or 1 | no | default 1; `0` leaves the gazetteer's names off the tile; other values are 400 (`flag`, `crates/arda-server/src/routes.rs:187-196`) |
 
 ### GET /v1/tiles/overview/{z}/{x}/{y}.png
 
-Response `image/png`; same handler and parameters as the `.webp` form (`crates/arda-server/src/routes.rs:384-426`).
+Response `image/png`; same handler and parameters as the `.webp` form (`crates/arda-server/src/overview/routes.rs:69-92`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -260,7 +260,7 @@ Response `image/png`; same handler and parameters as the `.webp` form (`crates/a
 
 ### GET /v1/tiles/relief/{z}/{x}/{y}.webp
 
-Response `image/webp`, mid-zoom relief past the overview's native zoom (`crates/arda-server/src/routes.rs:429-452`).
+Response `image/webp`, mid-zoom relief past the overview's native zoom (`crates/arda-server/src/overview/routes.rs:107-107`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -271,13 +271,13 @@ Response `image/webp`, mid-zoom relief past the overview's native zoom (`crates/
 
 Model: Population
 
-Request body: `PopulationRequest` (`crates/arda-server/src/npc_dto/mod.rs:327`), limited to `MAX_BODY_BYTES` (`crates/arda-server/src/routes.rs:40-43`, `crates/arda-server/src/routes.rs:454-473`).
+Request body: `PopulationRequest` (`crates/arda-server/src/npc_dto/mod.rs:327`), limited to `MAX_BODY_BYTES` (`crates/arda-server/src/routes.rs:44-48`, `crates/arda-server/src/npc.rs:225-244`).
 
 ### POST /v1/npc/generate
 
 Model: Npc
 
-Request body: `GenerateNpcRequest` (`crates/arda-server/src/npc_dto/mod.rs:340`; wire struct `crates/arda-server/src/npc.rs:39`), every field optional, unknown fields refused, at most `MAX_GENERATE_BODY_BYTES` = 16 KiB (`crates/arda-server/src/npc.rs:33`), `Content-Type: application/json` required (415). Handler `generate_route` (`crates/arda-server/src/npc.rs:217`) converts it to `arda_npc::OneRequest` (`settlement_id` resolved through `arda_people::World::profile`) and calls `arda_npc::generate_one` with the served world seed; the response goes through `AppState::npc_response(.., NpcAt::Root)`, so `--sheet-mapping` applies. Nothing is stored; `id`, `home_building` and `household` are synthetic (settlement 0) and never resolve.
+Request body: `GenerateNpcRequest` (`crates/arda-server/src/npc_dto/mod.rs:340`; wire struct `crates/arda-server/src/npc.rs:41`), every field optional, unknown fields refused, at most `MAX_GENERATE_BODY_BYTES` = 16 KiB (`crates/arda-server/src/npc.rs:35`), `Content-Type: application/json` required (415). Handler `generate_route` (`crates/arda-server/src/npc.rs:254`) converts it to `arda_npc::OneRequest` (`settlement_id` resolved through `arda_people::World::profile`) and calls `arda_npc::generate_one` with the served world seed; the response goes through `AppState::npc_response(.., NpcAt::Root)`, so `--sheet-mapping` applies. Nothing is stored; `id`, `home_building` and `household` are synthetic (settlement 0) and never resolve.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -298,7 +298,7 @@ Request body: `GenerateNpcRequest` (`crates/arda-server/src/npc_dto/mod.rs:340`;
 
 Model: OccupationList
 
-Handler `occupations_route` (`crates/arda-server/src/npc.rs:237`) serves `arda_npc::occupations()` (`crates/arda-npc/src/one/catalog.rs`): the keys `POST /v1/npc/generate` takes as `job` and `office`. No world work and no query parameters; the body is the same on every world. Type `OccupationList` (`crates/arda-server/src/npc_dto/occupations.rs`).
+Handler `occupations_route` (`crates/arda-server/src/npc.rs:271`) serves `arda_npc::occupations()` (`crates/arda-npc/src/one/catalog.rs`): the keys `POST /v1/npc/generate` takes as `job` and `office`. No world work and no query parameters; the body is the same on every world. Type `OccupationList` (`crates/arda-server/src/npc_dto/occupations.rs`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -312,7 +312,7 @@ Handler `occupations_route` (`crates/arda-server/src/npc.rs:237`) serves `arda_n
 
 ### GET /v1/npc/demo
 
-Type `NpcDemo` (`crates/arda-server/src/npc_dto/mod.rs:386`; wire struct `crates/arda-server/src/npc.rs:86`).
+Type `NpcDemo` (`crates/arda-server/src/npc_dto/mod.rs:386`; wire struct `crates/arda-server/src/npc.rs:88`).
 
 | Field | Type | Required |
 |---|---|---|
@@ -329,13 +329,13 @@ Model: Npc
 
 Model: Npc
 
-Optional `?settlement=`; `{npc_id}` is an id or a `<settlement>.<building>.<index>` reference (`crates/arda-server/src/npcs/mod.rs:177-232`).
+Optional `?settlement=`; `{npc_id}` is an id or a `<settlement>.<building>.<index>` reference (`crates/arda-server/src/npcs/mod.rs:166-221`).
 
 ### GET /v1/npcs
 
 Model: NpcPage
 
-Query: `settlement`, `building`, `job`, `realm`, `notable`, `limit`, `cursor` (`crates/arda-server/src/npcs/mod.rs:72-116`).
+Query: `settlement`, `building`, `job`, `realm`, `notable`, `limit`, `cursor` (`crates/arda-server/src/npcs/mod.rs:64-105`).
 
 ### GET /v1/buildings/{building}/residents
 
@@ -349,11 +349,11 @@ Model: NpcPage
 
 Model: SettlementList
 
-Built as ad-hoc JSON `{ "format_version": 1, "settlements": [...] }` filtered by `?tier=` and `?realm=`, at most `MAX_LISTED = 20_000` records (`crates/arda-server/src/people.rs:28`, `crates/arda-server/src/people.rs:54-72`).
+Built as ad-hoc JSON `{ "format_version": 1, "settlements": [...] }` filtered by `?tier=` and `?realm=`, at most `MAX_LISTED = 20_000` records (`crates/arda-server/src/people.rs:28`, `crates/arda-server/src/npcs/mod.rs:116-134`).
 
 ### GET /v1/settlements/{id}
 
-Schema type `SettlementDetail` (`crates/arda-server/src/schema/bodies.rs:29`); the handler builds it as ad-hoc JSON (`crates/arda-server/src/people.rs:75-89`).
+Schema type `SettlementDetail` (`crates/arda-server/src/schema/bodies.rs:29`); the handler builds it as ad-hoc JSON (`crates/arda-server/src/realms.rs:100-114`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -362,7 +362,7 @@ Schema type `SettlementDetail` (`crates/arda-server/src/schema/bodies.rs:29`); t
 
 ### GET /v1/settlements/{id}/plan
 
-Type `arda_town::TownPlan` (`crates/arda-town/src/plan/types.rs:293`), serialised as is (`crates/arda-server/src/people.rs:92-106`); 404 when the settlement has no plan.
+Type `arda_town::TownPlan` (`crates/arda-town/src/plan/types.rs:310`), serialised as is (`crates/arda-server/src/people.rs:91-104`); 404 when the settlement has no plan.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -393,7 +393,7 @@ Model: SettlementNpcs
 
 Model: Gazetteer
 
-Handler `get` (`crates/arda-server/src/gazetteer.rs:68`), filters in `filter` (`crates/arda-server/src/gazetteer.rs:22-66`). Typed `GazetteerList { format_version: 1, features: [GazetteerFeature | GazetteerPoint] }`: the natural features of `society/gazetteer.json` in file order, then the settlements by id as points (`kind` `hamlet`..`city`, `at_m`, `rank` 5..2). Query parameters:
+Handler `get` (`crates/arda-server/src/gazetteer.rs:52`), filters in `filter` (`crates/arda-server/src/gazetteer.rs:21-52`). Typed `GazetteerList { format_version: 1, features: [GazetteerFeature | GazetteerPoint] }`: the natural features of `society/gazetteer.json` in file order, then the settlements by id as points (`kind` `hamlet`..`city`, `at_m`, `rank` 5..2). Query parameters:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -443,7 +443,7 @@ Response `application/schema+json`, `Cache-Control: public, max-age=3600`, one c
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| Name | path segment | yes | a `catalog!` name (`crates/arda-server/src/schema/mod.rs:124-175`) |
+| Name | path segment | yes | a `catalog!` name (`crates/arda-server/src/schema/mod.rs:110-161`) |
 
 ### GET /v1/tactical/layouts
 
@@ -459,7 +459,7 @@ Type `TacticalLayouts` (`crates/arda-server/src/tactical/dto.rs:14`).
 
 ### GET /v1/tactical/layout/{name}
 
-A built-in `arda_tactical::TacticalLayout`, described by `TacticalLayoutDto` (`crates/arda-server/src/tactical/dto.rs:102`); `Cache-Control: no-cache` (`crates/arda-server/src/tactical/routes.rs:205-244`).
+A built-in `arda_tactical::TacticalLayout`, described by `TacticalLayoutDto` (`crates/arda-server/src/tactical/dto.rs:102`); `Cache-Control: no-cache` (`crates/arda-server/src/tactical/routes.rs:219-219`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -474,16 +474,16 @@ A built-in `arda_tactical::TacticalLayout`, described by `TacticalLayoutDto` (`c
 
 ### GET /v1/tactical/layout/{name}.png
 
-Response `image/png` with `ETag`, `X-Arda-Cache`, `Server-Timing` (`crates/arda-server/src/tactical/routes.rs:205-244`). Query parameters:
+Response `image/png` with `ETag`, `X-Arda-Cache`, `Server-Timing` (`crates/arda-server/src/tactical/routes.rs:219-219`). Query parameters:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| ppsq | u32 | no | 64, 96 or 128 (default 128) (`crates/arda-server/src/tactical/mod.rs:54-56`) |
+| ppsq | u32 | no | 64, 96 or 128 (default 128) (`crates/arda-server/src/tactical/mod.rs:58-60`) |
 | grid | 0 or 1 | no | |
 
 ### GET /v1/tactical/layout/{name}/tiles/{z}/{x}/{y}.webp
 
-Response `image/webp` (`crates/arda-server/src/tactical/routes.rs:279-321`). Query parameters:
+Response `image/webp` (`crates/arda-server/src/tactical/routes.rs:251-306`). Query parameters:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -492,7 +492,7 @@ Response `image/webp` (`crates/arda-server/src/tactical/routes.rs:279-321`). Que
 
 ### POST /v1/tactical/render
 
-Request: a `TacticalLayoutDto` JSON body with `Content-Type: application/json` (else 415), bounded by `max_body_bytes`; response `image/png` (`crates/arda-server/src/tactical/routes.rs:323-386`). Query parameters:
+Request: a `TacticalLayoutDto` JSON body with `Content-Type: application/json` (else 415), bounded by `max_body_bytes`; response `image/png` (`crates/arda-server/src/tactical/routes.rs:308-346`). Query parameters:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -504,11 +504,11 @@ Request: a `TacticalLayoutDto` JSON body with `Content-Type: application/json` (
 
 Model: TacticalBlockDto
 
-Query: `ppsq` (64/96/128 or 16/32), `grid`, `demo_overlays`, `demo_at`, `world_grade` (`crates/arda-server/src/tactical/world_routes.rs:67-100`, `crates/arda-server/src/tactical/world_routes.rs:163-214`).
+Query: `ppsq` (64/96/128 or 16/32), `grid`, `demo_overlays`, `demo_at`, `world_grade` (`crates/arda-server/src/tactical/world_routes.rs:65-83`, `crates/arda-server/src/tactical/world_routes.rs:140-167`).
 
 ### GET /v1/tactical/cell/{gx}/{gy}.png
 
-Response `image/png`, same handler as the JSON form (`crates/arda-server/src/tactical/world_routes.rs:163-214`).
+Response `image/png`, same handler as the JSON form (`crates/arda-server/src/tactical/world_routes.rs:140-167`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -522,11 +522,11 @@ Response `image/png`, same handler as the JSON form (`crates/arda-server/src/tac
 
 Model: TacticalScene
 
-Query: `time` = `day` (default) or `night`, plus the cell options (`crates/arda-server/src/tactical/scene.rs:168-200`).
+Query: `time` = `day` (default) or `night`, plus the cell options (`crates/arda-server/src/tactical/scene.rs:169-197`).
 
 ### GET /v1/tactical/cell/{gx}/{gy}/tiles/{z}/{x}/{y}.webp
 
-Response `image/webp` (`crates/arda-server/src/tactical/world_routes.rs:216-259`).
+Response `image/webp` (`crates/arda-server/src/tactical/world_routes.rs:169-192`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -542,7 +542,7 @@ Query: `gx0,gy0,w,h` in cells (`w`, `h` 1..=3) or `gsx,gsy,w,h` in squares (1..=
 
 ### GET /v1/tactical/window.png
 
-Response `image/png` (`crates/arda-server/src/tactical/world_routes.rs:382-413`).
+Response `image/png` (`crates/arda-server/src/tactical/world_routes.rs:288-294`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -595,13 +595,13 @@ Response `image/png`: the image of any asset id in the loaded stacked library (`
 
 Model: PrefetchAccepted
 
-Request body `PrefetchRequest` (`crates/arda-server/src/tactical/prefetch.rs:48`); answers `202 Accepted` at once (`crates/arda-server/src/tactical/routes.rs:71-97`).
+Request body `PrefetchRequest` (`crates/arda-server/src/tactical/prefetch_dto.rs:10`); answers `202 Accepted` at once (`crates/arda-server/src/tactical/routes.rs:66-92`).
 
 ### POST /v1/tactical/bake
 
 Model: BakeAccepted
 
-Request body `BakeRequest` (`crates/arda-server/src/tactical/bake_dto.rs:15`; handler `submit`, `crates/arda-server/src/tactical/bake_routes.rs:54-97`), `application/json` only (415), at most `max_body_bytes`, unknown fields refused; checked by `Tactical::check_bake` (`crates/arda-server/src/tactical/bake_render.rs:24`) and queued by `Baker::submit` (`crates/arda-server/src/tactical/bake.rs`). Answers `202 Accepted` (`200` once the job is `done` or `failed`) with `Location: status_url`; 503 `busy` when 8 jobs wait; 501 with `--bake-workers 0`.
+Request body `BakeRequest` (`crates/arda-server/src/tactical/bake_dto.rs:15`; handler `submit`, `crates/arda-server/src/tactical/bake_routes.rs:45-77`), `application/json` only (415), at most `max_body_bytes`, unknown fields refused; checked by `Tactical::check_bake` (`crates/arda-server/src/tactical/bake_render.rs:24`) and queued by `Baker::submit` (`crates/arda-server/src/tactical/bake.rs`). Answers `202 Accepted` (`200` once the job is `done` or `failed`) with `Location: status_url`; 503 `busy` when 8 jobs wait; 501 with `--bake-workers 0`.
 
 | Field | Type | Required |
 |---|---|---|
@@ -624,7 +624,7 @@ Request body fields (`BakeRequest`, `crates/arda-server/src/tactical/bake_dto.rs
 
 Model: BakeStatus
 
-`Cache-Control: no-store` (`BAKE_CACHE_CONTROL`, `crates/arda-server/src/tactical/bake_routes.rs:31`, handler `status` at `crates/arda-server/src/tactical/bake_routes.rs:99-109`); 404 `not_found` for unknown, deleted or evicted jobs (`Baker::status`, `crates/arda-server/src/tactical/bake.rs:258`). The tiles and the delete have their own sections below.
+`Cache-Control: no-store` (`BAKE_CACHE_CONTROL`, `crates/arda-server/src/tactical/bake_routes.rs:32`, handler `status` at `crates/arda-server/src/tactical/bake_routes.rs:79-89`); 404 `not_found` for unknown, deleted or evicted jobs (`Baker::status`, `crates/arda-server/src/tactical/bake.rs:227`). The tiles and the delete have their own sections below.
 
 | Field | Type | Required |
 |---|---|---|
@@ -641,7 +641,7 @@ Model: BakeStatus
 
 ### GET /v1/tactical/bake/{id}/tiles/{z}/{x}/{y}.webp
 
-Response `image/webp`, one 512 px lossless tile of the pyramid `BakeStatus.tiles` describes, with a strong `ETag`, `If-None-Match` answered `304` and `Cache-Control: no-store` (handler `tile`, `crates/arda-server/src/tactical/bake_routes.rs:119-154`). 404 `not_found` for an unknown id, a job not yet `done`, a tile outside the pyramid, or a last segment not ending in `.webp` (`Baker::tile`, `crates/arda-server/src/tactical/bake.rs:271-288`).
+Response `image/webp`, one 512 px lossless tile of the pyramid `BakeStatus.tiles` describes, with a strong `ETag`, `If-None-Match` answered `304` and `Cache-Control: no-store` (handler `tile`, `crates/arda-server/src/tactical/bake_routes.rs:99-111`). 404 `not_found` for an unknown id, a job not yet `done`, a tile outside the pyramid, or a last segment not ending in `.webp` (`Baker::tile`, `crates/arda-server/src/tactical/bake.rs:241-256`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -650,7 +650,7 @@ Response `image/webp`, one 512 px lossless tile of the pyramid `BakeStatus.tiles
 
 ### DELETE /v1/tactical/bake/{id}
 
-Answers `204 No Content` with no body and frees the job and its tiles; a queued job is dropped and a running job's result is discarded when it finishes (handler `delete`, `crates/arda-server/src/tactical/bake_routes.rs:111-117`; `Baker::delete`, `crates/arda-server/src/tactical/bake.rs:293-305`). 404 `not_found` for an unknown, already deleted or evicted id. CORS allows `DELETE` from localhost origins (`crates/arda-server/src/routes.rs:108-114`).
+Answers `204 No Content` with no body and frees the job and its tiles; a queued job is dropped and a running job's result is discarded when it finishes (handler `delete`, `crates/arda-server/src/tactical/bake_routes.rs:91-97`; `Baker::delete`, `crates/arda-server/src/tactical/bake.rs:261-273`). 404 `not_found` for an unknown, already deleted or evicted id. CORS allows `DELETE` from localhost origins (`crates/arda-server/src/routes.rs:128-134`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -660,7 +660,7 @@ Answers `204 No Content` with no body and frees the job and its tiles; a queued 
 
 Model: DungeonDto
 
-The handler serialises `arda_dungeon::Dungeon` (`crates/arda-dungeon/src/lib.rs`), described by the mirror `DungeonDto` (`crates/arda-server/src/tactical/dungeon_dto.rs`); level chosen by `?seed=` or `?gx=&gy=`, `kind` = `dungeon`|`cave`, `w`/`h` default 48 × 36 (`crates/arda-server/src/tactical/dungeon.rs:32-97`). `params.seed` is a decimal string (`arda_scene::serde_str`).
+The handler serialises `arda_dungeon::Dungeon` (`crates/arda-dungeon/src/lib.rs`), described by the mirror `DungeonDto` (`crates/arda-server/src/tactical/dungeon_dto.rs`); level chosen by `?seed=` or `?gx=&gy=`, `kind` = `dungeon`|`cave`, `w`/`h` default 48 × 36 (`crates/arda-server/src/tactical/dungeon.rs:34-126`). `params.seed` is a decimal string (`arda_ids::u64_str`).
 
 | Field | Type | Required |
 |---|---|---|
@@ -673,7 +673,7 @@ The handler serialises `arda_dungeon::Dungeon` (`crates/arda-dungeon/src/lib.rs`
 
 ### GET /v1/tactical/dungeon.png
 
-Response `image/png` (`crates/arda-server/src/tactical/dungeon.rs:130-186`).
+Response `image/png` (`crates/arda-server/src/tactical/dungeon.rs:147-163`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -688,7 +688,7 @@ Response `image/png` (`crates/arda-server/src/tactical/dungeon.rs:130-186`).
 
 Model: SceneDto
 
-An `arda_scene::Scene`, described by `SceneDto` (`crates/arda-server/src/tactical/scene_dto.rs:227`); same level parameters as `/dungeon` (`crates/arda-server/src/tactical/dungeon.rs:99-127`).
+An `arda_scene::Scene`, described by `SceneDto` (`crates/arda-server/src/tactical/scene_dto.rs:227`); same level parameters as `/dungeon` (`crates/arda-server/src/tactical/dungeon.rs:126-144`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -717,23 +717,23 @@ An `arda_scene::Scene`, described by `SceneDto` (`crates/arda-server/src/tactica
 
 Model: SiteList
 
-Dungeon and cave sites placed at server open (logic/18 §site-place); `?bbox=x0,y0,x1,y1` in whole metres keeps sites whose entrance square lies in the box, `?kind=dungeon|cave` filters (`crates/arda-server/src/sites/routes.rs:62`). Family `site_format` 1.
+Dungeon and cave sites placed at server open (logic/18 §site-place); `?bbox=x0,y0,x1,y1` in whole metres keeps sites whose entrance square lies in the box, `?kind=dungeon|cave` filters (`crates/arda-server/src/sites/routes.rs:52`). Family `site_format` 1.
 
 ### GET /v1/sites/{id}
 
 Model: Site
 
-`id` is a decimal string; 404 `not_found` for an unknown one (`crates/arda-server/src/sites/routes.rs:128`).
+`id` is a decimal string; 404 `not_found` for an unknown one (`crates/arda-server/src/sites/routes.rs:99`).
 
 ### GET /v1/sites/{id}/levels/{n}
 
 Model: SiteLevel
 
-Level `n` from 1; `dungeon` equals the `GET /v1/tactical/dungeon` body for the level's seed, kind and size; `links` state the chain, `traps` the SRD 5.1 sample traps placed (logic/18 §site-links, §site-traps; `crates/arda-server/src/sites/routes.rs:173`).
+Level `n` from 1; `dungeon` equals the `GET /v1/tactical/dungeon` body for the level's seed, kind and size; `links` state the chain, `traps` the SRD 5.1 sample traps placed (logic/18 §site-links, §site-traps; `crates/arda-server/src/sites/routes.rs:140`).
 
 ### GET /v1/sites/{id}/levels/{n}.png
 
-Response `image/png`: the level, secret doors drawn as wall, no trap painted, the deepest level's stairs down sealed (logic/18 §site-image; `crates/arda-server/src/sites/routes.rs:219`).
+Response `image/png`: the level, secret doors drawn as wall, no trap painted, the deepest level's stairs down sealed (logic/18 §site-image; `crates/arda-server/src/sites/routes.rs:185`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -744,25 +744,25 @@ Response `image/png`: the level, secret doors drawn as wall, no trap painted, th
 
 Model: SceneDto
 
-The level's scene, built with the seed its image is drawn with (`crates/arda-server/src/sites/routes.rs:291`).
+The level's scene, built with the seed its image is drawn with (`crates/arda-server/src/sites/routes.rs:215`).
 
 ### bindings/ts/arda
 
-ts-rs TypeScript declarations of every wire type, committed under `bindings/ts/arda/` (`BINDINGS_DIR`, `crates/arda-server/src/bindings.rs:50`); `cargo test -p arda-server bindings` fails when stale, `ARDA_BLESS_BINDINGS=1` rewrites them (`crates/arda-server/src/bindings.rs:1-5`). No `package.json`; consumers import the files directly.
+ts-rs TypeScript declarations of every wire type, committed under `bindings/ts/arda/` (`crates/arda-server/src/bindings.rs`); `cargo test -p arda-server bindings` fails when stale, `ARDA_BLESS_BINDINGS=1` rewrites them (`crates/arda-server/src/bindings.rs:1-5`). No `package.json`; consumers import the files directly.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| CONTRACT_VERSION | number const | yes | `index.ts`, the first constant of `VersionsDto::current().entries()` (`crates/arda-server/src/bindings.rs:80-87`) |
-| API_VERSION | string const | yes | `index.ts` (`crates/arda-server/src/bindings.rs:79`) |
-| `export type { <Name> }` | type re-export | yes | one per exported type in `exported!` (`crates/arda-server/src/bindings.rs:66-97`) |
+| CONTRACT_VERSION | number const | yes | `index.ts`, the first constant of `VersionsDto::current().entries()` (`crates/arda-server/src/bindings.rs:68-75`) |
+| API_VERSION | string const | yes | `index.ts` (`crates/arda-server/src/bindings.rs:67`) |
+| `export type { <Name> }` | type re-export | yes | one per exported type in `exported!` (`crates/arda-server/src/bindings.rs:54-85`) |
 
 ### bindings/schema
 
-JSON Schema (draft 2020-12) files, one `<Name>.json` per body plus `index.json`, generated with schemars from the same Rust types and served by `GET /v1/schema` (`crates/arda-server/src/schema/mod.rs:1-11`, `crates/arda-server/src/schema/mod.rs:25`); `bindings/schema-baseline/v1/` holds the frozen copy the freeze guard compares against (`versioning.md`); a schema's name equals the TypeScript type name.
+JSON Schema (draft 2020-12) files, one `<Name>.json` per body plus `index.json`, generated with schemars from the same Rust types and served by `GET /v1/schema` (`crates/arda-server/src/schema/mod.rs:1-11`, `crates/arda-server/src/schema/mod.rs:23`); `bindings/schema-baseline/v1/` holds the frozen copy the freeze guard compares against (`versioning.md`); a schema's name equals the TypeScript type name.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `<Name>.json` | JSON Schema document | yes | one per `catalog!` entry, 45 entries (`crates/arda-server/src/schema/mod.rs:124-175`) |
+| `<Name>.json` | JSON Schema document | yes | one per `catalog!` entry, 45 entries (`crates/arda-server/src/schema/mod.rs:110-161`) |
 | index.json | object | yes | see `GET /v1/schema` |
 
 ### contract-kit
@@ -781,4 +781,4 @@ Golden responses of the canonical world (seed 42, MICRO, fine terrain, society) 
 | Kind | Name | From | Site |
 |---|---|---|---|
 
-None found. No Rust crate depends on an HTTP client (`reqwest`, `ureq` absent from `crates/*/Cargo.toml`); the only outbound network call is `tools/art-gen/generate.mjs:450`, which talks to an external image-generation vendor (covered in `05-dependencies.md`), not a sibling repo.
+None found. No Rust crate depends on an HTTP client (`reqwest`, `ureq` absent from `crates/*/Cargo.toml`); the only outbound network call is `tools/art-gen/slopify.mjs:31`, which talks to an external image-generation vendor (covered in `05-dependencies.md`), not a sibling repo.

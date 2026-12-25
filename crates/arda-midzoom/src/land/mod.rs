@@ -32,8 +32,9 @@ use crate::{MidzoomError, SurfacePoint};
 use arda_blocks::society::{Bbox, SocietyOverlays};
 use arda_core::Cover;
 use arda_fields::geom::{Sq, SQUARE_M};
-use arda_fields::{Settlement, Tier};
+use arda_fields::Settlement;
 use arda_people::terrain::Surroundings;
+use arda_ways::plan::square_of;
 use fields::Parcels;
 use roads::{PixelGrid, RoadRaster};
 use std::sync::Arc;
@@ -120,23 +121,6 @@ pub fn parcel_strength(pixel_m: f64) -> i64 {
     #[allow(clippy::cast_possible_truncation)] // within [0, ONE]
     let q = (v * ONE as f64).round() as i64;
     q
-}
-
-/// The global square containing world metre coordinate `m`.
-#[must_use]
-#[allow(clippy::cast_possible_truncation)] // world squares fit i64
-pub fn square_of(m: f64) -> i64 {
-    (m / SQUARE_M).floor() as i64
-}
-
-fn fields_tier(t: arda_settle::model::Tier) -> Tier {
-    use arda_settle::model::Tier as T;
-    match t {
-        T::Hamlet => Tier::Hamlet,
-        T::Village => Tier::Village,
-        T::Town => Tier::Town,
-        T::City => Tier::City,
-    }
 }
 
 /// Everything one window's land layer reads.
@@ -343,6 +327,29 @@ impl Works {
         out
     }
 
+    /// The coarse land-use tone at world metres `m`, fading out as pixels
+    /// grow.
+    fn cell_tone(&self, rgb: [u8; 3], m: [f64; 2]) -> [u8; 3] {
+        let Some(cells) = &self.cells else {
+            return rgb;
+        };
+        let pixel_mm = self.grid.pixel_um() / 1_000;
+        let s = CELL_TONE_Q12 * (ONE - smooth(70_000, 160_000, pixel_mm)) / ONE;
+        tone::tint(rgb, tone::soften(cells.at(m[0], m[1]), s))
+    }
+
+    /// Where a pixel at world metres `m` reads the parcels, in squares: at
+    /// about one pixel per square, the square's centre, exactly as the
+    /// tactical layer decides.
+    fn parcel_point(&self, m: [f64; 2]) -> [f64; 2] {
+        let q = [m[0] / SQUARE_M, m[1] / SQUARE_M];
+        if self.grid.pixel_m <= 2.0 * SQUARE_M {
+            Sq::containing(q).centre()
+        } else {
+            q
+        }
+    }
+
     /// World metres of window pixel `(px, py)`.
     fn centre(&self, px: usize, py: usize) -> [f64; 2] {
         let i = |p: usize, o: i64| o + i64::try_from(p).unwrap_or(0);
@@ -374,14 +381,7 @@ impl LandWindow {
             size: (size.0 as usize, size.1 as usize),
             pixel_m,
         };
-        let (w, h) = (i64::from(size.0), i64::from(size.1));
-        let bbox = [
-            grid.centre_m(origin.0) - pixel_m,
-            grid.centre_m(origin.1) - pixel_m,
-            grid.centre_m(origin.0 + w - 1) + pixel_m,
-            grid.centre_m(origin.1 + h - 1) + pixel_m,
-        ];
-        let people = land.people();
+        let bbox = grid.bbox();
         let fine = |m: f64| {
             #[allow(clippy::cast_possible_truncation)]
             let um = (m * 1e6) as i64;
@@ -401,7 +401,6 @@ impl LandWindow {
             };
             Ok([f; 3])
         })?;
-        let _ = people;
         Ok(Self {
             low,
             forest,
@@ -426,61 +425,37 @@ impl LandWindow {
         c: SurfacePoint,
     ) -> [u8; 3] {
         let (low, floor) = self.low.shade(lx, ly, c);
-        let mut out = tone::tint(rgb, low);
         let m = self.centre(px, py);
-        #[allow(clippy::cast_possible_truncation)] // pixel sizes are small
-        let pixel_um = (self.works.grid.pixel_m * 1e6) as i64;
         let mut canopy = self.forest.at(m[0], m[1])[0];
-        if let Some(cells) = &self.works.cells {
-            #[allow(clippy::cast_possible_truncation)]
-            let s = CELL_TONE_Q12 * (ONE - smooth(70_000, 160_000, pixel_um / 1_000)) / ONE;
-            out = tone::tint(out, tone::soften(cells.at(m[0], m[1]), s));
-        }
+        let mut out = self.works.cell_tone(tone::tint(rgb, low), m);
+        let (px_m, strength) = (self.works.grid.pixel_m, self.works.parcel_strength);
         // Field walls stand back from the roads (review 2026-10-15).
         let by_road = self.works.roads.as_ref().is_some_and(|r| r.verge(px, py));
         if let Some(parcels) = &self.works.parcels {
-            let q = [m[0] / SQUARE_M, m[1] / SQUARE_M];
-            let sq = Sq::containing(q);
-            // At about one pixel per square, decide at the square's centre
-            // exactly as the tactical layer does.
-            let at = if self.works.grid.pixel_m <= 2.0 * SQUARE_M {
-                sq.centre()
-            } else {
-                q
-            };
+            let at = self.works.parcel_point(m);
             match parcels.at(at) {
                 Some(hit) if parcels.worked(hit.site) => {
-                    let px_m = self.works.grid.pixel_m;
-                    out = parcels.paint_tone(out, hit, at, px_m, self.works.parcel_strength);
+                    out = parcels.paint_tone(out, hit, at, px_m, strength);
                     if !by_road {
-                        out = parcels.paint_wall(out, hit, at, px_m, self.works.parcel_strength);
+                        out = parcels.paint_wall(out, hit, at, px_m, strength);
                     }
                     canopy = if parcels.woodland(hit.site) { ONE } else { 0 };
-                    let tree = parcels.orchard_tree(hit.site, at, self.works.grid.pixel_m);
-                    if tree > 0 {
-                        out = tone::mix(out, [62, 84, 40], tree * 85 / 100);
-                    }
+                    out = parcels.paint_orchard(out, hit.site, at, px_m);
                 }
                 hit => {
                     // Unworked valley floors: wet floodplain meadow.
                     if floor > 0 && canopy < ONE / 2 {
                         let t = Tone::Floodplain.multiplier();
-                        let s = floor * self.works.parcel_strength / ONE * 35 / 100;
+                        let s = floor * strength / ONE * 35 / 100;
                         out = tone::tint(out, tone::soften(t, s));
                     }
                     if let Some(h) = hit.filter(|_| !by_road) {
-                        out = parcels.paint_wall(
-                            out,
-                            h,
-                            at,
-                            self.works.grid.pixel_m,
-                            self.works.parcel_strength,
-                        );
+                        out = parcels.paint_wall(out, h, at, px_m, strength);
                     }
                 }
             }
         }
-        let k = tone::canopy(self.works.seed, lx, ly, pixel_um, canopy);
+        let k = tone::canopy(self.works.seed, lx, ly, self.works.grid.pixel_um(), canopy);
         if k != ONE {
             out = tone::tint(out, [k; 3]);
         }
@@ -502,13 +477,9 @@ impl LandWindow {
     /// Whether pixel `(px, py)`'s centre square is a building.
     #[must_use]
     pub fn building_at(&self, px: usize, py: usize) -> bool {
-        let m = self.centre(px, py);
-        let claim = self
-            .works
-            .towns
-            .as_ref()
-            .and_then(|t| t.claim(square_of(m[0]), square_of(m[1])));
-        town::is_building(claim)
+        let [x, y] = self.centre(px, py).map(square_of);
+        let towns = self.works.towns.as_ref();
+        town::is_building(towns.and_then(|t| t.claim(x, y)))
     }
 
     /// Whether a field wall (hedge or drystone) runs within half a square
@@ -537,19 +508,12 @@ fn settlements_near(people: &arda_people::World, b: [f64; 4], margin: f64) -> Ve
         .settlements
         .settlements
         .iter()
-        .filter_map(|s| {
-            #[allow(clippy::cast_precision_loss)] // world metres
-            let (x, y) = (s.x_m as f64, s.y_m as f64);
-            let near = x >= b[0] - margin
-                && x <= b[2] + margin
-                && y >= b[1] - margin
-                && y <= b[3] + margin;
-            near.then(|| Settlement {
-                x_m: x,
-                y_m: y,
-                tier: fields_tier(s.tier),
-                population: s.population,
-            })
+        .map(arda_blocks::society::fields_settlement)
+        .filter(|s| {
+            s.x_m >= b[0] - margin
+                && s.x_m <= b[2] + margin
+                && s.y_m >= b[1] - margin
+                && s.y_m <= b[3] + margin
         })
         .collect()
 }

@@ -2,18 +2,14 @@
 //! floors and rugs. Their layout comes from the shared layout seed; variants
 //! differ only in tint, wear, dirt and moss.
 
-use super::kit::{anywhere, base, dabs, strokes, Palette};
+use super::kit::{anywhere, base, ramp, spread, Brush, Palette};
 use super::Tex;
 use crate::noise::{hash2, mix as mix64, unit, value};
-use crate::placeholders::brush::Tile;
-use crate::placeholders::paint::{mix, tone, Rgb};
+use crate::placeholders::brush::{rgbf, Tile};
+use crate::placeholders::paint::{byte, mix, tone, Rgb};
 
 const GROUT: Palette = [[58, 50, 38], [80, 70, 54], [102, 92, 72]];
 const MOSS: Palette = [[62, 76, 40], [84, 98, 52], [108, 118, 68]];
-
-fn f3(c: Rgb) -> [f32; 3] {
-    [f32::from(c[0]), f32::from(c[1]), f32::from(c[2])]
-}
 
 /// Dome-like shading of a stone: lit towards the top-left near its edge.
 fn stone_lit(x: f32, y: f32, at: (f32, f32), edge: f32, cell: f32) -> f32 {
@@ -26,15 +22,14 @@ fn stone_lit(x: f32, y: f32, at: (f32, f32), edge: f32, cell: f32) -> f32 {
 pub fn cobbles(t: &Tex) -> Tile {
     let n = 11 * i64::from(t.span) / 2;
     let cell = t.size / n as f32;
-    let mut tile = base(t, &GROUT, 6);
+    let mut b = Brush::new(t, base(t, &GROUT, 6), 0xC0B1);
     let mossy = t.seed.is_multiple_of(3);
-    tile.map(|x, y, c| {
+    b.tile.map(|x, y, c| {
         let (f1, f2, id, at) = t.voronoi(x, y, n, 0.75);
         let edge = f2 - f1;
-        let _ = f1;
         if edge < 3.0 * t.k {
             if mossy && t.noise(5, x, y, 6, 2) > 0.55 {
-                return f3(mix(MOSS[1], MOSS[2], t.speckle(6, x, y)));
+                return rgbf(mix(MOSS[1], MOSS[2], t.speckle(6, x, y)));
             }
             return c;
         }
@@ -46,20 +41,10 @@ pub fn cobbles(t: &Tex) -> Tile {
         let s = tone(stone, k);
         let rim = if edge < 4.5 * t.k { 0.6 } else { 1.0 };
         let s = tone(s, rim);
-        f3(s)
+        rgbf(s)
     });
-    let mut rng = t.rng(0xC0B1);
-    dabs(
-        &mut tile,
-        t,
-        &mut rng,
-        20,
-        (5.0, 12.0),
-        &GROUT,
-        (0.12, 0.25),
-        &anywhere,
-    );
-    tile
+    b.dabs(20, (5.0, 12.0), &GROUT, (0.12, 0.25), &anywhere);
+    b.tile
 }
 
 /// A slab-edge shade: lit top-left edges, dark bottom-right edges, a grout
@@ -107,16 +92,12 @@ pub fn stone_floor(t: &Tex) -> Tile {
         let (north, south) = (yy - row * rh, (row + 1.0) * rh - yy);
         let layout = unit(hash2(t.structure ^ 0xF1A8, row as i64, slab_i as i64));
         let tint = unit(hash2(t.seed ^ 0xF1A7, row as i64, slab_i as i64));
-        let broad = super::kit::spread(t.layout_noise(1, x, y, 4, 3), 1.6);
-        let c = super::kit::ramp(&p, (0.7 * broad + 0.3 * layout).clamp(0.0, 1.0));
+        let broad = spread(t.layout_noise(1, x, y, 4, 3), 1.6);
+        let c = ramp(&p, (0.7 * broad + 0.3 * layout).clamp(0.0, 1.0));
         let k = (0.92 + 0.1 * tint)
             * (0.9 + 0.14 * t.layout_noise(2, x, y, 16, 2) + 0.06 * t.noise(3, x, y, 24, 2));
         let stain = t.noise(9, x, y, 5, 3);
-        let mut face = [
-            f32::from(c[0]) * k,
-            f32::from(c[1]) * k,
-            f32::from(c[2]) * k,
-        ];
+        let mut face = rgbf(c).map(|v| v * k);
         if stain > 0.7 {
             let s = ((stain - 0.7) * 1.2).min(0.12);
             face = [
@@ -132,11 +113,7 @@ pub fn stone_floor(t: &Tex) -> Tile {
             (north, south),
             t.k.max(0.7),
         );
-        [
-            crate::placeholders::paint::byte(out[0]),
-            crate::placeholders::paint::byte(out[1]),
-            crate::placeholders::paint::byte(out[2]),
-        ]
+        [byte(out[0]), byte(out[1]), byte(out[2])]
     })
 }
 
@@ -149,12 +126,11 @@ pub fn flagstone(t: &Tex) -> Tile {
         let (x, y) = (x + cell * 0.5, y + cell * 0.5);
         let (f1, f2, id, at) = t.voronoi(x, y, n, 0.6);
         let edge = f2 - f1;
-        let _ = f1;
         if edge < 3.4 * t.k {
             return if t.noise(3, x, y, 8, 2) > 0.5 {
                 c
             } else {
-                f3(GROUT[1])
+                rgbf(GROUT[1])
             };
         }
         let tint = unit(mix64(id ^ t.seed));
@@ -166,7 +142,7 @@ pub fn flagstone(t: &Tex) -> Tile {
             1.0
         };
         let k = rim * (0.88 + 0.2 * t.noise(4, x, y, 20, 3));
-        f3(tone(face, k))
+        rgbf(tone(face, k))
     });
     tile
 }
@@ -175,7 +151,7 @@ pub fn flagstone(t: &Tex) -> Tile {
 pub fn planks(t: &Tex) -> Tile {
     let rows = 8.0;
     let rh = t.size / rows;
-    let mut tile = Tile::new(t.size as u32, |x, y| {
+    let tile = Tile::new(t.size as u32, |x, y| {
         // Rows are shifted half a board so the wrap seam falls mid-board.
         let y = (y + rh / 2.0).rem_euclid(t.size);
         let row = (y / rh).floor();
@@ -217,18 +193,15 @@ pub fn planks(t: &Tex) -> Tile {
             tone(c, lit)
         }
     });
-    let mut rng = t.rng(0x9A4E);
-    strokes(
-        &mut tile,
-        t,
-        &mut rng,
+    let mut b = Brush::new(t, tile, 0x9A4E);
+    b.strokes(
         30,
         (6.0, 18.0),
         (0.5, 0.9),
         &[[70, 50, 32], [90, 66, 42], [110, 84, 56]],
         (0.2, 0.4),
     );
-    tile
+    b.tile
 }
 
 /// Rug: a woven diamond pattern in madder, indigo and ochre.

@@ -40,7 +40,7 @@ Extraction mode: what `apps/viewer` implements, as found. The whole visual syste
 | `code` | `0.92em` | `apps/viewer/src/styles.css:28` |
 | `.health` | `0.9rem` | `apps/viewer/src/styles.css:43` |
 | `.small`, `figcaption` | `0.85rem` | `apps/viewer/src/styles.css:62`, `:140` |
-| Cache corner | `0.75rem/1.35` mono | `apps/viewer/src/styles.css:108` |
+| Cache corner | `0.75rem/1.35` mono | `apps/viewer/src/styles.css:106` |
 | Inspector `pre` | `0.75rem` | `apps/viewer/src/styles.css:80` |
 | Area picker buttons | `0.7rem` | `apps/viewer/src/styles.css:88` |
 
@@ -82,18 +82,18 @@ Overlay palette (TypeScript literals, not tokens):
 
 | Mark | Colour | Site |
 |---|---|---|
-| Selected cell / pinned square outline | `#ff3b30` | `apps/viewer/src/views/WorldView.tsx:192`, `apps/viewer/src/render/tacticalOverlay.ts:65` |
+| Selected cell / pinned square outline | `#ff3b30` | `apps/viewer/src/views/WorldView.tsx:166`, `apps/viewer/src/render/tacticalOverlay.ts:65` |
 | Hovered square outline | `rgba(255,255,255,0.9)` | `apps/viewer/src/render/tacticalOverlay.ts:68` |
 | Wall under pointer: run / other | `#ff9f0a` / `#30d158` | `apps/viewer/src/render/tacticalOverlay.ts:72` |
 | Edited square outline | `#ff9f0a` | `apps/viewer/src/render/tacticalOverlay.ts:80` |
 | Cover: half / three-quarters / total | `#f5c542` / `#f5862f` / `#e5484d` | `apps/viewer/src/render/tacticalOverlay.ts:34` |
 | Water: wading / swimming | `rgba(80,170,255,0.38)` / `rgba(20,80,210,0.55)` | `apps/viewer/src/render/tacticalOverlay.ts:39` |
-| Difficult-terrain hatch | `rgba(120,72,20,0.18)` fill, `rgba(92,52,8,0.85)` lines | `apps/viewer/src/components/TacticalMap.tsx:100-101` |
+| Difficult-terrain hatch | `rgba(120,72,20,0.18)` fill, `rgba(92,52,8,0.85)` lines | `apps/viewer/src/render/overlaySvg.ts:35-36` |
 | NPC token: worker / resident | `#e5484d` / `#3e63dd`, white stroke | `apps/viewer/src/render/tacticalOverlay.ts:91-92` |
-| 5-ft grid | `rgba(0,0,0,0.5)`, non-scaling 1px | `apps/viewer/src/components/TacticalMap.tsx:88` |
-| Area boundaries | `#ffffff`, opacity 0.45, dash `4 4` | `apps/viewer/src/views/WorldView.tsx:87-91` |
+| 5-ft grid | `rgba(0,0,0,0.5)`, non-scaling 1px | `apps/viewer/src/render/overlaySvg.ts:23` |
+| Area boundaries | `#ffffff`, opacity 0.45, dash `4 4` | `apps/viewer/src/geo/areaGrid.ts:21-25` |
 | Area heatmap ramps (HYPSO, SEQ, THERMAL, cover, sea, lake) | RGB arrays | `apps/viewer/src/render/heatmap.ts:19-66` |
-| Area rivers / lakes | `rgba(20,90,220,0.95)` / `rgba(40,110,200,0.85)` | `apps/viewer/src/views/AreaView.tsx:83`, `:89` |
+| Area rivers / lakes | `rgba(20,90,220,0.95)` / `rgba(40,110,200,0.85)` | `apps/viewer/src/render/water.ts:13`, `:89` |
 
 Contrast: no ratio is declared or tested anywhere in `apps/viewer/`. Theme parity: the dark block redefines only the six neutral and accent tokens; `--ok`, `--bad`, `--warn` and all map/HUD literals are shared (`apps/viewer/src/styles.css:15-24`).
 
@@ -135,52 +135,52 @@ Hand-built in React; each primitive is a CSS class, not a component, except wher
 |---|---|---|
 | View tab (`a.tab`) | default, hover (`--bg` fill), active (accent fill, `aria-current="page"`) | `apps/viewer/src/styles.css:36-38`; `apps/viewer/src/App.tsx:52` |
 | Button (native) | browser default look; `cursor: pointer`; disabled via attribute, no custom style | `apps/viewer/src/styles.css:41-42` |
-| `button.primary` | default, disabled (`opacity: 0.6`); no hover/focus/active style | `:124-125`; used once, `apps/viewer/src/views/LayoutEditor.tsx:244-254` |
-| Edge-walk arrow | default (`opacity: 0.85`), hover not disabled (1), disabled (0.3, default cursor) | `apps/viewer/src/styles.css:128-134`; `apps/viewer/src/components/EdgeArrows.tsx:10-30` |
+| `button.primary` | default, disabled (`opacity: 0.6`); no hover/focus/active style | `:124-125`; used once, `apps/viewer/src/views/LayoutEditor.tsx:232-242` |
+| Edge-walk arrow | default (`opacity: 0.85`), hover not disabled (1), disabled (0.3, default cursor) | `apps/viewer/src/styles.css:126-132`; `apps/viewer/src/components/EdgeArrows.tsx:10-30` |
 | List button (area picker, layout list) | default, active (accent) | `apps/viewer/src/styles.css:88-89`, `:100-101` |
 | Text input | bordered, `--bg` fill; no focus, error or disabled styling | `:40`, `:117` |
 | Checkbox / select / range | native controls, `font: inherit` for select | `:41` |
 | `.notice` | neutral, `.error`, `.unavailable`, `.not-yet` | `:64-67`, `:118` |
 | `.banner.warn-banner` | single warning variant | `:120-121` |
-| `.inspector` | side panel with `.inspector-head` close button (`×`), `h2`, `h3`, `dl` rows, `pre`, links | `:68-82`; `apps/viewer/src/views/CellInspector.tsx:4-41` |
+| `.inspector` | side panel with `.inspector-head` close button (`×`), `h2`, `h3`, `dl` rows, `pre`, links | `:68-82`; `apps/viewer/src/views/CellInspector.tsx:6-42` |
 | `.readout` | floating HUD on maps; `.static` inline variant | `:53-59` |
 | `.cache-corner` (`CacheCorner`) | empty ("no image requests yet"), last-request; hit green / miss amber | `apps/viewer/src/components/CacheCorner.tsx:8-33` |
 | `.health` (`HealthIndicator`) | checking, up, down | `apps/viewer/src/components/HealthIndicator.tsx:5`, `:38-48` |
 | `.legend` / `.swatch` | gradient bar, colour swatches | `apps/viewer/src/styles.css:93-96` |
-| `TacticalMap` | Leaflet `CRS.Simple` map with tile/image/none source and three fixed SVG panes (grid 410, data 420, marks 430) | `apps/viewer/src/components/TacticalMap.tsx:22-26`, `:148-275` |
+| `TacticalMap` | Leaflet `CRS.Simple` map with tile/image/none source and three fixed SVG panes (grid 410, data 420, marks 430) | `apps/viewer/src/components/TacticalMap.tsx:21-25`, `:148-275` |
 
 Focus: no `:focus` or `:focus-visible` rule exists in `apps/viewer/src/styles.css`; focus rendering is the browser default. Selection on maps is an outline mark (`#ff3b30`) distinct from the hover outline (white) (`apps/viewer/src/render/tacticalOverlay.ts:65-68`).
 
-Button hierarchy: one `primary` class (accent fill) and native buttons for everything else; no destructive or tertiary variant exists. The "Open tactical map here" link reuses `tab active` styling to look like a button (`apps/viewer/src/views/WorldView.tsx:254`).
+Button hierarchy: one `primary` class (accent fill) and native buttons for everything else; no destructive or tertiary variant exists. The "Open tactical map here" link reuses `tab active` styling to look like a button (`apps/viewer/src/views/WorldView.tsx:215`).
 
 ## Iconography
 
-No icon library. Glyphs are Unicode text: `×` close (`apps/viewer/src/views/CellInspector.tsx:12`), arrows `↑ → ↓ ←` for edge walking (`apps/viewer/src/geo/cellWalk.ts:16`), `→` inside text. The health dot is a CSS circle (`apps/viewer/src/styles.css:44`).
+No icon library. Glyphs are Unicode text: `×` close (`apps/viewer/src/views/CellInspector.tsx:14`), arrows `↑ → ↓ ←` for edge walking (`apps/viewer/src/geo/cellWalk.ts:18`), `→` inside text. The health dot is a CSS circle (`apps/viewer/src/styles.css:44`).
 
 ## Imagery
 
-All imagery is server-rendered map content: overview and relief WebP tiles (`apps/viewer/src/views/WorldView.tsx:52-70`), tactical tiles or PNG (`apps/viewer/src/components/TacticalMap.tsx:202-241`), relief crops in the hand-off compare (`apps/viewer/src/components/HandoffCompare.tsx:9-25`), and canvas heatmaps painted in the browser (`apps/viewer/src/render/heatmap.ts:90-121`). Area heatmaps use `image-rendering: pixelated` (`apps/viewer/src/styles.css:91`). Before an image arrives the map shows its fixed ground colour (`:51-52`). No illustration, photography or decorative imagery.
+All imagery is server-rendered map content: overview and relief WebP tiles (`apps/viewer/src/views/WorldView.tsx:54-72`), tactical tiles or PNG (`apps/viewer/src/components/TacticalMap.tsx:101-140`), relief crops in the hand-off compare (`apps/viewer/src/components/HandoffCompare.tsx:18-34`), and canvas heatmaps painted in the browser (`apps/viewer/src/render/heatmap.ts:90-121`). Area heatmaps use `image-rendering: pixelated` (`apps/viewer/src/styles.css:91`). Before an image arrives the map shows its fixed ground colour (`:51-52`). No illustration, photography or decorative imagery.
 
 ## Motion
 
-No CSS transitions or animations (no `transition`/`animation` in `apps/viewer/src/styles.css`). Pan and zoom animation is Leaflet's default; the first fit after resize passes `animate: false` (`apps/viewer/src/geo/fitOnResize.ts:13`). The hand-off cross-fade is a user-driven opacity slider, not an animation (`apps/viewer/src/components/HandoffCompare.tsx:45-58`). No `prefers-reduced-motion` handling.
+No CSS transitions or animations (no `transition`/`animation` in `apps/viewer/src/styles.css`). Pan and zoom animation is Leaflet's default; the first fit after resize passes `animate: false` (`apps/viewer/src/geo/fitOnResize.ts:13`). The hand-off cross-fade is a user-driven opacity slider, not an animation (`apps/viewer/src/components/HandoffCompare.tsx:54-67`). No `prefers-reduced-motion` handling.
 
 ## Loading, empty and error vocabulary
 
 | Kind | Treatment | Site |
 |---|---|---|
-| Blocking load | `.notice` paragraph naming the endpoint, e.g. "Loading /v1/world…" | `apps/viewer/src/App.tsx:81`; `apps/viewer/src/views/TacticalView.tsx:32` |
-| Inline busy | muted text "rendering…", "loading…", "checking…" | `apps/viewer/src/views/LayoutEditor.tsx:202`; `apps/viewer/src/views/TacticalCellView.tsx:199`; `apps/viewer/src/components/HealthIndicator.tsx:43` |
-| Request error | `.notice.error` or `.error` text with `describeError` (`<status> <code>: <message>` or `cannot reach <url> (...)`) | `apps/viewer/src/api/client.ts:405-411` |
-| Not offered (404/501) | `.notice.unavailable` "Not available on this server" or `.notice.not-yet` | `apps/viewer/src/views/TacticalView.tsx:13-26`; `apps/viewer/src/views/TacticalCellView.tsx:211-243` |
-| Empty | `.notice` sentence ("The server lists no tactical layouts.") or muted hint ("Hover or click a square.") | `apps/viewer/src/views/TacticalView.tsx:42`, `:229` |
-| Modal alert | `window.alert` on Area cell fetch failure (the only one) | `apps/viewer/src/views/AreaView.tsx:229` |
+| Blocking load | `.notice` paragraph naming the endpoint, e.g. "Loading /v1/world…" | `apps/viewer/src/App.tsx:81`; `apps/viewer/src/views/TacticalView.tsx:36` |
+| Inline busy | muted text "rendering…", "loading…", "checking…" | `apps/viewer/src/views/LayoutEditor.tsx:190`; `apps/viewer/src/views/NotYetPanel.tsx:25`; `apps/viewer/src/components/HealthIndicator.tsx:43` |
+| Request error | `.notice.error` or `.error` text with `describeError` (`<status> <code>: <message>` or `cannot reach <url> (...)`) | `apps/viewer/src/api/client.ts:413-419` |
+| Not offered (404/501) | `.notice.unavailable` "Not available on this server" or `.notice.not-yet` | `apps/viewer/src/views/TacticalView.tsx:16-30`; `apps/viewer/src/views/NotYetPanel.tsx:37-69` |
+| Empty | `.notice` sentence ("The server lists no tactical layouts.") or muted hint ("Hover or click a square.") | `apps/viewer/src/views/TacticalView.tsx:40`, `:229` |
+| Modal alert | `window.alert` on Area cell fetch failure (the only one) | `apps/viewer/src/views/AreaView.tsx:197` |
 
-No spinners, skeletons or progress bars. Loads are aborted on dependency change via `useAsync`/`whileLive` (`apps/viewer/src/hooks.ts:9-54`).
+No spinners, skeletons or progress bars. Loads are aborted on dependency change via `useAsync`/`whileLive` (`apps/viewer/src/hooks.ts:9-85`).
 
 ## Form fields
 
-Labels wrap or precede their control inline (`<label>text <select/></label>`), never above it (`apps/viewer/src/views/AreaView.tsx:149-183`; `apps/viewer/src/App.tsx:65-73`). No placeholders, no help text, no required markers, no field-level error text. The Cell form silently ignores non-integer or negative input (`apps/viewer/src/views/TacticalCellView.tsx:44-50`). The API URL "Connect" button is disabled while the draft equals the current base (`apps/viewer/src/App.tsx:74`).
+Labels wrap or precede their control inline (`<label>text <select/></label>`), never above it (`apps/viewer/src/views/AreaView.tsx:133-165`; `apps/viewer/src/App.tsx:65-73`). No placeholders, no help text, no required markers, no field-level error text. The Cell form silently ignores non-integer or negative input (`apps/viewer/src/views/TacticalCellView.tsx:38-44`). The API URL "Connect" button is disabled while the draft equals the current base (`apps/viewer/src/App.tsx:74`).
 
 ## Design-system pick
 
@@ -195,14 +195,14 @@ uiux-craft §8's build-time checklist, each item with what the code observably i
 | Checklist item | Observed in `apps/viewer` |
 |---|---|
 | Every interactive component implements default, hover, focus, active, disabled, loading, error | Hover exists on tabs and edge arrows only; disabled styled on `button.primary` and edge arrows; no focus or active rules (`apps/viewer/src/styles.css:36-38`, `:124-130`) |
-| Skeletal loading; empty states teach; errors inline with recovery | Text notices; the World load error names the recovery command (`apps/viewer/src/App.tsx:86`); the unavailable notice names the fix (`apps/viewer/src/views/TacticalView.tsx:20-23`) |
+| Skeletal loading; empty states teach; errors inline with recovery | Text notices; the World load error names the recovery command (`apps/viewer/src/App.tsx:86`); the unavailable notice names the fix (`apps/viewer/src/views/TacticalView.tsx:24-27`) |
 | Contrast verified 4.5:1 / 3:1 per theme | Not measured anywhere in the repo |
 | One radius system, one icon family, one accent | Six radius values (table above); Unicode glyphs; one `--accent` per theme |
 | Animation on transform/opacity only; reduced motion | No authored animation; no reduced-motion rule |
 | Overlays escape their containers | HUDs are absolutely positioned inside `.map-wrap` (`apps/viewer/src/styles.css:53-59`, `:105-110`) |
 | Real images; no hand-rolled icons or emoji-as-icons | Server-rendered map images; Unicode arrows and `×` as icons |
-| Interface copy: no em-dashes, labels above inputs, error text below | `—` appears as an empty-value marker (`apps/viewer/src/components/SquareInfo.tsx:77-95`, `apps/viewer/src/components/CacheCorner.tsx:22`, `:26`); labels inline |
-| CTAs: one label per intent | "Open tactical map here" appears in two places with the same label (`apps/viewer/src/views/WorldView.tsx:255`, `apps/viewer/src/views/CellInspector.tsx:32`) |
+| Interface copy: no em-dashes, labels above inputs, error text below | `—` appears as an empty-value marker (`apps/viewer/src/components/SquareInfo.tsx:70-88`, `apps/viewer/src/components/CacheCorner.tsx:22`, `:26`); labels inline |
+| CTAs: one label per intent | "Open tactical map here" appears in two places with the same label (`apps/viewer/src/views/WorldView.tsx:216`, `apps/viewer/src/views/CellInspector.tsx:33`) |
 | `prefers-reduced-motion` and keyboard focus honored | No reduced-motion rule; browser-default focus only |
 
 Project facts a build must keep: the API base resolves `?api=` then `localStorage["arda-viewer.apiBase"]` then `VITE_ARDA_API` then `http://localhost:8787` (`apps/viewer/src/config.ts:3-20`); routes are hash routes (`apps/viewer/src/App.tsx:12-20`).

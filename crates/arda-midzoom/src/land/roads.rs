@@ -13,6 +13,7 @@
 
 use super::fields::{line_cover, q12};
 use crate::fixed::ONE;
+use arda_ids::plane::{foot, sub};
 use arda_people::terrain::Surroundings;
 use arda_ways::plan::{self, Window};
 use arda_ways::standing::Standing;
@@ -87,6 +88,26 @@ impl PixelGrid {
     pub fn centre_m(&self, p: i64) -> f64 {
         (p as f64 + 0.5) * self.pixel_m
     }
+
+    /// The pixel edge in micrometres.
+    #[must_use]
+    #[allow(clippy::cast_possible_truncation)] // pixel sizes are small
+    pub fn pixel_um(&self) -> i64 {
+        (self.pixel_m * 1e6) as i64
+    }
+
+    /// World metres `[x0, y0, x1, y1]` of the outermost pixel centres, one
+    /// pixel wider on every side.
+    #[must_use]
+    pub fn bbox(&self) -> [f64; 4] {
+        let last = |o: i64, n: usize| o + i64::try_from(n).unwrap_or(0) - 1;
+        [
+            self.centre_m(self.origin.0) - self.pixel_m,
+            self.centre_m(self.origin.1) - self.pixel_m,
+            self.centre_m(last(self.origin.0, self.size.0)) + self.pixel_m,
+            self.centre_m(last(self.origin.1, self.size.1)) + self.pixel_m,
+        ]
+    }
 }
 
 impl RoadRaster {
@@ -107,7 +128,7 @@ impl RoadRaster {
         let (x0, y0) = (grid.origin.0 as f64 * px, grid.origin.1 as f64 * px);
         #[allow(clippy::cast_precision_loss)]
         let (x1, y1) = (x0 + w as f64 * px, y0 + h as f64 * px);
-        let sq = |m: f64| arda_ways::plan::square_of(m);
+        let sq = plan::square_of;
         let (gx0, gy0) = (sq(x0) - 8, sq(y0) - 8);
         let (gx1, gy1) = (sq(x1) + 8, sq(y1) + 8);
         let (Ok(ww), Ok(wh)) = (u32::try_from(gx1 - gx0), u32::try_from(gy1 - gy0)) else {
@@ -235,12 +256,6 @@ impl RoadRaster {
 
 /// Distance from `p` to the segment `a`–`b`.
 fn seg_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
-    let v = [b[0] - a[0], b[1] - a[1]];
-    let l2 = v[0] * v[0] + v[1] * v[1];
-    let t = if l2 > 0.0 {
-        (((p[0] - a[0]) * v[0] + (p[1] - a[1]) * v[1]) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let (t, v) = (foot(p, a, b), sub(b, a));
     (p[0] - a[0] - t * v[0]).hypot(p[1] - a[1] - t * v[1])
 }

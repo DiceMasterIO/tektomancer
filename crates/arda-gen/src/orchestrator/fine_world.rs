@@ -1,5 +1,8 @@
 //! Admission and copy of an opt-in canonical terrain into a world transaction.
-use super::{publication_error, FineInputError, GenError, HydrologyLimits, WorldOutput};
+use super::fine_input::{self, READER_BYTES};
+use super::{
+    publication_error, write_error, FineInputError, GenError, HydrologyLimits, WorldOutput,
+};
 use crate::hydrology::{prepared_domain::PreparedDomain, HydrologyError};
 use arda_core::{GenerateConfig, TerrainFileReader};
 use std::{
@@ -8,7 +11,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const READER_BYTES: u64 = 1 << 20;
 const RAM_BYTES: u64 = READER_BYTES + 65_536;
 
 /// The shore layer staged beside a formed fine candidate (logic/02
@@ -27,22 +29,21 @@ pub(super) struct Admission {
     pub remaining: HydrologyLimits,
 }
 
-fn reserve(resource: &'static str, available: u128, required: u128) -> Result<u128, GenError> {
-    available.checked_sub(required).ok_or_else(|| {
-        HydrologyError::ResourceLimit {
-            stage: resource,
-            requested: required,
-            limit: available,
-        }
-        .into()
-    })
-}
-
-fn io(path: &Path, source: std::io::Error) -> GenError {
-    GenError::Write {
-        path: path.display().to_string(),
-        source,
-    }
+/// Takes `requested` out of one remaining world allowance.
+fn reserve<T>(stage: &'static str, allowance: &mut T, requested: u128) -> Result<(), GenError>
+where
+    T: Copy + Into<u128> + TryFrom<u128>,
+{
+    let limit = (*allowance).into();
+    *allowance = limit
+        .checked_sub(requested)
+        .and_then(|left| T::try_from(left).ok())
+        .ok_or(HydrologyError::ResourceLimit {
+            stage,
+            requested,
+            limit,
+        })?;
+    Ok(())
 }
 
 pub(super) fn admit(
@@ -50,7 +51,9 @@ pub(super) fn admit(
     config: GenerateConfig,
     limits: HydrologyLimits,
 ) -> Result<Admission, GenError> {
-    let bytes = std::fs::metadata(path).map_err(|e| io(path, e))?.len();
+    let bytes = std::fs::metadata(path)
+        .map_err(|e| write_error(path, e))?
+        .len();
     admit_bytes(bytes, config, limits)
 }
 
@@ -70,25 +73,22 @@ pub(super) fn admit_bytes(
         + u128::from(shore_allowance(bytes)) * 2
         + samples * u128::from(READER_BYTES);
     let operations = samples * 8 + u128::from(bytes.div_ceil(65_536)) * 8 + 64;
-    limits.ram_bytes = u64::try_from(reserve(
-        "fine reader RAM",
-        u128::from(limits.ram_bytes),
-        u128::from(RAM_BYTES),
-    )?)
-    .map_err(|_| GenError::InvalidOutputPath)?;
-    limits.global_io_bytes = reserve("fine terrain I/O bytes", limits.global_io_bytes, io_bytes)?;
-    limits.global_io_operations = u64::try_from(reserve(
+    reserve("fine reader RAM", &mut limits.ram_bytes, RAM_BYTES.into())?;
+    reserve(
+        "fine terrain I/O bytes",
+        &mut limits.global_io_bytes,
+        io_bytes,
+    )?;
+    reserve(
         "fine terrain I/O operations",
-        u128::from(limits.global_io_operations),
+        &mut limits.global_io_operations,
         operations,
-    )?)
-    .map_err(|_| GenError::InvalidOutputPath)?;
-    limits.global_event_operations = u64::try_from(reserve(
+    )?;
+    reserve(
         "fine terrain sampling work",
-        u128::from(limits.global_event_operations),
+        &mut limits.global_event_operations,
         samples * 64 + u128::from(bytes),
-    )?)
-    .map_err(|_| GenError::InvalidOutputPath)?;
+    )?;
     Ok(Admission {
         bytes,
         remaining: limits,
@@ -104,7 +104,7 @@ pub(super) fn copy_and_open(
 ) -> Result<TerrainFileReader<File>, GenError> {
     let relative = Path::new(arda_core::formats::manifest::FINE_TERRAIN_PATH);
     let destination = out.join(relative);
-    let mut input = File::open(source).map_err(|e| io(source, e))?;
+    let mut input = File::open(source).map_err(|e| write_error(source, e))?;
     let mut target = output.create_layer(relative).map_err(publication_error)?;
     let mut buffer = [0u8; 65_536];
     let mut remaining = admission.bytes;
@@ -113,25 +113,25 @@ pub(super) fn copy_and_open(
             .map_err(|_| GenError::InvalidOutputPath)?;
         input
             .read_exact(&mut buffer[..count])
-            .map_err(|e| io(source, e))?;
+            .map_err(|e| write_error(source, e))?;
         target
             .write_all(&buffer[..count])
-            .map_err(|e| io(&destination, e))?;
+            .map_err(|e| write_error(&destination, e))?;
         remaining -= count as u64;
     }
-    if input.read(&mut buffer[..1]).map_err(|e| io(source, e))? != 0 {
+    if input
+        .read(&mut buffer[..1])
+        .map_err(|e| write_error(source, e))?
+        != 0
+    {
         return Err(GenError::Validation {
             check: "fine terrain file grew after admission".into(),
         });
     }
-    target.flush().map_err(|e| io(&destination, e))?;
+    target.flush().map_err(|e| write_error(&destination, e))?;
     drop(target);
     copy_shore(source, output, out, admission.bytes)?;
-    let reader = TerrainFileReader::open(
-        File::open(&destination).map_err(|e| io(&destination, e))?,
-        READER_BYTES,
-    )
-    .map_err(FineInputError::from)?;
+    let reader = fine_input::open(&destination)?;
     if reader.origin() != (arda_core::TerrainPoint { x_um: 0, y_um: 0 })
         || reader.spacing_um() != super::fine_source::FINE_SPACING_UM
     {
@@ -139,7 +139,7 @@ pub(super) fn copy_and_open(
             check: "canonical fine recipe requires origin zero and 39.0625 m spacing".into(),
         });
     }
-    super::fine_input::validate_coverage(&reader, config)?;
+    fine_input::validate_coverage(&reader, config)?;
     Ok(reader)
 }
 
@@ -162,14 +162,17 @@ fn copy_shore(
     }
     let relative = Path::new(arda_core::SHORE_PATH);
     let destination = out.join(relative);
-    let mut input = File::open(&sidecar).map_err(|e| io(&sidecar, e))?;
+    let mut input = File::open(&sidecar).map_err(|e| write_error(&sidecar, e))?;
     let mut target = output.create_layer(relative).map_err(publication_error)?;
     let copied = std::io::copy(&mut (&mut input).take(meta.len()), &mut target)
-        .map_err(|e| io(&destination, e))?;
+        .map_err(|e| write_error(&destination, e))?;
     if copied != meta.len() {
         return Err(GenError::Validation {
             check: "shore layer changed size during copy".into(),
         });
     }
-    target.flush().map_err(|e| io(&destination, e))
+    target.flush().map_err(|e| write_error(&destination, e))
 }
+
+#[cfg(test)]
+mod tests;

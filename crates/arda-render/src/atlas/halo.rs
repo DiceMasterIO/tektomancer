@@ -52,6 +52,17 @@ pub struct AtlasHalo {
 }
 
 impl AtlasHalo {
+    /// Whether the world ends north, east, south and west of the area.
+    pub(super) fn world_edges(&self) -> [bool; 4] {
+        [
+            AtlasNeighbor::North,
+            AtlasNeighbor::East,
+            AtlasNeighbor::South,
+            AtlasNeighbor::West,
+        ]
+        .map(|side| self.states[side.index()] == NeighborState::WorldEdge)
+    }
+
     /// Creates an empty halo whose eight directions must be resolved before use.
     #[must_use]
     pub fn new() -> Self {
@@ -61,22 +72,11 @@ impl AtlasHalo {
         }
     }
 
-    /// Copies the nearest two saved-cell rows, columns, or corner from `cells`.
+    /// Copies the nearest two saved-cell rows, columns, or corner from `cells`,
+    /// with validated lake depths.
     ///
     /// `cells` must be exactly the named adjacent saved area; the caller must
     /// establish that identity from the world manifest.
-    ///
-    /// # Errors
-    /// Returns [`RenderError::AtlasContext`] if this direction was already set.
-    pub fn copy_neighbor(
-        &mut self,
-        direction: AtlasNeighbor,
-        cells: &AreaCells,
-    ) -> Result<(), RenderError> {
-        self.copy_neighbor_with_lakes(direction, cells, &[])
-    }
-
-    /// Copies saved neighbor samples with validated lake depths.
     ///
     /// # Errors
     /// Returns invalid lake geometry or an already resolved direction.
@@ -109,20 +109,8 @@ impl AtlasHalo {
                         + i16::try_from(dx).map_err(|_| invalid("neighbor column conversion"))?,
                     target_y + i16::try_from(dy).map_err(|_| invalid("neighbor row conversion"))?,
                 )?;
-                let cell = cells.get(source);
-                self.context[target] = Some(SourceSample {
-                    height_mm: cell.height.raw(),
-                    class: cell.terrain,
-                    wetness: cell.wetness,
-                    moisture: cell.moisture,
-                    forest_density: cell.forest_density,
-                    temperature_centi: cell.temperature.raw(),
-                    channel_width_dm: cell.watercourse_width_dm,
-                    lake_depth_mm: lake_depths
-                        .get(usize::from(source.y()) * 512 + usize::from(source.x()))
-                        .copied()
-                        .flatten(),
-                });
+                self.context[target] =
+                    Some(SourceSample::saved(cells.get(source), &lake_depths, source));
             }
         }
         self.states[direction.index()] = NeighborState::Copied;

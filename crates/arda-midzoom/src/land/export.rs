@@ -13,11 +13,8 @@
 //! there.
 
 use super::roads::PixelGrid;
-use super::tone;
-use super::{Landscape, Works, CELL_TONE_Q12};
-use crate::fixed::{smooth, ONE};
+use super::{Landscape, Works};
 use crate::MidzoomError;
-use arda_fields::geom::{Sq, SQUARE_M};
 use arda_render::{BandOverlay, RenderError};
 use rayon::prelude::*;
 use std::path::Path;
@@ -82,17 +79,7 @@ impl AreaLandOverlay {
             size,
             pixel_m,
         };
-        let (w, h) = (
-            i64::try_from(size.0).unwrap_or(0),
-            i64::try_from(size.1).unwrap_or(0),
-        );
-        let bbox = [
-            grid.centre_m(at.0) - pixel_m,
-            grid.centre_m(at.1) - pixel_m,
-            grid.centre_m(at.0 + w - 1) + pixel_m,
-            grid.centre_m(at.1 + h - 1) + pixel_m,
-        ];
-        let works = Works::gather(&self.land, grid, bbox)?;
+        let works = Works::gather(&self.land, grid, grid.bbox())?;
         for py in 0..size.1 {
             for px in 0..size.0 {
                 let k = (py * size.0 + px) * 3;
@@ -109,30 +96,15 @@ impl Works {
     /// roads and settlements over pixel `(px, py)`.
     fn pixel(&self, rgb: [u8; 3], px: usize, py: usize) -> [u8; 3] {
         let m = self.centre(px, py);
-        let mut out = rgb;
-        if let Some(cells) = &self.cells {
-            #[allow(clippy::cast_possible_truncation)]
-            let pixel_um = (self.grid.pixel_m * 1e6) as i64;
-            let s = CELL_TONE_Q12 * (ONE - smooth(70_000, 160_000, pixel_um / 1_000)) / ONE;
-            out = tone::tint(out, tone::soften(cells.at(m[0], m[1]), s));
-        }
+        let mut out = self.cell_tone(rgb, m);
         if let Some(parcels) = &self.parcels {
-            let q = [m[0] / SQUARE_M, m[1] / SQUARE_M];
-            let sq = Sq::containing(q);
-            let at = if self.grid.pixel_m <= 2.0 * SQUARE_M {
-                sq.centre()
-            } else {
-                q
-            };
+            let at = self.parcel_point(m);
             let (px_m, strength) = (self.grid.pixel_m, self.parcel_strength);
             match parcels.at(at) {
                 Some(hit) if parcels.worked(hit.site) => {
                     out = parcels.paint_tone(out, hit, at, px_m, strength);
                     out = parcels.paint_wall(out, hit, at, px_m, strength);
-                    let tree = parcels.orchard_tree(hit.site, at, px_m);
-                    if tree > 0 {
-                        out = tone::mix(out, [62, 84, 40], tree * 85 / 100);
-                    }
+                    out = parcels.paint_orchard(out, hit.site, at, px_m);
                 }
                 Some(hit) => out = parcels.paint_wall(out, hit, at, px_m, strength),
                 None => {}

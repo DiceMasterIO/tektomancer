@@ -3,8 +3,7 @@
 //!
 //! [`VersionsDto`] lists every family's current version. `GET /v1/world`
 //! carries it as `versions` so a client checks once at start, and the
-//! TypeScript `index.ts` exports each entry as a constant. [`OPEN_ENUMS`]
-//! names the enums that may gain values without a version bump.
+//! TypeScript `index.ts` exports each entry as a constant.
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -112,25 +111,6 @@ impl VersionsDto {
     }
 }
 
-/// Family key of the error bodies and of the route family itself; its
-/// version is [`crate::dto::API_VERSION`], and bumping it means `/v2`.
-pub const API_FAMILY: &str = "api_version";
-
-/// Every family key with its current version as text: [`API_FAMILY`] plus
-/// [`VersionsDto::entries`]. The schema freeze guard compares this with the
-/// baseline's `versions.json`.
-#[must_use]
-pub fn family_versions() -> Vec<(&'static str, String)> {
-    let mut out = vec![(API_FAMILY, crate::dto::API_VERSION.to_owned())];
-    out.extend(
-        VersionsDto::current()
-            .entries()
-            .iter()
-            .map(|&(k, v)| (k, v.to_string())),
-    );
-    out
-}
-
 /// How firmly a route or schema is frozen (`docs/capstone/versioning.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -141,34 +121,4 @@ pub enum Stability {
     Unstable,
     /// Samples and test seams; may change or disappear in any release.
     Debug,
-}
-
-/// Open enums: `(schema $defs name, fallback value)`. These may gain values
-/// in a minor release without a version bump; a client maps a value it does
-/// not know to the fallback (`"-"` means: skip the entry). Every other enum
-/// is closed: a new value bumps its family.
-pub const OPEN_ENUMS: &[(&str, &str)] = &[
-    ("AssetClassDto", "prop"),
-    ("Biome", "temperate"),
-    ("BlockerKindDto", "prop"),
-    ("BuildingFunction", "house"),
-    ("DistrictKind", "residential"),
-    ("EntityRef", "-"),
-    ("EventKind", "-"),
-    ("FocalKind", "crossroads"),
-    ("Function", "-"),
-    ("GoodRole", "-"),
-    ("JobCategory", "labour"),
-    ("LandUseDto", "none"),
-    ("Preset", "heartland"),
-    ("RelationKind", "friend"),
-    ("RoomPurposeDto", "hall"),
-    ("SettlementFunction", "-"),
-    ("Trend", "stable"),
-];
-
-/// Whether the enum named `name` (a schema `$defs` key) is open.
-#[must_use]
-pub fn is_open(name: &str) -> bool {
-    OPEN_ENUMS.iter().any(|&(n, _)| n == name)
 }

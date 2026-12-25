@@ -19,7 +19,7 @@ use std::sync::Arc;
 /// compositor's soft blends, shadows and canopies reach across an edge: 2
 /// squares (logic/11 §seam-art's figure) left 11,402 differing bytes on the
 /// MICRO river cell, 4 joined exactly; 6 keeps a margin for taller trees.
-/// See the seam test in `tests/world_api/cells.rs`.
+/// `tests/it/rules.rs` joins neighbours.
 pub const APRON: u32 = 6;
 /// Largest `/window` side, in cells.
 pub const MAX_WINDOW_CELLS: u32 = 3;
@@ -33,6 +33,8 @@ pub struct BodyKey {
     pub ppsq: u32,
 }
 
+/// `v` as its wire mirror, read from the JSON the two share (each mirror's
+/// tests hold it to that).
 fn json<T: serde::Serialize, U: serde::de::DeserializeOwned>(v: &T) -> ServerResult<U> {
     serde_json::to_value(v)
         .and_then(serde_json::from_value)
@@ -77,15 +79,8 @@ impl Tactical {
         if apron == *req {
             return Ok(block);
         }
-        let off = |a: i64, b: i64| u32::try_from(a - b).unwrap_or(0);
-        let cut = arda_blocks::Cut {
-            x: off(req.gsx0, apron.gsx0),
-            y: off(req.gsy0, apron.gsy0),
-            w: req.w,
-            h: req.h,
-        };
         let name = arda_blocks::pipeline::window_name(req.gsx0, req.gsy0, req.w, req.h);
-        Ok(block.cut(cut, &name))
+        Ok(block.cut(req.within(&apron), &name))
     }
 
     /// The compositor seed of every world-anchored render of this world.
@@ -122,34 +117,15 @@ impl Tactical {
     ) -> ServerResult<(Block, RenderKey)> {
         let apron = req.with_apron(APRON, world);
         let block = self.world_block(&apron)?;
-        let off = |a: i64, b: i64| u32::try_from(a - b).unwrap_or(0);
-        let crop = [
-            off(req.gsx0, apron.gsx0),
-            off(req.gsy0, apron.gsy0),
-            req.w,
-            req.h,
-        ];
+        let at = req.within(&apron);
+        let crop = Some([at.x, at.y, at.w, at.h]);
         let anchor = Anchor::Origin(req.gsx0, req.gsy0);
-        let mut key = self.key_cropped(&block.layout, anchor, ppsq, grid, Some(crop))?;
+        let mut key = self.key_cropped(&block.layout, anchor, ppsq, grid, crop)?;
         key.world_grade = world_grade;
         Ok((block, key))
     }
 
-    /// The PNG of `req`.
-    ///
-    /// # Errors
-    /// Block, limit, render or encoding failures.
-    pub fn world_png(
-        &self,
-        req: &BlockRequest,
-        world: (i64, i64),
-        ppsq: u32,
-        grid: bool,
-    ) -> ServerResult<(Arc<Encoded>, Hit)> {
-        self.world_png_look(req, world, ppsq, (grid, false))
-    }
-
-    /// As [`Self::world_png`], with the opt-in world grade (goal 49).
+    /// The PNG of `req`, with the opt-in world grade (goal 49).
     ///
     /// # Errors
     /// Block, limit, render or encoding failures.
@@ -164,21 +140,8 @@ impl Tactical {
         self.png(&block.layout, &key)
     }
 
-    /// Tile `(z, x, y)` of `req`'s image.
-    ///
-    /// # Errors
-    /// [`ServerError::NotFound`] outside the pyramid; block or render failures.
-    pub fn world_tile(
-        &self,
-        req: &BlockRequest,
-        world: (i64, i64),
-        (ppsq, grid): (u32, bool),
-        zxy: (u32, u32, u32),
-    ) -> ServerResult<(Arc<Encoded>, Hit)> {
-        self.world_tile_look(req, world, (ppsq, grid, false), zxy)
-    }
-
-    /// As [`Self::world_tile`], with the opt-in world grade (goal 49).
+    /// Tile `(z, x, y)` of `req`'s image, with the opt-in world grade
+    /// (goal 49).
     ///
     /// # Errors
     /// [`ServerError::NotFound`] outside the pyramid; block or render failures.

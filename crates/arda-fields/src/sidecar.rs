@@ -10,37 +10,10 @@ use arda_tactical::catalog::WallRole;
 use arda_tactical::layout::EdgeAxis;
 use serde::Serialize;
 
+pub use arda_ids::Cover as SrdCover;
+
 /// The sidecar schema version.
 pub const SIDECAR_VERSION: u32 = 1;
-
-/// SRD cover levels in the canonical spelling (`vocabulary.md`, I16).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SrdCover {
-    /// No cover.
-    #[default]
-    None,
-    /// Half cover (+2 AC).
-    Half,
-    /// Three-quarters cover (+5 AC).
-    ThreeQuarters,
-    /// Total cover.
-    Total,
-}
-
-impl SrdCover {
-    /// The catalogue's cover level (`total` is the catalogue's `full`).
-    #[must_use]
-    pub fn catalog(self) -> arda_tactical::catalog::Cover {
-        use arda_tactical::catalog::Cover;
-        match self {
-            Self::None => Cover::None,
-            Self::Half => Cover::Half,
-            Self::ThreeQuarters => Cover::ThreeQuarters,
-            Self::Total => Cover::Full,
-        }
-    }
-}
 
 /// SRD rules and records for one window.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -159,17 +132,6 @@ pub struct CompoundRecord {
     pub lane: bool,
 }
 
-impl From<SrdCover> for arda_scene::CoverLevel {
-    fn from(c: SrdCover) -> Self {
-        match c {
-            SrdCover::None => Self::None,
-            SrdCover::Half => Self::Half,
-            SrdCover::ThreeQuarters => Self::ThreeQuarters,
-            SrdCover::Total => Self::Total,
-        }
-    }
-}
-
 impl Sidecar {
     /// The `arda-scene` `RulesSidecar` format 2 of this sidecar (adapter A8,
     /// I9). Only squares in `owned` (row-major; the squares this layer
@@ -187,7 +149,7 @@ impl Sidecar {
             // when they hold.
             cell.difficult = arda_scene::RulesCell::flag(sq.difficult);
             cell.water_depth_ft = Some(sq.water_depth_ft);
-            cell.cover = arda_scene::RulesCell::stated_cover(sq.cover.into());
+            cell.cover = arda_scene::RulesCell::stated_cover(sq.cover);
             cell.blocks_sight = arda_scene::RulesCell::flag(sq.blocks_sight);
             cell.blocks_movement = arda_scene::RulesCell::flag(sq.blocks_movement);
             cell.deck = Some(sq.deck);
@@ -219,7 +181,7 @@ impl Sidecar {
                 },
                 blocks_movement: e.blocks_movement,
                 blocks_sight: e.blocks_sight,
-                cover: e.cover.into(),
+                cover: e.cover,
             })
             .collect();
         r

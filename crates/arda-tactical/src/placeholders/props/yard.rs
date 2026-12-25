@@ -26,16 +26,24 @@ pub fn wheel(r: &mut Relief, seed: u64, c: (f32, f32), len: f32, width: f32, z0:
     iron_rect(r, seed, c, (width * 1.3, len * 0.18), z0 + 4.0);
 }
 
-/// Cart (1 × 2): a planked bed on two wheels with shafts to the north.
-pub fn cart(r: &mut Relief, seed: u64, s: f32) {
+/// A cart's two wheels, `half_track` pixels either side of its middle, and
+/// its two shafts to the north.
+pub fn running_gear(r: &mut Relief, seed: u64, s: f32, half_track: f32) {
     let (w, h) = (r.width as f32, r.height as f32);
     let cx = w / 2.0;
-    for x in [cx - s * 0.4, cx + s * 0.4] {
+    for x in [cx - half_track, cx + half_track] {
         wheel(r, seed, (x, h * 0.62), s * 0.3, s * 0.06, 0.0);
     }
     for x in [cx - s * 0.18, cx + s * 0.18] {
         pole(r, seed, (x, s * 0.06), (x, h * 0.4), s * 0.035, WOOD, 4.0);
     }
+}
+
+/// Cart (1 × 2): a planked bed on two wheels with shafts to the north.
+pub fn cart(r: &mut Relief, seed: u64, s: f32) {
+    let (w, h) = (r.width as f32, r.height as f32);
+    let cx = w / 2.0;
+    running_gear(r, seed, s, s * 0.4);
     plank_rect(
         r,
         seed,

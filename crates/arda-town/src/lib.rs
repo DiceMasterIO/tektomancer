@@ -18,7 +18,6 @@ pub mod block;
 pub mod error;
 pub mod function;
 pub mod geom;
-pub mod ids;
 pub mod num;
 pub mod plan;
 pub mod render;

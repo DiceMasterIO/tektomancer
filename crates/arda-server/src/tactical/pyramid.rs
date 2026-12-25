@@ -38,6 +38,14 @@ pub fn tile_grid(width: u32, height: u32, max_zoom: u32, z: u32) -> (u32, u32) {
     (w.div_ceil(TACTICAL_TILE_PX), h.div_ceil(TACTICAL_TILE_PX))
 }
 
+/// The answer for a tile outside a pyramid whose deepest level is
+/// `max_zoom`.
+pub(super) fn outside((z, x, y): (u32, u32, u32), max_zoom: u32) -> ServerError {
+    ServerError::NotFound(format!(
+        "tile {z}/{x}/{y} is outside the pyramid (zoom 0..={max_zoom})"
+    ))
+}
+
 /// Every level of a render, `levels[z]` for `z` in `0..=max_zoom`.
 ///
 /// The deepest level is the render itself, shared, not copied: once a
@@ -89,12 +97,7 @@ impl Pyramid {
     /// # Errors
     /// [`ServerError::NotFound`] for tiles outside the pyramid.
     pub fn tile(&self, z: u32, x: u32, y: u32) -> ServerResult<Vec<u8>> {
-        let outside = || {
-            ServerError::NotFound(format!(
-                "tile {z}/{x}/{y} is outside the pyramid (zoom 0..={})",
-                self.max_zoom()
-            ))
-        };
+        let outside = || outside((z, x, y), self.max_zoom());
         let level = self.levels.get(z as usize).ok_or_else(outside)?;
         let (cols, rows) = (
             level.width.div_ceil(TACTICAL_TILE_PX),
@@ -122,44 +125,29 @@ impl Pyramid {
 mod tests {
     use super::*;
 
-    fn solid(width: u32, height: u32) -> Rgba {
-        Rgba::filled(width, height, [10, 20, 30, 255])
-    }
-
+    /// Levels halve, rounding up, until one tile holds the image.
     #[test]
-    fn zoom_depth_is_the_least_power_of_two_tile_cover() {
-        assert_eq!(max_zoom(512, 300), 0);
-        assert_eq!(max_zoom(513, 10), 1);
-        assert_eq!(max_zoom(3840, 2176), 3);
-        assert_eq!(level_size(3840, 2176, 3, 0), (480, 272));
-        assert_eq!(tile_grid(3840, 2176, 3, 3), (8, 5));
-    }
-
-    #[test]
-    fn levels_halve_and_match_the_geometry() {
-        let p = Pyramid::build(Arc::new(solid(1100, 600)));
-        assert_eq!(p.max_zoom(), 2);
-        let sizes: Vec<_> = p.levels.iter().map(|l| (l.width, l.height)).collect();
-        assert_eq!(sizes, vec![(275, 150), (550, 300), (1100, 600)]);
-        for (z, &(w, h)) in (0_u32..).zip(sizes.iter()) {
-            assert_eq!(level_size(1100, 600, 2, z), (w, h));
+    fn a_render_becomes_levels_of_tiles() {
+        let zooms = [512, 513, 1_024, 1_025, 3_840].map(|w| max_zoom(w, 300));
+        assert_eq!(zooms, [0, 1, 1, 2, 3]);
+        assert_eq!(tile_grid(3_840, 2_176, 3, 3), (8, 5));
+        let grey = |v| Arc::new(Rgba::filled(1_100, 600, [v, v, v, 255]));
+        let p = Pyramid::build(grey(30));
+        assert_eq!((p.max_zoom(), p.top()), (2, Some(grey(30))));
+        let sizes = [(275, 150), (550, 300), (1_100, 600)];
+        for ((z, level), size) in (0..).zip(&p.levels).zip(sizes) {
+            assert_eq!((level.width, level.height), size);
+            assert_eq!(level_size(1_100, 600, 2, z), size);
         }
-        assert!(p.levels[0].data.chunks(4).all(|c| c == [10, 20, 30, 255]));
-    }
-
-    #[test]
-    fn tiles_are_bounded_and_edge_tiles_are_padded() {
-        let p = Pyramid::build(Arc::new(solid(1100, 600)));
-        let edge = p.tile(2, 2, 1).unwrap();
-        assert_eq!(edge.len(), 512 * 512 * 4);
-        // Level 2 is 1100 wide: tile column 2 holds 76 image columns.
-        assert_eq!(&edge[..4], &[10, 20, 30, 255]);
-        assert_eq!(edge[76 * 4 + 3], 0, "padding past the image is transparent");
+        assert_eq!(p.bytes(), 4 * (275 * 150 + 550 * 300 + 1_100 * 600));
+        // The last tile holds 76 columns and 88 rows of the image.
+        let tile = p.tile(2, 2, 1).unwrap();
+        let alpha = |(x, y): (usize, usize)| tile[(y * 512 + x) * 4 + 3];
+        let covered = [(0, 0), (75, 87), (76, 0), (0, 88)].map(alpha);
+        assert_eq!(covered, [255, 255, 0, 0]);
         for (z, x, y) in [(3, 0, 0), (2, 3, 0), (2, 0, 2), (0, 1, 0)] {
-            assert!(
-                matches!(p.tile(z, x, y), Err(ServerError::NotFound(_))),
-                "{z}/{x}/{y}"
-            );
+            let missing = p.tile(z, x, y).unwrap_err();
+            assert!(matches!(missing, ServerError::NotFound(_)));
         }
     }
 }

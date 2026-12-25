@@ -1,7 +1,7 @@
 //! Channel polygon primitives in Q20 fixed point: terminal footprints,
 //! tapered strips, axis rectangles and convex hulls.
 
-use super::{cross, invalid, nearest, signed_area, validate, Point, Polygon, Q};
+use super::{cross, invalid, round_ratio, signed_area, validate, Point, Polygon, Q};
 use crate::RenderError;
 
 /// A direction-free regular 32-gon inscribed in the terminal's physical width.
@@ -35,12 +35,12 @@ pub(crate) fn terminal_footprint(center: Point, width: i64) -> Result<Polygon, R
                 2 => (-x, -y),
                 _ => (y, -x),
             };
-            let dx = i64::try_from(nearest(
+            let dx = i64::try_from(round_ratio(
                 i128::from(x) * i128::from(width),
                 2 * i128::from(Q),
             ))
             .map_err(|_| invalid("terminal width exceeds fixed-point bounds"))?;
-            let dy = i64::try_from(nearest(
+            let dy = i64::try_from(round_ratio(
                 i128::from(y) * i128::from(width),
                 2 * i128::from(Q),
             ))
@@ -82,8 +82,17 @@ pub(crate) fn strip(
             .map_err(|_| invalid("channel normal exceeds i64"))?;
         Ok((-dy * magnitude, dx * magnitude))
     };
-    let na = normal(width_a)?;
-    let nb = normal(width_b)?;
+    capped_quad(a, b, normal(width_a)?, normal(width_b)?)
+}
+
+/// The quad between the caps at `a` and `b` (end offsets `na` and `nb`),
+/// wound positively, with the two caps for joining neighbours.
+fn capped_quad(
+    a: Point,
+    b: Point,
+    na: Point,
+    nb: Point,
+) -> Result<(Polygon, [Point; 2], [Point; 2]), RenderError> {
     let a_cap = [(a.0 + na.0, a.1 + na.1), (a.0 - na.0, a.1 - na.1)];
     let b_cap = [(b.0 + nb.0, b.1 + nb.1), (b.0 - nb.0, b.1 - nb.1)];
     let mut p = vec![a_cap[0], b_cap[0], b_cap[1], a_cap[1]];
@@ -118,16 +127,7 @@ pub(crate) fn strip_free(
                 .map_err(|_| invalid("channel normal exceeds i64"))?,
         ))
     };
-    let na = normal(width_a)?;
-    let nb = normal(width_b)?;
-    let a_cap = [(a.0 + na.0, a.1 + na.1), (a.0 - na.0, a.1 - na.1)];
-    let b_cap = [(b.0 + nb.0, b.1 + nb.1), (b.0 - nb.0, b.1 - nb.1)];
-    let mut p = vec![a_cap[0], b_cap[0], b_cap[1], a_cap[1]];
-    validate(&p)?;
-    if signed_area(&p) < 0 {
-        p.reverse();
-    }
-    Ok((p, a_cap, b_cap))
+    capped_quad(a, b, normal(width_a)?, normal(width_b)?)
 }
 
 pub(crate) fn rectangle(x0: i64, y0: i64, x1: i64, y1: i64) -> Polygon {

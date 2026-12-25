@@ -38,15 +38,6 @@ pub enum GenError {
         /// The gate that rejected the continent.
         check: String,
     },
-    /// A layer could not be encoded.
-    #[error("failed encoding {path}: {source}")]
-    Encode {
-        /// The layer being encoded.
-        path: String,
-        /// Underlying cause.
-        #[source]
-        source: arda_core::FormatError,
-    },
     /// Public resource admission failed before creating output files.
     #[error(transparent)]
     Admission(#[from] generation_limits::AdmissionError),
@@ -92,15 +83,20 @@ pub enum GenError {
     Manifest(#[from] arda_core::LoadError),
 }
 
+/// A failed filesystem call on `path`.
+pub(super) fn write_error(path: &Path, source: std::io::Error) -> GenError {
+    GenError::Write {
+        path: path.display().to_string(),
+        source,
+    }
+}
+
 pub(super) fn publication_error(error: PublicationError) -> GenError {
     match error {
         PublicationError::Occupied(path) => GenError::OutputNotEmpty {
             dir: path.display().to_string(),
         },
-        PublicationError::Io { path, source } => GenError::Write {
-            path: path.display().to_string(),
-            source,
-        },
+        PublicationError::Io { path, source } => write_error(&path, source),
         PublicationError::Manifest(source) => GenError::Manifest(source),
         PublicationError::InvalidLayer => GenError::InvalidOutputPath,
     }

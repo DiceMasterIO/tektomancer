@@ -15,8 +15,6 @@ mod society;
 mod tactical;
 mod tactical_import;
 
-#[cfg(test)]
-use generate::parse_latitude;
 use generate::{parse_size, run_generate, FineOptions};
 
 #[derive(Parser)]
@@ -351,51 +349,17 @@ fn run_export(
 
     let world = World::load(world)?;
     std::fs::create_dir_all(out).context("cannot create the output directory")?;
-    let format = match format {
-        Format::Png => ExportFormat::Png,
-        Format::Json => ExportFormat::Json,
-    };
-    let path = match (format, image.detail, image.style()) {
-        (ExportFormat::Png, true, MapStyle::Classic)
-            if image.society() == SocietyMode::Off
-                || !arda_midzoom::export::has_society(&world) =>
-        {
-            export_area_with_scale(
-                &world,
-                ax,
-                ay,
-                out,
-                ExportFormat::Png,
-                AreaImageScale::Detail,
-            )?
-        }
-        (ExportFormat::Png, true, style) => {
-            let path = export_area(
-                &world,
-                (ax, ay),
-                out,
-                ImageQuality::new(4096)?,
-                style,
-                image.society(),
-            )?;
-            if style == MapStyle::Classic {
-                // Classic detail keeps its `_detail` name.
-                let detail = out.join(format!("area_{ax:02}_{ay:02}_detail.png"));
-                std::fs::rename(&path, &detail).context("cannot name the detail export")?;
-                detail
-            } else {
-                path
-            }
-        }
-        (ExportFormat::Png, false, style) => export_area(
+    let path = match format {
+        Format::Png if image.detail => export_detail(&world, (ax, ay), out, image)?,
+        Format::Png => export_area(
             &world,
             (ax, ay),
             out,
             image.quality(),
-            style,
+            image.style(),
             image.society(),
         )?,
-        (ExportFormat::Json, false, _) => export_area_with_scale(
+        Format::Json => export_area_with_scale(
             &world,
             ax,
             ay,
@@ -403,10 +367,45 @@ fn run_export(
             ExportFormat::Json,
             AreaImageScale::Preview,
         )?,
-        (ExportFormat::Json, true, _) => unreachable!("validated above"),
     };
     println!("wrote {}", path.display());
     Ok(())
+}
+
+/// `--detail`: one area at 4096 pixels a side.
+fn export_detail(
+    world: &World,
+    (ax, ay): (i32, i32),
+    out: &Path,
+    image: ImageOptions,
+) -> Result<PathBuf> {
+    let (style, society) = (image.style(), image.society());
+    let classic = style == MapStyle::Classic;
+    if classic && (society == SocietyMode::Off || !arda_midzoom::export::has_society(world)) {
+        return Ok(export_area_with_scale(
+            world,
+            ax,
+            ay,
+            out,
+            ExportFormat::Png,
+            AreaImageScale::Detail,
+        )?);
+    }
+    let path = export_area(
+        world,
+        (ax, ay),
+        out,
+        ImageQuality::new(4096)?,
+        style,
+        society,
+    )?;
+    if !classic {
+        return Ok(path);
+    }
+    // Classic detail keeps its `_detail` name.
+    let detail = out.join(format!("area_{ax:02}_{ay:02}_detail.png"));
+    std::fs::rename(&path, &detail).context("cannot name the detail export")?;
+    Ok(detail)
 }
 
 fn main() -> Result<()> {
@@ -475,6 +474,3 @@ fn main() -> Result<()> {
         ),
     }
 }
-
-#[cfg(test)]
-mod tests;

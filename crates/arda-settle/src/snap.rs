@@ -193,15 +193,12 @@ fn repair(g: &Grid, map: &mut [u16], fixed: &[usize]) -> Result<(), SettleError>
 }
 
 /// Border length on a natural line, per mille: of the border that has a
-/// line within [`REACH`] cells, and of all border.
+/// line within `REACH` cells, and of all border.
 ///
 /// # Errors
 /// [`SettleError::Reserve`] when a raster cannot be allocated.
 pub fn on_line_share(g: &Grid, map: &[u16], line: &[bool]) -> Result<(u32, u32), SettleError> {
-    let near = |i: usize, r: i64| {
-        let (x, y) = g.xy(i);
-        (-r..=r).any(|oy| (-r..=r).any(|ox| g.at(x + ox, y + oy).is_some_and(|j| line[j])))
-    };
+    let near = |i: usize, r: i64| g.any_within(i, r, |j| line[j]);
     // 0 not yet read, 1 no line near, 2 a line within REACH, 3 on a line.
     let mut state = filled(g.len(), 0_u8, "line reach")?;
     let (mut border, mut snappable, mut snapped) = (0_u64, 0_u64, 0_u64);

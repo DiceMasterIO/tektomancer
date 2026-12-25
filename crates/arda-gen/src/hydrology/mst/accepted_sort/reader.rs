@@ -4,7 +4,7 @@ use super::*;
 /// One bounded, fallible sequential pass over retained accepted edges.
 /// A read error is yielded once; later iteration terminates without returning more edges.
 pub struct EdgeReader {
-    pub(super) reader: Reader,
+    pub(super) reader: Reader<Extent>,
     pub(super) path: PathBuf,
     pub(super) extent: Extent,
     pub(super) count: u64,
@@ -68,20 +68,11 @@ impl EdgeReader {
         }
         Self::open(&self.path, self.extent, self.count, limits)
     }
-    /// Exact total accepted edges promised by this stream.
-    #[must_use]
-    pub fn expected_count(&self) -> u64 {
-        self.count
-    }
     /// Final private path; parent ownership governs lifetime and publication.
     #[must_use]
+    #[cfg(test)]
     pub fn path(&self) -> &Path {
         &self.path
-    }
-    /// Construction and final-read work charged so far.
-    #[must_use]
-    pub fn work(&self) -> SortWork {
-        self.budget.work
     }
 }
 impl Iterator for EdgeReader {
@@ -92,7 +83,7 @@ impl Iterator for EdgeReader {
         }
         let result = self
             .reader
-            .advance(self.extent, &mut self.budget)
+            .advance(&mut self.budget)
             .and_then(|()| self.reader.head.ok_or(SortError::Corrupt("early end")));
         if result.is_err() {
             self.failed = true;

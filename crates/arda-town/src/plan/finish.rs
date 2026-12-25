@@ -3,7 +3,7 @@
 //! builds the district list.
 
 use super::assign::{Assigned, PlotInfo};
-use super::grid::{Kind, PlanGrid, Side, SQUARE_M};
+use super::grid::{Kind, PlanGrid, SQUARE_M};
 use super::outline::outline;
 use super::place::{merged, Draft};
 use super::plots::RawPlot;
@@ -52,8 +52,6 @@ pub struct Parts<'a> {
     pub bridges: Vec<Bridge>,
     /// Square.
     pub square: MarketSquare,
-    /// Square radius, metres.
-    pub square_r: f64,
     /// Wall ring.
     pub ring: Option<Vec<Vec2>>,
     /// Gates.
@@ -70,11 +68,6 @@ pub struct Parts<'a> {
     pub drafts: Vec<Draft>,
     /// Planner notes.
     pub notes: Vec<String>,
-}
-
-fn along(a: Side, c: (i64, i64)) -> i64 {
-    let (dx, dy) = a.step();
-    c.0 * dx + c.1 * dy
 }
 
 fn wealth_of(p: &Parts<'_>, d: &Draft, district: Option<DistrictKind>, i: usize) -> u8 {
@@ -147,29 +140,13 @@ pub fn finish(mut p: Parts<'_>) -> TownPlan {
         let m = merged(&p.raw, &a.plots);
         let axis = m.axis;
         let own = &p.drafts[*first..*first + *count];
-        let rear = own
-            .iter()
-            .map(|d| {
-                let corners = [(d.rect.x0, d.rect.y0), (d.rect.x1 - 1, d.rect.y1 - 1)];
-                corners
-                    .iter()
-                    .map(|&(x, y)| along(axis, (x - g.gx0, y - g.gy0)))
-                    .max()
-                    .unwrap_or(0)
-            })
-            .max()
-            .unwrap_or(0);
-        let front = own
-            .first()
-            .map(|d| {
-                let corners = [(d.rect.x0, d.rect.y0), (d.rect.x1 - 1, d.rect.y1 - 1)];
-                corners
-                    .iter()
-                    .map(|&(x, y)| along(axis, (x - g.gx0, y - g.gy0)))
-                    .min()
-                    .unwrap_or(0)
-            })
-            .unwrap_or(0);
+        let (gx0, gy0) = (g.gx0, g.gy0);
+        let reach = |d: &Draft| {
+            [(d.rect.x0, d.rect.y0), (d.rect.x1 - 1, d.rect.y1 - 1)]
+                .map(|(x, y)| axis.along((x - gx0, y - gy0)))
+        };
+        let rear = own.iter().flat_map(reach).max().unwrap_or(0);
+        let front = own.first().into_iter().flat_map(reach).min().unwrap_or(0);
         let sacred = matches!(a.function, F::Temple | F::Shrine);
         let cells = m.cells();
         for &(i, j) in &cells {
@@ -178,7 +155,7 @@ pub fn finish(mut p: Parts<'_>) -> TownPlan {
             if g.kind[k] != Kind::Plot {
                 continue;
             }
-            let t = along(axis, (i, j));
+            let t = axis.along((i, j));
             g.kind[k] = if sacred {
                 Kind::Churchyard
             } else if t < front {
@@ -250,7 +227,6 @@ pub fn finish(mut p: Parts<'_>) -> TownPlan {
     for pl in &plots {
         districts.entry(pl.district).or_default().push(pl.id);
     }
-    let _ = p.square_r;
     let water_level = p
         .grid
         .kind

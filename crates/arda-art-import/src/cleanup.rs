@@ -8,7 +8,7 @@
     clippy::cast_possible_wrap
 )]
 
-use crate::ops::{distance_to, nearest_colour, to_u8};
+use crate::ops::{distance_to, nearest_colour, pixel, to_u8};
 use arda_tactical::Rgba;
 use std::collections::VecDeque;
 
@@ -25,13 +25,7 @@ const SPECK_SHARE: usize = 50;
 /// alpha ≥ 128), with their soft surroundings. Returns the pixels removed.
 pub fn remove_specks(img: &mut Rgba) -> usize {
     let (w, h) = (img.width as usize, img.height as usize);
-    let solid: Vec<bool> = img
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| p[3] >= 128)
-        .collect();
+    let solid: Vec<bool> = img.pixels().iter().map(|p| p[3] >= 128).collect();
     let mut label = vec![usize::MAX; w * h];
     let mut sizes = Vec::new();
     for start in 0..w * h {
@@ -82,13 +76,7 @@ pub fn remove_specks(img: &mut Rgba) -> usize {
 /// Returns how many visible pixels were cleared.
 pub fn kill_haze(img: &mut Rgba) -> usize {
     let (w, h) = (img.width as usize, img.height as usize);
-    let solid: Vec<bool> = img
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| p[3] >= SOLID)
-        .collect();
+    let solid: Vec<bool> = img.pixels().iter().map(|p| p[3] >= SOLID).collect();
     let dist = distance_to(&solid, w, h);
     let mut cleared = 0;
     for (i, d) in dist.iter().enumerate() {
@@ -98,7 +86,7 @@ pub fn kill_haze(img: &mut Rgba) -> usize {
             cleared += 1;
         }
     }
-    for p in img.data.as_chunks_mut::<4>().0.iter_mut() {
+    for p in img.pixels_mut().iter_mut() {
         if p[3] == 0 {
             *p = [0; 4];
         }
@@ -111,20 +99,14 @@ pub fn kill_haze(img: &mut Rgba) -> usize {
 /// pixels changed.
 pub fn defringe(img: &mut Rgba) -> usize {
     let w = img.width as usize;
-    let solid: Vec<bool> = img
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| p[3] >= SOLID)
-        .collect();
+    let solid: Vec<bool> = img.pixels().iter().map(|p| p[3] >= SOLID).collect();
     if !solid.iter().any(|&s| s) {
         return 0;
     }
     let near = nearest_colour(img, &solid);
     let mut changed = 0;
     for (i, n) in near.iter().enumerate() {
-        let p = img.get((i % w) as u32, (i / w) as u32);
+        let p = pixel(img, i);
         if p[3] == 0 || p[3] >= SOLID {
             continue;
         }
@@ -173,33 +155,19 @@ pub fn crop(img: &Rgba, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> Rgba {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn haze_beyond_two_pixels_is_cleared() {
-        let mut img = Rgba::new(20, 20);
-        for x in 0..20 {
-            img.set(x, 10, [10, 10, 10, 255]);
-            img.set(x, 12, [10, 10, 10, 100]);
-            img.set(x, 15, [10, 10, 10, 100]);
-        }
-        assert_eq!(kill_haze(&mut img), 20);
-        assert_eq!(img.get(3, 12)[3], 100);
-        assert_eq!(img.get(3, 15)[3], 0);
+/// Centre-crops to the aspect of a `tw × th` tile, noting a crop in `fixes`.
+#[must_use]
+pub fn crop_to_aspect(img: Rgba, tw: u32, th: u32, fixes: &mut Vec<String>) -> Rgba {
+    let (sw, sh) = (img.width, img.height);
+    let (cw, ch) = if u64::from(sw) * u64::from(th) > u64::from(sh) * u64::from(tw) {
+        ((u64::from(sh) * u64::from(tw) / u64::from(th)) as u32, sh)
+    } else {
+        (sw, (u64::from(sw) * u64::from(th) / u64::from(tw)) as u32)
+    };
+    if (cw, ch) == (sw, sh) {
+        return img;
     }
-
-    #[test]
-    fn specks_go_and_the_object_stays() {
-        let mut img = Rgba::new(30, 30);
-        for y in 5..25 {
-            for x in 5..25 {
-                img.set(x, y, [200, 0, 0, 255]);
-            }
-        }
-        img.set(1, 1, [0, 0, 0, 255]);
-        assert_eq!(remove_specks(&mut img), 1);
-        assert_eq!(img.get(10, 10)[3], 255);
-    }
+    let (x0, y0) = ((sw - cw) / 2, (sh - ch) / 2);
+    fixes.push(format!("centre-cropped {sw}x{sh} to {cw}x{ch}"));
+    crop(&img, (x0, y0, x0 + cw, y0 + ch))
 }

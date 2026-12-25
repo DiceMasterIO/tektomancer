@@ -9,13 +9,14 @@
 //!   passes its family name down through [`FamilyCtx::family`].
 //! - Adults may carry a byname ("the Tall") at the culture's rate.
 
-use crate::compose::{finish, join, part};
+use crate::compose::{finish, join, part, unmeaning};
 use crate::language::Language;
 use crate::meaning::{Class, Meaning as M};
 use crate::place::place_name;
-use crate::preset::FamilyStyle;
-use crate::rng::{hash_str, Rng};
+use crate::preset::{FamilyStyle, FAMILY_STYLES};
+use crate::rng::Rng;
 use crate::types::{Name, Part, PlaceKind, PlaceSpec, SiteTag};
+use arda_ids::tag;
 use serde::{Deserialize, Serialize};
 
 /// Sex, for given-name endings and patronymics.
@@ -33,7 +34,7 @@ pub enum Sex {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FamilyCtx {
     /// Stable identity of the person (an NPC id).
-    #[serde(with = "crate::ids")]
+    #[serde(with = "arda_ids::u64_str")]
     pub id: u64,
     /// The father's given name, for patronymics.
     pub father: Option<Name>,
@@ -211,11 +212,7 @@ const BYNAMES: &[M] = &[
 /// A meaningless personal-name root, glossed by its own spelling.
 pub(crate) fn name_root_part(lang: &Language, rng: &mut Rng) -> Part {
     let ph = rng.pick(&lang.name_roots).cloned().unwrap_or_default();
-    Part {
-        meaning: None,
-        gloss: lang.spell(&lang.speak(&ph)),
-        ph,
-    }
+    unmeaning(lang.spell(&lang.speak(&ph)), ph)
 }
 
 /// A founder's name for a place: one or two name elements, no ending,
@@ -227,16 +224,15 @@ pub(crate) fn founder(lang: &Language, rng: &mut Rng) -> (Vec<Part>, String) {
     if short && rng.chance(650) {
         parts.push(element(lang, rng));
     }
-    let word = join(&lang.phonology, &parts);
+    fused(lang, &parts)
+}
+
+/// `parts` run together into one meaningless name, glossed by its own
+/// spelling.
+pub(crate) fn fused(lang: &Language, parts: &[Part]) -> (Vec<Part>, String) {
+    let word = join(&lang.phonology, parts);
     let gloss = lang.spell(&lang.speak(&word));
-    (
-        vec![Part {
-            meaning: None,
-            gloss: gloss.clone(),
-            ph: word,
-        }],
-        gloss,
-    )
+    (vec![unmeaning(gloss.clone(), word)], gloss)
 }
 
 fn element(lang: &Language, rng: &mut Rng) -> Part {
@@ -302,7 +298,7 @@ fn given_attempt(lang: &Language, sex: Sex, rng: &mut Rng) -> Option<Name> {
 pub fn given_name(lang: &Language, sex: Sex, key: u64) -> Name {
     let mut rng = Rng::new(
         lang.seed,
-        &[hash_str("given"), lang.preset as u64, key, sex as u64],
+        &[tag("given"), lang.preset as u64, key, sex as u64],
     );
     for _ in 0..24 {
         if let Some(n) = given_attempt(lang, sex, &mut rng) {
@@ -322,11 +318,7 @@ pub fn given_name(lang: &Language, sex: Sex, key: u64) -> Name {
 }
 
 fn proper(name: &Name) -> Part {
-    Part {
-        meaning: None,
-        gloss: name.native.clone(),
-        ph: name.word.clone(),
-    }
+    unmeaning(name.native.clone(), name.word.clone())
 }
 
 fn ordered(lang: &Language, affix: Part, base: Part) -> Vec<Part> {
@@ -444,16 +436,15 @@ pub fn person_name(lang: &Language, sex: Sex, ctx: &FamilyCtx) -> PersonName {
     let given = given_name(lang, sex, ctx.id);
     let mut rng = Rng::new(
         lang.seed,
-        &[hash_str("family"), lang.preset as u64, ctx.id, sex as u64],
+        &[tag("family"), lang.preset as u64, ctx.id, sex as u64],
     );
     let (family, style) = match &ctx.family {
         Some(f) => (Some(f.clone()), None),
         None => {
-            let options = lang.family_weights();
-            let weights: Vec<u32> = options.iter().map(|o| o.1).collect();
-            let style = options
-                .get(rng.weighted(&weights))
-                .map_or(FamilyStyle::Occupational, |o| o.0);
+            let style = FAMILY_STYLES
+                .get(rng.weighted(&lang.grammar.family))
+                .copied()
+                .unwrap_or(FamilyStyle::Occupational);
             let f = (0..8).find_map(|_| family_attempt(lang, sex, ctx, style, &mut rng));
             (f, Some(style))
         }

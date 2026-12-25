@@ -32,19 +32,19 @@ Shared declarations sit in `[workspace.dependencies]` (`Cargo.toml:11`); the 21 
 
 | Package | Declared (site) | Locked | License | Used by / role |
 |---|---|---|---|---|
-| `ab_glyph` | 0.2 (`Cargo.toml:33`) | 0.2.32 | Apache-2.0 | `arda-settle` label rasterising over embedded Noto Serif fonts (`crates/arda-settle/src/render/font.rs:12`) |
-| `zstd` | 0.13 (`Cargo.toml:34`) | 0.13.3 | MIT | Settlement outputs in `arda-settle` (`crates/arda-settle/src/output.rs:175`) |
-| `png` | 0.17 (`Cargo.toml:35`) | 0.17.16 | MIT OR Apache-2.0 | PNG encode/decode in `arda-render`, `arda-tactical`, `arda-scene`, `arda-settle`, `arda-refine`, `arda-midzoom`, `arda-art-import`, `arda-server` |
+| `ab_glyph` | 0.2 (`Cargo.toml:33`) | 0.2.33 | Apache-2.0 | `arda-settle` label rasterising over embedded Noto Serif fonts (`crates/arda-settle/src/render/font.rs:12`) |
+| `zstd` | 0.13 (`Cargo.toml:34`) | 0.13.3 | MIT | Settlement outputs in `arda-settle` (`crates/arda-settle/src/output.rs:174`) |
+| `png` | 0.17 (`Cargo.toml:35`) | 0.17.16 | MIT OR Apache-2.0 | PNG encode/decode in `arda-render`, `arda-tactical`, `arda-settle`, `arda-refine`, `arda-midzoom`, `arda-art-import`, `arda-server` |
 | `flate2` | 1 (`Cargo.toml:36`) | 1.1.9 | MIT OR Apache-2.0 | Deflate in the server's tactical PNG encoder (`crates/arda-server/src/tactical/encode.rs:12`) |
 | `crc32fast` | 1 (`Cargo.toml:37`) | 1.5.1 | MIT OR Apache-2.0 | PNG chunk CRCs in the same encoder (`crates/arda-server/src/tactical/encode.rs:76`) |
-| `serde` (feature `derive`) | 1.0 (`Cargo.toml:38`) | 1.0.229 | MIT OR Apache-2.0 | Derives on manifests, configs, records and DTOs in most crates |
-| `serde_json` | 1.0 (`Cargo.toml:39`) | 1.0.151 | MIT OR Apache-2.0 | JSON manifests, exports, sidecars and HTTP bodies |
+| `serde` (feature `derive`) | 1.0 (`Cargo.toml:38`) | 1.0.230 | MIT OR Apache-2.0 | Derives on manifests, configs, records and DTOs in most crates |
+| `serde_json` | 1.0 (`Cargo.toml:39`) | 1.0.157 | MIT OR Apache-2.0 | JSON manifests, exports, sidecars and HTTP bodies |
 | `schemars` | 1.2 (`Cargo.toml:40`) | 1.2.2 | MIT | JSON Schema derives behind the optional `schema` feature of `arda-ids`, `arda-names`, `arda-settle`, `arda-society`, `arda-town` (`crates/arda-ids/Cargo.toml`, `crates/arda-settle/Cargo.toml`); unconditional in `arda-server` (`crates/arda-server/Cargo.toml:42`), which enables those features (`crates/arda-server/Cargo.toml`) |
 | `rand_chacha` | 0.3 (`Cargo.toml:41`) | 0.3.1 | MIT OR Apache-2.0 | ChaCha behind the keyed RNG; `arda-core`, `arda-gen` |
 | `rand_core` | 0.6 (`Cargo.toml:42`) | 0.6.4 | MIT OR Apache-2.0 | RNG traits; `arda-core`, `arda-gen` |
 | `rayon` | 1.10 (`Cargo.toml:43`) | 1.12.0 | MIT OR Apache-2.0 | Data parallelism in `arda-gen`, `arda-render`, `arda-tactical`, `arda-fields`, `arda-town`, `arda-people`, `arda-blocks`, `arda-midzoom`, `arda-art-import`, `arda-server` |
 | `clap` (feature `derive`) | 4.5 (`Cargo.toml:44`) | 4.6.6 | MIT OR Apache-2.0 | CLI parsing for the six binaries (`arda-cli`, `arda-server`, `arda-settle`, `arda-town`, `arda-refine`, `arda-midzoom`) |
-| `blake3` | 1.5 (`Cargo.toml:45`) | 1.8.7 | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | Runtime subseed derivation (`crates/arda-core/src/rng.rs:84`); stable ids in `arda-ids`, `arda-npc`, `arda-society`; ETags in `arda-server`; golden fingerprints in tests |
+| `blake3` | 1.5 (`Cargo.toml:45`) | 1.8.7 | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | Runtime subseed derivation (`crates/arda-core/src/rng.rs:78`); stable ids in `arda-ids`, `arda-npc`; ETags in `arda-server`; golden fingerprints in tests |
 | `thiserror` | 1.0 (`Cargo.toml:46`) | 1.0.69 | MIT OR Apache-2.0 | Library error derives in every library crate; a second copy, 2.0.21, is locked as a transitive dependency |
 | `anyhow` | 1.0 (`Cargo.toml:47`) | 1.0.104 | MIT OR Apache-2.0 | Error context in `arda-cli` only (`crates/arda-cli/Cargo.toml:25`) |
 
@@ -52,13 +52,13 @@ Shared declarations sit in `[workspace.dependencies]` (`Cargo.toml:11`); the 21 
 
 | Package | Declared (site) | Locked | License | Role |
 |---|---|---|---|---|
-| `axum` (no default features; `http1`, `json`, `query`, `tokio`) | 0.8 (`crates/arda-server/Cargo.toml:32`) | 0.8.9 | MIT | HTTP router for `/v1` (`crates/arda-server/src/routes.rs:72`) |
+| `axum` (no default features; `http1`, `json`, `query`, `tokio`) | 0.8 (`crates/arda-server/Cargo.toml:32`) | 0.8.9 | MIT | HTTP router for `/v1` (`crates/arda-server/src/routes.rs:77`) |
 | `hyper` (`http1`, `server`) | 1 (`crates/arda-server/Cargo.toml:44`) | 1.11.1 | MIT | HTTP/1 connection serving in the custom accept loop (`crates/arda-server/src/serve.rs:9`) |
 | `hyper-util` | 0.1 (`crates/arda-server/Cargo.toml:45`) | 0.1.21 | MIT | Tokio IO/timer adapters and tower bridge (`crates/arda-server/src/serve.rs:10`) |
-| `tokio` (`macros`, `net`, `rt-multi-thread`, `signal`, `sync`, `time`) | 1 (`crates/arda-server/Cargo.toml:46`) | 1.53.1 | MIT | Async runtime, listener, Ctrl-C and SIGTERM shutdown (`crates/arda-server/src/main.rs:108`), `spawn_blocking` (`crates/arda-server/src/main.rs:142`) |
-| `tower-http` (`cors`) | 0.6 (`crates/arda-server/Cargo.toml:47`) | 0.6.11 | MIT | CORS layer restricted to local origins (`crates/arda-server/src/routes.rs:103`) |
+| `tokio` (`macros`, `net`, `rt-multi-thread`, `signal`, `sync`, `time`) | 1 (`crates/arda-server/Cargo.toml:46`) | 1.53.1 | MIT | Async runtime, listener, Ctrl-C and SIGTERM shutdown (`crates/arda-server/src/main.rs:108`), `spawn_blocking` (`crates/arda-server/src/main.rs:112`) |
+| `tower-http` (`cors`) | 0.6 (`crates/arda-server/Cargo.toml:47`) | 0.6.11 | MIT | CORS layer restricted to local origins (`crates/arda-server/src/routes.rs:108`) |
 | `ts-rs` | 12 (`crates/arda-server/Cargo.toml:48`) | 12.0.1 | MIT | TypeScript bindings for the viewer (`crates/arda-server/src/bindings.rs:44`) |
-| `image-webp` | 0.2 (`crates/arda-server/Cargo.toml:35`) | 0.2.4 | MIT OR Apache-2.0 | WebP encoding of tactical images (`crates/arda-server/src/tactical/images.rs:73`) |
+| `image-webp` | 0.2 (`crates/arda-server/Cargo.toml:35`) | 0.2.4 | MIT OR Apache-2.0 | WebP encoding of tactical images (`crates/arda-server/src/tactical/images.rs:143`) |
 | `jpeg-decoder` (no default features) | 0.3 (`crates/arda-art-import/Cargo.toml:12`) | 0.3.1 | MIT OR Apache-2.0 | Reads raw JPEG art (`crates/arda-art-import/src/image_io.rs:64`) |
 | `toml` | 0.8 (`crates/arda-art-import/Cargo.toml:18`) | 0.8.2 | MIT OR Apache-2.0 | Parses `import.toml` manifests (`crates/arda-art-import/src/manifest.rs:163`) |
 
@@ -66,7 +66,7 @@ Shared declarations sit in `[workspace.dependencies]` (`Cargo.toml:11`); the 21 
 
 | Package | Status |
 |---|---|
-| `tiny_http` 0.12 | Removed from the record. It was the picked-but-not-installed synchronous HTTP server for `arda serve`; it was never added to any manifest (`git log -S tiny_http` touches only docs) and is absent from `Cargo.lock`. HTTP serving shipped as the separate `arda-server` binary on `axum`/`hyper`/`tokio` (`crates/arda-server/Cargo.toml:32`-`crates/arda-server/Cargo.toml:46`). No `serve` subcommand exists in `arda-cli` (`crates/arda-cli/src/main.rs:34`). |
+| `tiny_http` 0.12 | Removed from the record. It was the picked-but-not-installed synchronous HTTP server for `arda serve`; it was never added to any manifest (`git log -S tiny_http` touches only docs) and is absent from `Cargo.lock`. HTTP serving shipped as the separate `arda-server` binary on `axum`/`hyper`/`tokio` (`crates/arda-server/Cargo.toml:32`-`crates/arda-server/Cargo.toml:46`). No `serve` subcommand exists in `arda-cli` (`crates/arda-cli/src/main.rs:32`). |
 
 No other recorded pick is outstanding.
 
@@ -75,8 +75,8 @@ No other recorded pick is outstanding.
 These selection reasons come from the August 2026 stack decisions and are not re-vetted here.
 
 - Handwritten `Display`/`Error` was rejected for `thiserror` derives; `anyhow` stays confined to the CLI binary (`crates/arda-cli/Cargo.toml:25`, no other manifest declares it).
-- BLAKE3 was promoted from dev-only hashing to runtime subseed derivation (`crates/arda-core/src/rng.rs:84`).
-- Simulation arithmetic, noise, erosion, hydrology and WFC are implemented in-repo to keep bit-exact behavior. The `fixed` crate was rejected for integer newtypes (`crates/arda-core/src/fixed.rs`). WFC is the in-repo crate `arda-wfc`, whose only dependency is `thiserror` (`crates/arda-wfc/Cargo.toml`).
+- BLAKE3 was promoted from dev-only hashing to runtime subseed derivation (`crates/arda-core/src/rng.rs:78`).
+- Simulation arithmetic, noise, erosion, hydrology and WFC are implemented in-repo to keep bit-exact behavior. The `fixed` crate was rejected for integer newtypes (`crates/arda-core/src/fixed.rs`). WFC is the in-repo crate `arda-wfc`, whose only dependencies are `thiserror` and `arda-ids` for the keyed hashes (`crates/arda-wfc/Cargo.toml`).
 - The adoption bar is permissive licensing, more than one year of maintenance, no platform-variant sim arithmetic and a soft cap of about 40 crates (`docs/capstone/standards.md:23`). The cap is a design constraint; the lockfile holds 210 third-party packages including transitive ones.
 - The synchronous no-async-runtime serve design that motivated `tiny_http` no longer holds: `arda-server` runs on `tokio` with a hand-rolled accept loop that adds the header-read timeout and connection cap `axum::serve` lacks (`crates/arda-server/src/serve.rs:1`).
 
@@ -90,15 +90,15 @@ These selection reasons come from the August 2026 stack decisions and are not re
 
 | Package | Role |
 |---|---|
-| `criterion` 0.5 (locked 0.5.1, MIT OR Apache-2.0; default features off, `cargo_bench_support` on; `Cargo.toml:48`) | `arda-gen` benches `area_erosion` and `continent_stage` (`crates/arda-gen/Cargo.toml:19`) |
-| `jsonschema` 0.58 (locked 0.58.3, MIT; default features off; `crates/arda-server/Cargo.toml:54`) | Validates server responses against the served JSON Schemas in tests; brings in MIT-0 and Zlib transitive licenses (`deny.toml:4`) |
-| `sha2` 0.11 (locked 0.11.1, MIT OR Apache-2.0; `crates/arda-server/Cargo.toml:55`) | SHA-256 of the large and image bodies in the contract-kit tests (`crates/arda-server/tests/contract_kit/manifest.rs`); adds `digest` 0.11.3, `block-buffer` 0.12.1, `crypto-common` 0.2.2, `hybrid-array` 0.4.15, `const-oid` 0.10.2 and `typenum` 1.20.1 to the lockfile, all MIT OR Apache-2.0 |
-| `http-body-util` 0.1 (locked 0.1.5, MIT; `crates/arda-server/Cargo.toml:53`, `Cargo.toml:98`) | Reads response bodies in router tests |
-| `tower` 0.5 `util` (locked 0.5.3, MIT; `crates/arda-server/Cargo.toml:56`, `Cargo.toml:102`) | `oneshot` router calls in tests |
-| `tokio` `io-util` / `macros`, `rt-multi-thread` (`crates/arda-server/Cargo.toml:52`, `Cargo.toml:101`) | Async test runtime |
+| `criterion` 0.5 (locked 0.5.1, MIT OR Apache-2.0; default features off, `cargo_bench_support` on; `Cargo.toml:48`) | `arda-gen` bench `continent_stage` (`crates/arda-gen/Cargo.toml:20`) |
+| `jsonschema` 0.58 (locked 0.58.3, MIT; default features off; `crates/arda-server/Cargo.toml:52`) | Validates server responses against the served JSON Schemas in tests; brings in MIT-0 and Zlib transitive licenses (`deny.toml:4`) |
+| `sha2` 0.11 (locked 0.11.1, MIT OR Apache-2.0; `crates/arda-server/Cargo.toml:53`) | SHA-256 of the large and image bodies in the contract-kit tests (`crates/arda-server/tests/contract_kit.rs`); adds `digest` 0.11.3, `block-buffer` 0.12.1, `crypto-common` 0.2.2, `hybrid-array` 0.4.15, `const-oid` 0.10.2 and `typenum` 1.20.1 to the lockfile, all MIT OR Apache-2.0 |
+| `http-body-util` 0.1 (locked 0.1.5, MIT; `crates/arda-server/Cargo.toml:51`, `Cargo.toml:98`) | Reads response bodies in router tests |
+| `tower` 0.5 `util` (locked 0.5.3, MIT; `crates/arda-server/Cargo.toml:54`, `Cargo.toml:102`) | `oneshot` router calls in tests |
+| `tokio` `macros`, `rt-multi-thread` (`Cargo.toml`) | Async test runtime of the root tests; `arda-server` tests use the crate's own `tokio` |
 | `axum` 0.8 (`Cargo.toml:96`) | Root workspace tests drive the server router (`tests/e2e_village.rs`) |
-| `blake3`, `serde_json`, `png`, `rayon` | Golden fingerprints and fixtures (`Cargo.toml:97`-`Cargo.toml:100`; dev sections of `arda-dungeon`, `arda-tactical`, `arda-gen`, `arda-ids`, `arda-names`) |
-| Workspace crates as dev-deps | `arda-society` (`arda-blocks`, `arda-settle`), `arda-npc` (`arda-settle`), `arda-tactical` (`arda-midzoom`), `arda-names` (`arda-server`); root package pulls `arda`, `arda-core`, `arda-midzoom`, `arda-npc`, `arda-people`, `arda-server`, `arda-settle`, `arda-town` (`Cargo.toml:87`) |
+| `blake3`, `serde_json`, `rayon` | Golden digests and fixtures (`blake3` in the dev sections of most crates and the root; `serde_json` in `arda-gen`, `arda-ids`, `arda-names`; `rayon` in `arda-tactical`) |
+| Workspace crates as dev-deps | `arda-core` (`arda-blocks`), `arda-scene` and `arda-tactical` (`arda-midzoom`); root package pulls `arda`, `arda-core`, `arda-midzoom`, `arda-people`, `arda-refine`, `arda-server`, `arda-settle` (`Cargo.toml`) |
 
 ### Toolchain and policy
 
@@ -166,11 +166,11 @@ Policy file `apps/viewer/licence-policy.json`; checker `apps/viewer/scripts/chec
 
 ### Art pipeline (`tools/art-gen`)
 
-No `package.json` and no npm dependencies: the scripts declare Node 26 with the standard library only (`tools/art-gen/generate.mjs:3`) and import only `node:` modules and sibling files, `lib.mjs` and `safety.mjs` (`tools/art-gen/generate.mjs:10`-`tools/art-gen/generate.mjs:17`). `safety.mjs` carries the per-image price table, the `--max-spend` / `--max-images` caps and the POST reconciliation (`tools/art-gen/safety.mjs:1`). Tests run with `node --test tools/art-gen/test/` (`tools/art-gen/README.md:13`).
+No `package.json` and no npm dependencies: the scripts declare Node 26 with the standard library only (`tools/art-gen/generate.mjs:3`) and import only `node:` modules and sibling files (`tools/art-gen/generate.mjs:10`-`tools/art-gen/generate.mjs:19`). `safety.mjs` carries the per-image price table, the `--max-spend` / `--max-images` caps and the POST reconciliation (`tools/art-gen/safety.mjs:1`). Tests run with `node --test tools/art-gen/test/` (`tools/art-gen/README.md:13`).
 
 ### Contract kit (`contract-kit/`)
 
-No `package.json` and no npm dependencies: the replay checker declares Node 22 or later with the standard library only (`contract-kit/check.mjs:4`) and imports only `node:` modules (`contract-kit/check.mjs:12`-`contract-kit/check.mjs:16`). Its tests run against a local stub server (`contract-kit/test/check.test.mjs:1`). The Rust side of the same cases is `crates/arda-server/tests/contract_kit/`, which uses the dev-only `sha2` above.
+No `package.json` and no npm dependencies: the replay checker declares Node 22 or later with the standard library only (`contract-kit/check.mjs:4`) and imports only `node:` modules (`contract-kit/check.mjs:12`-`contract-kit/check.mjs:16`). Its tests run against a local stub server (`contract-kit/test/check.test.mjs:1`). The Rust side of the same cases is `crates/arda-server/tests/contract_kit.rs`, which uses the dev-only `sha2` above.
 
 ## External services
 
@@ -178,11 +178,11 @@ No database, broker or remote API is connected from `crates/*/src/`; the Rust ru
 
 | Service | Caller | Connection setup | Config source |
 |---|---|---|---|
-| Slopify (local image-generation orchestrator, HTTP JSON API under `/api/...`) | `tools/art-gen/generate.mjs` | `fetch(`${server}${path}`)` in `client()` (`tools/art-gen/generate.mjs:444`, `tools/art-gen/generate.mjs:449`); health probe `GET /api/health` (`tools/art-gen/generate.mjs:738`) | `--server URL`, else env `SLOPIFY_URL`, else `http://127.0.0.1:6969` (`tools/art-gen/generate.mjs:22`, `tools/art-gen/generate.mjs:106`) |
-| Image providers behind Slopify (`openai-image`, `google-image`, `fal`, `replicate`, `codex-image`) | Slopify, selected by `--provider` (default `openai-image`, model `gpt-image-2`) | Not contacted by art-gen directly; art-gen checks Slopify's `/api/providers` readiness and refuses when the provider has no key configured in Slopify (`tools/art-gen/generate.mjs:45`, `tools/art-gen/generate.mjs:518`-`tools/art-gen/generate.mjs:521`) | Provider keys live in Slopify's settings; art-gen holds none |
+| Slopify (local image-generation orchestrator, HTTP JSON API under `/api/...`) | `tools/art-gen/generate.mjs` | `fetch(`${server}${path}`)` in `client()` (`tools/art-gen/slopify.mjs:26`, `tools/art-gen/slopify.mjs:30`); health probe `GET /api/health` (`tools/art-gen/generate.mjs:201`) | `--server URL`, else env `SLOPIFY_URL`, else `http://127.0.0.1:6969` (`tools/art-gen/options.mjs:11`, `tools/art-gen/options.mjs:76`) |
+| Image providers behind Slopify (`openai-image`, `google-image`, `fal`, `replicate`, `codex-image`) | Slopify, selected by `--provider` (default `openai-image`, model `gpt-image-2`) | Not contacted by art-gen directly; art-gen checks Slopify's `/api/providers` readiness and refuses when the provider has no key configured in Slopify (`tools/art-gen/options.mjs:34`, `tools/art-gen/slopify.mjs:77`-`tools/art-gen/slopify.mjs:80`) | Provider keys live in Slopify's settings; art-gen holds none |
 | Image reviewer (`claude-code` default, or `codex`) | Slopify, on art-gen's request (`--reviewer`) | Requested through the Slopify project payload | `tools/art-gen/generate.mjs` defaults (`reviewer`, `reviewerModel`) |
 
-Submission is gated: `--dry-run` contacts nothing and `--yes` is required to submit paid generations (`tools/art-gen/generate.mjs:112`-`tools/art-gen/generate.mjs:115`). Reads retry on network drops with delays 2-60 s; writes do not (`tools/art-gen/generate.mjs:442`). GitHub Actions supplies CI (`.github/workflows/ci.yml`). GHCR (image) and GitHub releases (binaries) are the release destinations, driven by `.github/workflows/release.yml`; crates are not published to crates.io (`publish = false`).
+Submission is gated: `--dry-run` contacts nothing and `--yes` is required to submit paid generations (`tools/art-gen/options.mjs:82`-`tools/art-gen/options.mjs:85`). Reads retry on network drops with delays 2-60 s; writes do not (`tools/art-gen/slopify.mjs:23`). GitHub Actions supplies CI (`.github/workflows/ci.yml`). GHCR (image) and GitHub releases (binaries) are the release destinations, driven by `.github/workflows/release.yml`; crates are not published to crates.io (`publish = false`).
 
 ## Forcing data provenance
 

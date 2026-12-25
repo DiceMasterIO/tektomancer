@@ -10,6 +10,7 @@
 //! real source; [`PendingBlocks`] answers every request with a typed "not
 //! yet" error and remains for tests and worlds without a source.
 
+use arda_blocks::Cut;
 use arda_scene::RulesSidecar;
 use arda_tactical::{Library, TacticalLayout};
 use serde::Serialize;
@@ -38,7 +39,7 @@ impl Block {
     /// scene come from one composition (review 3.5-8). `relaxed` and
     /// `review_squares` describe the cut.
     #[must_use]
-    pub fn cut(&self, cut: arda_blocks::Cut, name: &str) -> Self {
+    pub fn cut(&self, cut: Cut, name: &str) -> Self {
         let width = self.layout.width.max(1);
         let review: Vec<u32> = self
             .review
@@ -112,6 +113,17 @@ impl BlockRequest {
             demo_at: self.demo_at,
         }
     }
+
+    /// Where this window lies in `outer`, itself grown by an apron.
+    pub(super) fn within(&self, outer: &Self) -> Cut {
+        let offset = |inner: i64, outer: i64| u32::try_from(inner - outer).unwrap_or(0);
+        Cut {
+            x: offset(self.gsx0, outer.gsx0),
+            y: offset(self.gsy0, outer.gsy0),
+            w: self.w,
+            h: self.h,
+        }
+    }
 }
 
 /// The crate planned to derive tactical blocks from the stored world.
@@ -180,18 +192,5 @@ impl BlockSource for PendingBlocks {
         Err(BlockError::NotYet {
             planned_source: PLANNED_BLOCK_SOURCE.to_owned(),
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn aprons_grow_and_clip_to_the_world() {
-        let r = BlockRequest::cell(1, 0).with_apron(2, (192, 192));
-        assert_eq!((r.gsx0, r.gsy0, r.w, r.h), (62, 0, 68, 66));
-        let edge = BlockRequest::cell(2, 2).with_apron(2, (192, 192));
-        assert_eq!((edge.gsx0, edge.gsy0, edge.w, edge.h), (126, 126, 66, 66));
     }
 }

@@ -115,7 +115,7 @@ impl<'w> WorldSource<'w> {
     /// new.
     ///
     /// # Errors
-    /// [`RefineError::World`] when `world` is not the same world (seed or
+    /// [`RefineError::NotSibling`] when `world` is not the same world (seed or
     /// size differ).
     pub fn sibling(&self, world: Arc<World>) -> Result<WorldSource<'static>, RefineError> {
         let (mine, theirs) = (self.world.get().manifest(), world.manifest());
@@ -146,12 +146,6 @@ impl<'w> WorldSource<'w> {
                 (None, None) => true,
                 _ => false,
             }
-    }
-
-    /// The wrapped world.
-    #[must_use]
-    pub fn world(&self) -> &World {
-        self.world.get()
     }
 
     fn split(&self, at: CellKey) -> Result<(i32, i32, u16, u16), RefineError> {

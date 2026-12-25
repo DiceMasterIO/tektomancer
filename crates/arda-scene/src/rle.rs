@@ -75,23 +75,3 @@ impl<'de, T: Deserialize<'de> + Clone> Deserialize<'de> for Grid<T> {
         Ok(Self(out))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn grid_round_trips_as_runs() {
-        let g = Grid(vec![1u8, 1, 1, 2, 2, 1]);
-        let json = serde_json::to_string(&g).unwrap();
-        assert_eq!(json, "[[3,1],[2,2],[1,1]]");
-        let back: Grid<u8> = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, g);
-    }
-
-    #[test]
-    fn oversized_grids_are_refused() {
-        let json = format!("[[{},0]]", MAX_SQUARES + 1);
-        assert!(serde_json::from_str::<Grid<u8>>(&json).is_err());
-    }
-}

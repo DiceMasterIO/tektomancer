@@ -5,46 +5,15 @@
 //! tree the coarse erosion carved. Pure integer arithmetic; no RNG.
 
 use super::climate::ContinentClimate;
-use super::erode::{accumulate, fill, NEIGHBOURS};
+use super::erode::{fill, high_to_low, steepest_descent, NEIGHBOURS};
 use super::ContinentGrid;
 use arda_core::ContinentRiver;
-
-/// Sentinel for [`ContinentHydrology::basin_surface`]: this cell is not
-/// inside any filled depression. Heights are millimetres in an `i32` well
-/// clear of this value (real terrain never approaches ±2.1 billion mm), so
-/// it cannot collide with a genuine surface.
-pub const NO_BASIN: i32 = i32::MIN;
 
 /// The continent drainage tree and its per-cell loads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContinentHydrology {
-    /// Priority-flood routing surface (basin spill levels for 03).
+    /// Priority-flood routing surface.
     pub filled: Vec<i32>,
-    /// Continent-tier lake identity (feature 02 §Q1 deferred this: "`logic/01`
-    /// step 6 does not emit lake objects" — added here to close open-items
-    /// #12 EXACTLY, not just "materially improve" it).
-    ///
-    /// For every cell inside a filled depression (`filled[i] > raw
-    /// height[i]`), the value is that depression's own spill surface: the
-    /// MAX `filled` over every cell of its connected component (mirroring
-    /// how `area::fill::find_basins` derives a `Basin::surface_mm`) — one
-    /// number shared by the WHOLE component, not `filled[i]` itself, which
-    /// the priority-flood's 1 mm anti-tie ramp can leave slightly different
-    /// cell to cell within the same depression. [`NO_BASIN`] marks a cell
-    /// outside any depression.
-    ///
-    /// Components are grouped 4-connected, deliberately matching
-    /// `area::fill::find_basins`'s connectivity (not this module's own
-    /// 8-directional [`NEIGHBOURS`], which is for steepest-descent routing,
-    /// a different concept) so a continent depression and the area-tile
-    /// basins that sit inside it describe the same shape.
-    ///
-    /// Because the value is constant per depression rather than per cell,
-    /// two area-tile fragments of the SAME continent-tier depression read
-    /// back the identical number near a shared seam regardless of which
-    /// cells each fragment happens to own — see `area::clamp_near_rim`,
-    /// which is what this field exists for.
-    pub basin_surface: Vec<i32>,
     /// Row-major downstream index per cell.
     pub downstream: Vec<Option<u32>>,
     /// Downstream as a fixed-neighbour-order index;
@@ -72,23 +41,11 @@ fn coarse_discharge_l_s(rain_sum_mm: u64) -> u64 {
 pub fn hydrology(grid: &ContinentGrid, climate: &ContinentClimate) -> ContinentHydrology {
     let (w, h) = (grid.width(), grid.height());
     let count = usize::try_from(w * h).unwrap_or(0);
-    let heights: Vec<i32> = (0..h)
-        .flat_map(|y| (0..w).map(move |x| (x, y)))
-        .map(|(x, y)| grid.get(x, y).raw())
-        .collect();
+    let heights = &grid.height_mm;
+    let filled = fill(heights, w, h);
+    let downstream = steepest_descent(&filled, w, h);
 
-    let filled = fill(&heights, w, h);
-    let basin_surface = basin_components(&heights, &filled, w, h);
-    let (downstream, area) = accumulate(&filled, w, h);
-
-    // High-to-low walk, the same order accumulate() uses internally.
-    let mut order: Vec<(i32, u32)> = filled
-        .iter()
-        .enumerate()
-        .map(|(i, &f)| (f, u32::try_from(i).unwrap_or(0)))
-        .collect();
-    order.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-
+    let mut area = vec![1_u32; count];
     // Rain lands on land cells only; sea rain belongs to the sea.
     let mut rain_sum: Vec<u64> = (0..count)
         .map(|i| {
@@ -99,25 +56,26 @@ pub fn hydrology(grid: &ContinentGrid, climate: &ContinentClimate) -> ContinentH
             }
         })
         .collect();
-    for &(_, i) in &order {
-        if let Some(d) = downstream[i as usize] {
-            rain_sum[d as usize] += rain_sum[i as usize];
+    for i in high_to_low(&filled) {
+        let i = i as usize;
+        if let Some(d) = downstream[i] {
+            let d = d as usize;
+            area[d] = area[d].saturating_add(area[i]);
+            rain_sum[d] += rain_sum[i];
         }
     }
 
     let mut downstream_dir = vec![arda_core::NO_DOWNSTREAM; count];
     let mut catchment_km2 = vec![0u32; count];
     let mut discharge_l_s = vec![0u64; count];
-    let w_usize = usize::try_from(w).unwrap_or(1);
+    let xy = |i: usize| {
+        let i = i32::try_from(i).unwrap_or(0);
+        (i % w, i / w)
+    };
     for i in 0..count {
         if let Some(d) = downstream[i] {
-            let di = usize::try_from(d).unwrap_or(0);
-            let xi = i32::try_from(i % w_usize).unwrap_or(0);
-            let yi = i32::try_from(i / w_usize).unwrap_or(0);
-            let xd = i32::try_from(di % w_usize).unwrap_or(0);
-            let yd = i32::try_from(di / w_usize).unwrap_or(0);
-            let (dx, dy) = (xd - xi, yd - yi);
-            if let Some(k) = NEIGHBOURS.iter().position(|&n| n == (dx, dy)) {
+            let ((x, y), (dx, dy)) = (xy(i), xy(d as usize));
+            if let Some(k) = NEIGHBOURS.iter().position(|&n| n == (dx - x, dy - y)) {
                 downstream_dir[i] = u8::try_from(k).unwrap_or(arda_core::NO_DOWNSTREAM);
             }
         }
@@ -129,75 +87,11 @@ pub fn hydrology(grid: &ContinentGrid, climate: &ContinentClimate) -> ContinentH
 
     ContinentHydrology {
         filled,
-        basin_surface,
         downstream,
         downstream_dir,
         catchment_km2,
         discharge_l_s,
     }
-}
-
-/// Groups every filled-depression cell into its 4-connected component and
-/// gives each cell that component's shared spill surface — see
-/// [`ContinentHydrology::basin_surface`] for the full rationale.
-///
-/// Deterministic by construction: seeds are found by a plain row-major
-/// scan, each component is flooded with an explicit `Vec` stack in a
-/// fixed neighbour order, and membership lives in a row-major `Vec<bool>`
-/// — no `HashMap`/`HashSet`, so iteration order can never perturb the
-/// result.
-fn basin_components(heights: &[i32], filled: &[i32], w: i32, h: i32) -> Vec<i32> {
-    // 8-connected, matching `erode::fill`'s own spillover connectivity —
-    // the surface these components group was produced by that flood, so
-    // grouping it more tightly than it was filled can split one physically
-    // continuous plateau into two constants where two submerged cells meet
-    // only diagonally. Since the whole point of `basin_surface` is that one
-    // depression yields one shared number on both sides of a tile seam, the
-    // looser grouping is the safe direction: it can only merge cells that
-    // `fill` already treated as one water body, never split them.
-
-    let count = usize::try_from(w * h).unwrap_or(0);
-    let idx = |x: i32, y: i32| usize::try_from(y * w + x).unwrap_or(0);
-
-    let mut out = vec![NO_BASIN; count];
-    let mut seen = vec![false; count];
-
-    for y in 0..h {
-        for x in 0..w {
-            let i = idx(x, y);
-            if seen[i] || filled[i] <= heights[i] {
-                continue; // dry: not inside any filled depression
-            }
-
-            let mut stack = vec![(x, y)];
-            seen[i] = true;
-            let mut members = Vec::new();
-            let mut surface = i32::MIN;
-
-            while let Some((cx, cy)) = stack.pop() {
-                let ci = idx(cx, cy);
-                members.push(ci);
-                surface = surface.max(filled[ci]);
-                for (dx, dy) in NEIGHBOURS {
-                    let (nx, ny) = (cx + dx, cy + dy);
-                    if nx < 0 || ny < 0 || nx >= w || ny >= h {
-                        continue;
-                    }
-                    let ni = idx(nx, ny);
-                    if seen[ni] || filled[ni] <= heights[ni] {
-                        continue;
-                    }
-                    seen[ni] = true;
-                    stack.push((nx, ny));
-                }
-            }
-
-            for &m in &members {
-                out[m] = surface;
-            }
-        }
-    }
-    out
 }
 
 /// Catchment a cell needs before it belongs to a continent river

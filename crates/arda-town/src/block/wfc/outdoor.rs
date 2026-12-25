@@ -15,6 +15,7 @@
 use super::outdoor_vocab::{palette, Class, CAPS, CLASSES, PIECES};
 use super::piece::{EdgeModel, Need, Side, Vocab, What};
 use crate::block::frame::Want;
+use crate::block::ground::kind;
 use crate::block::interior::{Edge, GLight, GProp};
 use crate::plan::grid::{Kind, SQUARE_M};
 use crate::plan::TownPlan;
@@ -52,10 +53,6 @@ pub fn vocab() -> Option<&'static Vocab> {
         .as_ref()
 }
 
-fn kind(plan: &TownPlan, x: i64, y: i64) -> Kind {
-    crate::block::ground::kind(plan, x, y)
-}
-
 /// Plan-wide facts the classes need.
 pub struct Site {
     /// Squares the market well and braziers take.
@@ -75,12 +72,7 @@ impl Site {
         for b in &plan.buildings {
             for d in &b.doors {
                 let (ox, oy) = d.outside();
-                let dir = match d.side.opposite() {
-                    crate::plan::grid::Side::North => Dir::N,
-                    crate::plan::grid::Side::East => Dir::E,
-                    crate::plan::grid::Side::South => Dir::S,
-                    crate::plan::grid::Side::West => Dir::W,
-                };
+                let dir = Dir::from_index(usize::from(d.side.opposite().turns()));
                 doors.insert((ox, oy, dir.index()));
             }
             if b.function == crate::function::BuildingFunction::Stall {
@@ -276,20 +268,7 @@ pub fn chunk(plan: &TownPlan, site: &Site, cx: i64, cy: i64) -> Chunk {
     };
     let inside = |x: i64, y: i64| (x0..x0 + CHUNK).contains(&x) && (y0..y0 + CHUNK).contains(&y);
     let sets: Vec<TileSet> = CLASSES.iter().map(|&c| tiles_of(v, c)).collect();
-    let ground = TileSet::single(0);
-    let domains: Vec<TileSet> = classes
-        .iter()
-        .map(|&c| {
-            if c == Class::Void {
-                ground
-            } else {
-                CLASSES
-                    .iter()
-                    .position(|&k| k == c)
-                    .map_or(ground, |k| sets[k])
-            }
-        })
-        .collect();
+    let domains: Vec<TileSet> = classes.iter().map(|&c| sets[c as usize]).collect();
     let edges: Vec<[u8; 4]> = (0..n)
         .map(|i| {
             let p = at(i);
@@ -361,15 +340,8 @@ fn decode(
         // Kitchen gardens: beds in rows on the squares the solve left bare.
         if classes[i] == Class::Kitchen && t == 0 {
             if let Some(id) = crate::block::garden::bed(plan.seed, x, y) {
-                #[allow(clippy::cast_precision_loss)]
-                let e = [x as f64, y as f64, (x + 1) as f64, (y + 1) as f64];
-                out.props.push(GProp {
-                    want: Want::Id(id),
-                    x: (e[0] + e[2]) * 0.5,
-                    y: (e[1] + e[3]) * 0.5,
-                    rot: 0,
-                    extent: e,
-                });
+                out.props
+                    .push(GProp::over(Want::Id(id), [x, y, x + 1, y + 1], 0));
             }
         }
         let t = usize::from(t);
@@ -384,20 +356,11 @@ fn decode(
             // rhythm) but stay out of the layout until a library draws them.
             What::Prop(id) if super::outdoor_vocab::ART_FREE.contains(&id) => {}
             What::Prop(id) => {
-                #[allow(clippy::cast_precision_loss)]
-                let e = [
-                    x as f64,
-                    y as f64,
-                    (x + tile.rw) as f64,
-                    (y + tile.rh) as f64,
-                ];
-                out.props.push(GProp {
-                    want: Want::Id(id),
-                    x: (e[0] + e[2]) * 0.5,
-                    y: (e[1] + e[3]) * 0.5,
-                    rot: Vocab::rotation(tile.o),
-                    extent: e,
-                });
+                out.props.push(GProp::over(
+                    Want::Id(id),
+                    [x, y, x + tile.rw, y + tile.rh],
+                    Vocab::rotation(tile.o),
+                ));
                 if let Some((radius_ft, colour)) = piece.light {
                     #[allow(clippy::cast_precision_loss)]
                     out.lights.push(GLight {
@@ -446,19 +409,7 @@ pub fn chunks_near(x0: i64, y0: i64, x1: i64, y1: i64) -> Vec<(i64, i64)> {
 pub fn violations(ch: &Chunk) -> usize {
     let Some(v) = vocab() else { return usize::MAX };
     let w = usize::try_from(CHUNK).unwrap_or(0);
-    let weight = |_: usize, _: usize| 1;
-    let p = Problem {
-        rules: &v.rules,
-        w,
-        h: w,
-        domains: ch.domains.clone(),
-        edges: ch.edges.clone(),
-        weight: &weight,
-        anchors: Vec::new(),
-        limits: Vec::new(),
-        seed: 0,
-        key: [0; 3],
-    };
+    let p = Problem::new(&v.rules, w, w, ch.domains.clone(), ch.edges.clone());
     arda_wfc::violations(&p, &ch.tiles).len()
 }
 

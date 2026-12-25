@@ -121,18 +121,6 @@ impl Casts {
     }
 }
 
-/// Applies shadows, occlusion, bank darkening and light pools in place.
-pub fn apply(canvas: &mut Rgba, buf: &Buffers, ppsq: u32, l: &Lighting, pools: &[Pool]) {
-    apply_with(
-        canvas,
-        buf,
-        &Casts::new(buf.width, buf.height),
-        ppsq,
-        l,
-        pools,
-    );
-}
-
 /// A half-resolution copy of a mask: `reduce` combines each 2 × 2 block.
 fn half<T: Copy + Send + Sync, U: Copy + Send + Default>(
     src: &[T],
@@ -181,24 +169,13 @@ fn up(src: &[u8], hw: usize, tx: (usize, usize, u32, u32), ty: (usize, usize, u3
     (top * ty.2 + bottom * ty.3 + 8) / 16
 }
 
-/// Like [`apply`], with canopy offset shadows. The shadow, occlusion and
+/// Applies shadows (swept and canopy), occlusion, bank darkening and light
+/// pools in place on pixels `[x0, y0, x1, y1)`. The shadow, occlusion and
 /// bank masks are computed at half resolution (they are all soft) and
-/// upsampled bilinearly, which quarters the cost of the blurs.
-pub fn apply_with(
-    canvas: &mut Rgba,
-    buf: &Buffers,
-    casts: &Casts,
-    ppsq: u32,
-    l: &Lighting,
-    pools: &[Pool],
-) {
-    let all = [0, 0, canvas.width, canvas.height];
-    apply_clipped(canvas, (buf, casts), ppsq, l, pools, all);
-}
-
-/// [`apply_with`] on pixels `[x0, y0, x1, y1)` only. The masks still cover
-/// the whole canvas (they reach across pixels); only the per-pixel shading
-/// and the light pools are clipped, so the pixels inside are unchanged.
+/// upsampled bilinearly, which quarters the cost of the blurs. They still
+/// cover the whole canvas (they reach across pixels); only the per-pixel
+/// shading and the light pools are clipped, so the pixels inside are
+/// unchanged by the clip.
 pub fn apply_clipped(
     canvas: &mut Rgba,
     (buf, casts): (&Buffers, &Casts),
@@ -413,16 +390,5 @@ fn add_pool_row(row: &mut [u8], y: i64, p: &Pool, (sx0, sx1): (i64, i64)) {
             let screen = 255 - (255 - v) * (255 - u64::from(p.colour[c])) / 255;
             row[i + c] = u8::try_from(v + (screen - v) * f / 255).unwrap_or(255);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blur_preserves_flat_fields() {
-        let src = vec![200u8; 30 * 20];
-        assert!(soften(&src, 30, 20, 3, 3).iter().all(|&v| v == 200));
     }
 }

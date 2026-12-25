@@ -1,6 +1,6 @@
-//! Secondary streets: back lanes behind the main-street burgages, cross
-//! alleys between them, and the intramural lane inside the wall. Back lanes
-//! sit one plot depth behind the main street, as in planted medieval towns.
+//! Secondary streets: back lanes behind the main-street burgages and the
+//! intramural lane inside the wall. Back lanes sit one plot depth behind the
+//! main street, as in planted medieval towns.
 
 use super::focal::Arm;
 use super::params::Params;
@@ -73,22 +73,6 @@ impl Bounds<'_> {
     }
 }
 
-fn runs(points: &[(Vec2, bool)]) -> Vec<Vec<Vec2>> {
-    let mut out = Vec::new();
-    let mut cur: Vec<Vec2> = Vec::new();
-    for &(p, ok) in points {
-        if ok {
-            cur.push(p);
-        } else if !cur.is_empty() {
-            out.push(std::mem::take(&mut cur));
-        }
-    }
-    if !cur.is_empty() {
-        out.push(cur);
-    }
-    out
-}
-
 /// Where an arm first reaches `r` metres from the market, and its angle.
 fn at_radius(arm: &Arm, market: Vec2, r: f64) -> Option<(Vec2, f64)> {
     for w in arm.points.windows(2) {
@@ -137,8 +121,9 @@ fn keep_valid(points: &[Vec2], b: &Bounds<'_>, min_len: f64) -> Vec<Vec<Vec2>> {
         }
         i = i.max(start + 1);
     }
-    runs(&cand)
-        .into_iter()
+    let keep: Vec<bool> = cand.iter().map(|c| c.1).collect();
+    geom::runs(&keep)
+        .map(|run| cand[run].iter().map(|c| c.0).collect::<Vec<_>>())
         .filter(|r| r.len() >= 2 && geom::length(r) >= min_len)
         .collect()
 }
@@ -278,16 +263,13 @@ pub fn strand(
 /// The lane just inside the wall ring.
 #[must_use]
 pub fn intramural(ring: &[Vec2], market: Vec2, inset: f64, width: f64) -> LaneSpec {
-    let mut pts: Vec<Vec2> = ring
+    let inner: Vec<Vec2> = ring
         .iter()
         .map(|&v| v + (market - v).norm() * inset)
         .collect();
-    if let Some(&first) = pts.first() {
-        pts.push(first);
-    }
     LaneSpec {
         class: StreetClass::Intramural,
-        points: geom::resample(&pts, 6.0),
+        points: geom::resample(&geom::closed(&inner), 6.0),
         width_m: width,
     }
 }

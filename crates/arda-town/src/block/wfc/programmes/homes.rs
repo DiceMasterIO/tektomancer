@@ -60,7 +60,7 @@ pub(crate) fn house(plan: &TownPlan, b: &Building) -> Programme {
     // hearth and table leaves the WFC no legal fill), except in an open
     // hall, which has the room.
     // A back room: the trade's workroom, else a store in a large house.
-    let big = b.rect.w() * b.rect.h() >= 32;
+    let big = b.rect.area() >= 32;
     let back = || {
         if h.trade.is_some() {
             Some(workroom(false, -1, &h))
@@ -69,7 +69,7 @@ pub(crate) fn house(plan: &TownPlan, b: &Building) -> Programme {
         }
     };
     // Small houses have no floor to spare for clutter.
-    if b.rect.w() * b.rect.h() >= 24 {
+    if b.rect.area() >= 24 {
         hh::everyday(&mut hall, w);
     }
     let zones = match h.partition {
@@ -161,7 +161,7 @@ pub(crate) fn manor(b: &Building) -> Programme {
         per(capped(c::CANDLES, 0, 2), 30),
         capped(c::ARMOUR_STAND, 0, 2),
     ];
-    if b.rect.w() * b.rect.h() >= 40 {
+    if b.rect.area() >= 40 {
         hall.push(from(capped(c::RUG, 1, 2), 40));
     } else {
         rugs(b, &mut hall);

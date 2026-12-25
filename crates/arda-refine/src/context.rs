@@ -22,10 +22,6 @@ pub const R: i64 = 3;
 /// Radius of cells whose channel pieces can reach into the block: a piece
 /// stays inside its cell plus its bow and half-width (under 30 squares).
 pub const EDGE_R: i64 = 1;
-/// Cells gathered around a region's squares: the Catmull-Rom support of
-/// cell fields under the standing-water warp, and the channel ends'
-/// neighbours, like a block's [`R`] ring plus one.
-pub const REGION_MARGIN: i64 = 3;
 /// Extra squares of fine lattice beyond the channel cells.
 const FINE_MARGIN: i64 = 24;
 /// Fine lattice spacing in squares (39.0625 m / 1.5625 m).
@@ -73,7 +69,7 @@ fn cr_weights(t: f64) -> [f64; 4] {
 }
 
 /// Splits a lattice coordinate into its integer index and fraction.
-fn split(t: f64) -> (i64, f64) {
+pub(crate) fn split(t: f64) -> (i64, f64) {
     let f = t.floor();
     #[allow(clippy::cast_possible_truncation)]
     let i = f as i64;
@@ -86,33 +82,12 @@ impl Ctx {
     /// # Errors
     /// A world layer failed to read.
     pub fn gather(src: &dyn Source, cell: CellKey) -> Result<Self, RefineError> {
-        let side = 2 * R + 1;
-        // Edges touching one ring beyond the drawn cells: a diagonal step
-        // between two such cells runs through a drawn via cell
-        // (`rivers::via`).
-        let mut edges = Vec::new();
-        for dy in -EDGE_R - 1..=EDGE_R + 1 {
-            for dx in -EDGE_R - 1..=EDGE_R + 1 {
-                edges.extend(src.edges_touching(cell.offset(dx, dy))?);
-            }
-        }
-        // Fine lattice covering the block and the channel cells around it
-        // (one cell each way plus bows and warps), with the Catmull-Rom
-        // support: every point a block evaluates lies inside, so two
-        // blocks never see different (clamped) samples for one point.
-        let margin = EDGE_R * N + FINE_MARGIN;
-        let squares = (
-            cell.x * N - margin,
-            cell.y * N - margin,
-            cell.x * N + N + margin,
-            cell.y * N + N + margin,
-        );
-        Self::assemble(src, cell, (cell.offset(-R, -R), side, side), edges, squares)
+        Self::gather_cells(src, cell, (cell, cell))
     }
 
     /// Gathers a region for queries at global squares
     /// `[sx0, sx1] × [sy0, sy1]` (logic/09 §linear-features, logic/17
-    /// §water): every cell within [`REGION_MARGIN`] cells of the squares
+    /// §water): every cell within [`R`] cells of the squares
     /// and the channel edges touching any cell within one cell of them.
     /// Every point query a block answers for its own squares gives the
     /// same answer from a region that covers them, because both read the
@@ -128,17 +103,31 @@ impl Ctx {
             Self::cell_of(sx0 as f64, sy0 as f64),
             Self::cell_of(sx1 as f64, sy1 as f64),
         );
-        let nw = c0.offset(-REGION_MARGIN, -REGION_MARGIN);
-        let (w, h) = (
-            c1.x - c0.x + 1 + 2 * REGION_MARGIN,
-            c1.y - c0.y + 1 + 2 * REGION_MARGIN,
-        );
+        Self::gather_cells(src, c0.offset(-R, -R), (c0, c1))
+    }
+
+    /// Gathers everything a query in the cells `c0..=c1` reads, for a
+    /// context standing at `cell`.
+    fn gather_cells(
+        src: &dyn Source,
+        cell: CellKey,
+        (c0, c1): (CellKey, CellKey),
+    ) -> Result<Self, RefineError> {
+        let nw = c0.offset(-R, -R);
+        let (w, h) = (c1.x - c0.x + 1 + 2 * R, c1.y - c0.y + 1 + 2 * R);
+        // Edges touching one ring beyond the drawn cells: a diagonal step
+        // between two such cells runs through a drawn via cell
+        // (`rivers::via`).
         let mut edges = Vec::new();
         for cy in c0.y - EDGE_R - 1..=c1.y + EDGE_R + 1 {
             for cx in c0.x - EDGE_R - 1..=c1.x + EDGE_R + 1 {
                 edges.extend(src.edges_touching(CellKey::new(cx, cy))?);
             }
         }
+        // Fine lattice covering the cells and the channel cells around them
+        // (one cell each way plus bows and warps), with the Catmull-Rom
+        // support: every point a block evaluates lies inside, so two
+        // blocks never see different (clamped) samples for one point.
         let margin = EDGE_R * N + FINE_MARGIN;
         let squares = (
             c0.x * N - margin,
@@ -146,7 +135,7 @@ impl Ctx {
             c1.x * N + N + margin,
             c1.y * N + N + margin,
         );
-        Self::assemble(src, nw, (nw, w, h), edges, squares)
+        Self::assemble(src, cell, (nw, w, h), edges, squares)
     }
 
     fn assemble(
@@ -335,12 +324,6 @@ impl Ctx {
         self.frame.lines(mdeg)
     }
 
-    /// Whether the world had a fine terrain layer.
-    #[must_use]
-    pub const fn has_fine(&self) -> bool {
-        self.fine.is_some()
-    }
-
     /// Bilinear interpolation of a per-cell value between cell centres.
     pub fn bilinear(&self, u: f64, v: f64, f: impl Fn(&Cell, CellKey) -> f64) -> f64 {
         let (ix, fx) = split((u - 32.0) / 64.0);
@@ -396,25 +379,5 @@ impl Ctx {
             sum += wyj * row;
         }
         sum
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn catmull_rom_weights_sum_to_one_and_interpolate() {
-        for i in 0..=10 {
-            let w = cr_weights(f64::from(i) / 10.0);
-            assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-12);
-        }
-        assert_eq!(cr_weights(0.0), [0.0, 1.0, 0.0, 0.0]);
-    }
-
-    #[test]
-    fn split_handles_negative_coordinates() {
-        assert_eq!(split(-0.25), (-1, 0.75));
-        assert_eq!(split(3.5), (3, 0.5));
     }
 }

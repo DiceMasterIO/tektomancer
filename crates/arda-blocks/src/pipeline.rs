@@ -16,8 +16,6 @@ use std::sync::{Arc, Mutex};
 pub const SQUARES_PER_CELL: i64 = 64;
 /// Largest window side, squares: 4 × 4 blocks (logic/09 Steps 1).
 pub const MAX_WINDOW_SQUARES: u32 = 256;
-/// Refined blocks kept by default (about 0.3 MB each).
-pub const DEFAULT_BLOCK_CACHE: usize = 256;
 /// Squares every window is composed beyond its own edges before it is cut
 /// out (review 3.5-8, logic/09 §window-crop): an edge on the window's
 /// border is decided with both of its squares in view, and a placement up

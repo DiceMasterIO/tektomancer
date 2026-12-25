@@ -12,6 +12,7 @@
 )]
 
 use crate::noise::{fbm, hash2, unit};
+pub use crate::raster::byte;
 use crate::raster::Rgba;
 
 /// An RGB colour.
@@ -43,13 +44,6 @@ pub fn fill_alpha(
             img.blend(x, y, [c[0], c[1], c[2], byte(cov * 255.0)]);
         }
     }
-}
-
-/// Rounds and clamps to a byte.
-#[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped first
-pub fn byte(v: f32) -> u8 {
-    (v + 0.5).clamp(0.0, 255.0) as u8
 }
 
 /// Scales a colour by `k`.
@@ -142,16 +136,6 @@ pub fn blob(seed: u64, cx: f32, cy: f32, r: f32, wobble: f32) -> impl Fn(f32, f3
 /// Union of two shapes.
 pub fn union(a: impl Fn(f32, f32) -> f32, b: impl Fn(f32, f32) -> f32) -> impl Fn(f32, f32) -> f32 {
     move |x, y| a(x, y).min(b(x, y))
-}
-
-/// Flat colour shading.
-pub fn flat(c: Rgb) -> impl Fn(f32, f32, f32) -> Rgb {
-    move |_, _, _| c
-}
-
-/// Flat colour with a dark rim.
-pub fn rimmed(c: Rgb) -> impl Fn(f32, f32, f32) -> Rgb {
-    move |_, _, d| if d > -2.0 { tone(c, 0.7) } else { c }
 }
 
 /// A tapered capsule from `a` (radius `r0`) to `b` (radius `r1`).

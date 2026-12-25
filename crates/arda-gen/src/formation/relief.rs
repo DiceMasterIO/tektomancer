@@ -58,25 +58,19 @@ pub fn belt_relief(relief: &Lattice) -> Result<Lattice, FormationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
 
     #[test]
-    fn a_crest_takes_the_relief_of_its_flanks() {
-        // Relief measured on a belt: high on both flanks, dipping to a
-        // quarter along the straight crest between them.
-        let (w, h) = (101, 41);
-        let mut rel = Lattice::new(w, h, 1_000_000_000).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let d = (x as i64 - 50).abs();
-                rel.z[y * w + x] =
-                    i32::try_from(if d > 20 { 0 } else { 100 + 30 * d.min(10) }).unwrap();
-            }
+    fn belt_relief_across_a_crest_is_pinned() {
+        // High on both flanks, a quarter of that along the crest between.
+        let w = 101;
+        let mut rel = Lattice::new(w, 41, 1_000_000_000).unwrap();
+        for (i, z) in rel.z.iter_mut().enumerate() {
+            let d = ((i % w) as i32 - 50).abs();
+            *z = if d > 20 { 0 } else { 100 + 30 * d.min(10) };
         }
         let belt = belt_relief(&rel).unwrap();
-        let at = |x: usize| belt.z[20 * w + x];
-        assert!(at(50) >= 380, "crest relief {}", at(50));
-        // Far from the belt it stays low; it never exceeds the belt peak.
-        assert!(belt.z.iter().all(|&v| v <= 400));
-        assert!(at(0) < 100, "outside the belt {}", at(0));
+        assert!(belt.z[20 * w + 50] >= 380, "the crest takes its flanks'");
+        crate::golden::check("form_relief", [case("crest", &belt.z)]);
     }
 }

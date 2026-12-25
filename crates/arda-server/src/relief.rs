@@ -2,12 +2,11 @@
 //! the overview pyramid's native zoom, rendered on demand by arda-midzoom
 //! from ~10 m refined heights, cached and deterministic, joining exactly.
 
-use crate::cache::ByteLru;
-use crate::error::{lock, ServerError, ServerResult};
+use crate::cache::{cached, ByteLru};
+use crate::error::{ServerError, ServerResult};
 use arda_midzoom::labels::Labeler;
 use arda_midzoom::pyramid::MAX_EXTRA_LEVELS;
 use arda_midzoom::{Landscape, MidzoomError, Pyramid, ReliefWorld};
-use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Relief limits.
@@ -58,25 +57,11 @@ fn internal(e: &MidzoomError) -> ServerError {
 }
 
 impl Relief {
-    /// Opens relief levels for the world at `dir` below overview zoom
-    /// `max_zoom`; worlds without recipe-5 fine terrain serve none. With
-    /// `land` (the world's society, shared with the tactical overlays)
-    /// tiles draw worked land (logic/17 §land); without it they render
-    /// terrain and water only.
-    ///
-    /// # Errors
-    /// The world or its fine layer failed to load.
-    pub fn open(
-        dir: &Path,
-        max_zoom: u32,
-        limits: ReliefLimits,
-        land: Option<Landscape>,
-    ) -> ServerResult<Self> {
-        Self::open_with(Arc::new(arda::World::load(dir)?), max_zoom, limits, land)
-    }
-
-    /// As [`Self::open`], over an already loaded world (the server shares
-    /// the query's).
+    /// Opens relief levels for `world` (the server shares the query's)
+    /// below overview zoom `max_zoom`; worlds without recipe-5 fine terrain
+    /// serve none. With `land` (the world's society, shared with the
+    /// tactical overlays) tiles draw worked land (logic/17 §land); without
+    /// it they render terrain and water only.
     ///
     /// # Errors
     /// The world's fine layer failed to load.
@@ -155,19 +140,13 @@ impl Relief {
         self.pyramid.check(z, x, y).map_err(|e| internal(&e))?;
         let labeler = self.labels.get().filter(|_| labels);
         let key = (z, x, y, labeler.is_some());
-        if let Some(hit) = lock(&self.tiles)?.get(&key) {
-            return Ok(hit);
-        }
-        let mut rgba =
-            arda_midzoom::render_tile(world, &self.pyramid, z, x, y).map_err(|e| internal(&e))?;
-        if let Some(l) = labeler {
-            arda_midzoom::labels::draw_tile(l, z, x, y, &mut rgba);
-        }
-        let webp = Arc::new(crate::tactical::images::encode_webp(
-            &rgba.pixels,
-            rgba.width,
-        )?);
-        let size = webp.len();
-        Ok(lock(&self.tiles)?.insert(key, webp, size))
+        cached(&self.tiles, key, Vec::len, || {
+            let mut rgba = arda_midzoom::render_tile(world, &self.pyramid, z, x, y)
+                .map_err(|e| internal(&e))?;
+            if let Some(l) = labeler {
+                arda_midzoom::labels::draw_tile(l, z, x, y, &mut rgba);
+            }
+            crate::tactical::images::encode_webp(&rgba.pixels, rgba.width)
+        })
     }
 }

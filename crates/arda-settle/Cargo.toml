@@ -27,8 +27,7 @@ zstd.workspace = true
 schema = ["dep:schemars", "arda-ids/schema", "arda-names/schema"]
 
 [dev-dependencies]
-arda-npc.workspace = true
-arda-society.workspace = true
+blake3 = { workspace = true }
 
 [[bin]]
 name = "arda-settle"

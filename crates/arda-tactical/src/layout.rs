@@ -1,8 +1,8 @@
 //! The tactical layout: the serialisable input to the compositor.
 //!
-//! WFC stages (`crates/arda-gen/src/block/`) will fill this type later; for
-//! now it is built by hand in [`crate::layouts`]. Coordinates are in 5-ft
-//! squares with the origin at the top-left corner and y growing south.
+//! `arda-blocks` fills it from a world, `arda-dungeon` from a level; the ones
+//! in [`crate::layouts`] are built by hand. Coordinates are in 5-ft squares
+//! with the origin at the top-left corner and y growing south.
 
 use crate::catalog::{AssetClass, WallRole};
 use crate::error::TacticalError;
@@ -340,75 +340,5 @@ impl TacticalLayout {
             }
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn layout_round_trips_through_json() {
-        let mut l = TacticalLayout::new("t", 3, 2, "grass");
-        l.walls.push(WallSegment {
-            x: 1,
-            y: 0,
-            axis: EdgeAxis::Vertical,
-            kind: WallRole::Door,
-            kit: "stone".into(),
-            tags: Vec::new(),
-        });
-        l.placements.push(Placement {
-            asset: AssetRef::Id("prop.barrel".into()),
-            x: 0.5,
-            y: 1.5,
-            rotation: 90,
-            mirror: true,
-        });
-        l.placements.push(Placement {
-            asset: AssetRef::Query {
-                class: Some(AssetClass::Vegetation),
-                tags: vec!["tree".into()],
-            },
-            x: 2.0,
-            y: 1.0,
-            rotation: 0,
-            mirror: false,
-        });
-        l.lights.push(LightSource {
-            x: 1.0,
-            y: 1.0,
-            radius_ft: 20,
-            colour: [255, 200, 120],
-        });
-        if let Some(sq) = l.square_mut(2, 1) {
-            sq.water_depth_ft = 4;
-            sq.elevation_ft = -2;
-        }
-        let back = TacticalLayout::from_json(&l.to_json().unwrap()).unwrap();
-        assert_eq!(back, l);
-    }
-
-    #[test]
-    fn square_access_clamps_to_the_map() {
-        let l = TacticalLayout::new("t", 2, 2, "dirt");
-        assert_eq!(l.square(-5, 9).ground, "dirt");
-    }
-
-    #[test]
-    fn origin_is_optional_and_omitted_when_absent() {
-        // Vocabulary I10; review round 1 open item 13: a layout carrying an
-        // origin used to be refused by deny_unknown_fields.
-        let mut l = TacticalLayout::new("t", 2, 2, "grass");
-        let plain = l.to_json().unwrap();
-        assert!(!plain.contains("origin"), "{plain}");
-        assert_eq!(l.world_origin(), (0, 0));
-        l.origin = Some([128, -64]);
-        let json = l.to_json().unwrap();
-        let back = TacticalLayout::from_json(&json).unwrap();
-        assert_eq!(back.origin, Some([128, -64]));
-        assert_eq!(back.world_origin(), (128, -64));
-        let old = TacticalLayout::from_json(&plain).unwrap();
-        assert_eq!(old.origin, None);
     }
 }

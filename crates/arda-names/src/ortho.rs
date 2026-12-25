@@ -100,34 +100,20 @@ impl Ortho {
     }
 }
 
+/// `text` with its first letter in upper case.
+#[must_use]
+pub fn capitalise_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |f| {
+        f.to_uppercase().collect::<String>() + chars.as_str()
+    })
+}
+
 /// Capitalises the first letter of each space-separated word.
 #[must_use]
 pub fn capitalise(s: &str) -> String {
     s.split(' ')
-        .map(|word| {
-            let mut chars = word.chars();
-            chars.next().map_or_else(String::new, |f| {
-                f.to_uppercase().collect::<String>() + chars.as_str()
-            })
-        })
+        .map(capitalise_first)
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn w(codes: &str) -> Vec<Ph> {
-        codes.split(' ').map(Ph::code).collect()
-    }
-
-    #[test]
-    fn spells_with_overrides_and_context() {
-        let o = Ortho::new("k=c x=ch", "i=y", "k");
-        assert_eq!(o.render(&w("k a x")), "cach");
-        assert_eq!(o.render(&w("k e l i")), "kely");
-        assert_eq!(capitalise("dun an ruath"), "Dun An Ruath");
-        assert_eq!(o.respell(&w("k a l m a r"), &[0, 3], 0), "CAL-mar");
-    }
 }

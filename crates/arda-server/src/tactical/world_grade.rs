@@ -7,6 +7,7 @@
 
 use super::Tactical;
 use crate::error::{ServerError, ServerResult};
+use arda_core::SQUARE_SIZE_UM;
 use arda_midzoom::ReliefWorld;
 use arda_tactical::compose::world_tint::DEFAULT_STRENGTH_Q12;
 use arda_tactical::{TacticalLayout, WorldTint};
@@ -15,20 +16,12 @@ use std::sync::Arc;
 /// Squares between world-colour samples (12.5 m): the world map's tone and
 /// light at hillside scale, not its 10 m texture.
 pub const TINT_STEP_SQ: u32 = 8;
-/// One square in world micrometres (convention I2: 100 m / 64).
-const SQUARE_UM: i64 = 1_562_500;
 
 impl Tactical {
     /// Lets world images take the opt-in world grade from `world`'s relief
     /// shading. Without a source, `?world_grade=1` is refused.
     pub fn set_tint_source(&mut self, world: Arc<ReliefWorld>) {
         self.tint_source = Some(world);
-    }
-
-    /// Whether the world grade is available.
-    #[must_use]
-    pub fn has_world_grade(&self) -> bool {
-        self.tint_source.is_some()
     }
 
     /// The world-colour lattice covering `layout` (which must carry its
@@ -57,42 +50,32 @@ impl Tactical {
         // Read `GROW` points more on every side, so a water point's land
         // fill sees the same neighbours whatever the window (review
         // 3.6-10: a cell and its window graded a few bytes apart).
-        let pad = GROW;
-        let padded = (size.0 + 2 * pad, size.1 + 2 * pad);
+        let padded = (size.0 + 2 * GROW, size.1 + 2 * GROW);
         #[allow(clippy::cast_possible_wrap)] // a few points
-        let back = pad as i64 * step;
+        let back = GROW as i64 * step;
         let lattice = arda_midzoom::world_lattice(
             rw,
-            ((lo[0] - back) * SQUARE_UM, (lo[1] - back) * SQUARE_UM),
-            step * SQUARE_UM,
+            (
+                (lo[0] - back) * SQUARE_SIZE_UM,
+                (lo[1] - back) * SQUARE_SIZE_UM,
+            ),
+            step * SQUARE_SIZE_UM,
             padded,
         )
         .map_err(|e| ServerError::Internal(format!("world grade: {e}")))?;
         let filled = land_colours(&lattice.colours, &lattice.land, padded);
-        let inner = |v: &[[u8; 3]]| -> Vec<[u8; 3]> {
-            (pad..pad + size.1)
-                .flat_map(|y| (pad..pad + size.0).map(move |x| (x, y)))
-                .filter_map(|(x, y)| v.get(y * padded.0 + x).copied())
-                .collect()
-        };
-        let land: Vec<bool> = (pad..pad + size.1)
-            .flat_map(|y| (pad..pad + size.0).map(move |x| (x, y)))
-            .filter_map(|(x, y)| lattice.land.get(y * padded.0 + x).copied())
-            .collect();
-        let colours = inner(&lattice.colours);
         // Rivers are lines on the world map; its own blue-teal (the light
         // channel band) stands in for them. Lakes and sea keep their colour.
         let river = [66, 142, 166];
-        let water = colours
-            .iter()
-            .zip(&land)
+        let water = inner(&lattice.colours, size)
+            .zip(inner(&lattice.land, size))
             .map(|(&c, &land)| if land { river } else { c })
             .collect();
         Ok(WorldTint {
             origin: lo,
             step: TINT_STEP_SQ,
             size,
-            ground: inner(&filled),
+            ground: inner(&filled, size).copied().collect(),
             water,
             strength_q12: DEFAULT_STRENGTH_Q12,
         })
@@ -101,6 +84,16 @@ impl Tactical {
 
 /// Lattice steps a water point's land fill grows.
 const GROW: usize = 4;
+
+/// The `w × h` points of a row-major lattice inside its border of
+/// [`GROW`] points.
+fn inner<T>(points: &[T], (w, h): (usize, usize)) -> impl Iterator<Item = &T> {
+    points
+        .chunks(w + 2 * GROW)
+        .skip(GROW)
+        .take(h)
+        .flat_map(move |row| row.iter().skip(GROW).take(w))
+}
 
 /// Ground colours with world water points replaced by the mean of their
 /// land neighbours (grown [`GROW`] steps), so a tactical bank the world
@@ -151,14 +144,10 @@ mod tests {
     use super::land_colours;
 
     #[test]
-    fn water_points_take_their_land_neighbours_colour() {
-        let blue = [20, 60, 120];
-        let olive = [120, 130, 70];
-        let colours = [olive, blue, blue, blue];
-        let land = [true, false, false, false];
-        let out = land_colours(&colours, &land, (2, 2));
-        assert_eq!(out, vec![olive; 4]);
-        let sea = land_colours(&[blue; 4], &[false; 4], (2, 2));
-        assert_eq!(sea, vec![[220, 201, 154]; 4]);
+    fn water_takes_the_colour_of_its_banks() {
+        let (blue, olive, sand) = ([20, 60, 120], [120, 130, 70], [220, 201, 154]);
+        let filled = |land| land_colours(&[olive, blue, blue, blue], land, (2, 2));
+        assert_eq!(filled(&[true, false, false, false]), [olive; 4]);
+        assert_eq!(filled(&[false; 4]), [sand; 4]);
     }
 }

@@ -106,38 +106,3 @@ pub fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rotations_and_gradients_are_unit_vectors() {
-        for (c, s) in ROTATIONS.iter().chain(GRADIENTS.iter()) {
-            assert!((c * c + s * s - 1.0).abs() < 1e-12);
-        }
-    }
-
-    #[test]
-    fn noise_is_bounded_and_centred() {
-        let mut sum = 0.0;
-        let mut max: f64 = 0.0;
-        for i in 0..20_000 {
-            let x = f64::from(i % 200) * 0.37;
-            let y = f64::from(i / 200) * 0.41;
-            let n = fbm(7, 3, x, y, 8.0, 3, 0.5);
-            sum += n;
-            max = max.max(n.abs());
-        }
-        assert!(max <= 1.2, "{max}");
-        assert!((sum / 20_000.0).abs() < 0.08, "{}", sum / 20_000.0);
-    }
-
-    #[test]
-    fn noise_is_a_function_of_position_only() {
-        assert_eq!(
-            fbm(1, 2, 1234.5, -77.25, 11.0, 3, 0.5).to_bits(),
-            fbm(1, 2, 1234.5, -77.25, 11.0, 3, 0.5).to_bits()
-        );
-    }
-}

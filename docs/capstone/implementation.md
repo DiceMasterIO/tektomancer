@@ -224,10 +224,10 @@ Constraints discovered by construction, binding on the steps named:
 
 - **Retired in 1.0:** the sampled block archive (`blocks/`) is no longer written (OI-43).
 - **Resolved:** `World::load` reads the manifest and uses lazy requested-area/archive caches; owned area reads support exports. The planned `OnceLock` layer exists. `crates/arda/src/world.rs:93`, `crates/arda/src/world.rs:192`.
-- **Resolved:** `continent/overview.bin` contains real relief, climate and drainage records; continent river objects are stored too. `crates/arda-gen/src/orchestrator.rs:490`.
-- **Still present:** block access decompresses/caches the area's complete archive. Per-block frames and an offset index remain future work. `crates/arda/src/world.rs:274`.
-- **Resolved:** final discharge comes from shared annual water processing, with rainfall/runoff/evaporation support, not only upstream cell count. `crates/arda-gen/src/orchestrator/shared_solve.rs:382`, `crates/arda-gen/src/area/shared_compose.rs:203`.
-- **Resource handling advanced:** admission and stage budgets are implemented; describing memory control as only an areas-in-flight cap is obsolete. `crates/arda-gen/src/orchestrator.rs:338`.
+- **Resolved:** `continent/overview.bin` contains real relief, climate and drainage records; continent river objects are stored too. `crates/arda-gen/src/orchestrator.rs:308`.
+- **Still present:** block access decompresses/caches the area's complete archive. Per-block frames and an offset index remain future work. `crates/arda/src/world.rs:265`.
+- **Resolved:** final discharge comes from shared annual water processing, with rainfall/runoff/evaporation support, not only upstream cell count. `crates/arda-gen/src/orchestrator/shared_solve.rs:331`, `crates/arda-gen/src/area/shared_compose.rs:196`.
+- **Resource handling advanced:** admission and stage budgets are implemented; describing memory control as only an areas-in-flight cap is obsolete. `crates/arda-gen/src/orchestrator/final_writes.rs:122`.
 
 Detailed custom-art rendering, a region-file front door and a mutable runtime
 game API remain outside the implemented surface. The existing read/query Rust

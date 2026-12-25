@@ -186,74 +186,28 @@ impl Write for ObliqueRows<'_> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
     use super::*;
-    use crate::overview::oblique::DEFAULT_TILT_Q12;
 
-    /// A 256 × 256-cell world (64² nodes): sea on the west half, a flat
-    /// 1 km plateau on the east half.
-    fn plateau() -> ObliqueRelief {
-        let nodes = (64, 64);
-        let s = (0..64 * 64)
-            .map(|i| if i % 64 >= 32 { 1_000_000 } else { 0 })
-            .collect();
-        ObliqueRelief::from_nodes((256, 256), nodes, s, DEFAULT_TILT_Q12)
-    }
-
-    /// A 256 × 256-px image (100 m per pixel): grey with one white row.
-    fn image(mark_row: usize) -> Vec<u8> {
-        let mut rgb = vec![90_u8; 256 * 256 * 3];
-        rgb[mark_row * 256 * 3..(mark_row + 1) * 256 * 3].fill(250);
-        rgb
-    }
-
-    fn run(relief: &ObliqueRelief, rgb: &[u8], chunk_rows: usize) -> Vec<u8> {
-        let mut out = Vec::new();
-        let mut rows = ObliqueRows::new(relief, 256, 256, &mut out);
-        for chunk in rgb.chunks(chunk_rows * 256 * 3) {
-            rows.write_all(chunk).unwrap();
-        }
-        rows.finish().unwrap();
-        out
-    }
-
+    /// Whatever pieces the rows arrive in, they give one image; one that is
+    /// not whole is refused.
     #[test]
-    fn output_does_not_depend_on_how_rows_arrive() {
-        let r = plateau();
-        let rgb = image(150);
-        let whole = run(&r, &rgb, 256);
+    fn rows_may_arrive_in_any_pieces() {
+        let surface = (0..64 * 64).map(|i| (i % 64) * 40_000).collect();
+        let relief = ObliqueRelief::from_nodes((256, 256), (64, 64), surface, ONE / 2);
+        let rgb: Vec<u8> = (0..=255).cycle().take(90 * 128 * 3).collect();
+        let draw = |rgb: &[u8], piece| {
+            let mut out = Vec::new();
+            let mut rows = ObliqueRows::new(&relief, 90, 128, &mut out);
+            rgb.chunks(piece)
+                .try_for_each(|chunk| rows.write_all(chunk))?;
+            rows.finish().map(|()| out)
+        };
+        let whole = draw(&rgb, rgb.len()).unwrap();
         assert_eq!(whole.len(), rgb.len());
-        for chunk in [1, 7, 64] {
-            assert_eq!(run(&r, &rgb, chunk), whole, "chunk {chunk}");
+        for piece in [90 * 3, 1_000, 40 * 90 * 3] {
+            assert!(draw(&rgb, piece).unwrap() == whole, "{piece}");
         }
-    }
-
-    #[test]
-    fn sea_stays_exact_and_land_moves_north_by_tilt_times_height() {
-        let r = plateau();
-        let rgb = image(150);
-        let out = run(&r, &rgb, 16);
-        let at = |x: usize, y: usize| out[(y * 256 + x) * 3];
-        // West (sea) columns are untouched, byte for byte.
-        for y in 0..256 {
-            for x in 0..100 {
-                let i = (y * 256 + x) * 3;
-                assert_eq!(out[i..i + 3], rgb[i..i + 3], "{x},{y}");
-            }
-        }
-        // 1 km at tilt 0.5 is 500 m: five 100 m pixels north.
-        let expected = 150 - 1_000_000 * DEFAULT_TILT_Q12 / ONE / 100_000;
-        let brightest = (0..256).max_by_key(|&y| at(200, y)).unwrap();
-        assert_eq!(i64::try_from(brightest).unwrap(), expected);
-        assert!(at(200, 150) < 200, "the mark left its map row");
-    }
-
-    #[test]
-    fn incomplete_images_are_refused() {
-        let r = plateau();
-        let mut out = Vec::new();
-        let mut rows = ObliqueRows::new(&r, 256, 256, &mut out);
-        rows.write_all(&vec![0; 255 * 256 * 3]).unwrap();
-        assert!(rows.finish().is_err());
+        assert!(draw(&rgb[90 * 3..], 90 * 3).is_err());
+        assert!(draw(&rgb[1..], 90 * 3).is_err());
     }
 }

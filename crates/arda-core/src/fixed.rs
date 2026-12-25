@@ -4,6 +4,23 @@
 //! platforms — `architecture-interview.md` §Q4 forbids float variance in
 //! sim paths.
 
+/// `numerator / denominator` to the nearest integer, halves away from zero:
+/// the one rounding rule of interpolated heights. `denominator` is not zero.
+#[inline]
+#[must_use]
+pub const fn round_ratio(numerator: i128, denominator: i128) -> i128 {
+    let (n, d) = if denominator < 0 {
+        (-numerator, -denominator)
+    } else {
+        (numerator, denominator)
+    };
+    if n < 0 {
+        -((-n + d / 2) / d)
+    } else {
+        (n + d / 2) / d
+    }
+}
+
 /// Elevation in millimetres above sea level; negative below.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct HeightMm(i32);
@@ -23,12 +40,6 @@ impl HeightMm {
     pub const fn raw(self) -> i32 {
         self.0
     }
-
-    /// Truncated whole metres.
-    #[must_use]
-    pub const fn whole_metres(self) -> i32 {
-        self.0 / 1000
-    }
 }
 
 /// Temperature in hundredths of a degree Celsius.
@@ -46,12 +57,6 @@ impl TempCentiC {
     #[must_use]
     pub const fn raw(self) -> i16 {
         self.0
-    }
-
-    /// Truncated whole degrees Celsius.
-    #[must_use]
-    pub const fn whole_degrees(self) -> i16 {
-        self.0 / 100
     }
 }
 
@@ -88,28 +93,5 @@ impl DischargeMilli {
     #[must_use]
     pub const fn raw(self) -> u64 {
         self.0
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn height_round_trips_millimetres() {
-        let h = HeightMm::new(1_524_000);
-        assert_eq!(h.raw(), 1_524_000);
-        assert_eq!(h.whole_metres(), 1524);
-    }
-
-    #[test]
-    fn height_below_sea_level_is_negative() {
-        assert_eq!(HeightMm::new(-2_000_000).whole_metres(), -2000);
-    }
-
-    #[test]
-    fn temp_holds_the_habitable_range() {
-        assert_eq!(TempCentiC::new(-4000).whole_degrees(), -40);
-        assert_eq!(TempCentiC::new(5000).whole_degrees(), 50);
     }
 }

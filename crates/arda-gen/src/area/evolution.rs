@@ -12,18 +12,36 @@
     clippy::cast_sign_loss
 )]
 
+use crate::continent::erode::{laplacian, NEIGHBOURS};
 use crate::hydrology::HydrologyError;
 use std::{cmp::Reverse, collections::BinaryHeap, mem::size_of};
 
-use super::{fill::NEIGHBOURS, mfd};
+use super::mfd;
 
 pub(crate) const SHARED_ITERATIONS: u32 = 160;
 
+const COLLAPSE_PASSES: u64 = 8;
+
+/// Uplift at the highest coarse relief, millimetres per iteration.
 const UPLIFT_PEAK_MM: i64 = 900;
+
+// Incision coefficient, calibrated against the artifact's equilibrium
+// targets: "a mountain stream draining a single square kilometre settles
+// near a 9% slope, a river draining a hundred near 1%".
+//
+// At equilibrium uplift balances incision, `U = K·sqrt(A)·S`. Both anchor
+// points give the same `K`, which is the check that `m/n = 0.5` is right:
+// A=100 cells with S=90‰ and A=10,000 with S=10‰ both need incision to
+// equal `UPLIFT_PEAK_MM`. Solving with area in cells and slope in per-mille
+// gives `K_NUM/K_DEN = 100`.
+// K/(100 * K_DEN) = 1 in these units; `implicit_incision` preserves this value.
+
+/// Hillslope creep coefficient, as a fraction of the five-point Laplacian.
 const CREEP_NUM: i64 = 3;
 const CREEP_DEN: i64 = 100;
+
+/// Tangent of the repose angle, scaled by 1000. 35 degrees ≈ 0.700.
 const TALUS_TAN_1000: i64 = 700;
-const COLLAPSE_PASSES: u64 = 8;
 
 type QueueEntry = Reverse<(i64, u32)>;
 
@@ -301,16 +319,7 @@ fn evolve_steps(
                     continue;
                 }
                 let uplift = UPLIFT_PEAK_MM * i64::from(coarse[i]).max(0) / i64::from(peak);
-                let orth = i64::from(heights[i - 1])
-                    + i64::from(heights[i + 1])
-                    + i64::from(heights[i - width])
-                    + i64::from(heights[i + width]);
-                let diagonal = i64::from(heights[i - width - 1])
-                    + i64::from(heights[i - width + 1])
-                    + i64::from(heights[i + width - 1])
-                    + i64::from(heights[i + width + 1]);
-                let laplacian = (4 * orth + diagonal - 20 * i64::from(h)) / 6;
-                let creep = CREEP_NUM * laplacian / CREEP_DEN;
+                let creep = CREEP_NUM * laplacian(heights, i, width) / CREEP_DEN;
                 scratch.next[i] =
                     (i64::from(h) + uplift + creep).clamp(1, i64::from(i32::MAX)) as i32;
             }
@@ -422,5 +431,4 @@ fn collapse(heights: &mut [i32], grid: Grid) {
 }
 
 #[cfg(test)]
-#[path = "evolution_tests.rs"]
 mod tests;

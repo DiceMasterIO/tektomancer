@@ -6,7 +6,8 @@
 #   tools/release-gates.sh --with-benches  also run the arda-gen budget benches (minutes)
 #   tools/release-gates.sh --from-log FILE parse a saved gate log only (no run)
 #
-# Every gate prints `GATE <name> <measured_ms> <budget_ms>` before it asserts.
+# A gate is an ignored test named `gate_*`; it prints
+# `GATE <name> <measured_ms> <budget_ms>` before it asserts (tests/support/gate.rs).
 # The receipt goes to stdout and target/release-gates/receipt-<commit>.md.
 # Exit status: 0 every gate present and under budget; 1 a gate failed, a
 # cargo target failed, or an expected GATE line is missing; 2 usage or build
@@ -24,7 +25,7 @@ EXPECTED=(
   midzoom_warm_tile_z7 midzoom_refine_nodes npc_city_20k names_100k
   e2e_cold_block_png_64 e2e_cold_quarter_window_64
 )
-BENCH_EXPECTED=(gen_area_erosion gen_continent_stage)
+BENCH_EXPECTED=(gen_continent_stage)
 
 with_benches=0
 from_log=""
@@ -32,7 +33,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --with-benches) with_benches=1 ;;
     --from-log) shift; from_log="${1:?--from-log needs a file}" ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
@@ -60,17 +61,9 @@ else
   echo "building release test binaries once" >&2
   cargo test --release --no-run --workspace >/dev/null 2>&1 \
     || { echo "release build failed" >&2; exit 2; }
-  gate=(-- --ignored --nocapture --test-threads=1)
-  run e2e_village cargo test --release --test e2e_village "${gate[@]}"
-  run arda-refine cargo test --release -p arda-refine --test perf "${gate[@]}"
-  run arda-tactical cargo test --release -p arda-tactical --test timing "${gate[@]}"
-  run arda-server cargo test --release -p arda-server --test world_api "${gate[@]}"
-  run arda-midzoom-world cargo test --release -p arda-midzoom --test world "${gate[@]}"
-  run arda-midzoom-checks cargo test --release -p arda-midzoom --test checks "${gate[@]}"
-  run arda-npc cargo test --release -p arda-npc --test performance "${gate[@]}"
-  run arda-names cargo test --release -p arda-names --test performance "${gate[@]}"
+  run gates cargo test --release --workspace --no-fail-fast -- \
+    --ignored --nocapture --test-threads=1 gate_
   if [ "$with_benches" = 1 ]; then
-    run bench-area-erosion cargo bench -p arda-gen --bench area_erosion
     run bench-continent-stage cargo bench -p arda-gen --bench continent_stage
   fi
 fi

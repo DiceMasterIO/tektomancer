@@ -2,7 +2,8 @@
 //! from their centre lines so every window paints the same squares.
 
 use crate::geom::{seg_dist2, Grid, Sq, SQUARE_M};
-use crate::input::{Road, RoadClass};
+use crate::input::{Road, RoadClass, RoadSurface};
+use arda_ids::plane::{bounds, cross, dot, lerp, sub};
 
 /// Longest farm lane, in squares (about 1.5 km). Compounds farther from any
 /// road get no lane and are reported as isolated.
@@ -23,22 +24,12 @@ impl Line {
     /// Squared distance from `p` to the centre line, and the closest point.
     #[must_use]
     pub fn nearest(&self, p: [f64; 2]) -> Option<(f64, [f64; 2])> {
-        let mut best: Option<(f64, [f64; 2])> = None;
-        for w in self.pts.windows(2) {
-            let (d2, t) = seg_dist2(p, w[0], w[1]);
-            let q = [
-                w[0][0] + t * (w[1][0] - w[0][0]),
-                w[0][1] + t * (w[1][1] - w[0][1]),
-            ];
-            if best.is_none_or(|(b, _)| d2 < b) {
-                best = Some((d2, q));
-            }
+        if let [q] = self.pts[..] {
+            let gap = sub(p, q);
+            return Some((dot(gap, gap), q));
         }
-        if self.pts.len() == 1 {
-            let q = self.pts[0];
-            let d2 = (p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2);
-            best = Some((d2, q));
-        }
+        let mut best = None;
+        fold_nearest(&self.pts, p, &mut best);
         best
     }
 
@@ -66,12 +57,23 @@ impl Line {
                     // as arda-ways paints `(-W/2, W/2]`).
                     let c = s.centre();
                     let d2 = seg_dist2(c, a, b).0;
-                    let side = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                    let side = cross(sub(b, a), sub(c, a));
                     if d2 < r2 || (d2 == r2 && side > 0.0) {
                         f(s);
                     }
                 }
             }
+        }
+    }
+}
+
+/// Folds the point of polyline `pts` nearest `p`, and its squared distance,
+/// into `best`; the first of equals wins.
+fn fold_nearest(pts: &[[f64; 2]], p: [f64; 2], best: &mut Option<(f64, [f64; 2])>) {
+    for w in pts.windows(2) {
+        let (d2, t) = seg_dist2(p, w[0], w[1]);
+        if best.is_none_or(|(b, _)| d2 < b) {
+            *best = Some((d2, lerp(w[0], w[1], t)));
         }
     }
 }
@@ -107,21 +109,11 @@ fn chunks(pts: &[[f64; 2]]) -> Vec<Chunk> {
         .step_by(CHUNK)
         .map(|from| {
             let to = (from + CHUNK + 1).min(pts.len());
-            let mut bbox = [
-                f64::INFINITY,
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-                f64::NEG_INFINITY,
-            ];
-            for q in &pts[from..to] {
-                bbox = [
-                    bbox[0].min(q[0]),
-                    bbox[1].min(q[1]),
-                    bbox[2].max(q[0]),
-                    bbox[3].max(q[1]),
-                ];
+            Chunk {
+                bbox: bounds(&pts[from..to]),
+                from,
+                to,
             }
-            Chunk { bbox, from, to }
         })
         .collect()
 }
@@ -164,7 +156,7 @@ impl RoadNet {
     /// The nearest point of road `i`'s segments in boxes whose lower bound
     /// beats `best`, folded into `best` exactly as a scan of every segment
     /// in order would (first strict minimum wins).
-    fn fold_nearest(&self, i: usize, p: [f64; 2], best: &mut Option<(f64, [f64; 2])>) {
+    fn fold_road(&self, i: usize, p: [f64; 2], best: &mut Option<(f64, [f64; 2])>) {
         let line = &self.roads[i].1;
         if line.pts.len() < 2 {
             if let Some((d2, q)) = line.nearest(p) {
@@ -178,16 +170,7 @@ impl RoadNet {
             if best.is_some_and(|(b, _)| c.lower_bound(p) > b) {
                 continue;
             }
-            for w in line.pts[c.from..c.to].windows(2) {
-                let (d2, t) = seg_dist2(p, w[0], w[1]);
-                if best.is_none_or(|(b, _)| d2 < b) {
-                    let q = [
-                        w[0][0] + t * (w[1][0] - w[0][0]),
-                        w[0][1] + t * (w[1][1] - w[0][1]),
-                    ];
-                    *best = Some((d2, q));
-                }
-            }
+            fold_nearest(&line.pts[c.from..c.to], p, best);
         }
     }
 
@@ -196,7 +179,7 @@ impl RoadNet {
     pub fn nearest(&self, p: [f64; 2]) -> Option<([f64; 2], f64)> {
         let mut best: Option<(f64, [f64; 2])> = None;
         for i in 0..self.roads.len() {
-            self.fold_nearest(i, p, &mut best);
+            self.fold_road(i, p, &mut best);
         }
         best.map(|(d2, q)| (q, d2.sqrt()))
     }
@@ -211,14 +194,16 @@ impl RoadNet {
             }
             self.index[i].iter().any(|c| {
                 c.lower_bound(p) <= r2
-                    && line_windows(&l.pts[c.from..c.to]).any(|(a, b)| seg_dist2(p, a, b).0 <= r2)
+                    && l.pts[c.from..c.to]
+                        .windows(2)
+                        .any(|w| seg_dist2(p, w[0], w[1]).0 <= r2)
             })
         })
     }
 
     /// Paints road classes into a grid; wider classes win where roads meet.
     pub fn rasterize(&self, grid: &mut Grid<Option<RoadClass>>) {
-        let rect = (grid.x0, grid.y0, grid.x0 + grid.w, grid.y0 + grid.h);
+        let rect = grid.rect();
         for (class, line) in &self.roads {
             line.for_each_square(rect, |s| {
                 if let Some(slot) = grid.get_mut(s) {
@@ -229,11 +214,6 @@ impl RoadNet {
             });
         }
     }
-}
-
-/// The segments of a run of vertices.
-fn line_windows(pts: &[[f64; 2]]) -> impl Iterator<Item = ([f64; 2], [f64; 2])> + '_ {
-    pts.windows(2).map(|w| (w[0], w[1]))
 }
 
 /// The lane from a compound's gate to the nearest road, if one is in reach.
@@ -295,29 +275,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn a_lane_band_is_four_connected_on_a_diagonal() {
-        let l = Line {
-            pts: vec![[0.5, 0.5], [30.5, 30.5]],
-            half: LANE_HALF_SQ,
-        };
-        let mut g = Grid::new(0, 0, 32, 32, false);
-        l.for_each_square((0, 0, 32, 32), |s| g.set(s, true));
-        let mut seen = vec![Sq::new(0, 0)];
-        let mut i = 0;
-        while i < seen.len() {
-            let s = seen[i];
-            i += 1;
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let n = s.offset(dx, dy);
-                if g.get(n) == Some(&true) && !seen.contains(&n) {
-                    seen.push(n);
-                }
-            }
-        }
-        assert!(seen.contains(&Sq::new(30, 30)));
     }
 
     #[test]

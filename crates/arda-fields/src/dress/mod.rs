@@ -7,6 +7,7 @@ use crate::boundary::Boundaries;
 use crate::compounds::GPlacement;
 use crate::fields::{Crop, FieldKind};
 use crate::geom::{Grid, Sq};
+use crate::input::RoadSurface;
 use crate::plan::{Cover, Plan};
 use crate::strips;
 use arda_tactical::noise::fbm;
@@ -47,7 +48,7 @@ fn zone(plan: &Plan, s: Sq) -> u64 {
 }
 
 /// Chebyshev distance (1 = touching) to the nearest square of another
-/// zone, capped at [`MAX_DIST`], over the window plus [`PAD`].
+/// zone, capped at `MAX_DIST`, over the window plus `PAD`.
 #[must_use]
 pub fn zone_distance(plan: &Plan) -> Grid<u8> {
     let (x0, y0, w, h) = plan.win;

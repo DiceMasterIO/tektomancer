@@ -3,11 +3,13 @@
 
 use super::founding::{site_phrase, Founding};
 use super::index::HistoryIndex;
+use super::stories::is_disaster;
 use super::{EventKind, History};
 use crate::ctx::Ctx;
 use crate::economy::EconomyRun;
 use crate::refs::EntityRef;
 use crate::rng::Stream;
+use crate::tables::entries;
 use crate::text::{pick_fill, Slots};
 use serde::{Deserialize, Serialize};
 
@@ -57,69 +59,86 @@ pub fn lore(
 }
 
 fn one(ctx: &Ctx<'_>, src: &Sources<'_>, i: usize) -> Vec<HistoryHook> {
-    let (f, h, ix) = (src.f, src.h, src.ix);
     let s = ctx.s(i);
-    let t = &ctx.t.history;
-    let mut rng = Stream::new(ctx.seed, "lore", s.id, 0);
-    let mut rng_story = Stream::new(ctx.seed, "lore_story", s.id, 0);
-    let era = t.era_abbrev.as_str();
-    let base = Slots::new()
-        .with("settlement", s.name.clone())
-        .with("site", site_phrase(ctx, i))
-        .with("era", era);
-    let mut out: Vec<HistoryHook> = Vec::new();
-    let mut add = |out: &mut Vec<HistoryHook>,
-                   key: &str,
-                   slots: &Slots,
-                   year: Option<i32>,
-                   refs: Vec<EntityRef>| {
-        let text = pick_fill(
-            t.lore.get(key).map_or(&[][..], Vec::as_slice),
-            &mut rng,
-            slots,
-        );
-        if !text.is_empty() {
-            out.push(HistoryHook { text, year, refs });
-        }
+    let mut page = Page {
+        ctx,
+        src,
+        i,
+        rng: Stream::new(ctx.seed, "lore", s.id, 0),
+        base: Slots::new()
+            .with("settlement", s.name.clone())
+            .with("site", site_phrase(ctx, i))
+            .with("era", ctx.t.history.era_abbrev.as_str()),
+        lines: Vec::new(),
     };
     if !s.history.is_empty() {
-        let sl = Slots::new().with("line", s.history.clone());
-        add(
-            &mut out,
-            "site_line",
-            &sl,
-            None,
-            vec![EntityRef::settlement(s.id)],
-        );
+        let line = Slots::new().with("line", s.history.clone());
+        page.add("site_line", &line, None, vec![EntityRef::settlement(s.id)]);
     }
-    let year = f.year[i];
-    let sl = base.clone().with("year", year.to_string());
-    match f.parent[i] {
-        Some(p) => add(
-            &mut out,
-            "from",
-            &sl.clone().with("parent", ctx.s(p).name.clone()),
-            Some(year),
-            vec![EntityRef::settlement(ctx.s(p).id)],
-        ),
-        None => add(
-            &mut out,
-            "root",
-            &sl,
-            Some(year),
-            vec![EntityRef::settlement(s.id)],
-        ),
+    page.founding();
+    page.conquest();
+    page.disaster();
+    page.dynasty();
+    page.ruin();
+    page.export();
+    if page.lines.len() < 2 {
+        let base = page.base.clone();
+        page.add("quiet", &base, None, vec![EntityRef::settlement(s.id)]);
     }
-    if let Some(b) = ix.first_shift(h, s.id) {
-        let former = ctx
-            .realm_ix(b.from_realm)
-            .map_or(String::new(), |r| ctx.realms[r].name.clone());
+    page.lines.truncate(4);
+    page.lines
+}
+
+/// One settlement's lines so far; each one drawn moves `rng` on, so they
+/// are written in a fixed order.
+struct Page<'a> {
+    ctx: &'a Ctx<'a>,
+    src: &'a Sources<'a>,
+    /// The settlement's index.
+    i: usize,
+    rng: Stream,
+    /// The slots every line can use.
+    base: Slots,
+    lines: Vec<HistoryHook>,
+}
+
+impl Page<'_> {
+    fn add(&mut self, key: &str, slots: &Slots, year: Option<i32>, refs: Vec<EntityRef>) {
+        let options = entries(&self.ctx.t.history.lore, key);
+        let text = pick_fill(options, &mut self.rng, slots);
+        if !text.is_empty() {
+            self.lines.push(HistoryHook { text, year, refs });
+        }
+    }
+
+    /// Who founded it, and when.
+    fn founding(&mut self) {
+        let (ctx, f) = (self.ctx, self.src.f);
+        let year = f.year[self.i];
+        let sl = self.base.clone().with("year", year.to_string());
+        let (key, sl, from) = match f.parent[self.i] {
+            Some(p) => {
+                let parent = ctx.s(p);
+                ("from", sl.with("parent", parent.name.clone()), parent.id)
+            }
+            None => ("root", sl, ctx.s(self.i).id),
+        };
+        self.add(key, &sl, Some(year), vec![EntityRef::settlement(from)]);
+    }
+
+    /// The first time it changed realms.
+    fn conquest(&mut self) {
+        let (ctx, Sources { h, ix, .. }) = (self.ctx, self.src);
+        let Some(b) = ix.first_shift(h, ctx.s(self.i).id) else {
+            return;
+        };
         let war = ix
             .war_of_event(h, b.war_event)
             .map_or(String::new(), |w| w.name.clone());
-        let sl = base
+        let sl = self
+            .base
             .clone()
-            .with("former", former)
+            .with("former", ctx.realm_name(b.from_realm))
             .with("war", war)
             .with("year", b.year.to_string());
         let key = if ctx.present - b.year <= crate::politics::realm::RECENT_CONQUEST {
@@ -127,32 +146,22 @@ fn one(ctx: &Ctx<'_>, src: &Sources<'_>, i: usize) -> Vec<HistoryHook> {
         } else {
             "captured"
         };
-        add(
-            &mut out,
-            key,
-            &sl,
-            Some(b.year),
-            vec![
-                EntityRef::realm(b.from_realm),
-                EntityRef::Event { id: b.war_event },
-            ],
-        );
+        let refs = vec![
+            EntityRef::realm(b.from_realm),
+            EntityRef::Event { id: b.war_event },
+        ];
+        self.add(key, &sl, Some(b.year), refs);
     }
-    let worst = ix
-        .events_of(h, s.id)
-        .filter(|e| e.severity >= 2)
-        .filter(|e| {
-            matches!(
-                e.kind,
-                EventKind::Plague
-                    | EventKind::Flood
-                    | EventKind::Fire
-                    | EventKind::Famine
-                    | EventKind::MineCollapse
-            )
-        })
-        .max_by_key(|e| (e.severity, e.year));
-    if let Some(e) = worst {
+
+    /// The worst disaster it lived through.
+    fn disaster(&mut self) {
+        let (ctx, Sources { h, ix, .. }) = (self.ctx, self.src);
+        let s = ctx.s(self.i);
+        let worst = ix
+            .events_of(h, s.id)
+            .filter(|e| e.severity >= 2 && is_disaster(e.kind))
+            .max_by_key(|e| (e.severity, e.year));
+        let Some(e) = worst else { return };
         let key = match e.kind {
             EventKind::Plague if s.tier.is_urban() => "plague",
             EventKind::Plague => "plague_small",
@@ -161,47 +170,48 @@ fn one(ctx: &Ctx<'_>, src: &Sources<'_>, i: usize) -> Vec<HistoryHook> {
             EventKind::Famine => "famine",
             _ => "mine_collapse",
         };
-        let sl = base
+        let sl = self
+            .base
             .clone()
             .with("year", e.year.to_string())
             .with("event", crate::text::event_phrase(e));
-        add(
-            &mut out,
-            key,
-            &sl,
-            Some(e.year),
-            vec![EntityRef::Event { id: e.id }],
-        );
+        self.add(key, &sl, Some(e.year), vec![EntityRef::Event { id: e.id }]);
         // Half the time, at the event's home, the line goes on to say where it came from.
-        if let (Some(story), Some(last)) = (&e.backstory, out.last_mut()) {
-            if e.settlements.first() == Some(&s.id) && rng_story.chance(500) {
+        if let (Some(story), Some(last)) = (&e.backstory, self.lines.last_mut()) {
+            let mut rng = Stream::new(ctx.seed, "lore_story", s.id, 0);
+            if e.settlements.first() == Some(&s.id) && rng.chance(500) {
                 last.text = format!("{} {story}", last.text);
             }
         }
     }
-    let seat_of = || ctx.realms.iter().find(|r| r.seat == i);
-    if let Some(r) = ctx.is_seat(i).then(seat_of).flatten() {
-        if let Some(d) = h
-            .dynasties
-            .iter()
-            .find(|d| d.realm_id == r.id && d.to.is_none())
-        {
-            let sl = base
-                .clone()
-                .with("house", d.name.clone())
-                .with("year", d.from.to_string())
-                .with("realm", r.name.clone());
-            add(
-                &mut out,
-                "dynasty",
-                &sl,
-                Some(d.from),
-                vec![EntityRef::Dynasty { id: d.id.clone() }],
-            );
-        }
+
+    /// The house that rules from it.
+    fn dynasty(&mut self) {
+        let Some(r) = self.ctx.realms.iter().find(|r| r.seat == self.i) else {
+            return;
+        };
+        let mut houses = self.src.h.dynasties.iter();
+        let Some(d) = houses.find(|d| d.realm_id == r.id && d.to.is_none()) else {
+            return;
+        };
+        let sl = self
+            .base
+            .clone()
+            .with("house", d.name.clone())
+            .with("year", d.from.to_string())
+            .with("realm", r.name.clone());
+        let refs = vec![EntityRef::Dynasty { id: d.id.clone() }];
+        self.add("dynasty", &sl, Some(d.from), refs);
     }
-    if let Some(r) = ix.ruin_near(h, s.id) {
-        let sl = base
+
+    /// The ruin beside it, and what emptied it.
+    fn ruin(&mut self) {
+        let Sources { h, ix, .. } = self.src;
+        let Some(r) = ix.ruin_near(h, self.ctx.s(self.i).id) else {
+            return;
+        };
+        let sl = self
+            .base
             .clone()
             .with("ruin", r.name.clone())
             .with("kind", r.kind.clone())
@@ -209,7 +219,7 @@ fn one(ctx: &Ctx<'_>, src: &Sources<'_>, i: usize) -> Vec<HistoryHook> {
         let cause = r
             .cause_event
             .and_then(|c| h.event(c))
-            .filter(|c| super::stories::is_disaster(c.kind));
+            .filter(|c| is_disaster(c.kind));
         let (key, sl) = match cause {
             Some(c) => (
                 "ruin_caused",
@@ -217,47 +227,29 @@ fn one(ctx: &Ctx<'_>, src: &Sources<'_>, i: usize) -> Vec<HistoryHook> {
             ),
             None => ("ruin", sl),
         };
-        add(
-            &mut out,
-            key,
-            &sl,
-            Some(r.abandoned),
-            vec![EntityRef::Ruin { id: r.id }],
-        );
+        let refs = vec![EntityRef::Ruin { id: r.id }];
+        self.add(key, &sl, Some(r.abandoned), refs);
     }
-    let flows = &src.econ.economy.flows;
-    let top = src
-        .flows_from
-        .get(&s.id)
-        .into_iter()
-        .flatten()
-        .filter_map(|&k| flows.get(k))
-        .max_by(|a, b| a.value_sp.cmp(&b.value_sp).then(b.to.cmp(&a.to)));
-    if let Some(fl) = top {
-        let dest = ctx
-            .node(fl.to)
-            .map_or(String::new(), |j| ctx.s(j).name.clone());
-        let sl = base
+
+    /// What it sells most of, and where to.
+    fn export(&mut self) {
+        let ctx = self.ctx;
+        let flows = &self.src.econ.economy.flows;
+        let top = self
+            .src
+            .flows_from
+            .get(&ctx.s(self.i).id)
+            .into_iter()
+            .flatten()
+            .filter_map(|&k| flows.get(k))
+            .max_by(|a, b| a.value_sp.cmp(&b.value_sp).then(b.to.cmp(&a.to)));
+        let Some(fl) = top else { return };
+        let sl = self
+            .base
             .clone()
             .with("good", ctx.t.good_label(&fl.good).to_string())
-            .with("dest", dest);
-        add(
-            &mut out,
-            "export",
-            &sl,
-            None,
-            vec![EntityRef::good(&fl.good), EntityRef::settlement(fl.to)],
-        );
+            .with("dest", ctx.name_of(fl.to));
+        let refs = vec![EntityRef::good(&fl.good), EntityRef::settlement(fl.to)];
+        self.add("export", &sl, None, refs);
     }
-    if out.len() < 2 {
-        add(
-            &mut out,
-            "quiet",
-            &base,
-            None,
-            vec![EntityRef::settlement(s.id)],
-        );
-    }
-    out.truncate(4);
-    out
 }

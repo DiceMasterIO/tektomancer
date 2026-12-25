@@ -132,6 +132,34 @@ pub enum FormatError {
     },
 }
 
+impl FormatError {
+    /// The layout needs `expected` bytes where the file has `read`.
+    pub(crate) fn eof(path: &str, read: usize, expected: usize) -> Self {
+        Self::UnexpectedEof {
+            path: path.to_owned(),
+            read,
+            expected,
+        }
+    }
+
+    /// The file does not start with the magic of `layer`.
+    pub(crate) fn bad_magic(path: &str, layer: &'static str) -> Self {
+        Self::BadMagic {
+            path: path.to_owned(),
+            layer,
+        }
+    }
+
+    /// `field` stores a `value` this build does not know.
+    pub(crate) fn unknown(path: &str, field: &'static str, value: impl Into<u16>) -> Self {
+        Self::UnknownDiscriminant {
+            path: path.to_owned(),
+            field,
+            value: value.into(),
+        }
+    }
+}
+
 /// A problem opening or reading a stored world (`logic/05`).
 #[derive(Debug, Error)]
 pub enum LoadError {

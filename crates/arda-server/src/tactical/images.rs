@@ -1,41 +1,111 @@
-//! Image helpers of the tactical routes: pyramid geometry, crops, stage
-//! timing and WebP encoding.
+//! The images served from a render: its PNG, its tile pyramid and the
+//! pyramid's WebP tiles, each cached and built once at a time (`raw.rs`),
+//! with the pyramid geometry, stage timing and WebP encoding they share.
 
 use super::dto::TacticalTilesDto;
-use super::pyramid::{self, TACTICAL_TILE_PX};
-use crate::error::{ServerError, ServerResult};
+use super::pyramid::{self, Pyramid, TACTICAL_TILE_PX};
+use super::raw::Lane;
+use super::{cached, encode, Encoded, Hit, RenderKey, Tactical};
+use crate::error::{lock, ServerError, ServerResult};
 use arda_tactical::{Rgba, TacticalLayout};
+use std::sync::Arc;
 use std::time::Instant;
 
-/// Pyramid geometry of `layout` at `ppsq`.
-#[must_use]
-pub fn tiles_dto(layout: &TacticalLayout, ppsq: u32) -> TacticalTilesDto {
-    tiles_dto_sized(layout.width, layout.height, ppsq)
-}
+impl Tactical {
+    /// The PNG of `layout`.
+    ///
+    /// # Errors
+    /// Limits, layout validation, render or encoding failures.
+    pub fn png(
+        &self,
+        layout: &TacticalLayout,
+        key: &RenderKey,
+    ) -> ServerResult<(Arc<Encoded>, Hit)> {
+        if let Some(hit) = cached(&self.pngs, key)? {
+            return Ok((hit, Hit::Hit));
+        }
+        let value = self.lanes.pngs.run(
+            key,
+            || cached(&self.pngs, key),
+            || {
+                let img = self.raw(key, layout, Lane::Request)?;
+                crate::flight::check()?;
+                let slot = self.lanes.encode_slot()?;
+                let start = Instant::now();
+                let encoded = Encoded::new(encode::encode_png(img.width, img.height, &img.data)?);
+                drop(slot);
+                stage("png encode", &img, start);
+                let bytes = encoded.bytes.len();
+                Ok(lock(&self.pngs)?.insert(key.clone(), Arc::new(encoded), bytes))
+            },
+        )?;
+        Ok((value, Hit::Miss))
+    }
 
-/// Keeps squares `[x, y, w, h]` of a render at `ppsq`.
-///
-/// # Errors
-/// [`ServerError::Image`] when the crop leaves the image.
-pub fn crop(img: &Rgba, [x, y, w, h]: [u32; 4], ppsq: u32) -> ServerResult<Rgba> {
-    let (px, py) = (x.saturating_mul(ppsq), y.saturating_mul(ppsq));
-    let (pw, ph) = (w.saturating_mul(ppsq), h.saturating_mul(ppsq));
-    if px.saturating_add(pw) > img.width || py.saturating_add(ph) > img.height {
-        return Err(ServerError::Image("crop leaves the render".into()));
+    /// The tile pyramid of `layout`, its render made in `lane`.
+    pub(super) fn pyramid(
+        &self,
+        layout: &TacticalLayout,
+        key: &RenderKey,
+        lane: Lane,
+    ) -> ServerResult<Arc<Pyramid>> {
+        self.lanes.pyramids.run(
+            key,
+            || cached(&self.pyramids, key),
+            || {
+                let img = self.raw(key, layout, lane)?;
+                crate::flight::check()?;
+                let slot = self.lanes.encode_slot()?;
+                let start = Instant::now();
+                self.lanes.count_pyramid();
+                let p = Pyramid::build(Arc::clone(&img));
+                drop(slot);
+                stage("pyramid", &img, start);
+                let bytes = p.bytes();
+                let p = lock(&self.pyramids)?.insert(key.clone(), Arc::new(p), bytes);
+                // The pyramid holds the render now (review 3.6-5).
+                lock(&self.renders)?.remove(key);
+                Ok(p)
+            },
+        )
     }
-    let mut out = Rgba::new(pw, ph);
-    let (src_w, row) = (img.width as usize * 4, pw as usize * 4);
-    for r in 0..ph as usize {
-        let from = (py as usize + r) * src_w + px as usize * 4;
-        let (Some(src), Some(dst)) = (
-            img.data.get(from..from + row),
-            out.data.get_mut(r * row..(r + 1) * row),
-        ) else {
-            return Err(ServerError::Image("crop leaves the render".into()));
-        };
-        dst.copy_from_slice(src);
+
+    /// Tile `(z, x, y)` of `layout` as lossless WebP.
+    ///
+    /// # Errors
+    /// [`ServerError::NotFound`] outside the pyramid, or render failures.
+    pub fn tile(
+        &self,
+        layout: &TacticalLayout,
+        key: &RenderKey,
+        (z, x, y): (u32, u32, u32),
+    ) -> ServerResult<(Arc<Encoded>, Hit)> {
+        let tkey = (key.clone(), z, x, y);
+        if let Some(hit) = cached(&self.tiles, &tkey)? {
+            return Ok((hit, Hit::Hit));
+        }
+        let (sw, sh) = key
+            .crop
+            .map_or((layout.width, layout.height), |c| (c[2], c[3]));
+        let (w, h) = (sw.saturating_mul(key.ppsq), sh.saturating_mul(key.ppsq));
+        let top = pyramid::max_zoom(w, h);
+        let (cols, rows) = pyramid::tile_grid(w, h, top, z.min(top));
+        if z > top || x >= cols || y >= rows {
+            return Err(pyramid::outside((z, x, y), top));
+        }
+        let value = self.lanes.tiles.run(
+            &tkey,
+            || cached(&self.tiles, &tkey),
+            || {
+                let rgba = self.pyramid(layout, key, Lane::Request)?.tile(z, x, y)?;
+                crate::flight::check()?;
+                let encoded = Encoded::new(encode_webp(&rgba, TACTICAL_TILE_PX)?);
+                let bytes = encoded.bytes.len();
+                Ok(lock(&self.tiles)?.insert(tkey.clone(), Arc::new(encoded), bytes))
+            },
+        )?;
+        Ok((value, Hit::Miss))
     }
-    Ok(out)
 }
 
 /// Pyramid geometry of a `w × h`-square render at `ppsq`.

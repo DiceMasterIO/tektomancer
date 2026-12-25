@@ -149,13 +149,13 @@ night, so the kit exercises token shapes.
 
 Not in the kit: `GET /v1/tactical/bake/{id}` with a live job and its tiles
 (`/bake/{id}/tiles/…`), whose state and existence depend on when the background bake finishes.
-The test `every_stable_route_of_the_policy_has_a_case` keeps the kit in step with the policy
+The test `every_stable_route_has_a_case` keeps the kit in step with the policy
 page: a new stable route without a case fails it.
 
 ## Arda's side
 
 `crates/arda-server/tests/contract_kit.rs` replays every case in-process against the stamped
-fixture `target/arda-server-fixture/micro42-society` with the CLI's default limits and the
+world `target/test-worlds/micro42-society` with the CLI's default limits and the
 placeholder library, and checks that every JSON golden validates against its served schema,
 that `fixture` is the served world (versions, `library_version`, the BLAKE3 of `world.json`),
 and that `world.txt` is the fixture's fingerprint. It runs in `cargo test --workspace`.

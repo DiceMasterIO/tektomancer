@@ -9,7 +9,7 @@ use crate::plan::grid::Side;
 use arda_tactical::catalog::WallRole;
 
 /// Furnishes a trade or craft building.
-pub fn furnish(c: &mut Canon, ctx: &mut Ctx<'_>, front_x: i64) {
+pub fn furnish(c: &mut Canon, ctx: &mut Ctx<'_>) {
     match ctx.b.function {
         F::Inn => inn(c, ctx, true),
         F::Tavern => inn(c, ctx, false),
@@ -30,7 +30,6 @@ pub fn furnish(c: &mut Canon, ctx: &mut Ctx<'_>, front_x: i64) {
         F::Stable => stable(c, ctx),
         F::Barn => barn(c),
         _ => {
-            let _ = front_x;
             let r = [0, 0, c.w, c.d];
             let _ = against(c, r, Side::South, "prop.crate");
         }

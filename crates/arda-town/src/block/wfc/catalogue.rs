@@ -121,8 +121,6 @@ pub const SACKS: Piece = against("prop.sacks", 1, 5);
 pub const BUCKET: Piece = loose("prop.bucket", 1);
 /// A hay bale.
 pub const HAY: Piece = against("prop.hay_bale", 1, 6);
-/// A hay cart.
-pub const HAYCART: Piece = Piece::prop("prop.haycart", 1, 2, [Walk, Any, Any, Any], 3);
 /// A millstone.
 pub const MILLSTONE: Piece = Piece::prop("prop.millstone", 2, 2, [Any, Any, Walk, Any], 6);
 /// A rowboat on its trestles.

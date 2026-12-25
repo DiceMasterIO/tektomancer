@@ -8,7 +8,11 @@ repository.workspace = true
 description = "Generic deterministic wave-function collapse for arda: tile sets, edge-kind adjacency rules, anchors, limits and bounded retries"
 
 [dependencies]
+arda-ids.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
 
 [lints]
 workspace = true

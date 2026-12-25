@@ -67,7 +67,7 @@ pub fn fringe(plan: &Plan) -> Vec<Option<f32>> {
             }
             let wd = width(plan.seed, s);
             #[allow(clippy::cast_possible_truncation)] // a fraction
-            out.push((best <= wd).then(|| (best / wd) as f32));
+            out.push((best <= wd).then_some((best / wd) as f32));
         }
     }
     out

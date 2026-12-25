@@ -5,6 +5,7 @@ use super::*;
 
 pub(super) struct Pass<'a, S> {
     pub(super) store: &'a mut S,
+    pub(super) extent: Extent,
     pub(super) limits: Limits,
     pub(super) work: Work,
     pub(super) leaves: u64,
@@ -46,29 +47,16 @@ impl<S: Store> Pass<'_, S> {
         }
         Err(BuildError::Invalid("cyclic or overdeep union forest"))
     }
-    pub(super) fn bound_minimum(&mut self, extent: Extent, c: GlobalCell) -> Result<u64, S::Error> {
-        let last = CellIndex::new(extent.cells() - 1, extent)
-            .ok_or(BuildError::Invalid("empty extent"))?;
-        let (mx, my) = extent.coordinates(last);
-        if c.x > mx || c.y > my {
-            return Err(BuildError::Invalid("bound terminal extent"));
-        }
-        let raw =
-            c.y.checked_mul(mx + 1)
-                .and_then(|v| v.checked_add(c.x))
-                .ok_or(BuildError::Invalid("bound terminal ordinal"))?;
-        let at =
-            CellIndex::new(raw, extent).ok_or(BuildError::Invalid("bound terminal ordinal"))?;
+    fn bound_minimum(&mut self, c: GlobalCell) -> Result<u64, S::Error> {
+        let at = self
+            .extent
+            .index(c)
+            .ok_or(BuildError::Invalid("bound terminal extent"))?;
         self.find_minimum(at)
     }
-    pub(super) fn check_binding(
-        &mut self,
-        extent: Extent,
-        w: Witness,
-        bound: BoundSpill,
-    ) -> Result<(), S::Error> {
-        let expected = self.bound_minimum(extent, w.source_anchor)?;
-        let actual = self.bound_minimum(extent, bound.source_terminal)?;
+    pub(super) fn check_binding(&mut self, w: Witness, bound: BoundSpill) -> Result<(), S::Error> {
+        let expected = self.bound_minimum(w.source_anchor)?;
+        let actual = self.bound_minimum(bound.source_terminal)?;
         let expected = self.root(expected, Some(w.sill.raw()))?;
         let actual = self.root(actual, Some(w.sill.raw()))?;
         if expected != actual {
@@ -77,7 +65,7 @@ impl<S: Store> Pass<'_, S> {
             ));
         }
         if let Some(target) = bound.target_terminal {
-            let target = self.bound_minimum(extent, target)?;
+            let target = self.bound_minimum(target)?;
             if self.root(target, Some(w.sill.raw()))? == expected {
                 return Err(BuildError::Invalid(
                     "spill target inside pre-event component",
@@ -86,7 +74,7 @@ impl<S: Store> Pass<'_, S> {
         }
         Ok(())
     }
-    pub(super) fn find_minimum(&mut self, at: CellIndex) -> Result<u64, S::Error> {
+    fn find_minimum(&mut self, at: CellIndex) -> Result<u64, S::Error> {
         let (mut low, mut high) = (0, self.leaves);
         while low < high {
             let mid = low + (high - low) / 2;
@@ -140,20 +128,4 @@ impl<S: Store> Pass<'_, S> {
         r.spill = Some(spill);
         self.op(|s| s.put_node(node, r))
     }
-}
-pub(super) fn point(extent: Extent, at: CellIndex) -> GlobalCell {
-    let (x, y) = extent.coordinates(at);
-    GlobalCell { x, y }
-}
-pub(super) fn anchor(c: GlobalCell) -> u64 {
-    (u64::from(c.y) << 32) | u64::from(c.x)
-}
-pub(super) fn key(extent: Extent, e: Saddle) -> (i32, u64, u64, u64, u64) {
-    let node = |n| match n {
-        Node::Closed(at) => extent.anchor_key(at),
-        Node::Exterior => u64::MAX,
-    };
-    let a = extent.anchor_key(e.from);
-    let b = e.to.map_or(u64::MAX, |at| extent.anchor_key(at));
-    (e.sill_mm, node(e.left), node(e.right), a.min(b), a.max(b))
 }

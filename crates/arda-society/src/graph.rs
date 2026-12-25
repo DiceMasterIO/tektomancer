@@ -81,18 +81,14 @@ impl Graph {
                 continue;
             }
             let len_m = road_len(road, world, a, b);
-            adj[a].push(Edge {
-                to: b,
-                road: road.id,
-                len_m,
-                class: road.class,
-            });
-            adj[b].push(Edge {
-                to: a,
-                road: road.id,
-                len_m,
-                class: road.class,
-            });
+            for (from, to) in [(a, b), (b, a)] {
+                adj[from].push(Edge {
+                    to,
+                    road: road.id,
+                    len_m,
+                    class: road.class,
+                });
+            }
         }
         for list in &mut adj {
             list.sort_by_key(|e| (e.to, e.road));
@@ -116,38 +112,14 @@ impl Graph {
     /// the lower node index, so the result is deterministic.
     #[must_use]
     pub fn reach(&self, src: usize, cutoff_m: u64) -> Reach {
-        let mut r = Reach::default();
-        let mut heap = BinaryHeap::new();
-        r.dist.insert(src, 0);
-        heap.push(Reverse((0_u64, src)));
-        while let Some(Reverse((d, u))) = heap.pop() {
-            if r.dist.get(&u).is_some_and(|&best| d > best) {
-                continue;
-            }
-            let Some(edges) = self.adj.get(u) else {
-                continue;
-            };
-            for e in edges {
-                let nd = d.saturating_add(e.len_m);
-                if nd > cutoff_m {
-                    continue;
-                }
-                let better = r.dist.get(&e.to).is_none_or(|&cur| nd < cur);
-                if better {
-                    r.dist.insert(e.to, nd);
-                    r.prev.insert(e.to, (u, e.road));
-                    heap.push(Reverse((nd, e.to)));
-                }
-            }
-        }
-        r
+        self.reach_nearest(src, cutoff_m, usize::MAX)
     }
 
     /// Dijkstra from `src` that stops once `k` other settlements are
     /// settled (or `cutoff_m` is passed): the `k` nearest markets by road.
     /// Only settled nodes are kept, so a reach holds at most `k + 1`
     /// entries whatever the network's size; ties go to the lower node
-    /// index, as in [`Graph::reach`].
+    /// index.
     #[must_use]
     pub fn reach_nearest(&self, src: usize, cutoff_m: u64, k: usize) -> Reach {
         let mut r = Reach::default();

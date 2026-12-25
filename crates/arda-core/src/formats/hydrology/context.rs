@@ -105,10 +105,6 @@ fn read_records<T: FixedRecord>(r: &mut Decoder<'_>, count: u32) -> Result<Vec<T
     }
     Ok(records)
 }
-/// Encode a standalone area copy using the default bounded context limits.
-pub fn encode_area_context(ctx: &AreaHydrologyContext) -> Result<Vec<u8>> {
-    encode_area_context_with_limits(ctx, ContextLimits::default())
-}
 /// Encode a standalone area copy with explicit hard resource limits.
 pub fn encode_area_context_with_limits(
     ctx: &AreaHydrologyContext,

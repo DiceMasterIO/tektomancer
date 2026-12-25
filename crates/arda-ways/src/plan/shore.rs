@@ -11,9 +11,12 @@
 //! terrain, both pure functions of position, so every window that sees a
 //! shore lays the same landing (goal 46), however far the other shore is.
 
-use super::crossing::{rows_for, CrossingPlan};
+use super::axis::{along, orient, point};
+use super::crossing::{position, rows_for, CrossingPlan, LANDING_SQ};
 use super::{square_of, WayPlan, Window};
-use crate::input::{Crossing, CrossingKind, Terrain};
+use crate::curve::P;
+use crate::input::{Crossing, CrossingKind, Terrain, SQUARE_M};
+use arda_ids::plane::sub;
 
 /// How far from the window a shore is looked for, metres: past the
 /// landing's own reach.
@@ -43,99 +46,109 @@ impl Landing {
     /// Global `(gx, gy)` of along index `a` and across index `r`.
     #[must_use]
     pub fn square(&self, a: i64, r: i64) -> (i64, i64) {
-        if self.east_west {
-            (a, r)
-        } else {
-            (r, a)
+        orient(self.east_west, a, r)
+    }
+
+    /// The stage from land point `land` of way `way` along the axis nearest
+    /// `heading`.
+    fn leaving(ways: &[WayPlan], way: usize, land: P, heading: P) -> Self {
+        let east_west = runs_east_west(heading);
+        Self {
+            way,
+            east_west,
+            shore: square_of(along(east_west, land)),
+            towards: if along(east_west, heading) >= 0.0 {
+                1
+            } else {
+                -1
+            },
+            rows: rows_for(CrossingKind::Ferry, &ways[way], east_west, land),
         }
     }
 }
 
-/// The landing from land point `from` straight ahead along the axis
-/// nearest `dir` to the first open water within [`END_REACH_M`].
-fn landing_from(
-    terrain: &dyn Terrain,
-    w: &WayPlan,
-    wi: usize,
-    from: [f64; 2],
-    dir: [f64; 2],
-) -> Option<Landing> {
-    let wet = |p: [f64; 2]| terrain.open_water(square_of(p[0]), square_of(p[1]));
-    if wet(from) != Some(false) {
-        return None;
+/// Whether the axis nearest `heading` is the east–west one.
+fn runs_east_west(heading: P) -> bool {
+    heading[0].abs() >= heading[1].abs()
+}
+
+/// The landings found so far, and what they are looked for against.
+struct Shores<'a> {
+    ways: &'a [WayPlan],
+    crossings: &'a [CrossingPlan],
+    terrain: &'a dyn Terrain,
+    found: Vec<Landing>,
+}
+
+impl Shores<'_> {
+    /// Whether open water lies at `p`, when the terrain knows.
+    fn wet(&self, p: P) -> Option<bool> {
+        self.terrain.open_water(square_of(p[0]), square_of(p[1]))
     }
-    let east_west = dir[0].abs() >= dir[1].abs();
-    let axis = if east_west {
-        [dir[0].signum(), 0.0]
-    } else {
-        [0.0, dir[1].signum()]
-    };
-    let mut land = from;
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)] // small counts
-    let steps = (END_REACH_M / super::SQUARE_M) as i64;
-    let found = (1..=steps).any(|k| {
-        #[allow(clippy::cast_precision_loss)] // small counts
-        let k = k as f64 * super::SQUARE_M;
-        let p = [from[0] + axis[0] * k, from[1] + axis[1] * k];
-        if wet(p) == Some(true) {
-            return true;
+
+    /// Keeps `landing` unless it is known or global square `(gx, gy)` on its
+    /// shore lies in a laid crossing's structure.
+    fn add(&mut self, landing: Landing, (gx, gy): (i64, i64)) {
+        let margin = LANDING_SQ + 1;
+        let laid = self.crossings.iter().any(|c| {
+            let (a, r) = orient(c.east_west, gx, gy);
+            (c.span.0 - margin..=c.span.1 + margin).contains(&a)
+                && (c.rows.0 - 1..=c.rows.1 + 1).contains(&r)
+        });
+        if !laid && !self.found.contains(&landing) {
+            self.found.push(landing);
         }
-        land = p;
-        false
-    });
-    if !found {
-        return None;
     }
-    let (gx, gy) = (square_of(land[0]), square_of(land[1]));
-    let (shore, towards) = if east_west {
-        (gx, if axis[0] > 0.0 { 1 } else { -1 })
-    } else {
-        (gy, if axis[1] > 0.0 { 1 } else { -1 })
-    };
-    Some(Landing {
-        way: wi,
-        east_west,
-        shore,
-        towards,
-        rows: rows_for(CrossingKind::Ferry, w, east_west, land),
-    })
+
+    /// Adds the landing from land point `from` of way `way` straight ahead
+    /// along the axis nearest `heading`, at the first open water within
+    /// [`END_REACH_M`].
+    fn ahead(&mut self, way: usize, from: P, heading: P) {
+        if self.wet(from) != Some(false) {
+            return;
+        }
+        let east_west = runs_east_west(heading);
+        let axis = point(east_west, along(east_west, heading).signum(), 0.0);
+        #[allow(clippy::cast_possible_truncation)] // a small count
+        let steps = (END_REACH_M / SQUARE_M) as i32;
+        let at = |k: i32| {
+            let m = f64::from(k) * SQUARE_M;
+            [from[0] + axis[0] * m, from[1] + axis[1] * m]
+        };
+        let Some(k) = (1..=steps).find(|&k| self.wet(at(k)) == Some(true)) else {
+            return;
+        };
+        // The last land before the water; at the first step the point itself.
+        let land = if k == 1 { from } else { at(k - 1) };
+        let l = Landing::leaving(self.ways, way, land, heading);
+        let shore = l.square(l.shore, l.rows.0);
+        self.add(l, shore);
+    }
 }
 
-/// Whether global square `(gx, gy)` lies in a laid crossing's structure.
-fn in_crossing(crossings: &[CrossingPlan], gx: i64, gy: i64) -> bool {
-    crossings.iter().any(|c| {
-        let (a, r) = if c.east_west { (gx, gy) } else { (gy, gx) };
-        let margin = super::crossing::LANDING_SQ + 1;
-        (c.span.0 - margin..=c.span.1 + margin).contains(&a)
-            && (c.rows.0 - 1..=c.rows.1 + 1).contains(&r)
-    })
-}
-
-/// Every landing at a shore of open water within [`SEARCH_M`] of the
-/// window, by way and arc length. None when the terrain cannot say where
-/// open water is.
+/// Every landing at a shore of open water within `SEARCH_M` of the
+/// window, by way and arc length; `unlaid` are the crossing records no
+/// crossing was laid for. None when the terrain cannot say where open water
+/// is.
 #[must_use]
-pub fn plan_all(
+pub fn plan_all<'a>(
     win: Window,
     ways: &[WayPlan],
-    (crossings, records, orphans): (&[CrossingPlan], &[Crossing], &[u64]),
+    crossings: &[CrossingPlan],
+    unlaid: impl IntoIterator<Item = &'a Crossing>,
     terrain: &dyn Terrain,
 ) -> Vec<Landing> {
-    let mut out = Vec::new();
-    let push = |l: Landing, out: &mut Vec<Landing>| {
-        if !out.contains(&l) {
-            out.push(l);
-        }
+    let mut shores = Shores {
+        ways,
+        crossings,
+        terrain,
+        found: Vec::new(),
     };
     // An open-water record too wide to rope, whose way passes the shore
     // without entering the water: the landing runs from the way's nearest
     // point towards the record.
-    for c in records
-        .iter()
-        .filter(|c| c.water != "river" && orphans.contains(&c.id))
-    {
-        #[allow(clippy::cast_precision_loss)] // world metres
-        let at = [c.x_m as f64, c.y_m as f64];
+    for c in unlaid.into_iter().filter(|c| c.water != "river") {
+        let at = position(c);
         if win.dist_m(at) > SEARCH_M + END_REACH_M + RECORD_REACH_M {
             continue;
         }
@@ -148,87 +161,40 @@ pub fn plan_all(
                     .map(|h| (h.d, i, h.foot))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let Some((_, wi, foot)) = best else { continue };
-        if let Some(l) = landing_from(
-            terrain,
-            &ways[wi],
-            wi,
-            foot,
-            [at[0] - foot[0], at[1] - foot[1]],
-        )
-        .filter(|l| {
-            let (gx, gy) = l.square(l.shore, l.rows.0);
-            !in_crossing(crossings, gx, gy)
-        }) {
-            push(l, &mut out);
+        if let Some((_, way, foot)) = best {
+            shores.ahead(way, foot, sub(at, foot));
         }
     }
     // A way that ends at the shore (settle stops a ferry's road at the
     // water's edge): the landing runs on from its end, straight ahead.
-    for (wi, w) in ways.iter().enumerate() {
-        let v = &w.vertices;
-        for (end, prev) in [
-            (v.first(), v.get(1)),
-            (v.last(), v.len().checked_sub(2).and_then(|i| v.get(i))),
-        ] {
-            let (Some(&end), Some(&prev)) = (end, prev) else {
-                continue;
-            };
-            if win.dist_m(end) > SEARCH_M + END_REACH_M {
-                continue;
-            }
-            let wet = |p: [f64; 2]| terrain.open_water(square_of(p[0]), square_of(p[1]));
-            if wet(end) != Some(false) {
-                continue;
-            }
-            let Some(l) = landing_from(terrain, w, wi, end, [end[0] - prev[0], end[1] - prev[1]])
-            else {
-                continue;
-            };
-            let (gx, gy) = l.square(l.shore, l.rows.0);
-            if in_crossing(crossings, gx, gy) {
-                continue;
-            }
-            push(l, &mut out);
-        }
-    }
-    for (wi, w) in ways.iter().enumerate() {
-        for run in &w.dense.runs {
-            let wet = |p: [f64; 2]| terrain.open_water(square_of(p[0]), square_of(p[1]));
-            for pair in run.windows(2) {
-                let (a, b) = (&pair[0], &pair[1]);
-                if win.dist_m(a.p) > SEARCH_M && win.dist_m(b.p) > SEARCH_M {
-                    continue;
-                }
-                let (Some(wa), Some(wb)) = (wet(a.p), wet(b.p)) else {
-                    return Vec::new();
-                };
-                if wa == wb {
-                    continue;
-                }
-                let (land, water) = if wa { (b.p, a.p) } else { (a.p, b.p) };
-                let d = [water[0] - land[0], water[1] - land[1]];
-                let east_west = d[0].abs() >= d[1].abs();
-                let (shore, towards) = if east_west {
-                    (square_of(land[0]), if d[0] >= 0.0 { 1 } else { -1 })
-                } else {
-                    (square_of(land[1]), if d[1] >= 0.0 { 1 } else { -1 })
-                };
-                let (gx, gy) = (square_of(land[0]), square_of(land[1]));
-                if in_crossing(crossings, gx, gy) {
-                    continue;
-                }
-                let rows = rows_for(CrossingKind::Ferry, w, east_west, land);
-                let l = Landing {
-                    way: wi,
-                    east_west,
-                    shore,
-                    towards,
-                    rows,
-                };
-                push(l, &mut out);
+    for (way, w) in ways.iter().enumerate() {
+        let v = &w.vertices[..];
+        let (&[first, second, ..], &[.., before, last]) = (v, v) else {
+            continue;
+        };
+        for (end, prev) in [(first, second), (last, before)] {
+            if win.dist_m(end) <= SEARCH_M + END_REACH_M {
+                shores.ahead(way, end, sub(end, prev));
             }
         }
     }
-    out
+    // A way that runs from land into the water, or out of it.
+    for (way, w) in ways.iter().enumerate() {
+        for pair in w.dense.runs.iter().flat_map(|run| run.windows(2)) {
+            let (a, b) = (pair[0].p, pair[1].p);
+            if win.dist_m(a) > SEARCH_M && win.dist_m(b) > SEARCH_M {
+                continue;
+            }
+            let (Some(wet_a), Some(wet_b)) = (shores.wet(a), shores.wet(b)) else {
+                return Vec::new();
+            };
+            if wet_a == wet_b {
+                continue;
+            }
+            let (land, water) = if wet_a { (b, a) } else { (a, b) };
+            let l = Landing::leaving(ways, way, land, sub(water, land));
+            shores.add(l, (square_of(land[0]), square_of(land[1])));
+        }
+    }
+    shores.found
 }

@@ -1,420 +1,228 @@
-//! The Arda side of the Arda ↔ DiceMaster contract kit (1.0 task 10,
-//! `contract-kit/README.md`): every case of `contract-kit/manifest.json`
-//! replayed in-process against the canonical world (MICRO seed 42, fine
-//! terrain at the default recipe, settled and society-built), served with
-//! the CLI's default limits and the committed placeholder library, exactly
-//! as `arda-server --world <dir> --library assets/tactical/placeholder`.
+//! The Arda side of the contract kit (`contract-kit/README.md`): every case
+//! of `contract-kit/manifest.json`, replayed over the canonical world (MICRO,
+//! seed 42, settled) with the default limits and the placeholder library.
 //!
-//! - Every case matches its status, content type, listed headers and golden
-//!   bytes or SHA-256 and size.
-//! - Every JSON golden validates against the schema the server publishes
-//!   under the case's `schema` name.
-//! - The manifest's fixture identity is the served world's, and
-//!   `contract-kit/world.txt` is the fixture's file fingerprint.
-//!
-//! `ARDA_BLESS_CONTRACT=1` rewrites the goldens, hashes, expected statuses
-//! and headers, the fixture identity and `world.txt`. It never adds or
-//! removes cases: those are edited by hand in the manifest.
+//! `ARDA_BLESS_CONTRACT=1` rewrites what the cases expect, the fixture's
+//! identity and `world.txt`. Cases are added and removed by hand.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
-#[path = "../../../tests/support/fixture_dir.rs"]
-mod fixture_dir;
-#[path = "contract_kit/manifest.rs"]
-mod manifest;
+#[path = "it/http.rs"]
+#[allow(dead_code)]
+mod http;
+#[path = "../../../tests/support/society.rs"]
+mod society;
 
-use arda_server::{router, AppState, ServerConfig};
-use axum::body::Body;
-use axum::http::Request;
-use http_body_util::BodyExt;
-use manifest::{fingerprint, read_manifest, sha256, write_manifest, BodyHash, Case, Fixture};
-use std::collections::BTreeMap;
+use arda_server::overview::OverviewLimits;
+use arda_server::AppState;
+use http::{ask_with, get, Reply, Server};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
-use tower::ServiceExt;
+use std::sync::Arc;
+use std::{fs, time::Duration};
 
-const BLESS: &str = "ARDA_BLESS_CONTRACT";
-
-fn workspace() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+#[derive(Serialize, Deserialize)]
+struct Manifest {
+    kit_format: u32,
+    about: String,
+    fixture: Fixture,
+    cases: Vec<Case>,
 }
 
-fn kit() -> PathBuf {
-    workspace().join("contract-kit")
+/// Which world, build and library the kit was recorded on.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Fixture {
+    seed: Value,
+    size: String,
+    terrain: String,
+    recipe_version: Value,
+    society: bool,
+    arda_version: Value,
+    server_version: Value,
+    world_json_blake3: String,
+    world_fingerprint: String,
+    library: Value,
+    library_version: Value,
+    contract_version: Value,
+    api_version: Value,
+    sheet_mapping: Option<String>,
 }
 
-fn blessing() -> bool {
-    std::env::var_os(BLESS).is_some()
-}
-
-// ---- the canonical world --------------------------------------------------
-
-fn has_society(dir: &Path) -> bool {
-    arda::World::load(dir).is_ok_and(|w| {
-        w.seed() == 42
-            && w.manifest()
-                .fine_terrain
-                .as_ref()
-                .is_some_and(|f| f.recipe_version == arda::FINE_TERRAIN_RECIPE_VERSION)
-    }) && dir.join("society/notables.json").is_file()
-        && dir.join("society/gazetteer.json").is_file()
-}
-
-/// The stamped society fixture of `tests/world_api/support.rs`, always
-/// built here (never `$ARDA_SERVER_TEST_WORLD` or `out/micro42`, which may
-/// come from another build).
-fn world_dir() -> &'static Path {
-    static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| {
-        let dir = workspace().join("target/arda-server-fixture/micro42-society");
-        fixture_dir::ensure(&dir, has_society, |tmp| {
-            arda::generate_from_fine_source(
-                42,
-                arda::GenerateConfig::MICRO,
-                tmp,
-                arda::FineDeliveryLimits::default(),
-            )
-            .expect("generating the MICRO society fixture");
-            arda_settle::generate(tmp, arda_settle::grid::MEMORY_BUDGET).expect("settle");
-            arda_people::build(tmp).expect("society build");
-        });
-        dir
-    })
-}
-
-/// The CLI's defaults (`ServerConfig::new`) with the placeholder library.
-fn state() -> Arc<AppState> {
-    static STATE: OnceLock<Arc<AppState>> = OnceLock::new();
-    Arc::clone(STATE.get_or_init(|| {
-        let mut c = ServerConfig::new(world_dir().to_path_buf());
-        c.library = workspace().join("assets/tactical/placeholder");
-        Arc::new(AppState::open(&c).unwrap())
-    }))
-}
-
-// ---- requests -------------------------------------------------------------
-
-struct Reply {
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Case {
+    id: String,
+    route: String,
+    method: String,
+    uri: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    request: Option<Posted>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    if_none_match_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    uri_from_location_of: Option<String>,
     status: u16,
-    headers: axum::http::HeaderMap,
-    body: Vec<u8>,
+    content_type: Option<String>,
+    headers: BTreeMap<String, Option<String>>,
+    schema: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    golden: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    body: Option<BodyHash>,
 }
 
-impl Reply {
-    fn header(&self, name: &str) -> Option<String> {
-        self.headers
-            .get(name)
-            .map(|v| v.to_str().unwrap().to_owned())
-    }
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Posted {
+    content_type: String,
+    body: String,
 }
 
-async fn send(case: &Case, etags: &BTreeMap<String, Option<String>>) -> Reply {
-    let mut request = Request::builder()
-        .method(case.method.as_str())
-        .uri(&case.uri);
-    let mut body = Body::empty();
-    if let Some(r) = &case.request {
-        request = request.header("content-type", &r.content_type);
-        body = Body::from(std::fs::read(kit().join(&r.body)).unwrap());
-    }
-    // Without a recorded ETag the request goes unconditional, and the case
-    // fails on its status.
-    let etag = case.if_none_match_of.as_ref().and_then(|of| etags.get(of));
-    if let Some(Some(etag)) = etag {
-        request = request.header("if-none-match", etag);
-    }
-    if case.uri.starts_with("/v1/tactical/prefetch") {
-        // The 202 body lists each neighbour as `queued` only on an idle
-        // queue; the case's open-sea cells drain in milliseconds.
-        let s = state();
-        let idle =
-            tokio::task::spawn_blocking(move || s.prefetch.wait_idle(Duration::from_secs(600)));
-        assert!(idle.await.unwrap(), "prefetch queue never drained");
-    }
-    let response = router(state())
-        .oneshot(request.body(body).unwrap())
-        .await
-        .unwrap();
-    let status = response.status().as_u16();
-    let headers = response.headers().clone();
-    let body = response
-        .into_body()
-        .collect()
-        .await
-        .unwrap()
-        .to_bytes()
-        .to_vec();
-    Reply {
-        status,
-        headers,
-        body,
-    }
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct BodyHash {
+    sha256: String,
+    bytes: usize,
 }
 
-/// Every difference between `case` and `reply`; empty when it matches.
-fn compare(case: &Case, reply: &Reply) -> Vec<String> {
-    let mut problems = Vec::new();
-    if reply.status != case.status {
-        problems.push(format!("status {}, want {}", reply.status, case.status));
-    }
-    let content_type = reply.header("content-type");
-    if content_type != case.content_type {
-        problems.push(format!(
-            "content-type {content_type:?}, want {:?}",
-            case.content_type
-        ));
-    }
-    for (name, want) in &case.headers {
-        let got = reply.header(name);
-        if &got != want {
-            problems.push(format!("header {name} {got:?}, want {want:?}"));
-        }
-    }
-    if let Some(golden) = &case.golden {
-        match std::fs::read(kit().join(golden)) {
-            Err(_) => problems.push(format!("missing golden {golden}")),
-            Ok(want) if want != reply.body => problems.push(format!(
-                "golden {golden} differs ({} bytes wanted, {} served)",
-                want.len(),
-                reply.body.len()
-            )),
-            Ok(_) => {}
-        }
-    } else if let Some(hash) = &case.body {
-        let got = BodyHash {
-            sha256: sha256(&reply.body),
-            bytes: reply.body.len(),
-        };
-        if &got != hash {
-            problems.push(format!("body {got:?}, want {hash:?}"));
-        }
-    } else {
-        problems.push("neither golden nor body hash".to_owned());
-    }
-    problems
+fn kit(file: &str) -> PathBuf {
+    society::world::workspace().join("contract-kit").join(file)
 }
 
-/// Records `reply` as `case`'s expectation.
-fn bless(case: &mut Case, reply: &Reply) {
-    case.status = reply.status;
-    case.content_type = reply.header("content-type");
-    let names: Vec<String> = case.headers.keys().cloned().collect();
-    for name in names {
-        case.headers.insert(name.clone(), reply.header(&name));
+fn manifest() -> Manifest {
+    serde_json::from_slice(&fs::read(kit("manifest.json")).unwrap()).unwrap()
+}
+
+/// Sends `case`; `before` holds the replies to the cases above it.
+fn replay(server: &Server, case: &Case, before: &BTreeMap<String, Reply>) -> Reply {
+    let (mut headers, mut body) = (Vec::new(), String::new());
+    if let Some(of) = &case.if_none_match_of {
+        headers.push(("if-none-match", before[of].header("etag")));
     }
-    if let Some(golden) = &case.golden {
-        let path = kit().join(golden);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, &reply.body).unwrap();
-    } else {
-        case.body = Some(BodyHash {
-            sha256: sha256(&reply.body),
-            bytes: reply.body.len(),
-        });
+    if let Some(posted) = &case.request {
+        headers.push(("content-type", &*posted.content_type));
+        body = fs::read_to_string(kit(&posted.body)).unwrap();
+    }
+    // Neighbours are listed as `queued` only while the queue is empty.
+    assert!(server.prefetch.wait_idle(Duration::from_secs(600)));
+    let line = format!("{} {} {body}", case.method, case.uri);
+    ask_with(server, &line, &headers)
+}
+
+/// `case` expecting `reply`.
+fn expecting(case: &Case, reply: &Reply) -> Case {
+    let header = |name: &str| Some(reply.header(name).to_owned()).filter(|v| !v.is_empty());
+    let sha256 = Sha256::digest(&reply.body);
+    let hash = BodyHash {
+        sha256: sha256.iter().map(|b| format!("{b:02x}")).collect(),
+        bytes: reply.body.len(),
+    };
+    let headers = case.headers.keys().map(|k| (k.clone(), header(k)));
+    Case {
+        status: reply.status,
+        content_type: header("content-type"),
+        headers: headers.collect(),
+        body: case.golden.is_none().then_some(hash),
+        ..case.clone()
     }
 }
 
-async fn served_json(uri: &str) -> serde_json::Value {
-    let request = Request::get(uri).body(Body::empty()).unwrap();
-    let response = router(state()).oneshot(request).await.unwrap();
-    assert_eq!(response.status(), 200, "{uri}");
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
-}
-
-/// Validates `body` against the served schema `name`; the first errors.
-async fn schema_errors(name: &str, body: &serde_json::Value) -> Vec<String> {
-    let schema = served_json(&format!("/v1/schema/{name}.json")).await;
-    let validator = jsonschema::draft202012::new(&schema)
-        .unwrap_or_else(|e| panic!("{name}.json does not compile: {e}"));
-    validator
-        .iter_errors(body)
-        .take(5)
-        .map(|e| format!("{} at {}", e.schema_path(), e.instance_path()))
-        .collect()
-}
-
-async fn served_fixture() -> Fixture {
-    let world = served_json("/v1/world").await;
-    let library = served_json("/v1/tactical/library").await;
-    let text = |v: &serde_json::Value| v.as_str().unwrap().to_owned();
-    let world_json = std::fs::read(world_dir().join("world.json")).unwrap();
-    Fixture {
-        seed: text(&world["seed"]),
+/// The served world, and `<path>  <blake3>` of each of its files.
+fn fixture(server: &Server) -> (Fixture, String) {
+    let mut world = get(server, "/v1/world").json();
+    let mut library = get(server, "/v1/tactical/library").json();
+    let dir = society::settled();
+    let hash = |file: &Path| blake3::hash(&fs::read(file).unwrap()).to_string();
+    let files = society::world::files(dir).into_iter();
+    let files = files.filter(|path| !path.ends_with(".fixture-stamp"));
+    let line = |file: PathBuf| {
+        let name = file.strip_prefix(dir).unwrap().to_string_lossy();
+        format!("{}  {}\n", name.replace('\\', "/"), hash(&file))
+    };
+    let files: BTreeSet<String> = files.map(line).collect();
+    let fixture = Fixture {
+        seed: world["seed"].take(),
         size: "micro".into(),
         terrain: "fine".into(),
-        recipe_version: u16::try_from(world["fine_terrain"]["recipe_version"].as_u64().unwrap())
-            .unwrap(),
-        society: world_dir().join("society").is_dir(),
-        arda_version: text(&world["arda_version"]),
-        server_version: text(&world["server_version"]),
-        world_json_blake3: blake3::hash(&world_json).to_hex().to_string(),
+        recipe_version: world["fine_terrain"]["recipe_version"].take(),
+        society: server.people.is_some(),
+        arda_version: world["arda_version"].take(),
+        server_version: world["server_version"].take(),
+        world_json_blake3: hash(&dir.join("world.json")),
         world_fingerprint: "world.txt".into(),
-        library: text(&library["library"]),
-        library_version: text(&library["library_version"]),
-        contract_version: u32::try_from(world["contract_version"].as_u64().unwrap()).unwrap(),
-        api_version: text(&world["api_version"]),
+        library: library["library"].take(),
+        library_version: library["library_version"].take(),
+        contract_version: world["contract_version"].take(),
+        api_version: world["api_version"].take(),
         sheet_mapping: None,
-    }
+    };
+    (fixture, files.into_iter().collect())
 }
 
-// ---- tests ----------------------------------------------------------------
-
-#[tokio::test(flavor = "multi_thread")]
-async fn every_case_matches_its_golden() {
-    let mut manifest = read_manifest();
-    let blessing = blessing();
-    // ETags by case id, for the `If-None-Match` revalidation cases.
-    let mut etags: BTreeMap<String, Option<String>> = manifest
-        .cases
-        .iter()
-        .map(|c| (c.id.clone(), c.headers.get("etag").cloned().flatten()))
-        .collect();
-    // `Location` headers by case id, for the job a later case deletes.
-    let mut locations: BTreeMap<String, Option<String>> = BTreeMap::new();
-    let mut failures = Vec::new();
-    for case in &mut manifest.cases {
-        if let (true, Some(of)) = (blessing, &case.uri_from_location_of) {
-            let location = locations.get(of).cloned().flatten();
-            case.uri = location.unwrap_or_else(|| panic!("{}: case {of} has no location", case.id));
-        }
-        let reply = send(case, &etags).await;
-        locations.insert(case.id.clone(), reply.header("location"));
-        if blessing {
-            bless(case, &reply);
-            etags.insert(case.id.clone(), reply.header("etag"));
-        } else {
-            let problems = compare(case, &reply);
-            if !problems.is_empty() {
-                failures.push(format!("{}: {}", case.id, problems.join("; ")));
-            }
-        }
-        // Hashed JSON bodies are not in `golden/`; validate them here.
-        let json = case
-            .content_type
-            .as_deref()
-            .is_some_and(|t| t.starts_with("application/json"));
-        if let (Some(name), true, true) = (&case.schema, json, case.golden.is_none()) {
-            let body = serde_json::from_slice(&reply.body).unwrap();
-            let errors = schema_errors(name, &body).await;
-            assert!(errors.is_empty(), "{} against {name}: {errors:#?}", case.id);
-        }
-    }
-    if blessing {
-        manifest.fixture = served_fixture().await;
-        write_manifest(&manifest);
-        std::fs::write(kit().join("world.txt"), fingerprint(world_dir())).unwrap();
-        return;
-    }
-    assert!(
-        failures.is_empty(),
-        "{} of {} contract-kit cases differ (re-bless with {BLESS}=1 only for an intended change):\n{}",
-        failures.len(),
-        manifest.cases.len(),
-        failures.join("\n")
-    );
-}
-
-#[tokio::test]
-async fn every_json_golden_validates_against_its_schema() {
-    if blessing() {
-        return;
-    }
-    let manifest = read_manifest();
-    let mut checked = 0;
-    for case in &manifest.cases {
-        let (Some(name), Some(golden)) = (&case.schema, &case.golden) else {
-            continue;
-        };
-        let path = kit().join(golden);
-        let bytes =
-            std::fs::read(&path).unwrap_or_else(|_| panic!("{}: missing golden {golden}", case.id));
-        let body: serde_json::Value = serde_json::from_slice(&bytes)
-            .unwrap_or_else(|e| panic!("{}: {golden} is not JSON: {e}", case.id));
-        let errors = schema_errors(name, &body).await;
-        assert!(errors.is_empty(), "{} against {name}: {errors:#?}", case.id);
-        checked += 1;
-    }
-    assert!(checked >= 20, "only {checked} JSON goldens carry a schema");
-}
-
-#[tokio::test]
-async fn the_fixture_identity_is_the_served_world() {
-    if blessing() {
-        return;
-    }
-    let manifest = read_manifest();
-    assert_eq!(manifest.kit_format, 1);
-    assert_eq!(manifest.fixture, served_fixture().await);
-    let want = std::fs::read_to_string(kit().join("world.txt")).unwrap();
-    assert_eq!(
-        fingerprint(world_dir()),
-        want,
-        "contract-kit/world.txt is not the fixture's fingerprint"
-    );
-}
-
+/// Every case answers with its status, listed headers and exact bytes, and
+/// JSON fits the schema the case names.
 #[test]
-fn cases_are_unique_and_well_formed() {
-    let manifest = read_manifest();
-    let mut ids = std::collections::BTreeSet::new();
-    for case in &manifest.cases {
-        assert!(ids.insert(&case.id), "duplicate case {}", case.id);
-        assert!(
-            case.golden.is_some() != case.body.is_some() || blessing(),
-            "{}: exactly one of golden and body",
-            case.id
-        );
-        assert!(case.uri.starts_with("/v1/"), "{}", case.id);
-        assert!(
-            case.route.starts_with(&format!("{} /v1/", case.method)),
-            "{}: route {}",
-            case.id,
-            case.route
-        );
-        if let Some(of) = &case.if_none_match_of {
-            assert!(ids.contains(of), "{}: {of} must come first", case.id);
-        }
+fn every_case_replays() {
+    let mut config = http::config(society::settled());
+    config.overview = OverviewLimits::default();
+    let server = Arc::new(AppState::open(&config).unwrap());
+    // What it holds is admitted: library, society, shore index, largest plan.
+    let r = server.resident;
+    let held = [r.library, r.society, r.shore, r.plans].map(|bytes| bytes >> 20);
+    assert_eq!(held, [89, 37, 4, 55]);
+    assert!(server.admitted + r.total() <= server.ceiling);
+    let blessing = std::env::var_os("ARDA_BLESS_CONTRACT").is_some();
+    let (mut kit_now, mut before, mut differ) = (manifest(), BTreeMap::new(), String::new());
+    for case in &mut kit_now.cases {
+        let recorded = case.clone();
         if let Some(of) = &case.uri_from_location_of {
-            let source = manifest.cases.iter().find(|c| &c.id == of);
-            let location = source.and_then(|c| c.headers.get("location").cloned().flatten());
-            assert!(ids.contains(of), "{}: {of} must come first", case.id);
-            assert!(
-                blessing() || location.as_deref() == Some(case.uri.as_str()),
-                "{}: uri is not {of}'s location {location:?}",
-                case.id
-            );
+            let of: &Reply = &before[of];
+            case.uri = of.header("location").to_owned();
         }
-        if let Some(r) = &case.request {
-            assert!(kit().join(&r.body).is_file(), "{}: {}", case.id, r.body);
+        let reply = replay(&server, case, &before);
+        *case = expecting(case, &reply);
+        let mut same = *case == recorded;
+        if let Some(golden) = case.golden.as_deref().map(kit) {
+            if blessing {
+                fs::write(&golden, &reply.body).unwrap();
+            }
+            same &= fs::read(&golden).is_ok_and(|bytes| bytes == reply.body);
         }
+        if !same {
+            differ += &format!("want {recorded:?}\n got {case:?}\n");
+        }
+        let json = reply.header("content-type").starts_with("application/json");
+        if let Some(name) = case.schema.as_ref().filter(|_| json) {
+            let schema = get(&server, &format!("/v1/schema/{name}.json")).json();
+            let schema = jsonschema::draft202012::new(&schema).unwrap();
+            assert!(schema.is_valid(&reply.json()), "{} is no {name}", case.id);
+        }
+        let earlier = before.insert(case.id.clone(), reply);
+        assert!(earlier.is_none(), "{} twice", case.id);
     }
+    let (fixture, files) = fixture(&server);
+    if blessing {
+        kit_now.fixture = fixture;
+        let text = serde_json::to_string_pretty(&kit_now).unwrap() + "\n";
+        fs::write(kit("manifest.json"), text).unwrap();
+        fs::write(kit("world.txt"), files).unwrap();
+        return;
+    }
+    let bless = "ARDA_BLESS_CONTRACT=1 records an intended change";
+    assert!(differ.is_empty(), "{bless}:\n{differ}");
+    assert_eq!((kit_now.kit_format, kit_now.fixture), (1, fixture));
+    assert_eq!(fs::read_to_string(kit("world.txt")).unwrap(), files);
 }
 
-/// Stable routes without a case: a finished bake's tiles exist only once the
-/// background job is done, so their bytes cannot be replayed in order.
-const UNCOVERED: &[&str] = &["GET /v1/tactical/bake/{id}/tiles/{z}/{x}/{y}.webp"];
-
+/// The stable routes of the policy page, but for the tiles of a finished
+/// bake, which exist only when a job in the background is done.
 #[test]
-fn every_stable_route_of_the_policy_has_a_case() {
-    let policy = std::fs::read_to_string(workspace().join("docs/capstone/versioning.md")).unwrap();
-    let stable: Vec<String> = policy
-        .lines()
-        .filter_map(|l| l.strip_prefix("| `")?.split_once("` | stable |"))
-        .map(|(route, _)| route.to_owned())
-        .collect();
-    assert!(stable.len() >= 40, "{} stable routes", stable.len());
-    let cases: std::collections::BTreeSet<String> =
-        read_manifest().cases.into_iter().map(|c| c.route).collect();
-    for route in &cases {
-        assert!(stable.contains(route), "{route} is not a stable route");
-    }
-    let missing: Vec<&String> = stable
-        .iter()
-        .filter(|r| !cases.contains(*r) && !UNCOVERED.contains(&r.as_str()))
-        .collect();
-    assert!(
-        missing.is_empty(),
-        "stable routes without a case: {missing:#?}"
-    );
+fn every_stable_route_has_a_case() {
+    let page = society::world::workspace().join("docs/capstone/versioning.md");
+    let page = fs::read_to_string(page).unwrap();
+    let rows = page.lines().filter_map(|l| l.strip_prefix("| `"));
+    let rows = rows.filter_map(|l| l.split_once("` | stable |"));
+    let mut stable: BTreeSet<_> = rows.map(|(route, _)| route.to_owned()).collect();
+    assert!(stable.remove("GET /v1/tactical/bake/{id}/tiles/{z}/{x}/{y}.webp"));
+    let covered: BTreeSet<String> = manifest().cases.into_iter().map(|c| c.route).collect();
+    assert_eq!(covered, stable);
 }

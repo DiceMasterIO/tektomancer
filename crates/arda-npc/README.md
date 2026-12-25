@@ -57,7 +57,7 @@ the stored notables as full `Npc` records, `commoner_count`, and a compact
 roster (id, job, workplace; a few bytes a person, in home-building then
 resident order) behind the queries
 `residents(building)`, `workers(building)`, `by_job(key)`, `job_of(id)`,
-`notables()`, `job_counts()` and `category_counts()`.
+`notables()` and `category_counts()`.
 
 `NpcId` is the `arda-ids` u64 `NpcId::from_parts(settlement, home building,
 resident index)` (a BLAKE3 subseed), serialised as a JSON string.
@@ -78,8 +78,8 @@ resident index)` (a BLAKE3 subseed), serialised as a JSON string.
 - a `Sheet`;
 - `notable`.
 
-Everything derives serde `Serialize` and `Deserialize`. `text::sheet_text`
-renders a readable sheet.
+Everything derives serde `Serialize` and `Deserialize`. The `town` example
+(`examples/town/text.rs`) renders a readable sheet.
 
 ## Sheets
 

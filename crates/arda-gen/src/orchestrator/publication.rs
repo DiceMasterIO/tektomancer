@@ -133,5 +133,4 @@ impl WorldOutput {
 }
 
 #[cfg(test)]
-#[path = "publication_tests.rs"]
 mod tests;

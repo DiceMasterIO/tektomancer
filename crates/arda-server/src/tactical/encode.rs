@@ -214,93 +214,39 @@ fn adler32_combine(a1: u32, a2: u32, len2: usize) -> u32 {
 mod tests {
     use super::*;
 
-    fn decode(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
-        let mut r = png::Decoder::new(std::io::Cursor::new(bytes))
-            .read_info()
-            .unwrap();
-        let mut buf = vec![0; r.output_buffer_size()];
-        let info = r.next_frame(&mut buf).unwrap();
-        buf.truncate(info.buffer_size());
-        (info.width, info.height, buf)
-    }
-
-    fn picture(w: u32, h: u32) -> Vec<u8> {
-        (0..w * h)
-            .flat_map(|i| {
-                let (x, y) = (i % w, i / w);
-                let v = |k: u32| u8::try_from((x * k + y * (k + 3) + (x ^ y)) % 251).unwrap();
-                [v(3), v(5), v(7), u8::try_from(254 - (x + y) % 40).unwrap()]
-            })
-            .collect()
-    }
-
+    /// A standard decoder, checksums on, reads back the pixels: RGB when all
+    /// are opaque. Noise fills a strip's compressor more than once, where a
+    /// flush marker was once lost.
     #[test]
-    fn strips_round_trip_through_a_standard_decoder() {
-        for (w, h) in [(1, 1), (7, 3), (130, 64), (257, 200)] {
-            let rgba = picture(w, h);
+    fn strips_make_one_valid_png() {
+        let mut noise = 0x9E37_79B9_7F4A_7C15_u64;
+        for (w, h, channels) in [(1, 1, 4), (7, 3, 3), (130, 64, 4), (2048, 200, 3)] {
+            let mut rgba = Vec::new();
+            for _ in 0..w * h {
+                noise ^= noise << 13;
+                noise ^= noise >> 7;
+                noise ^= noise << 17;
+                let [r, g, b, a, ..] = noise.to_le_bytes();
+                rgba.extend([r, g, b, if channels == 3 { 255 } else { a / 2 }]);
+            }
             let png = encode_png(w, h, &rgba).unwrap();
-            assert_eq!(decode(&png), (w, h, rgba.clone()), "{w}x{h}");
-            let opaque: Vec<u8> = rgba
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .flat_map(|p| [p[0], p[1], p[2], 255])
-                .collect();
-            let rgb: Vec<u8> = rgba
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .flat_map(|p| [p[0], p[1], p[2]])
-                .collect();
-            let png = encode_png(w, h, &opaque).unwrap();
-            assert_eq!(decode(&png), (w, h, rgb), "opaque {w}x{h} as RGB");
-            assert_eq!(png, encode_png(w, h, &opaque).unwrap(), "deterministic");
-        }
-    }
-
-    /// Noisy strips compress to more than the compressor's internal
-    /// buffer, so a strip's sync flush arrives over several calls (a map
-    /// of 2048 × 2432 px once lost a flush marker mid-stream).
-    #[test]
-    fn noisy_strips_keep_their_flush_markers() {
-        let (w, h) = (2048_u32, 704_u32);
-        let mut s = 0x9E37_79B9_7F4A_7C15_u64;
-        let rgba: Vec<u8> = (0..w * h)
-            .flat_map(|_| {
-                s ^= s << 13;
-                s ^= s >> 7;
-                s ^= s << 17;
-                let b = s.to_le_bytes();
-                [b[0], b[1], b[2], 255]
-            })
-            .collect();
-        let png = encode_png(w, h, &rgba).unwrap();
-        let rgb: Vec<u8> = rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .flat_map(|p| [p[0], p[1], p[2]])
-            .collect();
-        assert_eq!(decode(&png), (w, h, rgb));
-    }
-
-    #[test]
-    fn combined_adler_equals_the_whole() {
-        let data: Vec<u8> = (0..70_000u32)
-            .map(|i| (i * 31 % 256).to_le_bytes()[0])
-            .collect();
-        for cut in [0, 1, 5552, 40_000, 70_000] {
-            let (a, b) = data.split_at(cut);
-            assert_eq!(
-                adler32_combine(adler32(a), adler32(b), b.len()),
-                adler32(&data)
-            );
+            let mut options = png::DecodeOptions::default();
+            options.set_ignore_checksums(false);
+            let mut reader = png::Decoder::new_with_options(&png[..], options)
+                .read_info()
+                .unwrap();
+            let mut pixels = vec![0; reader.output_buffer_size()];
+            let info = reader.next_frame(&mut pixels).unwrap();
+            assert_eq!((info.width, info.height), (w, h));
+            let kept = rgba.chunks(4).flat_map(|p| &p[..channels]);
+            assert!(pixels.iter().eq(kept), "{w}x{h}");
         }
     }
 
     #[test]
     fn wrong_sizes_are_refused() {
-        assert!(encode_png(2, 2, &[0; 15]).is_err());
-        assert!(encode_png(0, 2, &[]).is_err());
+        for (w, h, bytes) in [(2, 2, 15), (0, 2, 0), (2, 0, 0)] {
+            assert!(encode_png(w, h, &vec![0; bytes]).is_err(), "{w}x{h}");
+        }
     }
 }

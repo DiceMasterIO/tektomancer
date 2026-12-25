@@ -6,8 +6,6 @@ use crate::plan::Building;
 
 /// The `smithy` programme.
 pub(crate) fn smithy(b: &Building) -> Programme {
-    let area = b.rect.w() * b.rect.h();
-    let big = |a: i64| area >= a;
     star(
         vec![
             floored(
@@ -31,7 +29,7 @@ pub(crate) fn smithy(b: &Building) -> Programme {
                 ),
                 "packed_earth",
             ),
-            living(big(36)),
+            living(b.rect.area() >= 36),
             optional(store()),
         ],
         50,
@@ -119,8 +117,6 @@ pub(crate) fn mill() -> Programme {
 
 /// The `workshop` programme.
 pub(crate) fn workshop(b: &Building) -> Programme {
-    let area = b.rect.w() * b.rect.h();
-    let big = |a: i64| area >= a;
     let craft = b.tags.first().map_or("craft:carpentry", String::as_str);
     let (main, extra) = match craft {
         "craft:weaving" => (c::LOOM, c::SHELF),
@@ -143,7 +139,7 @@ pub(crate) fn workshop(b: &Building) -> Programme {
                     item(c::CRATE),
                 ],
             ),
-            living(big(36)),
+            living(b.rect.area() >= 36),
         ],
         50,
         2,

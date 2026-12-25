@@ -82,7 +82,8 @@ pub const fn road_style(style: RoadStyle, class: RoadClass) -> RoadLook {
     }
 }
 
-/// One smoothed road centreline in page pixels, with its bounding box.
+/// A smoothed line in page pixels (a road centreline, a realm border), with
+/// its bounding box.
 #[derive(Debug, Clone)]
 pub struct Line {
     /// Smoothed points.
@@ -173,12 +174,7 @@ pub fn paint_roads(
     classes: &[RoadClass],
 ) {
     let mut m = Mask::new(origin.0, origin.1, c.width, c.height);
-    let rect = [
-        origin.0 as f32,
-        origin.1 as f32,
-        (origin.0 + c.width as i64) as f32,
-        (origin.1 + c.height as i64) as f32,
-    ];
+    let rect = c.window(origin);
     let pad = 6.0 * s + 2.0;
     let near = |l: &&Line| {
         l.bbox[0] <= rect[2] + pad

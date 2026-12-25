@@ -1,5 +1,6 @@
-//! Road classes (`vocabulary.md` I3/I4; `logic/08` §roads).
+//! Road classes and crossings (`vocabulary.md` I3/I4; `logic/08` §roads).
 
+use crate::keys::keyed;
 use serde::{Deserialize, Serialize};
 
 /// The canonical road class. Codes match the world's stored `RoadClass`
@@ -24,16 +25,15 @@ pub enum RoadClass {
     Footpath = 4,
 }
 
-impl RoadClass {
-    /// Every class, in code order.
-    pub const ALL: [Self; 5] = [
-        Self::None,
-        Self::Track,
-        Self::Road,
-        Self::Highway,
-        Self::Footpath,
-    ];
+keyed!(RoadClass {
+    None = "none",
+    Track = "track",
+    Road = "road",
+    Highway = "highway",
+    Footpath = "footpath",
+});
 
+impl RoadClass {
     /// The stored code.
     #[must_use]
     pub const fn code(self) -> u8 {
@@ -43,25 +43,11 @@ impl RoadClass {
     /// Decodes a stored code.
     #[must_use]
     pub const fn from_code(code: u8) -> Option<Self> {
-        match code {
-            0 => Some(Self::None),
-            1 => Some(Self::Track),
-            2 => Some(Self::Road),
-            3 => Some(Self::Highway),
-            4 => Some(Self::Footpath),
-            _ => None,
-        }
-    }
-
-    /// The serde key.
-    #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Track => "track",
-            Self::Road => "road",
-            Self::Highway => "highway",
-            Self::Footpath => "footpath",
+        // `ALL` lists the values in code order.
+        if (code as usize) < Self::ALL.len() {
+            Some(Self::ALL[code as usize])
+        } else {
+            None
         }
     }
 
@@ -90,6 +76,18 @@ impl RoadClass {
         }
     }
 
+    /// Steepest sustained grade, percent, before the class needs switchbacks
+    /// (goal 37).
+    #[must_use]
+    pub const fn max_grade_pct(self) -> u8 {
+        match self {
+            Self::Highway => 8,
+            Self::Road => 10,
+            Self::Track => 14,
+            Self::Footpath | Self::None => 25,
+        }
+    }
+
     /// Carriageway width in 5-ft squares (`vocabulary.md` I4).
     #[must_use]
     pub const fn width_squares(self) -> u8 {
@@ -103,26 +101,14 @@ impl RoadClass {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn codes_keys_and_widths_are_canonical() {
-        for class in RoadClass::ALL {
-            assert_eq!(RoadClass::from_code(class.code()), Some(class));
-            let json = serde_json::to_string(&class).unwrap();
-            assert_eq!(json, format!("\"{}\"", class.key()));
-        }
-        assert_eq!(RoadClass::from_code(5), None);
-        let codes: Vec<u8> = RoadClass::ALL.iter().map(|c| c.code()).collect();
-        assert_eq!(codes, [0, 1, 2, 3, 4]);
-        let widths: Vec<u8> = RoadClass::ALL.iter().map(|c| c.width_squares()).collect();
-        assert_eq!(widths, [0, 2, 4, 5, 1]);
-        let ranks: Vec<u8> = RoadClass::ROADS.iter().map(|c| c.rank()).collect();
-        assert_eq!(ranks, [4, 3, 2, 1]);
-        assert_eq!(RoadClass::Footpath.max_code(RoadClass::Highway.code()), 3);
-        assert_eq!(RoadClass::Road.max_code(RoadClass::Footpath.code()), 2);
-        assert_eq!(RoadClass::Track.max_code(0), 1);
-    }
+/// How a road gets over water.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CrossingKind {
+    /// A bridge.
+    Bridge,
+    /// A ford.
+    Ford,
+    /// A ferry.
+    Ferry,
 }

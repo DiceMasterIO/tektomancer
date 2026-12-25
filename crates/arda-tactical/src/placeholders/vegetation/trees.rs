@@ -12,7 +12,7 @@
 )]
 
 use crate::noise::fbm;
-use crate::placeholders::material::{drift, heading, leafy, straw, wood, Rng};
+use crate::placeholders::material::{drift, heading, leafy, spoke, straw, wood, Rng};
 use crate::placeholders::paint::{blob, circle, taper, tone, Rgb};
 use crate::placeholders::relief::{bumpy, dome, Bounds, Ink, Relief, INK, SOFT_INK};
 
@@ -22,6 +22,26 @@ const LEAF_INK: Ink = Ink {
     strength: 0.5,
 };
 
+/// The centre of a tree's canvas and the radius of its crown.
+fn crown(r: &Relief) -> ((f32, f32), f32) {
+    let (w, h) = (r.width as f32, r.height as f32);
+    ((w / 2.0, h / 2.0), w.min(h) * 0.46)
+}
+
+/// `mat` painted lighter towards the top-left of a lump of radius `rad` at
+/// `c` and darker towards its bottom-right, by up to `strength`.
+fn lit(
+    mat: impl Fn(f32, f32, f32) -> Rgb,
+    c: (f32, f32),
+    rad: f32,
+    strength: f32,
+) -> impl Fn(f32, f32, f32) -> Rgb {
+    move |x, y, d| {
+        let side = (-(x - c.0) - (y - c.1)) / (rad * 1.4);
+        tone(mat(x, y, d), 1.0 + strength * side.clamp(-1.0, 1.0))
+    }
+}
+
 /// One leaf cluster: a lumpy dome whose colour is also painted lighter on
 /// its top-left and darker on its bottom-right, with leaf-scale bumps.
 fn cluster(r: &mut Relief, seed: u64, c: (f32, f32), rad: f32, leaf: Rgb, z0: f32, ink: Ink) {
@@ -30,10 +50,7 @@ fn cluster(r: &mut Relief, seed: u64, c: (f32, f32), rad: f32, leaf: Rgb, z0: f3
     r.part(
         Bounds::around(c.0, c.1, rad * 1.25),
         blob(seed, c.0, c.1, rad, 0.22),
-        move |x, y, d| {
-            let lit = (-(x - c.0) - (y - c.1)) / (rad * 1.4);
-            tone(mat(x, y, d), 1.0 + 0.28 * lit.clamp(-1.0, 1.0))
-        },
+        lit(mat, c, rad, 0.28),
         bumpy(dome(z0, rad * 0.8, rad), 1.4, bump),
         ink,
     );
@@ -42,9 +59,7 @@ fn cluster(r: &mut Relief, seed: u64, c: (f32, f32), rad: f32, leaf: Rgb, z0: f3
 /// A broadleaf canopy. `leaf` sets the hue, `airy` thins the crown and
 /// `fruit` sprinkles coloured fruit over the top.
 pub fn broadleaf(r: &mut Relief, seed: u64, leaf: Rgb, airy: bool, fruit: Option<Rgb>) {
-    let (w, h) = (r.width as f32, r.height as f32);
-    let c = (w / 2.0, h / 2.0);
-    let big = w.min(h) * 0.46;
+    let (c, big) = crown(r);
     let mut rng = Rng::new(seed);
     // Trunk and limbs, only glimpsed through gaps.
     for i in 0..5 {
@@ -78,7 +93,7 @@ pub fn broadleaf(r: &mut Relief, seed: u64, leaf: Rgb, airy: bool, fruit: Option
     for (ring, n, size, k, z) in rings {
         let spin = rng.f();
         for i in 0..n {
-            let (dx, dy) = heading(spin + (i as f32 + rng.range(-0.3, 0.3)) / n as f32);
+            let (dx, dy) = spoke(&mut rng, spin, i, n);
             let off = big * ring * rng.range(0.85, 1.15);
             let p = (c.0 + dx * off, c.1 + dy * off);
             // Clusters on the lit (north-west) side are a touch brighter.
@@ -129,9 +144,7 @@ pub fn broadleaf(r: &mut Relief, seed: u64, leaf: Rgb, airy: bool, fruit: Option
 /// A conifer: tiers of needle sprays radiating from the crown. `tiers`
 /// controls density; `spruce` gives a darker, denser, bluer tree.
 pub fn conifer(r: &mut Relief, seed: u64, leaf: Rgb, spruce: bool) {
-    let (w, h) = (r.width as f32, r.height as f32);
-    let c = (w / 2.0, h / 2.0);
-    let big = w.min(h) * 0.46;
+    let (c, big) = crown(r);
     let mut rng = Rng::new(seed);
     r.part(
         Bounds::around(c.0, c.1, big),
@@ -158,7 +171,7 @@ pub fn conifer(r: &mut Relief, seed: u64, leaf: Rgb, spruce: bool) {
     for (reach, n, k, z) in tiers {
         let spin = rng.f();
         for i in 0..n {
-            let (dx, dy) = heading(spin + (i as f32 + rng.range(-0.3, 0.3)) / n as f32);
+            let (dx, dy) = spoke(&mut rng, spin, i, n);
             let l = big * reach * rng.range(0.82, 1.0);
             let tip = (c.0 + dx * l, c.1 + dy * l);
             let root = (c.0 + dx * l * 0.35, c.1 + dy * l * 0.35);
@@ -195,9 +208,7 @@ pub fn conifer(r: &mut Relief, seed: u64, leaf: Rgb, spruce: bool) {
 /// A weeping willow: a mounded crown of pale, streaky clusters with a
 /// fringe of drooping strands spilling over its edge.
 pub fn willow(r: &mut Relief, seed: u64, leaf: Rgb) {
-    let (w, h) = (r.width as f32, r.height as f32);
-    let c = (w / 2.0, h / 2.0);
-    let big = w.min(h) * 0.46;
+    let (c, big) = crown(r);
     let mut rng = Rng::new(seed);
     // The fringe first, so the crown overlaps its roots.
     for _ in 0..120 {
@@ -224,7 +235,7 @@ pub fn willow(r: &mut Relief, seed: u64, leaf: Rgb) {
     ] {
         let spin = rng.f();
         for i in 0..n {
-            let (dx, dy) = heading(spin + (i as f32 + rng.range(-0.3, 0.3)) / n as f32);
+            let (dx, dy) = spoke(&mut rng, spin, i, n);
             let off = big * ring * rng.range(0.85, 1.15);
             let p = (c.0 + dx * off, c.1 + dy * off);
             let rad = big * size * rng.range(0.85, 1.15);
@@ -237,10 +248,7 @@ pub fn willow(r: &mut Relief, seed: u64, leaf: Rgb) {
             r.part(
                 Bounds::around(p.0, p.1, rad * 1.25),
                 blob(sd, p.0, p.1, rad, 0.22),
-                move |x, y, d| {
-                    let lit = (-(x - p.0) - (y - p.1)) / (rad * 1.4);
-                    tone(streaks(x, y, d), 1.0 + 0.25 * lit.clamp(-1.0, 1.0))
-                },
+                lit(streaks, p, rad, 0.25),
                 dome(z, rad * 0.7, rad),
                 LEAF_INK,
             );
@@ -250,9 +258,7 @@ pub fn willow(r: &mut Relief, seed: u64, leaf: Rgb) {
 
 /// A dead tree: bare, forking grey-brown branches.
 pub fn dead(r: &mut Relief, seed: u64) {
-    let (w, h) = (r.width as f32, r.height as f32);
-    let c = (w / 2.0, h / 2.0);
-    let big = w.min(h) * 0.46;
+    let (c, big) = crown(r);
     let mut rng = Rng::new(seed);
     let bark = [104, 92, 80];
     let mut limbs = Vec::new();
@@ -290,9 +296,7 @@ pub fn dead(r: &mut Relief, seed: u64) {
 /// A stunted tree near the tree line (krummholz): a small, sparse,
 /// greyed conifer with a few dead branches poking through.
 pub fn stunted(r: &mut Relief, seed: u64, leaf: Rgb) {
-    let (w, h) = (r.width as f32, r.height as f32);
-    let c = (w / 2.0, h / 2.0);
-    let big = w.min(h) * 0.46;
+    let (c, big) = crown(r);
     let mut rng = Rng::new(seed);
     for _ in 0..4 {
         let (dx, dy) = rng.dir();

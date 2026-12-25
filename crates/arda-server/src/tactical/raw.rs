@@ -16,7 +16,8 @@
 //! one job at a time and never touches the render cache: its own lock, no
 //! cache reads or writes, no in-flight sharing.
 
-use super::{cached, stage, RenderKey, Tactical};
+use super::images::stage;
+use super::{cached, RenderKey, Tactical};
 use crate::error::{lock, ServerResult};
 use crate::flight::{Flights, Gate, Pass};
 use arda_tactical::{
@@ -72,11 +73,6 @@ impl Lanes {
         self.encode.enter()
     }
 
-    /// As [`Self::encode_slot`], for the bake worker (never cancelled).
-    pub(crate) fn encode_slot_uncancelled(&self) -> Pass<'_> {
-        self.encode.enter_uncancelled()
-    }
-
     /// Counts one pyramid build.
     pub(crate) fn count_pyramid(&self) {
         self.built[1].fetch_add(1, Ordering::SeqCst);
@@ -84,10 +80,7 @@ impl Lanes {
 
     /// Renders and pyramid builds run so far.
     pub(crate) fn built(&self) -> [u64; 2] {
-        [
-            self.built[0].load(Ordering::SeqCst),
-            self.built[1].load(Ordering::SeqCst),
-        ]
+        self.built.each_ref().map(|n| n.load(Ordering::SeqCst))
     }
 
     /// The request lane's gate (tests hold it shut).
@@ -109,14 +102,9 @@ impl Lanes {
 }
 
 impl Tactical {
-    /// The full-resolution render of `key`, from cache or rendered in the
-    /// request lane.
-    pub(super) fn raw(&self, key: &RenderKey, layout: &TacticalLayout) -> ServerResult<Arc<Rgba>> {
-        self.raw_in(key, layout, Lane::Request)
-    }
-
-    /// As [`Self::raw`], in `lane`.
-    pub(super) fn raw_in(
+    /// The full-resolution render of `key`, from cache or rendered in
+    /// `lane`.
+    pub(super) fn raw(
         &self,
         key: &RenderKey,
         layout: &TacticalLayout,
@@ -164,18 +152,13 @@ impl Tactical {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Renders `key` without reading or writing the render cache or the
-    /// in-flight set (`POST /bake`); the caller holds [`Self::bake_lane`].
-    pub(super) fn render_uncached(
+    /// Admits `layout` and renders `key`, reading and writing no cache and
+    /// no in-flight set; the caller holds the lane it renders in.
+    pub(super) fn render_key(
         &self,
         key: &RenderKey,
         layout: &TacticalLayout,
     ) -> ServerResult<Rgba> {
-        self.render_key(key, layout)
-    }
-
-    /// Admits `layout` and renders `key` (no cache, no lane).
-    fn render_key(&self, key: &RenderKey, layout: &TacticalLayout) -> ServerResult<Rgba> {
         self.admit(layout, key.ppsq)?;
         let opts = RenderOptions {
             ppsq: key.ppsq,
@@ -200,43 +183,5 @@ impl Tactical {
         };
         stage("render", &img, start);
         Ok(img)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Review round 2 #32: PNG encodes and pyramid builds share one slot,
-    /// so admission's single transient encode holds however many requests
-    /// finish their renders at once.
-    #[test]
-    fn one_encode_runs_at_a_time() {
-        let lanes = Arc::new(Lanes::default());
-        let running = Arc::new(Mutex::new((0_u32, 0_u32)));
-        let threads: Vec<_> = (0..8)
-            .map(|_| {
-                let (lanes, running) = (Arc::clone(&lanes), Arc::clone(&running));
-                std::thread::spawn(move || {
-                    let _slot = lanes.encode_slot().unwrap();
-                    {
-                        let mut r = running.lock().unwrap();
-                        r.0 += 1;
-                        r.1 = r.1.max(r.0);
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                    running.lock().unwrap().0 -= 1;
-                })
-            })
-            .collect();
-        for t in threads {
-            t.join().unwrap();
-        }
-        assert_eq!(running.lock().unwrap().1, 1);
-        // A slot held elsewhere makes the next encode wait.
-        let held = lanes.encode_slot().unwrap();
-        assert_eq!(lanes.encode.inside(), 1);
-        drop(held);
-        assert_eq!(lanes.encode.inside(), 0);
     }
 }

@@ -17,7 +17,7 @@ use crate::sheet_map::NpcAt;
 use crate::AppState;
 use arda_people::{PeopleError, World};
 use axum::extract::State;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::Json;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -46,36 +46,35 @@ pub(crate) fn people_error(e: PeopleError) -> ServerError {
     }
 }
 
-fn settlement_id(text: &str) -> ServerResult<u64> {
-    parse::<u64>("settlement id", text)
+/// The `{id}` of a `/settlements/{id}…` path.
+fn settlement_id(path: Segments) -> ServerResult<u64> {
+    parse("settlement id", &segments(path, 1)?[0])
 }
 
 /// `GET /v1/settlements`.
-pub(crate) async fn list(State(state): Shared, query: Params) -> ServerResult<Response> {
+pub(crate) async fn list(State(state): Shared, query: Params) -> ServerResult<Json<Value>> {
     let q = params(query)?;
-    let body = blocking(state, move |s| {
+    blocking(state, move |s| {
         let w = people(s)?;
-        let tier = q.get("tier").cloned();
-        let realm = q.get("realm").cloned();
+        let (tier, realm) = (q.get("tier"), q.get("realm"));
         let records: Vec<&Value> = w
             .files
             .records
             .iter()
-            .filter(|r| tier.as_deref().is_none_or(|t| r["tier"] == t))
-            .filter(|r| realm.as_deref().is_none_or(|t| r["realm_id"] == t))
+            .filter(|r| tier.is_none_or(|t| r["tier"] == *t))
+            .filter(|r| realm.is_none_or(|t| r["realm_id"] == *t))
             .take(MAX_LISTED)
             .collect();
         Ok(json!({ "format_version": crate::schema::SETTLEMENT_FORMAT, "settlements": records }))
     })
-    .await?;
-    Ok(Json(body).into_response())
+    .await
+    .map(Json)
 }
 
 /// `GET /v1/settlements/{id}` and its `/plan` and `/npcs`.
-pub(crate) async fn one(State(state): Shared, path: Segments) -> ServerResult<Response> {
-    let p = segments(path, 1)?;
-    let id = settlement_id(&p[0])?;
-    let body = blocking(state, move |s| {
+pub(crate) async fn one(State(state): Shared, path: Segments) -> ServerResult<Json<Value>> {
+    let id = settlement_id(path)?;
+    blocking(state, move |s| {
         let w = people(s)?;
         let (_, record) = w.files.settlement(id).map_err(people_error)?;
         let society = w
@@ -84,15 +83,14 @@ pub(crate) async fn one(State(state): Shared, path: Segments) -> ServerResult<Re
             .and_then(|soc| soc.settlements.iter().find(|x| x.id == id));
         Ok(json!({ "record": record, "society": society }))
     })
-    .await?;
-    Ok(Json(body).into_response())
+    .await
+    .map(Json)
 }
 
 /// `GET /v1/settlements/{id}/plan`.
-pub(crate) async fn plan(State(state): Shared, path: Segments) -> ServerResult<Response> {
-    let p = segments(path, 1)?;
-    let id = settlement_id(&p[0])?;
-    let body = blocking(state, move |s| {
+pub(crate) async fn plan(State(state): Shared, path: Segments) -> ServerResult<Json<Value>> {
+    let id = settlement_id(path)?;
+    blocking(state, move |s| {
         let w = people(s)?;
         let plan = w.plan(id).map_err(people_error)?;
         let plan = plan
@@ -101,14 +99,13 @@ pub(crate) async fn plan(State(state): Shared, path: Segments) -> ServerResult<R
             .ok_or_else(|| ServerError::NotFound(format!("settlement {id} has no town plan")))?;
         serde_json::to_value(plan).map_err(|e| ServerError::Internal(e.to_string()))
     })
-    .await?;
-    Ok(Json(body).into_response())
+    .await
+    .map(Json)
 }
 
 /// `GET /v1/settlements/{id}/npcs`: the stored notables.
 pub(crate) async fn npcs(State(state): Shared, path: Segments) -> ServerResult<Response> {
-    let p = segments(path, 1)?;
-    let id = settlement_id(&p[0])?;
+    let id = settlement_id(path)?;
     blocking(state, move |s| {
         let w = people(s)?;
         w.files.settlement(id).map_err(people_error)?;

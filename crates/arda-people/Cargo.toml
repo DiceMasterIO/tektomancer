@@ -22,5 +22,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 rayon.workspace = true
 
+[dev-dependencies]
+blake3 = { workspace = true }
+
 [lints]
 workspace = true

@@ -40,13 +40,18 @@ export interface CellOptions {
   worldGrade?: boolean;
 }
 
+/** `?a=1&b=2`, or nothing when there are no parameters. */
+function queryString(q: URLSearchParams): string {
+  const qs = q.toString();
+  return qs ? `?${qs}` : "";
+}
+
 function cellQuery(opts: CellOptions): string {
   const q = new URLSearchParams();
   if (opts.ppsq !== undefined) q.set("ppsq", String(opts.ppsq));
   if (opts.demo) q.set("demo_overlays", "1");
   if (opts.worldGrade) q.set("world_grade", "1");
-  const qs = q.toString();
-  return qs ? `?${qs}` : "";
+  return queryString(q);
 }
 
 export const DEFAULT_API_BASE = "http://localhost:8787";
@@ -141,8 +146,26 @@ function imageQuery(opts: TacticalImageOptions & { origin?: readonly [number, nu
   if (opts.ppsq !== undefined) q.set("ppsq", String(opts.ppsq));
   if (opts.grid !== undefined) q.set("grid", opts.grid ? "1" : "0");
   if (opts.origin !== undefined) q.set("origin", `${opts.origin[0]},${opts.origin[1]}`);
-  const qs = q.toString();
-  return qs ? `?${qs}` : "";
+  return queryString(q);
+}
+
+/** The path of a built-in layout; `.png` and the tile pyramid hang off it. */
+function layoutPath(name: string): string {
+  return `/v1/tactical/layout/${encodeURIComponent(name)}`;
+}
+
+function layoutPngPath(name: string, opts: TacticalImageOptions): string {
+  return `${layoutPath(name)}.png${imageQuery(opts)}`;
+}
+
+/** `z`, `x` and `y` are numbers, or the placeholders of a Leaflet template. */
+function layoutTilePath(name: string, z: number | string, x: number | string, y: number | string, opts: TacticalImageOptions): string {
+  return `${layoutPath(name)}/tiles/${z}/${x}/${y}.webp${imageQuery(opts)}`;
+}
+
+/** `init` turned into a POST of `body` as JSON. */
+function jsonPost(body: unknown, init?: RequestInit): RequestInit {
+  return { ...init, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
 }
 
 export class ArdaClient {
@@ -261,8 +284,7 @@ export class ArdaClient {
     const q = new URLSearchParams();
     if (opts.quality !== undefined) q.set("quality", String(opts.quality));
     if (opts.style !== undefined) q.set("style", opts.style);
-    const qs = q.toString();
-    return this.url(`/v1/overview.png${qs ? `?${qs}` : ""}`);
+    return this.url(`/v1/overview.png${queryString(q)}`);
   }
 
   /**
@@ -295,32 +317,28 @@ export class ArdaClient {
   }
 
   async tacticalLayout(name: string, init?: RequestInit): Promise<TacticalLayoutDto> {
-    return parseLayout(await this.json(`/v1/tactical/layout/${encodeURIComponent(name)}`, init), `layout ${name}`);
+    return parseLayout(await this.json(layoutPath(name), init), `layout ${name}`);
   }
 
   tacticalPngUrl(name: string, opts: TacticalImageOptions = {}): string {
-    return this.url(`/v1/tactical/layout/${encodeURIComponent(name)}.png${imageQuery(opts)}`);
+    return this.url(layoutPngPath(name, opts));
   }
 
   tacticalTileUrl(name: string, z: number, x: number, y: number, opts: TacticalImageOptions = {}): string {
-    return this.url(`/v1/tactical/layout/${encodeURIComponent(name)}/tiles/${z}/${x}/${y}.webp${imageQuery(opts)}`);
+    return this.url(layoutTilePath(name, z, x, y, opts));
   }
 
   /** Leaflet-style template; the query (ppsq, grid) is appended verbatim. */
   tacticalTileTemplate(name: string, opts: TacticalImageOptions = {}): string {
-    return this.url(`/v1/tactical/layout/${encodeURIComponent(name)}/tiles/{z}/{x}/{y}.webp${imageQuery(opts)}`);
+    return this.url(layoutTilePath(name, "{z}", "{x}", "{y}", opts));
   }
 
   tacticalPng(name: string, opts: TacticalImageOptions = {}, init?: RequestInit): Promise<ImageFetch> {
-    return this.image(`${name}.png`, `/v1/tactical/layout/${encodeURIComponent(name)}.png${imageQuery(opts)}`, init);
+    return this.image(`${name}.png`, layoutPngPath(name, opts), init);
   }
 
   tacticalTile(name: string, z: number, x: number, y: number, opts: TacticalImageOptions = {}, init?: RequestInit): Promise<ImageFetch> {
-    return this.image(
-      `${name} tile ${z}/${x}/${y}`,
-      `/v1/tactical/layout/${encodeURIComponent(name)}/tiles/${z}/${x}/${y}.webp${imageQuery(opts)}`,
-      init,
-    );
+    return this.image(`${name} tile ${z}/${x}/${y}`, layoutTilePath(name, z, x, y, opts), init);
   }
 
   /** `GET /v1/tactical/library`: ground keys, wall kits and assets. */
@@ -342,12 +360,7 @@ export class ArdaClient {
     if (opts.radius !== undefined) body.radius = opts.radius;
     if (opts.ppsq !== undefined) body.ppsq = opts.ppsq;
     if (opts.demo) body.demo_overlays = true;
-    const out = await this.json("/v1/tactical/prefetch", {
-      ...init,
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const out = await this.json("/v1/tactical/prefetch", jsonPost(body, init));
     if (typeof out !== "object" || out === null || !Array.isArray((out as { cells?: unknown }).cells)) {
       throw new ApiRequestError(this.url("/v1/tactical/prefetch"), 202, "bad_body", "prefetch: the body has no cells");
     }
@@ -360,23 +373,18 @@ export class ArdaClient {
     opts: TacticalImageOptions & { origin?: readonly [number, number] } = {},
     init?: RequestInit,
   ): Promise<ImageFetch> {
-    return this.image(`render ${layout.name}`, `/v1/tactical/render${imageQuery(opts)}`, {
-      ...init,
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(layout),
-    });
+    return this.image(`render ${layout.name}`, `/v1/tactical/render${imageQuery(opts)}`, jsonPost(layout, init));
+  }
+
+  /** `GET /v1/tactical/cell/{gx}/{gy}/scene`: the block's scene (walls, lights, run-length grids) and its NPC tokens (A12, A13). */
+  async tacticalScene(gx: number, gy: number, init?: RequestInit, opts: CellOptions = {}): Promise<TacticalScene> {
+    return parseScene(await this.json(`/v1/tactical/cell/${gx}/${gy}/scene${cellQuery(opts)}`, init));
   }
 
   /**
    * `GET /v1/tactical/cell/{gx}/{gy}`: a Block, or the 501 "not yet" state,
    * which is a normal result here, not an error. Other failures throw.
    */
-  /** `GET /v1/tactical/cell/{gx}/{gy}/scene`: the block's scene (walls, lights, run-length grids) and its NPC tokens (A12, A13). */
-  async tacticalScene(gx: number, gy: number, init?: RequestInit, opts: CellOptions = {}): Promise<TacticalScene> {
-    return parseScene(await this.json(`/v1/tactical/cell/${gx}/${gy}/scene${cellQuery(opts)}`, init));
-  }
-
   async tacticalCell(gx: number, gy: number, init?: RequestInit, opts: CellOptions = {}): Promise<TacticalCellResult> {
     const path = `/v1/tactical/cell/${gx}/${gy}${cellQuery(opts)}`;
     const res = await this.raw(path, init);

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Arda" width="380">
+  <img src="assets/logo.svg" alt="Tektomancer" width="480">
 </p>
 
 <p align="center">
@@ -429,6 +429,7 @@ Run the main local checks:
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+tools/test.sh   # only what your change touches
 cargo test --workspace --all-features
 ```
 

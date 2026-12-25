@@ -46,11 +46,11 @@ impl Stance {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Relation {
     /// Lower realm id.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub a: u64,
     /// Higher realm id.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub b: u64,
     /// Stance.
@@ -58,7 +58,7 @@ pub struct Relation {
     /// Underlying score (positive friendly).
     pub score: i32,
     /// Roads crossing their shared border.
-    #[serde(with = "crate::ids::vec")]
+    #[serde(with = "arda_ids::u64_str::vec")]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     pub border_roads: Vec<u64>,
     /// Yearly trade between them, silver pieces.

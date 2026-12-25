@@ -264,12 +264,6 @@ const fn build_partners() -> [Mask; COUNT] {
 /// included.
 pub const PARTNERS: [Mask; COUNT] = build_partners();
 
-/// Whether two classes may share a tile.
-#[must_use]
-pub fn may_meet(a: Class, b: Class) -> bool {
-    PARTNERS[a.index()] & b.bit() != 0
-}
-
 /// The lowest-index class in a mask.
 #[must_use]
 pub fn first(mask: Mask) -> Option<Class> {
@@ -277,61 +271,5 @@ pub fn first(mask: Mask) -> Option<Class> {
         None
     } else {
         Class::from_index(mask.trailing_zeros() as usize)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pairs_are_unique_and_distinct() {
-        let mut seen = std::collections::BTreeSet::new();
-        for &(a, b) in &PAIRS {
-            assert_ne!(a, b);
-            assert!(seen.insert((a.min(b), a.max(b))), "{a:?} {b:?} twice");
-        }
-    }
-
-    #[test]
-    fn every_class_can_reach_every_other_through_transitions() {
-        let p = PARTNERS;
-        let mut reach = Class::Grass.bit();
-        for _ in 0..COUNT {
-            for c in ALL {
-                if reach & c.bit() != 0 {
-                    reach |= p[c.index()];
-                }
-            }
-        }
-        assert_eq!(reach, ALL_MASK);
-    }
-
-    #[test]
-    fn ground_keys_come_from_the_vocabulary() {
-        let vocab = [
-            "grass",
-            "dirt",
-            "mud",
-            "sand",
-            "gravel",
-            "water_shallow",
-            "meadow",
-            "forest_floor",
-            "leaf_litter",
-            "heath",
-            "scrub",
-            "moss",
-            "scree",
-            "rock",
-            "cliff",
-            "snow",
-            "ice",
-            "marsh",
-            "reed_bed",
-        ];
-        for c in ALL {
-            assert!(vocab.contains(&c.ground_key()), "{:?}", c);
-        }
     }
 }

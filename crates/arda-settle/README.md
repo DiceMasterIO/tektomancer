@@ -462,31 +462,25 @@ allows embedding in commercial software.
 
 ## Tests
 
-`tests/society.rs` runs the real pipeline on a synthetic 64 × 48 km
-landscape (`synthetic.rs`). It checks:
-- determinism, byte for byte;
-- the refusals;
-- 8 km town spacing and the rank-size fit;
-- towns as central places: an inland share of 30–85 % and a
-  nearest-neighbour index above 1.3;
-- 0.8 ha of farmland a head;
-- that the network is connected and that every wet road cell is covered by a
-  recorded crossing;
-- open-terrain sinuosity of 1.2–1.4, hill and mountain medians of 1.2–2.0
-  where there are routes, and runaway routes under 5 %;
+`tests/it/` runs the pipeline on a synthetic 64 × 48 km landscape
+(`src/synthetic.rs`) and on the shared MICRO world. It checks:
+- every output, byte for byte, as digests in `tests/golden/`;
+- the refusals of damaged, stale and mismatched files (`files.rs`);
+- town spacing, the rank-size fit, settlements off water, steep and flooded
+  ground, and 0.8 ha of farmland a head (`rules.rs`);
+- that the network is connected and that water is crossed only at recorded
+  crossings;
+- open-terrain sinuosity of 1.2–1.4;
 - the realm partition and closed borders, 900 ‰ or more of snappable
   border on a river or ridge, and no realm fragment cut off from its seat;
-- that mining is rare (60 ‰ or less) and clustered;
-- that names are unique;
-- the `SettlementProfile` fields;
-- run time.
+- that names are plain, glossed and unique across the whole world, and that
+  realms are marks;
+- that overlay windows, bands and tile labels join without seams
+  (`render.rs`);
+- site tags, sites, seats and roads on small made grids (`sites.rs`);
+- that nothing written to `society/` uses libm (`no_libm.rs`).
 
-`tests/names.rs` checks that names are deterministic, glossed, plain
-romanisation and unique across the whole world, and that realms are marks.
-`tests/render.rs` draws the overlay twice onto the same page and requires
-identical pixels. Unit tests cover the central-place score and spacing, the
-ore districts, the switchback behaviour of each road class on a steep
-slope, strokes and halos, kerned and tracked text, and the label placer.
+`tests/memory.rs` holds peak memory inside the admitted bytes per cell.
 
 ## Limits
 

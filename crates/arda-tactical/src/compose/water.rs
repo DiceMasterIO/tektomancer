@@ -20,11 +20,11 @@
     clippy::cast_precision_loss
 )]
 
-use super::field::{centred, corners_world, Fields, Frame, STEP};
+use super::field::{centred, corners_world, own_square, Fields, Frame, STEP};
 use super::sample::{sample, CellTable, TextureSet};
 use crate::layout::TacticalLayout;
-use crate::noise::{fbm, hash_str};
-use crate::raster::Rgba;
+use crate::noise::{fbm, hash_str, smoothstep};
+use crate::raster::{byte, Rgba};
 use rayon::prelude::*;
 
 /// Water-edge warp amplitude in squares.
@@ -35,11 +35,6 @@ const DEPTH_WARP: f32 = 0.6;
 const DEEP_FT: f32 = 5.0;
 /// Width of the wet-soil band on land, in squares.
 const WET_BAND: f32 = 0.2;
-
-fn smooth(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
 
 /// Paints the water layer and returns its coverage mask (0–255 per pixel).
 #[must_use]
@@ -112,7 +107,7 @@ pub fn paint_water(
                 let px32 = u32::try_from(px).unwrap_or(0);
                 let (fx, fy) = (px as f32 + 0.5, py as f32 + 0.5);
                 let (u, v) = (fx / s, fy / s);
-                let own = super::field::own_square(layout, u, v);
+                let own = own_square(layout, u, v);
                 if !wet_near[usize::try_from(own.1 * lw + own.0).unwrap_or(0)] {
                     continue;
                 }
@@ -131,9 +126,9 @@ pub fn paint_water(
                 let alpha = (dist / 1.5 + 0.5).clamp(0.0, 1.0);
                 if alpha <= 0.0 {
                     if wet > 0.5 - WET_BAND {
-                        let k = 1.0 - 0.3 * smooth((wet - (0.5 - WET_BAND)) / WET_BAND);
+                        let k = 1.0 - 0.3 * smoothstep((wet - (0.5 - WET_BAND)) / WET_BAND);
                         for c in &mut row[o..o + 3] {
-                            *c = super::field::byte(f32::from(*c) * k);
+                            *c = byte(f32::from(*c) * k);
                         }
                     }
                     continue;
@@ -143,7 +138,7 @@ pub fn paint_water(
                     .iter()
                     .map(|c| c.2 * f32::from(layout.square(c.0, c.1).water_depth_ft))
                     .sum();
-                let t = smooth((d + 0.8 * fl[4] - (DEEP_FT - 1.3)) / 1.3);
+                let t = smoothstep((d + 0.8 * fl[4] - (DEEP_FT - 1.3)) / 1.3);
                 let cw = (0.35 * fl[5], 0.35 * fl[6]);
                 let a = sample(shallow, &s_cells, &frame, px32, py32, cw);
                 let b = sample(deep, &d_cells, &frame, px32, py32, cw);
@@ -153,7 +148,7 @@ pub fn paint_water(
                 }
                 let darker = 1.0 - 0.045 * (d - 6.0).clamp(0.0, 6.0);
                 // Sunlit shallows along the bank.
-                let near = 1.0 - smooth(dist / (0.35 * s));
+                let near = 1.0 - smoothstep(dist / (0.35 * s));
                 let lift = [140.0, 162.0, 140.0];
                 for i in 0..3 {
                     c[i] *= darker;
@@ -164,17 +159,13 @@ pub fn paint_water(
                     let (gx, gy) = frame.world_sq(fx, fy);
                     let n = fbm(foam_seed, gx * 9.0, gy * 9.0, 2, None);
                     let band = (1.0 - (dist - 3.0).abs() / 3.0).clamp(0.0, 1.0);
-                    let f = band * smooth((n - 0.38) * 5.0) * 0.8;
+                    let f = band * smoothstep((n - 0.38) * 5.0) * 0.8;
                     for (i, fc) in [228.0, 238.0, 232.0].iter().enumerate() {
                         c[i] += (fc - c[i]) * f;
                     }
                 }
-                let ab = super::field::byte(alpha * 255.0);
-                let px_c = [
-                    super::field::byte(c[0]),
-                    super::field::byte(c[1]),
-                    super::field::byte(c[2]),
-                ];
+                let ab = byte(alpha * 255.0);
+                let px_c = [byte(c[0]), byte(c[1]), byte(c[2])];
                 blend(&mut row[o..o + 4], px_c, ab);
                 mrow[px] = ab;
             }

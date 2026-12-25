@@ -14,6 +14,7 @@
 use crate::harmony::{last_class, to_class};
 use crate::language::Language;
 use crate::meaning::{Class, Meaning};
+use crate::phoneme::Ph;
 use crate::phonology::Phonology;
 use crate::sandhi::repair;
 use crate::types::{Name, Part};
@@ -27,6 +28,15 @@ pub(crate) fn part(lang: &Language, m: Meaning) -> Part {
         meaning: Some(m),
         gloss: m.info().modifier.to_string(),
         ph: lang.root(m).to_vec(),
+    }
+}
+
+/// A morpheme with no meaning in the lexicon: a proper name or a loanword.
+pub(crate) fn unmeaning(gloss: String, ph: Vec<Ph>) -> Part {
+    Part {
+        meaning: None,
+        gloss,
+        ph,
     }
 }
 
@@ -52,8 +62,6 @@ pub(crate) fn join(ph: &Phonology, parts: &[Part]) -> Vec<Ph> {
     shorten(ph, &mut w);
     w
 }
-
-use crate::phoneme::Ph;
 
 /// Syncope: over-long words lose the vowel of an unstressed medial
 /// syllable (the one nearest after the stress first), then are repaired.
@@ -244,11 +252,7 @@ pub(crate) fn borrowed(
     } else {
         format!("{} {}, in the old tongue", i.word, head.info().word)
     };
-    let parts = vec![Part {
-        meaning: None,
-        gloss: gloss.clone(),
-        ph: word.clone(),
-    }];
+    let parts = vec![unmeaning(gloss.clone(), word.clone())];
     finish(lang, word, parts, &gloss, literal)
 }
 
@@ -262,11 +266,7 @@ pub(crate) fn derived(
     literal: String,
 ) -> Option<Name> {
     let modi = Modifier::Proper(
-        vec![Part {
-            meaning: None,
-            gloss: base.gloss.clone(),
-            ph: base.word.clone(),
-        }],
+        vec![unmeaning(base.gloss.clone(), base.word.clone())],
         base.gloss.clone(),
     );
     let mut name = compound(lang, &modi, head, false)?;
@@ -280,36 +280,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gloss_tidies_triples() {
-        assert_eq!(tidy_gloss("Bellley"), "Belley");
-        assert_eq!(tidy_gloss("Oakford"), "Oakford");
-    }
-
-    #[test]
     fn glosses_follow_english_patterns() {
-        let (g, l) = glosses(
-            &Modifier::Meaning(Meaning::Oak),
-            Meaning::Ford,
-            true,
-            "ford",
-        );
-        assert_eq!((g.as_str(), l.as_str()), ("Oakford", "ford of the oaks"));
-        let (g, l) = glosses(
-            &Modifier::Meaning(Meaning::King),
-            Meaning::Bridge,
-            false,
-            "bridge",
-        );
+        for (modifier, head, plural, noun, want) in [
+            (
+                Meaning::Oak,
+                Meaning::Ford,
+                true,
+                "ford",
+                ("Oakford", "ford of the oaks"),
+            ),
+            (
+                Meaning::King,
+                Meaning::Bridge,
+                false,
+                "bridge",
+                ("Kingsbridge", "the king's bridge"),
+            ),
+            (
+                Meaning::White,
+                Meaning::Hill,
+                false,
+                "hill",
+                ("Whitehill", "white hill"),
+            ),
+        ] {
+            let (gloss, literal) = glosses(&Modifier::Meaning(modifier), head, plural, noun);
+            assert_eq!((gloss.as_str(), literal.as_str()), want);
+        }
         assert_eq!(
-            (g.as_str(), l.as_str()),
-            ("Kingsbridge", "the king's bridge")
+            (&*tidy_gloss("Bellley"), &*tidy_gloss("Oakford")),
+            ("Belley", "Oakford")
         );
-        let (g, l) = glosses(
-            &Modifier::Meaning(Meaning::White),
-            Meaning::Hill,
-            false,
-            "hill",
-        );
-        assert_eq!((g.as_str(), l.as_str()), ("Whitehill", "white hill"));
     }
 }

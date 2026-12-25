@@ -29,7 +29,6 @@ pub fn along(
 ) -> Option<usize> {
     let (w, h) = size(id);
     let (long, short) = (w.max(h), w.min(h));
-    let along_x = matches!(wall, Side::North | Side::South);
     let rot = match (wall, w >= h) {
         (Side::North, true) | (Side::West, false) => 0,
         (Side::South, true) | (Side::East, false) => 180,
@@ -38,11 +37,7 @@ pub fn along(
         (Side::North, false) => 90,
         (Side::South, false) => 270,
     };
-    let (s0, s1) = if along_x {
-        (room[0], room[2])
-    } else {
-        (room[1], room[3])
-    };
+    let (s0, s1) = wall_span(room, wall);
     let n = s1 - s0 - long + 1;
     if n < 1 {
         return None;
@@ -50,17 +45,31 @@ pub fn along(
     let start = i64::from(rng.range(0, i32::try_from(n - 1).unwrap_or(0)));
     for k in 0..n {
         let s = s0 + (start + k) % n;
-        let r = match wall {
-            Side::North => [s, room[1], s + long, room[1] + short],
-            Side::South => [s, room[3] - short, s + long, room[3]],
-            Side::West => [room[0], s, room[0] + short, s + long],
-            Side::East => [room[2] - short, s, room[2], s + long],
-        };
+        let r = strip(room, wall, s, long, short);
         if let Some(i) = c.put_id(id, r, rot) {
             return Some(i);
         }
     }
     None
+}
+
+/// The span of `room` along `wall`: from and to.
+pub(super) const fn wall_span(room: [i64; 4], wall: Side) -> (i64, i64) {
+    match wall {
+        Side::North | Side::South => (room[0], room[2]),
+        Side::East | Side::West => (room[1], room[3]),
+    }
+}
+
+/// The `long` by `short` rectangle lying along `wall` of `room`, from `s`
+/// along it.
+pub(super) const fn strip(room: [i64; 4], wall: Side, s: i64, long: i64, short: i64) -> [i64; 4] {
+    match wall {
+        Side::North => [s, room[1], s + long, room[1] + short],
+        Side::South => [s, room[3] - short, s + long, room[3]],
+        Side::West => [room[0], s, room[0] + short, s + long],
+        Side::East => [room[2] - short, s, room[2], s + long],
+    }
 }
 
 /// Places `id` against any wall of `room`, walls tried in random order.
@@ -132,15 +141,7 @@ pub type Pool = &'static [(&'static str, u32)];
 
 /// One id drawn from `pool`.
 pub fn draw(rng: &mut Rng, pool: Pool) -> &'static str {
-    let total: u32 = pool.iter().map(|p| p.1).sum();
-    let mut t = u32::try_from(rng.next_u64() % u64::from(total.max(1))).unwrap_or(0);
-    for &(id, w) in pool {
-        if t < w {
-            return id;
-        }
-        t -= w;
-    }
-    pool.first().map_or("prop.crate", |p| p.0)
+    rng.weighted(pool).unwrap_or("prop.crate")
 }
 
 /// Up to `n` clutter props from `pool` along the walls of `room`, sometimes

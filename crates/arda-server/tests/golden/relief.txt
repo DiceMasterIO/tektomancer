@@ -1,0 +1,9 @@
+200 image/webp GET /v1/tiles/relief/6/14/38.webp  2c44ec453f738b332fb2a01901238c613213845c26f2824f29d477a542ee74df
+200 image/webp GET /v1/tiles/relief/6/14/38.webp?labels=0  35f0227df8b6174b6a08a375d47389852a427976a9788c0d5a1d6366b10b6dba
+200 image/webp GET /v1/tiles/relief/9/119/311.webp  c63fb011d75cf4c8df14324caa347c7a39822927abfe90f0f13ae8143dfc98d8
+404 not_found GET /v1/tiles/relief/1/0/0.webp  68ae23437ee1b04c55aeffac383c7fa0993b6c3ccb7aac67731d2b9dc282c745
+404 not_found GET /v1/tiles/relief/10/0/0.webp  a5a3df8c69703d5b580423b375d5f8961f39cdba31b47b873b47f6b12c566608
+404 not_found GET /v1/tiles/relief/5/32/0.webp  239dd9113a1e5d91f70e884a7cf4d59eb4c790ec4c830fdcd0f3b8faa41d052d
+404 not_found GET /v1/tiles/relief/5/0/32.webp  b6080e0514daee31ee4b91c2de7c383a72f959bbfa1d664aa9cd510869bec4fb
+404 not_found GET /v1/tiles/relief/5/0/0.png  6cc98561ecbe207106caa58a605b39c0f2e699d94d111d68ca31f75bdfb999c1
+400 bad_request GET /v1/tiles/relief/5/0/0.webp?labels=x  8e9aae55c2e96db387cb3d4098bf731d0e38981854569665d8702170a7c43ca3

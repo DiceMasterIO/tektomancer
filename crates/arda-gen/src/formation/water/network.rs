@@ -10,11 +10,11 @@
 use rayon::prelude::*;
 
 use super::super::drainage::{
-    neighbour, open_sea_flags, receiver_index, receivers, upstream_order, SELF,
+    largest_donor, neighbour, open_sea_flags, receiver_index, steepest, upstream_sum, SELF,
 };
 use super::super::lattice::{alloc, Lattice};
 use super::super::FormationError;
-use super::geom::{isqrt_i, unit, CELL_Q8};
+use super::geom::{height_at, length, node_q8, unit, CELL_Q8, ONE_Q14};
 
 /// Steepest-descent drainage of the lattice.
 pub struct Network {
@@ -39,45 +39,21 @@ pub fn build(g: &Lattice, runoff: Option<&[u16]>) -> Result<Network, FormationEr
     let n = w * h;
     let mut flags: Vec<u8> = alloc(n)?;
     open_sea_flags(&g.z, w, h, &mut flags);
-    let mut rcv: Vec<u8> = alloc(n)?;
-    receivers(&g.z, w, h, &flags, 0, 0, &mut rcv);
+    let (rcv, order) = steepest(&g.z, w, h, &flags)?;
     drop(flags);
-    let mut area: Vec<u32> = alloc(n)?;
-    {
-        let mut order: Vec<u32> = alloc(n)?;
-        let mut indeg: Vec<u8> = alloc(n)?;
-        upstream_order(&rcv, w, h, &mut indeg, &mut order);
-        match runoff {
-            None => {
-                area.fill(1);
-                for &i in &order {
-                    let i = i as usize;
-                    let r = receiver_index(i, w, h, rcv[i]);
-                    if r != i {
-                        area[r] = area[r].saturating_add(area[i]);
-                    }
-                }
-            }
-            Some(weight) => weighted_area(&rcv, w, h, &order, weight, &mut area)?,
+    let area = match runoff {
+        None => upstream_sum(&rcv, w, h, &order, |_| 1)?,
+        Some(weight) => {
+            let mut area = alloc(n)?;
+            weighted_area(&rcv, w, h, &order, weight, &mut area)?;
+            area
         }
-    }
+    };
+    drop(order);
     let mut main: Vec<u8> = alloc(n)?;
-    {
-        let (rcv, area) = (&rcv, &area);
-        main.par_iter_mut().enumerate().for_each(|(i, m)| {
-            *m = SELF;
-            let mut best = 0_u32;
-            for k in 0..8 {
-                let Some(nb) = neighbour(i, w, h, k) else {
-                    continue;
-                };
-                if rcv[nb] != SELF && receiver_index(nb, w, h, rcv[nb]) == i && area[nb] > best {
-                    best = area[nb];
-                    *m = k as u8;
-                }
-            }
-        });
-    }
+    main.par_iter_mut().enumerate().for_each(|(i, m)| {
+        *m = largest_donor(i, w, h, &rcv, &area).map_or(SELF, |(_, k)| k);
+    });
     Ok(Network { rcv, area, main })
 }
 
@@ -157,7 +133,7 @@ pub fn streams(g: &Lattice, net: &Network, min_cells: u32, smooth: usize) -> Vec
         }
         // A head: no donor of its own is a channel cell.
         let m = net.main[head];
-        if m != super::super::drainage::SELF
+        if m != SELF
             && neighbour(head, w, h, usize::from(m)).is_some_and(|d| net.area[d] >= min_cells)
         {
             continue;
@@ -186,10 +162,7 @@ pub fn streams(g: &Lattice, net: &Network, min_cells: u32, smooth: usize) -> Vec
 
 fn geometry(cells: Vec<usize>, w: usize, smooth: usize) -> Stream {
     let m = cells.len();
-    let pts: Vec<(i64, i64)> = cells
-        .iter()
-        .map(|&c| ((c % w) as i64 * CELL_Q8, (c / w) as i64 * CELL_Q8))
-        .collect();
+    let pts: Vec<(i64, i64)> = cells.iter().map(|&c| node_q8(c, w)).collect();
     // Prefix sums give O(1) window means.
     let mut sx = vec![0_i64; m + 1];
     let mut sy = vec![0_i64; m + 1];
@@ -213,7 +186,7 @@ fn geometry(cells: Vec<usize>, w: usize, smooth: usize) -> Stream {
     let mut along = vec![0_i64; m];
     for k in 1..m {
         let (dx, dy) = (centre[k].0 - centre[k - 1].0, centre[k].1 - centre[k - 1].1);
-        along[k] = along[k - 1] + isqrt_i(i128::from(dx * dx + dy * dy)).max(1);
+        along[k] = along[k - 1] + length(dx, dy).max(1);
     }
     Stream {
         cells,
@@ -237,10 +210,10 @@ pub fn floor_width(g: &Lattice, s: &Stream, k: usize, rise_mm: i64, max_q8: i64)
         while d < max_q8 {
             let next = d + CELL_Q8 / 2;
             let p = (
-                c.0 + sign * normal.0 * next / super::geom::ONE_Q14,
-                c.1 + sign * normal.1 * next / super::geom::ONE_Q14,
+                c.0 + sign * normal.0 * next / ONE_Q14,
+                c.1 + sign * normal.1 * next / ONE_Q14,
             );
-            let z = i64::from(super::geom::height_at(g, p));
+            let z = i64::from(height_at(g, p));
             if z <= 0 || z > bed + rise_mm {
                 break;
             }
@@ -256,32 +229,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tilted_valley_yields_one_main_stem_to_the_sea() {
-        // V-valley along y draining south into sea rows.
+    fn a_tilted_valley_yields_one_stem_to_the_sea() {
+        // A V valley draining south, 1 m per 39 m cell, into sea rows.
         let (w, h) = (41, 120);
         let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let across = (x as i32 - 20).abs() * 2_000;
-                g.z[y * w + x] = if y >= h - 4 {
-                    -20_000
-                } else {
-                    200_000 - y as i32 * 1_000 + across
-                };
-            }
+        for (i, z) in g.z.iter_mut().enumerate() {
+            let (x, y) = ((i % w) as i32, (i / w) as i32);
+            *z = if y as usize >= h - 4 {
+                -20_000
+            } else {
+                200_000 - y * 1_000 + (x - 20).abs() * 2_000
+            };
         }
         let net = build(&g, None).unwrap();
         let s = streams(&g, &net, 400, 3);
-        assert_eq!(s.len(), 1, "one trunk");
+        assert_eq!(s.len(), 1);
         let t = &s[0];
         assert_eq!(t.cells[0] % w, 20);
-        assert!(g.z[*t.cells.last().unwrap()] <= 0, "ends at the sea");
+        assert!(g.z[*t.cells.last().unwrap()] <= 0);
         assert!(t.dir[t.cells.len() / 2].1 > 16_000, "flows south");
         let slope = t.slope_ppm(&g, t.cells.len() / 2, 10);
-        // 1 m per 39.0625 m cell.
         assert!((25_000..=26_000).contains(&slope), "{slope}");
         let (l, r) = floor_width(&g, t, 40, 2_500, 20 * CELL_Q8);
-        assert!((CELL_Q8 / 2..=CELL_Q8 * 2).contains(&l), "{l}");
-        assert!((CELL_Q8 / 2..=CELL_Q8 * 2).contains(&r), "{r}");
+        let one_cell = CELL_Q8 / 2..=CELL_Q8 * 2;
+        assert!(one_cell.contains(&l) && one_cell.contains(&r), "{l} {r}");
     }
 }

@@ -4,12 +4,13 @@
 //! noise breaks it into irregular patches with a translucent dusting at the
 //! fringe, and the snow texture is laid over the ground the other keys
 //! paint there, so grass and rock show through thin cover. Every term is a
-//! function of the world position (and squares within [`REACH`]), so
+//! function of the world position (and squares within `REACH`), so
 //! windows and blocks keep joining pixel for pixel.
 #![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 
-use super::field::{centred, corners_world, smooth, Fields, Frame, WIDE_STEP};
+use super::field::{centred, corners_world, Fields, Frame, WIDE_STEP};
 use crate::layout::TacticalLayout;
+use crate::noise::smoothstep;
 
 /// The ground key snow covers with.
 pub const SNOW: &str = "snow";
@@ -141,10 +142,10 @@ impl Snow {
         let fine = centred(self.seed ^ 0x5_A0E4, u / 0.42, v / 0.42, 2);
         let band = 4.0 * ws * (1.0 - ws);
         let t = ws + band * (0.34 * f[2] + 0.14 * fine);
-        let core = smooth(((t - 0.3) / 0.42).clamp(0.0, 1.0));
+        let core = smoothstep((t - 0.3) / 0.42);
         // A dusting of thin, speckled cover ahead of the patch edge.
         let dust = centred(self.seed ^ 0x5_A0E5, u / 0.2, v / 0.2, 2);
-        let fringe = 0.5 * smooth(((t - 0.06) / 0.26).clamp(0.0, 1.0)) * (0.5 + 0.5 * dust);
+        let fringe = 0.5 * smoothstep((t - 0.06) / 0.26) * (0.5 + 0.5 * dust);
         core.max(fringe).clamp(0.0, 1.0)
     }
 

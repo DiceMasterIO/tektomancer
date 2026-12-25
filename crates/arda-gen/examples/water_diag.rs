@@ -1,4 +1,4 @@
-//! Diagnostic: form a recipe-5 MICRO-sized surface and print what the
+//! Diagnostic: form a recipe-6 MICRO-sized surface and print what the
 //! world-water passes built (logic/02 §world-water).
 //! Usage: water_diag <seed>
 #![allow(missing_docs, clippy::unwrap_used, clippy::cast_precision_loss)]

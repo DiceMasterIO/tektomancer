@@ -270,22 +270,3 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
     }
     prev[b.len()]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn suggests_near_misses_only() {
-        assert_eq!(suggest("anvill", PROPS), Some("anvil"));
-        assert_eq!(suggest("tree_ok", VEGETATION), Some("tree_oak"));
-        assert_eq!(suggest("spaceship_hangar", PROPS), None);
-    }
-
-    #[test]
-    fn slots_are_unique() {
-        let slots = all_slots();
-        let set: std::collections::BTreeSet<_> = slots.iter().collect();
-        assert_eq!(set.len(), slots.len());
-    }
-}

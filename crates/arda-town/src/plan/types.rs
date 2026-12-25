@@ -26,18 +26,10 @@ pub struct PlotId(pub u32);
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(transparent)]
 pub struct BuildingId(
-    #[serde(with = "crate::ids")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub u64,
 );
-
-impl BuildingId {
-    /// World-unique key `s<settlement>-b<building>`.
-    #[must_use]
-    pub fn global_key(self, site: SettlementId) -> String {
-        format!("s{}-b{}", site.0, self.0)
-    }
-}
 
 /// Street hierarchy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -287,6 +279,31 @@ pub struct Building {
     pub tags: Vec<String>,
 }
 
+/// [`Tier`] under the description the published plan schema froze
+/// (versioning.md); the settlement record's schema words it differently.
+#[cfg(feature = "schema")]
+struct PlanTier;
+
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for PlanTier {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        Tier::schema_name()
+    }
+
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        concat!(module_path!(), "::PlanTier").into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut schema = Tier::json_schema(generator);
+        schema.insert(
+            "description".to_owned(),
+            "Settlement size class (`arda-settle` `Tier`).".into(),
+        );
+        schema
+    }
+}
+
 /// A complete town plan.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -296,11 +313,12 @@ pub struct TownPlan {
     /// Settlement name.
     pub name: String,
     /// Tier.
+    #[cfg_attr(feature = "schema", schemars(with = "PlanTier"))]
     pub tier: Tier,
     /// Culture key.
     pub culture: String,
     /// Plan seed (world seed mixed with the site id), as a JSON string.
-    #[serde(with = "crate::ids")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub seed: u64,
     /// Ground height at the market, metres above sea level; grid heights

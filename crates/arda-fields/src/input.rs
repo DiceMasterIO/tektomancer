@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use arda_ids::{RoadClass, Tier};
+
 /// Land use of one 100 m cell (goal 39; `04-settlements-roads.md` step 4),
 /// exactly the canonical classes of `vocabulary.md`. Cells without land use
 /// (wild land, settlement cores) are `None` in a [`LandUseMap`].
@@ -143,20 +145,6 @@ pub enum Region {
     Mixed,
 }
 
-/// Settlement tiers, as in `04-settlements-roads.md` step 3.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Tier {
-    /// A few households; enclosed fields only.
-    Hamlet,
-    /// Open-field village.
-    Village,
-    /// Market town.
-    Town,
-    /// City.
-    City,
-}
-
 /// A neighbouring settlement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settlement {
@@ -170,65 +158,36 @@ pub struct Settlement {
     pub population: u32,
 }
 
-/// Road classes with the world's stored codes (`vocabulary.md`, I3):
-/// `none = 0, track = 1, road = 2, highway = 3, footpath = 4`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[repr(u8)]
-pub enum RoadClass {
-    /// No road.
-    None = 0,
-    /// Track to a hamlet.
-    Track = 1,
-    /// Road to a village.
-    Road = 2,
-    /// Trunk road between towns.
-    Highway = 3,
-    /// Footpath.
-    Footpath = 4,
+impl Settlement {
+    /// Radius of a disc as large as its built-up core, metres, at the
+    /// village and town densities of `mockup-artifact.md`.
+    #[must_use]
+    pub fn core_radius_m(&self) -> f64 {
+        let per_hectare = if self.tier.is_urban() { 150.0 } else { 60.0 };
+        (f64::from(self.population) / per_hectare * 10_000.0 / std::f64::consts::PI).sqrt()
+    }
 }
 
-impl RoadClass {
-    /// The stored code.
-    #[must_use]
-    pub fn code(self) -> u8 {
-        self as u8
-    }
-
-    /// The class of a stored code; unknown codes are `None`.
-    #[must_use]
-    pub fn from_code(code: u8) -> Self {
-        match code {
-            1 => Self::Track,
-            2 => Self::Road,
-            3 => Self::Highway,
-            4 => Self::Footpath,
-            _ => Self::None,
-        }
-    }
-
-    /// Carriageway width in squares (I4): highway 5, road 4, track 2,
-    /// footpath 1.
-    #[must_use]
-    pub fn width_sq(self) -> u8 {
-        match self {
-            Self::None => 0,
-            Self::Track => 2,
-            Self::Road => 4,
-            Self::Highway => 5,
-            Self::Footpath => 1,
-        }
-    }
-
+/// The fields layer's rules for the shared road classes.
+pub trait RoadSurface {
+    /// Carriageway width in squares (I4).
+    fn width_sq(self) -> u8;
     /// Half the carriageway width, in squares.
-    #[must_use]
-    pub fn half_width_sq(self) -> f64 {
-        f64::from(self.width_sq()) / 2.0
+    fn half_width_sq(self) -> f64;
+    /// The ground key of the surface.
+    fn ground(self) -> &'static str;
+}
+
+impl RoadSurface for RoadClass {
+    fn width_sq(self) -> u8 {
+        self.width_squares()
     }
 
-    /// The ground key of its surface.
-    #[must_use]
-    pub fn ground(self) -> &'static str {
+    fn half_width_sq(self) -> f64 {
+        f64::from(self.width_squares()) / 2.0
+    }
+
+    fn ground(self) -> &'static str {
         match self {
             Self::Highway => "cobbles",
             Self::Road => "gravel",

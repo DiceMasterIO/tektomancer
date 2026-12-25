@@ -5,7 +5,8 @@ use super::{Event, EventKind, Timeline};
 use crate::ctx::Ctx;
 use crate::refs::EntityRef;
 use crate::rng::Stream;
-use crate::text::{capitalise_first, event_phrase, lower_the, pick_fill, pick_name, Slots};
+use crate::tables::entries;
+use crate::text::{capitalise_first, event_phrase, pick_fill, pick_name, Slots};
 
 /// A name no earlier event bears: `name`, else with the year, else with an
 /// ordinal. Names compare in their capitalised form.
@@ -46,12 +47,7 @@ pub fn name_event(
     slots: &Slots,
     rng: &mut Stream,
 ) {
-    let list = ctx
-        .t
-        .history
-        .event_names
-        .get(key)
-        .map_or(&[][..], Vec::as_slice);
+    let list = entries(&ctx.t.history.event_names, key);
     let raw = pick_name(list, rng, slots);
     if !raw.is_empty() {
         e.name = Some(unique_name(tl, &raw, e.year));
@@ -77,22 +73,11 @@ pub fn tell(
         sl.set("cause_year", c.year.to_string());
         sl.set("years", (e.year - c.year).max(0).to_string());
     }
-    let list = ctx
-        .t
-        .history
-        .backstory
-        .get(key)
-        .map_or(&[][..], Vec::as_slice);
+    let list = entries(&ctx.t.history.backstory, key);
     let text = pick_fill(list, rng, &sl);
     if !text.is_empty() {
         e.backstory = Some(text);
     }
-}
-
-/// The plague name slot: "the Grey Cough" from the stored "The Grey Cough".
-#[must_use]
-pub fn plague_slot(name: &str) -> String {
-    lower_the(name)
 }
 
 /// Whether `e` is a kind that can empty a ruin or start a chain.

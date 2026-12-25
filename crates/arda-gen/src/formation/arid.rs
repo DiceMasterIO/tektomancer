@@ -32,11 +32,10 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashSet};
 
 use arda_core::LatitudeBand;
-use rayon::prelude::*;
 
-use super::drainage::{self, neighbour, receiver_index, receivers, upstream_order, FIXED, SELF};
-use super::lattice::{alloc, blur_into, Lattice};
-use super::macro_view::MacroView;
+use super::drainage::{filled, neighbours, receiver_index, steepest, FIXED, SELF};
+use super::lattice::{alloc, at_nodes, blur_into, Lattice};
+use super::macro_view::{base_level, MacroView};
 use super::water::WaterFeatures;
 use super::{FormationError, LOWSTAND_MM};
 use crate::continent::ContinentGrid;
@@ -69,20 +68,13 @@ pub struct MacroWater {
     pub deficit: Lattice,
 }
 
-/// The recipe-7 balance of `grid` at `band` as macro lattices.
+/// The annual balance of `grid` at `band` as macro lattices; with `v9` its
+/// land loss follows the Budyko curve, as recipe 9's shared solve does
+/// (review 3.2-1).
 ///
 /// # Errors
 /// Allocation failure.
-pub fn macro_water(grid: &ContinentGrid, band: LatitudeBand) -> Result<MacroWater, FormationError> {
-    macro_water_recipe(grid, band, false)
-}
-
-/// [`macro_water`]; with `v9` the balance takes its land loss from the
-/// Budyko curve, as recipe 9's shared solve does (review 3.2-1).
-///
-/// # Errors
-/// Allocation failure.
-pub fn macro_water_recipe(
+pub fn macro_water(
     grid: &ContinentGrid,
     band: LatitudeBand,
     v9: bool,
@@ -129,12 +121,9 @@ pub(super) fn weights(
     h: usize,
     d: i64,
 ) -> Result<Vec<u16>, FormationError> {
-    let mut out: Vec<u16> = alloc(w * h)?;
-    out.par_iter_mut().enumerate().for_each(|(i, o)| {
-        let (x, y) = ((i % w) as i64 * d, (i / w) as i64 * d);
-        *o = weight(view.runoff_mm(x, y).unwrap_or(RUNOFF_REF_MM));
-    });
-    Ok(out)
+    at_nodes(w, h, d, |x, y| {
+        weight(view.runoff_mm(x, y).unwrap_or(RUNOFF_REF_MM))
+    })
 }
 
 /// An arid endorheic basin and the pan formation builds in it.
@@ -167,30 +156,12 @@ pub(super) fn classify(
         return Ok(Vec::new());
     }
     let n = w * h;
-    let mut z: Vec<i32> = alloc(n)?;
-    let (mut runoff, mut deficit): (Vec<i32>, Vec<i32>) = (alloc(n)?, alloc(n)?);
-    z.par_iter_mut()
-        .zip(runoff.par_iter_mut())
-        .zip(deficit.par_iter_mut())
-        .enumerate()
-        .for_each(|(i, ((z, r), e))| {
-            let (x, y) = ((i % w) as i64 * d, (i / w) as i64 * d);
-            *z = view.height(x, y);
-            *r = view.runoff_mm(x, y).unwrap_or(0) as i32;
-            *e = view.deficit_mm(x, y).unwrap_or(0) as i32;
-        });
-    let mut flags: Vec<u8> = alloc(n)?;
-    for (i, f) in flags.iter_mut().enumerate() {
-        let (x, y) = (i % w, i / w);
-        let ocean = z[i] <= -LOWSTAND_MM && view.is_ocean(x as i64 * d, y as i64 * d);
-        if ocean || x == 0 || y == 0 || x == w - 1 || y == h - 1 {
-            *f = FIXED;
-        }
-    }
-    let (mut next, mut closed): (Vec<u32>, Vec<u8>) = (alloc(n)?, alloc(n)?);
+    let z = at_nodes(w, h, d, |x, y| view.height(x, y))?;
+    let runoff = at_nodes(w, h, d, |x, y| view.runoff_mm(x, y).unwrap_or(0) as i32)?;
+    let deficit = at_nodes(w, h, d, |x, y| view.deficit_mm(x, y).unwrap_or(0) as i32)?;
+    let flags = base_level(view, &z, (w, h, d), LOWSTAND_MM)?;
     // The spill level of every closed depression.
-    let mut level = z.clone();
-    drainage::fill(&mut level, w, h, &flags, 0, &mut next, &mut closed)?;
+    let level = filled(&z, w, h, &flags, 0)?;
     // Catchments: with each sink fixed, everything draining to it.
     let sink_cell: Vec<usize> = sinks
         .iter()
@@ -200,21 +171,12 @@ pub(super) fn classify(
             cy * w + cx
         })
         .collect();
-    let mut sink_flags = flags.clone();
+    let mut sink_flags = flags;
     for &c in &sink_cell {
         sink_flags[c] = FIXED;
     }
-    let mut graded = z.clone();
-    drainage::fill(&mut graded, w, h, &sink_flags, 1, &mut next, &mut closed)?;
-    drop(next);
-    drop(closed);
-    let mut rcv: Vec<u8> = alloc(n)?;
-    receivers(&graded, w, h, &sink_flags, 0, 0, &mut rcv);
-    let mut order: Vec<u32> = alloc(n)?;
-    {
-        let mut indeg: Vec<u8> = alloc(n)?;
-        upstream_order(&rcv, w, h, &mut indeg, &mut order);
-    }
+    let graded = filled(&z, w, h, &sink_flags, 1)?;
+    let (rcv, order) = steepest(&graded, w, h, &sink_flags)?;
     // Downstream first: each cell takes the label of its receiver.
     let mut label = vec![usize::MAX; n];
     for (k, &c) in sink_cell.iter().enumerate() {
@@ -394,16 +356,18 @@ fn flood(g: &Lattice, sink: (i64, i64), radius_um: i64, target: usize) -> (Vec<u
     let mut pan: Vec<usize> = disc.iter().map(|&(_, i)| i).collect();
     let mut level = disc.iter().map(|&(z, _)| z).max().unwrap_or(i32::MIN);
     let mut heap = BinaryHeap::new();
-    for &(_, c) in &disc {
-        for k in 0..8 {
-            if let Some(nb) = neighbour(c, w, h, k) {
-                let (x, y) = (nb % w, nb / w);
-                let rim = x == 0 || y == 0 || x == w - 1 || y == h - 1;
-                if !rim && seen.insert(nb) {
-                    heap.push((Reverse(g.z[nb]), Reverse(nb)));
-                }
+    // Queues the neighbours of `c` not seen yet, off the domain rim.
+    let mut spread = |heap: &mut BinaryHeap<_>, c: usize| {
+        for nb in neighbours(c, w, h) {
+            let (x, y) = (nb % w, nb / w);
+            let rim = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+            if !rim && seen.insert(nb) {
+                heap.push((Reverse(g.z[nb]), Reverse(nb)));
             }
         }
+    };
+    for &(_, c) in &disc {
+        spread(&mut heap, c);
     }
     let mut outer = i32::MIN;
     while let Some((Reverse(zc), Reverse(c))) = heap.pop() {
@@ -413,15 +377,7 @@ fn flood(g: &Lattice, sink: (i64, i64), radius_um: i64, target: usize) -> (Vec<u
         outer = zc;
         level = level.max(zc);
         pan.push(c);
-        for k in 0..8 {
-            if let Some(nb) = neighbour(c, w, h, k) {
-                let (x, y) = (nb % w, nb / w);
-                let rim = x == 0 || y == 0 || x == w - 1 || y == h - 1;
-                if !rim && seen.insert(nb) {
-                    heap.push((Reverse(g.z[nb]), Reverse(nb)));
-                }
-            }
-        }
+        spread(&mut heap, c);
     }
     (pan, level)
 }

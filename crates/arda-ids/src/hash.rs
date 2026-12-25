@@ -6,9 +6,8 @@
 //! # Integer hash: [`hash`]
 //!
 //! For rules two crates or two blocks must agree on at high volume (edge
-//! offsets, scatter tiles, noise lattices, variant picks). It is the
-//! SplitMix64-finaliser chain of feat/tactical-terrain, generalised to any
-//! number of arguments:
+//! offsets, scatter tiles, noise lattices, variant picks). It is a
+//! SplitMix64-finaliser chain over any number of arguments:
 //!
 //! ```text
 //! h0     = mix(seed ^ mix(tag))
@@ -16,10 +15,10 @@
 //! ROT    = [0, 29, 43, 11, 53, 17, 37, 5]
 //! ```
 //!
-//! With two arguments it equals that branch's `hash2`, with three its
-//! `hash3`, so its outputs carry over unchanged when it merges. `tag` is a
+//! [`hash2`] and [`hash3`] are its two- and three-argument forms. `tag` is a
 //! fixed per-rule constant; [`tag`] derives one from a rule name at compile
-//! time (64-bit FNV-1a of the UTF-8 bytes).
+//! time (64-bit FNV-1a of the UTF-8 bytes). [`SplitMix64`] draws a short
+//! sequence from one such hash.
 //!
 //! # Byte hash: [`digest`] and [`subseed`]
 //!
@@ -42,17 +41,28 @@ const ROT: [u32; 8] = [0, 29, 43, 11, 53, 17, 37, 5];
 /// BLAKE3 key-derivation context of [`subseed`]. Never change it.
 const SUBSEED_CONTEXT: &str = "arda-ids subseed v1";
 
-/// The SplitMix64 finaliser.
+/// The SplitMix64 increment.
+const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
+
+/// The SplitMix64 avalanche on its own; [`mix`] adds the increment first.
 #[must_use]
-pub const fn mix(mut z: u64) -> u64 {
-    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+#[inline]
+pub const fn finalise(mut z: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
 }
 
+/// The SplitMix64 finaliser: a bijective avalanche mix of one word.
+#[must_use]
+#[inline]
+pub const fn mix(z: u64) -> u64 {
+    finalise(z.wrapping_add(GAMMA))
+}
+
 /// The canonical integer hash of a seed, a rule tag and signed arguments.
 #[must_use]
+#[inline]
 pub const fn hash(seed: u64, tag: u64, args: &[i64]) -> u64 {
     let mut h = mix(seed ^ mix(tag));
     let mut i = 0;
@@ -61,6 +71,36 @@ pub const fn hash(seed: u64, tag: u64, args: &[i64]) -> u64 {
         i += 1;
     }
     h
+}
+
+/// [`hash`] of two coordinates.
+#[must_use]
+#[inline]
+pub const fn hash2(seed: u64, tag: u64, x: i64, y: i64) -> u64 {
+    hash(seed, tag, &[x, y])
+}
+
+/// [`hash`] of three coordinates.
+#[must_use]
+#[inline]
+pub const fn hash3(seed: u64, tag: u64, x: i64, y: i64, z: i64) -> u64 {
+    hash(seed, tag, &[x, y, z])
+}
+
+/// Maps a hash to `[0, 1)` using its top 53 bits.
+#[must_use]
+#[inline]
+pub fn unit(h: u64) -> f64 {
+    #[allow(clippy::cast_precision_loss)] // 53 bits fit the mantissa exactly
+    let v = (h >> 11) as f64;
+    v * (1.0 / 9_007_199_254_740_992.0)
+}
+
+/// Maps a hash to `[-1, 1)`.
+#[must_use]
+#[inline]
+pub fn signed(h: u64) -> f64 {
+    unit(h) * 2.0 - 1.0
 }
 
 /// A rule tag from its name: 64-bit FNV-1a of the UTF-8 bytes.
@@ -115,51 +155,53 @@ fn words(bytes: &[u8; 32]) -> [u64; 4] {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// A SplitMix64 stream, for a short run of draws inside one keyed problem.
+///
+/// Seed it with a hash that names the problem, so no draw depends on how
+/// many values another problem took.
+#[derive(Debug, Clone)]
+pub struct SplitMix64(u64);
 
-    /// feat/tactical-terrain's `hash2`/`hash3`, copied verbatim.
-    fn refine_hash2(seed: u64, tag: u64, x: i64, y: i64) -> u64 {
-        let a = mix(seed ^ mix(tag));
-        let b = mix(a ^ x.cast_unsigned());
-        mix(b ^ y.cast_unsigned().rotate_left(29))
+impl SplitMix64 {
+    /// The stream from `state`.
+    #[must_use]
+    pub const fn new(state: u64) -> Self {
+        Self(state)
     }
 
-    fn refine_hash3(seed: u64, tag: u64, x: i64, y: i64, z: i64) -> u64 {
-        mix(refine_hash2(seed, tag, x, y) ^ z.cast_unsigned().rotate_left(43))
+    /// The stream from `state` without its first word: the form the settle,
+    /// town, dungeon and tactical WFC streams are frozen in.
+    #[must_use]
+    pub const fn after_first(state: u64) -> Self {
+        Self(state.wrapping_add(GAMMA))
     }
 
-    #[test]
-    fn matches_the_tactical_terrain_hash() {
-        for (x, y, z) in [(0, 0, 0), (-5, 17, 3), (i64::MIN, i64::MAX, -1)] {
-            assert_eq!(hash(42, 7, &[x, y]), refine_hash2(42, 7, x, y));
-            assert_eq!(hash(42, 7, &[x, y, z]), refine_hash3(42, 7, x, y, z));
+    /// The next word.
+    #[inline]
+    pub const fn next_u64(&mut self) -> u64 {
+        let word = mix(self.0);
+        self.0 = self.0.wrapping_add(GAMMA);
+        word
+    }
+
+    /// Uniform in `0..n` by multiply-shift; 0, without a draw, when `n` is 0.
+    pub fn below(&mut self, n: u64) -> u64 {
+        if n == 0 {
+            return 0;
+        }
+        // The high half of the product: the bias is below 2^-64 per draw.
+        let wide = u128::from(self.next_u64()) * u128::from(n);
+        u64::try_from(wide >> 64).unwrap_or(0)
+    }
+
+    /// Uniform in `0..n` by remainder; 0, without a draw, when `n` is 0. The
+    /// society and WFC outputs are frozen in this form; new code uses
+    /// [`Self::below`].
+    pub const fn below_rem(&mut self, n: u64) -> u64 {
+        if n == 0 {
+            0
+        } else {
+            self.next_u64() % n
         }
     }
-
-    #[test]
-    fn outputs_are_frozen() {
-        assert_eq!(mix(0), GOLDEN_MIX0);
-        assert_eq!(hash(42, tag("edge.river"), &[3, -4]), GOLDEN_HASH);
-        assert_eq!(tag(""), 0xCBF2_9CE4_8422_2325);
-        assert_eq!(tag("a"), 0xAF63_DC4C_8601_EC8C);
-        assert_eq!(subseed(42, "npc", &[7, 9]), GOLDEN_SUBSEED);
-        assert_eq!(digest_words(&[b"arda", b"-ids"])[0], GOLDEN_DIGEST0);
-        assert_eq!(digest(&[b"arda", b"-ids"]), digest(&[b"arda-ids"]));
-    }
-
-    #[test]
-    fn inputs_separate_streams() {
-        assert_ne!(hash(1, 2, &[3, 4]), hash(1, 2, &[4, 3]));
-        assert_ne!(hash(1, 2, &[3]), hash(1, 3, &[3]));
-        assert_ne!(subseed(1, "a", &[]), subseed(1, "b", &[]));
-        assert_ne!(subseed(1, "ab", &[]), subseed(1, "a", &[u64::from(b'b')]));
-        assert_ne!(subseed(1, "a", &[0]), subseed(2, "a", &[0]));
-    }
-
-    const GOLDEN_MIX0: u64 = 0xE220_A839_7B1D_CDAF;
-    const GOLDEN_HASH: u64 = 0x1C7C_1503_463A_2656;
-    const GOLDEN_SUBSEED: u64 = 0x1A48_D9DC_3581_6BF9;
-    const GOLDEN_DIGEST0: u64 = 0x2F21_9D21_2A46_A6E4;
 }

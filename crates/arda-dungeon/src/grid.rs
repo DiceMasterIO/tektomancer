@@ -11,7 +11,7 @@
 use arda_scene::{RulesCell, RulesSidecar, SIDECAR_FORMAT_VERSION};
 use arda_tactical::layout::{EdgeAxis, WallSegment};
 use arda_tactical::WallRole;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Solid rock.
 pub(crate) const ROCK: u32 = 0;
@@ -30,6 +30,29 @@ pub(crate) enum Opening {
     Arch,
     /// A wall-kit door or gate with free tags.
     Door(WallRole, Vec<String>),
+}
+
+/// A rectangle of squares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Rect {
+    pub(crate) x: u32,
+    pub(crate) y: u32,
+    pub(crate) w: u32,
+    pub(crate) h: u32,
+}
+
+impl Rect {
+    pub(crate) fn contains(&self, x: u32, y: u32) -> bool {
+        x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
+    }
+
+    pub(crate) fn area(&self) -> u32 {
+        self.w * self.h
+    }
+
+    pub(crate) fn centre(&self) -> (u32, u32) {
+        (self.x + self.w / 2, self.y + self.h / 2)
+    }
 }
 
 /// The zone grid.
@@ -61,10 +84,24 @@ impl Grid {
         self.zone[usize::try_from(y * i64::from(self.w) + x).unwrap_or(0)]
     }
 
+    /// The zone of a map square.
+    pub(crate) fn at(&self, x: u32, y: u32) -> u32 {
+        self.get(i64::from(x), i64::from(y))
+    }
+
     pub(crate) fn set(&mut self, x: u32, y: u32, z: u32) {
         if x < self.w && y < self.h {
             let i = self.idx(x, y);
             self.zone[i] = z;
+        }
+    }
+
+    /// Sets every square of `r`.
+    pub(crate) fn fill(&mut self, r: Rect, z: u32) {
+        for y in r.y..r.y + r.h {
+            for x in r.x..r.x + r.w {
+                self.set(x, y, z);
+            }
         }
     }
 
@@ -170,34 +207,36 @@ pub(crate) fn rules(g: &Grid, difficult: &[bool]) -> RulesSidecar {
 /// Orthogonal neighbour offsets.
 pub(crate) const N4: [(i64, i64); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
-/// Squares reachable from `start` through squares where `pass` holds,
-/// moving orthogonally; returns a visited mask.
-pub(crate) fn flood(
-    w: u32,
-    h: u32,
-    start: (u32, u32),
+/// Orthogonal steps from the nearest of `starts` to every square of a
+/// `w` × `h` map, moving through squares where `pass` holds; `u32::MAX`
+/// where no way leads.
+pub(crate) fn steps_from(
+    (w, h): (u32, u32),
+    starts: impl IntoIterator<Item = (u32, u32)>,
     pass: impl Fn(u32, u32) -> bool,
-) -> Vec<bool> {
-    let mut seen = vec![false; w as usize * h as usize];
-    if start.0 >= w || start.1 >= h || !pass(start.0, start.1) {
-        return seen;
+) -> Vec<u32> {
+    let idx = |x: u32, y: u32| y as usize * w as usize + x as usize;
+    let mut steps = vec![u32::MAX; w as usize * h as usize];
+    let mut queue = VecDeque::new();
+    for (x, y) in starts {
+        if x < w && y < h && pass(x, y) {
+            steps[idx(x, y)] = 0;
+            queue.push_back((x, y));
+        }
     }
-    let mut stack = vec![start];
-    seen[start.1 as usize * w as usize + start.0 as usize] = true;
-    while let Some((x, y)) = stack.pop() {
-        for (dx, dy) in N4 {
-            let (nx, ny) = (i64::from(x) + dx, i64::from(y) + dy);
-            if nx < 0 || ny < 0 || nx >= i64::from(w) || ny >= i64::from(h) {
-                continue;
-            }
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let (nx, ny) = (nx as u32, ny as u32);
-            let i = ny as usize * w as usize + nx as usize;
-            if !seen[i] && pass(nx, ny) {
-                seen[i] = true;
-                stack.push((nx, ny));
+    while let Some((x, y)) = queue.pop_front() {
+        let next = steps[idx(x, y)] + 1;
+        for (nx, ny) in [
+            (x, y.wrapping_sub(1)),
+            (x + 1, y),
+            (x, y + 1),
+            (x.wrapping_sub(1), y),
+        ] {
+            if nx < w && ny < h && steps[idx(nx, ny)] == u32::MAX && pass(nx, ny) {
+                steps[idx(nx, ny)] = next;
+                queue.push_back((nx, ny));
             }
         }
     }
-    seen
+    steps
 }

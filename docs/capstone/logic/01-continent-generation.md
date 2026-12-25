@@ -97,7 +97,7 @@ u64 seed, validated configuration and absent or empty output directory. The
 default is 500 × 1000 km, 35–55°N and 15 people/km². Supported requested axes
 are 64–4000 km. The explicit-limit API uses the same physical model as the
 default API. Source: [config.rs:83](../../../crates/arda-core/src/config.rs:83),
-[orchestrator.rs:338](../../../crates/arda-gen/src/orchestrator.rs:338).
+[final_writes.rs:122](../../../crates/arda-gen/src/orchestrator/final_writes.rs:122).
 
 ## Steps
 
@@ -106,19 +106,19 @@ default API. Source: [config.rs:83](../../../crates/arda-core/src/config.rs:83),
    routing/hierarchy/flow scratch, annual bands, saved records and area
    references. Reserve a fresh output transaction only after admission succeeds.
    An existing nonempty world is never overwritten. Source:
-   [generation_limits.rs:156](../../../crates/arda-gen/src/orchestrator/generation_limits.rs:156),
+   [generation_limits.rs:155](../../../crates/arda-gen/src/orchestrator/generation_limits.rs:155),
    [publication.rs:58](../../../crates/arda-gen/src/orchestrator/publication.rs:58).
 2. **Generate and validate the coarse continent.** Seeded plate/tectonic relief
    produces the 4 km simulation and 1 km working surface. The latter receives
    25 nine-point hillslope-creep passes over positive interior cells; the rim
    and nonpositive cells stay fixed. Stream-power incision occurs later in
    the existing 40-step shared 100 m evolution (`crates/arda-gen/src/continent/erode.rs:19`,
-   `crates/arda-gen/src/area/evolution.rs:189`). The forced rim uses `h.min(-1)` to preserve
-   already-negative seafloor depths (`crates/arda-gen/src/continent/mod.rs:209`). Climate, coarse hydrology and rivers are retained from the
+   `crates/arda-gen/src/area/evolution.rs:207`). The forced rim uses `h.min(-1)` to preserve
+   already-negative seafloor depths (`crates/arda-gen/src/continent/mod.rs:231`). Climate, coarse hydrology and rivers are retained from the
    accepted attempt; the acceptance/retry branches are below. There is no implemented 1500 m range gate, human-geography
    stage or naming stage. Source:
-   [continent/mod.rs:71](../../../crates/arda-gen/src/continent/mod.rs:71),
-   [orchestrator.rs:366](../../../crates/arda-gen/src/orchestrator.rs:366).
+   [continent/mod.rs:68](../../../crates/arda-gen/src/continent/mod.rs:68),
+   [orchestrator.rs:251](../../../crates/arda-gen/src/orchestrator.rs:251).
 3. **Classify coarse ocean and compute climate.** Ocean is the D8-connected
    component of nonpositive heights reached from the coarse outer rim; a closed
    negative depression is not an ocean moisture source. Mean annual temperature
@@ -128,17 +128,13 @@ default API. Source: [config.rs:83](../../../crates/arda-core/src/config.rs:83),
    Regime selection tests cold/boreal first, then tropical, Mediterranean and
    temperate. Rainfall remains deterministic integer moisture advection over
    coarse terrain. Source:
-   [climate.rs:42](../../../crates/arda-gen/src/continent/climate.rs:42),
-   [climate.rs:219](../../../crates/arda-gen/src/continent/climate.rs:219).
-4. **Provide canonical preparation inputs.** Tile bundles remain pure functions
-   of seed, accepted continent and absolute coordinates. They retain coarse
-   entering-river and routing fields for the older local diagnostic path;
-   those fields do not inject catchment or discharge into published shared
-   water. Preparation uses canonical relief, rainfall and a lapse-removed
-   annual temperature reference. Coarse samples outside its grid clamp at the
-   rim. Source:
-   [bundles.rs:149](../../../crates/arda-gen/src/continent/bundles.rs:149),
-   [prepare.rs:14](../../../crates/arda-gen/src/area/prepare.rs:14),
+   [climate.rs:38](../../../crates/arda-gen/src/continent/climate.rs:38).
+4. **Provide canonical preparation inputs.** Preparation uses canonical
+   relief, rainfall and a lapse-removed annual temperature reference at
+   absolute coordinates. Coarse samples outside its grid clamp at the rim.
+   Source:
+   [surface.rs](../../../crates/arda-gen/src/continent/surface.rs),
+   [prepare.rs:15](../../../crates/arda-gen/src/area/prepare.rs:15),
    [temperature.rs:20](../../../crates/arda-gen/src/area/temperature.rs:20).
 5. **Prepare the entire modeled rectangle, then solve shared water.** Each axis
    is `max(requested_km × 10, exported_area_count × 512)` fine cells. Full
@@ -152,13 +148,13 @@ default API. Source: [config.rs:83](../../../crates/arda-core/src/config.rs:83),
    before area composition, as specified in the current section of
    [area generation](02-area-generation.md). Source:
    [prepared_domain.rs:42](../../../crates/arda-gen/src/hydrology/prepared_domain.rs:42),
-   [orchestrator.rs:406](../../../crates/arda-gen/src/orchestrator.rs:406).
+   [orchestrator.rs:272](../../../crates/arda-gen/src/orchestrator.rs:272).
 6. **Complete the batch before publishing the continent/world.** The saved
    format-4 continent overview and river objects accompany composed areas and
    global hydrology records. Every required output must succeed and private
    readers/stores must close before the final manifest rename. A continent
    stage passing its gates alone does not make a loadable world. Source:
-   [orchestrator.rs:462](../../../crates/arda-gen/src/orchestrator.rs:462),
+   [final_writes.rs:188](../../../crates/arda-gen/src/orchestrator/final_writes.rs:188),
    [publication.rs:118](../../../crates/arda-gen/src/orchestrator/publication.rs:118).
 
 ## Branches
@@ -168,7 +164,7 @@ and at least one extracted continent river reaches the sea. A failed candidate
 uses the next deterministic attempt, up to five total. Accepted candidates
 proceed to full-domain preparation, including hydrology-only fringe cells where
 the requested extent exceeds exported areas; exported overshoot is retained.
-Source: [orchestrator.rs:366](../../../crates/arda-gen/src/orchestrator.rs:366),
+Source: [orchestrator.rs:251](../../../crates/arda-gen/src/orchestrator.rs:251),
 [prepared_domain.rs:42](../../../crates/arda-gen/src/hydrology/prepared_domain.rs:42).
 
 ## Unhappy paths
@@ -188,8 +184,8 @@ scratch. Explicit logical-work, requested-I/O-byte and file-operation ceilings
 also apply. Owned-payload admission is not a process-RSS guarantee. Supporting
 a 4000 km axis does not guarantee that every possible terrain fits the default
 counts. Source:
-[types.rs:84](../../../crates/arda-gen/src/hydrology/types.rs:84),
-[generation_limits.rs:147](../../../crates/arda-gen/src/orchestrator/generation_limits.rs:147).
+[types.rs:76](../../../crates/arda-gen/src/hydrology/types.rs:76),
+[generation_limits.rs:146](../../../crates/arda-gen/src/orchestrator/generation_limits.rs:146).
 
 ## State transitions
 
@@ -198,7 +194,7 @@ coarse relief/climate/rivers → complete prepared fine domain → shared soluti
 final area/global/continent layers → published manifest. A rejected candidate
 returns to the coarse-candidate state within the attempt cap; a terminal failure
 leaves the transaction unpublished. Source:
-[orchestrator.rs:344](../../../crates/arda-gen/src/orchestrator.rs:344),
+[orchestrator.rs:240](../../../crates/arda-gen/src/orchestrator.rs:240),
 [publication.rs:122](../../../crates/arda-gen/src/orchestrator/publication.rs:122).
 
 ## Invariants
@@ -215,19 +211,19 @@ leaves the transaction unpublished. Source:
   files. The older claim that this would necessarily violate independence is
   superseded.
 - A canonical tile preparation is independent of other prepared tiles. Final
-  area water also depends on the completed shared solution, not its bundle
+  area water also depends on the completed shared solution, not its preparation
   alone. The current public batch prepares and composes sequentially.
 - No synthesized incoming river is counted a second time at an area boundary.
   Actual adjacent fine cells and their global identities define crossings.
 
 ## Outcomes & side effects
 
-The accepted coarse grid, climate, overview rivers and pure tile bundles feed the
+The accepted coarse grid, climate and overview rivers feed the
 remaining batch. They become a loadable world only through Step 6's complete
 publication. The output directory and temporary scratch belong to that batch;
 there is no neighboring-final-area read or separately published coarse-only
 checkpoint. Source:
-[orchestrator.rs:398](../../../crates/arda-gen/src/orchestrator.rs:398).
+[orchestrator.rs:150](../../../crates/arda-gen/src/orchestrator.rs:150).
 
 ## Dimensions not in play
 
@@ -376,6 +372,10 @@ None — this scenario has no persistent entities before it runs; it creates the
 - Failure: non-zero exit after reroll exhaustion or config refusal; nothing written beyond an inspectable partial directory.
 
 ### Observed — step 10 built, step 9 partially gated (2026-08-27, feature 03)
+
+**Superseded 2026-12-22.** Step 10's tile bundles are gone with the tile-only
+area pipeline that read them: published areas come from one shared world solve
+(Step 5 above, `02-area-generation.md`). Kept as the record of that design.
 
 Step 10's tile bundles now carry their full payload, and step 9 gained the
 river half of its gate. Steps 7 (human geography) and 8 (naming) remain

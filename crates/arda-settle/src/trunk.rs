@@ -8,6 +8,7 @@ use crate::model::Settlement;
 use crate::num::{dist_m, ui};
 use crate::roads::{ui_of, End, Network, RoadClass};
 use crate::route;
+use crate::sets::Sets;
 
 pub(crate) fn connect(
     g: &Grid,
@@ -53,19 +54,10 @@ pub fn trunk(g: &Grid, cs: &CostSurface, net: &mut Network, hubs: &[&Settlement]
         })
         .collect();
     edges.sort_unstable();
-    let mut parent: Vec<usize> = (0..n).collect();
-    fn root(p: &mut [usize], mut i: usize) -> usize {
-        while p[i] != i {
-            p[i] = p[p[i]];
-            i = p[i];
-        }
-        i
-    }
+    let mut sets = Sets::new(n);
     let mut tree = Vec::new();
     for &(c, i, j) in &edges {
-        let (ri, rj) = (root(&mut parent, i), root(&mut parent, j));
-        if ri != rj {
-            parent[ri] = rj;
+        if sets.join(i, j) {
             tree.push((c, i, j));
         }
     }
@@ -74,16 +66,13 @@ pub fn trunk(g: &Grid, cs: &CostSurface, net: &mut Network, hubs: &[&Settlement]
         let mut best: Option<(u32, usize, usize)> = None;
         for i in 0..n {
             for j in (i + 1)..n {
-                if root(&mut parent, i) != root(&mut parent, j)
-                    && best.is_none_or(|(bd, _, _)| d(i, j) < bd)
-                {
+                if sets.root(i) != sets.root(j) && best.is_none_or(|(bd, _, _)| d(i, j) < bd) {
                     best = Some((d(i, j), i, j));
                 }
             }
         }
         let Some((_, i, j)) = best else { break };
-        let (ri, rj) = (root(&mut parent, i), root(&mut parent, j));
-        parent[ri] = rj;
+        sets.join(i, j);
         tree.push((u64::MAX, i, j));
     }
     for (_, i, j) in tree {

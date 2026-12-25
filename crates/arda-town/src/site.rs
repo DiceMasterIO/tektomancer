@@ -10,69 +10,18 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
 
+pub use arda_ids::{RoadClass, SettlementFunction, Tier};
+
 /// Settlement id, as in `settlements.json` (1-based). Serialised as a JSON
 /// string; numbers are accepted on input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(transparent)]
 pub struct SettlementId(
-    #[serde(with = "crate::ids")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub u64,
 );
-
-/// Settlement size class (`arda-settle` `Tier`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum Tier {
-    /// A handful of farms, 12–80 people.
-    Hamlet,
-    /// A village of a few hundred.
-    Village,
-    /// A town, 1,000–8,000 people.
-    Town,
-    /// A city, 8,000 people or more.
-    City,
-}
-
-impl Tier {
-    /// Towns and cities are walled (goal 44, "walls and gates").
-    #[must_use]
-    pub const fn is_walled(self) -> bool {
-        matches!(self, Self::Town | Self::City)
-    }
-}
-
-/// What a settlement lives on (`arda-settle` `Function`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SettlementFunction {
-    /// Arable fields.
-    Farming,
-    /// Herds and flocks.
-    Pastoral,
-    /// Inshore or river fishing.
-    Fishing,
-    /// A harbour with sea or river trade.
-    Port,
-    /// A regular market.
-    Market,
-    /// Mines or quarries.
-    Mining,
-    /// Forestry and charcoal.
-    Logging,
-    /// Workshops and guilds.
-    Crafting,
-    /// A garrison or castle.
-    Fortress,
-    /// A religious house.
-    Abbey,
-    /// A ford, bridge or ferry.
-    Crossing,
-    /// The seat of a realm.
-    Capital,
-}
 
 /// One settlement record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,7 +43,7 @@ pub struct TownSite {
     pub culture: String,
     /// Owning realm; a JSON string as `arda-settle` writes it (I5), numbers
     /// are also read.
-    #[serde(default, with = "crate::ids")]
+    #[serde(default, with = "arda_ids::u64_str")]
     pub realm_id: u64,
     /// Biome name.
     #[serde(default)]
@@ -167,61 +116,6 @@ impl TownSite {
     /// Malformed JSON or missing required fields.
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(json)
-    }
-}
-
-/// Road class with the world's stored codes (vocabulary.md I3):
-/// `none = 0, track = 1, road = 2, highway = 3, footpath = 4`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RoadClass {
-    /// No road.
-    None,
-    /// Track to a hamlet.
-    Track,
-    /// Road to a village.
-    Road,
-    /// Trunk road between towns.
-    Highway,
-    /// Footpath.
-    Footpath,
-}
-
-impl RoadClass {
-    /// Stored raster code.
-    #[must_use]
-    pub const fn code(self) -> u8 {
-        match self {
-            Self::None => 0,
-            Self::Track => 1,
-            Self::Road => 2,
-            Self::Highway => 3,
-            Self::Footpath => 4,
-        }
-    }
-
-    /// Carriageway width in squares (vocabulary.md I4).
-    #[must_use]
-    pub const fn width_squares(self) -> u32 {
-        match self {
-            Self::None => 0,
-            Self::Track => 2,
-            Self::Road => 4,
-            Self::Highway => 5,
-            Self::Footpath => 1,
-        }
-    }
-
-    /// Importance, highest for highways.
-    #[must_use]
-    pub const fn rank(self) -> u8 {
-        match self {
-            Self::None => 0,
-            Self::Footpath => 1,
-            Self::Track => 2,
-            Self::Road => 3,
-            Self::Highway => 4,
-        }
     }
 }
 

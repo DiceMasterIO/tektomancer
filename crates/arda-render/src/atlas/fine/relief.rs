@@ -133,19 +133,9 @@ impl FineAtlas {
             .sky
             .as_ref()
             .ok_or_else(|| invalid("formed shading requires the 1 km context"))?;
-        let r = KM_UM;
-        let gx = Self::slope_q12(
-            sky.context_height_mm(qx + r, qy)?,
-            sky.context_height_mm(qx - r, qy)?,
-            r,
-        )?;
-        let gy = Self::slope_q12(
-            sky.context_height_mm(qx, qy + r)?,
-            sky.context_height_mm(qx, qy - r)?,
-            r,
-        )?;
+        let broad = sky.gradient_q12(qx, qy, KM_UM)?;
         Ok(crate::atlas::formed::shore_water(
-            crate::atlas::formed::sea(-i64::from(height), (gx, gy)),
+            crate::atlas::formed::sea(-i64::from(height), broad),
             -i64::from(height),
             shore_mix,
         ))

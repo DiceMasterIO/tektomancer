@@ -26,8 +26,8 @@ export const COVER_COLOURS: Record<CoverDto, Rgb> = {
   ice: [236, 244, 250],
 };
 
-const SEA: Rgb = [38, 78, 128];
-const LAKE: Rgb = [64, 120, 176];
+export const SEA: Rgb = [38, 78, 128];
+export const LAKE: Rgb = [64, 120, 176];
 
 /** Linear interpolation through evenly spaced colour stops, t in [0, 1]. */
 export function ramp(stops: readonly Rgb[], t: number): Rgb {

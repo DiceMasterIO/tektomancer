@@ -102,8 +102,7 @@ Every class maps to a vocabulary ground key (`Class::ground_key`).
 
 Each map is written as three files.
 
-- **`*.layout.json`** is exactly `arda-tactical`'s `TacticalLayout` (`crates/arda-tactical/src/layout.rs`, branch `feat/tactical-catalogue`), mirrored in `layout.rs` without depending on that crate. `Square` holds only `ground`, `elevation_ft` and `water_depth_ft`, from the vocabulary. Placements use exact vocabulary ids (`veg.tree_oak`, `veg.fallen_log`, `veg.reeds` and so on) with rotation 0, 90, 180 or 270. Positions are fixed-point multiples of 1/64 square. `walls` and `lights` are empty.
-- The layout is `arda-tactical`'s `TacticalLayout` itself, with `origin` set to the world square of its top-left square, so the compositor hashes world coordinates and neighbouring blocks' art joins (I10).
+- **`*.layout.json`** is `arda-tactical`'s `TacticalLayout` itself, with `origin` set to the world square of its top-left square, so the compositor hashes world coordinates and neighbouring blocks' art joins (I10). `Square` holds only `ground`, `elevation_ft` and `water_depth_ft`, from the vocabulary. Placements use exact vocabulary ids (`veg.tree_oak`, `veg.fallen_log`, `veg.reeds` and so on) with rotation 0, 90, 180 or 270. Positions are fixed-point multiples of 1/64 square. `walls` and `lights` are empty.
 - **`*.rules.json`** is `arda-scene`'s `RulesSidecar` itself, format version 2 with the canonical field names. It has the same width and height as the layout, row-major, one cell per square, and every field is stated explicitly:
   - `difficult`: undergrowth, scrub, scree, mud, marsh, reed bed, snow, ice, cliff (climbing), logs, or wading water;
   - `water_depth_ft`;
@@ -116,17 +115,21 @@ Each map is written as three files.
 
 ## Tests
 
-- `determinism`: identical bytes on repeated runs; generation order and window use change nothing.
-- `seams`: in 3 × 3 windows over the river, the lake, the coast and the hill, the elevation, water depth and corner lines agree exactly with independently generated neighbours, and the river crosses on both sides.
-- `agreement`: block mean height and slope follow the cells; water appears where the cells say and nowhere else; the tree count is proportional to forest density.
-- `wfc`: every pairing is a legal tile after a normal fill; a forced contradiction is relaxed, flagged and deterministic.
-- `bias`: the gradient-orientation histograms and directional variograms of the elevation detail, and the orientation of ground borders, show no axis preference.
-- `perf`: a block under 250 ms and a quarter block under 100 ms. In release they take about 30 to 40 ms.
-- `schema`: the output parses into verbatim copies of the consumer structs.
-- `world_adapter`: a world stored on disk refines exactly like the same data held in memory.
-- `real_world` (ignored; needs a generated world in `ARDA_REFINE_WORLD`): agreement and seams on the fixture.
+One program, `tests/it`, over synthetic worlds (`arda_refine::synthetic` and
+small worlds of one climate, coast, mountain or river each) and the shared
+MICRO world of `tests/support/world.rs`:
 
-The synthetic fixture in `tests/common` is a 16 × 16 cell world. It has a forest with a density gradient, a river with a tributary, a lake, a sea coast, a marsh and a rocky hill, all over an analytic fine lattice.
+- `pinned`: digests of whole blocks, debug images and statistics
+  (`tests/golden/`; `ARDA_BLESS_GOLDEN=1` rewrites them), and what holds of
+  every pinned block: legal tiles, the rules contract, drawable assets.
+- `seams`: blocks drawn alone agree along their edges, join into a window, see
+  the next block's trees and trails, and answer point queries as they draw.
+- `ground`: what the land should look like under a climate, slope or shore,
+  and that no grid shows in it.
+- `rivers`: via cells, thalwegs and banks.
+- `tiles`: the vocabulary, block borders and the solver's contradictions.
+- `stored`: worlds on disk, refusals, the program, and the release gates
+  `gate_refine_block` (250 ms) and `gate_refine_quarter_block` (100 ms).
 
 ## Determinism
 

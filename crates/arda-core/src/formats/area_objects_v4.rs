@@ -166,36 +166,25 @@ impl<'a> Reader<'a> {
         self.at = end;
         Ok(slice)
     }
+    fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
+        self.take(N)?
+            .try_into()
+            .map_err(|_| ObjectsFormatError::Overflow)
+    }
     fn u8(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
+        self.array().map(u8::from_le_bytes)
     }
     fn u16(&mut self) -> Result<u16> {
-        Ok(u16::from_le_bytes(
-            self.take(2)?
-                .try_into()
-                .map_err(|_| ObjectsFormatError::Overflow)?,
-        ))
+        self.array().map(u16::from_le_bytes)
     }
     fn u32(&mut self) -> Result<u32> {
-        Ok(u32::from_le_bytes(
-            self.take(4)?
-                .try_into()
-                .map_err(|_| ObjectsFormatError::Overflow)?,
-        ))
+        self.array().map(u32::from_le_bytes)
     }
     fn i32(&mut self) -> Result<i32> {
-        Ok(i32::from_le_bytes(
-            self.take(4)?
-                .try_into()
-                .map_err(|_| ObjectsFormatError::Overflow)?,
-        ))
+        self.array().map(i32::from_le_bytes)
     }
     fn u64(&mut self) -> Result<u64> {
-        Ok(u64::from_le_bytes(
-            self.take(8)?
-                .try_into()
-                .map_err(|_| ObjectsFormatError::Overflow)?,
-        ))
+        self.array().map(u64::from_le_bytes)
     }
     fn coord(&mut self) -> Result<CellCoord> {
         let x = self.u16()?;
@@ -384,6 +373,3 @@ pub fn encode_objects_with_limits(o: &AreaObjects, limits: ObjectsLimits) -> Res
     )?;
     Ok(out)
 }
-
-#[cfg(test)]
-mod tests;

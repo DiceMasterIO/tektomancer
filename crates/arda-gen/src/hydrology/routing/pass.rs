@@ -66,8 +66,7 @@ impl<S: RoutingStore> Pass<'_, S> {
         self.store.clear(t).map_err(RoutingError::Storage)
     }
     pub(super) fn receivers(&mut self, order: [usize; 8]) -> Result<(), RoutingError<S::Error>> {
-        for raw in 0..self.extent.cells() {
-            let start = CellIndex(raw);
+        for start in self.extent.indices() {
             let mut first = self.read(start)?;
             if first.flags & 2 != 0 {
                 continue;
@@ -110,7 +109,7 @@ impl<S: RoutingStore> Pass<'_, S> {
                         let z = self.read(j)?.height;
                         if z < level {
                             let drop = i64::from(level) - i64::from(z);
-                            let (dx, dy) = DIRS[dir];
+                            let (dx, dy) = DIRECTIONS[dir];
                             let distance = if dx != 0 && dy != 0 { 141400 } else { 100000 };
                             let hashed = self.hashed_ties;
                             let better = best.is_none_or(|(old, old_distance, old_cell, _)| {
@@ -127,7 +126,7 @@ impl<S: RoutingStore> Pass<'_, S> {
                 if let Some((_, _, _, dir)) = best {
                     r.distance = 0;
                     r.receiver = u8::try_from(dir).map_err(|_| RoutingError::InvalidTopology)?;
-                } else if self.extent.boundary(i) {
+                } else if self.extent.on_rim(self.extent.cell(i)) {
                     r.distance = 0;
                     r.receiver = EXPORT;
                 } else {
@@ -193,8 +192,7 @@ impl<S: RoutingStore> Pass<'_, S> {
         Ok(())
     }
     pub(super) fn ownership(&mut self) -> Result<(), RoutingError<S::Error>> {
-        for raw in 0..self.extent.cells() {
-            let start = CellIndex(raw);
+        for start in self.extent.indices() {
             if self.read(start)?.owner != NONE {
                 continue;
             }
@@ -236,20 +234,11 @@ impl<S: RoutingStore> Pass<'_, S> {
     }
 }
 /// Assigns exact physical receivers and immutable terminal ownership in one pass.
-/// The fixed neighbor order is NW,N,NE,W,E,SW,S,SE; ties use packed-coordinate order.
-pub fn route_and_own<S: RoutingStore>(
-    store: &mut S,
-    limits: Limits,
-) -> Result<Work, RoutingError<S::Error>> {
-    route_and_own_with(store, limits, false)
-}
-
-/// [`route_and_own`]; with `hashed_ties` (recipe 9, review 3.2-13) equal
-/// drops and equal flat distances break by a cell-pair hash instead of the
-/// lowest packed index.
+/// The fixed neighbor order is NW,N,NE,W,E,SW,S,SE; ties use packed-coordinate
+/// order, or with `hashed_ties` (recipe 9, review 3.2-13) a cell-pair hash.
 ///
 /// # Errors
-/// As [`route_and_own`].
+/// Reports exhausted work limits, invalid routing records and failed store calls.
 pub fn route_and_own_with<S: RoutingStore>(
     store: &mut S,
     limits: Limits,
@@ -267,25 +256,31 @@ pub fn route_and_own_with<S: RoutingStore>(
     p.ownership()?;
     Ok(p.work)
 }
-/// Clears previous ownership, then validates and resolves written receiver chains.
-pub fn resolve_ownership<S: RoutingStore>(
-    store: &mut S,
-    limits: Limits,
-) -> Result<Work, RoutingError<S::Error>> {
-    let extent = store.extent();
-    let mut p = Pass {
-        store,
-        extent,
-        limits,
-        work: Work::default(),
-        hashed_ties: false,
+
+/// A receiver lies lower, or nearer to the outlet of the same flat.
+#[cfg(test)]
+#[test]
+fn owners_are_found_downhill_only() {
+    use crate::hydrology::tests::MemoryPages;
+    // The second cell, at 5 and one from the outlet, drains to the closed first.
+    let falls = |height, distance| {
+        let extent = Extent::new(2, 1).unwrap();
+        let heights = [height, 5];
+        let mut store = MemoryPages::new(extent, &heights, &[false; 2]);
+        for (i, distance, receiver) in [(0, distance, CLOSED), (1, 1, 3)] {
+            let mut record = store.read(CellIndex(i)).unwrap();
+            (record.distance, record.receiver) = (distance, receiver);
+            store.write(CellIndex(i), record).unwrap();
+        }
+        let mut pass = Pass {
+            store: &mut store,
+            extent,
+            limits: Limits::for_extent(extent),
+            work: Work::default(),
+            hashed_ties: false,
+        };
+        pass.ownership().is_ok()
     };
-    for raw in 0..extent.cells() {
-        let i = CellIndex(raw);
-        let mut r = p.read(i)?;
-        r.owner = NONE;
-        p.write(i, r)?;
-    }
-    p.ownership()?;
-    Ok(p.work)
+    assert!(falls(4, 9) && falls(5, 0));
+    assert!(!falls(5, 1) && !falls(5, 2) && !falls(6, 0));
 }

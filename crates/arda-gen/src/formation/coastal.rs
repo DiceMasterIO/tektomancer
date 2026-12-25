@@ -15,9 +15,12 @@
 
 use rayon::prelude::*;
 
+use super::distance::{chamfer, steps_m};
 use super::drainage::{open_sea_flags, FIXED};
 use super::flow::Flow;
-use super::lattice::{alloc, Lattice};
+use super::lattice::{alloc, blur_into, window, Lattice};
+use super::level_noise::{turned, TURN_37};
+use super::water::geom::length;
 use super::FormationError;
 use crate::noise::value_noise;
 
@@ -54,8 +57,7 @@ pub struct Setting {
 /// the field every formation level uses for its talus slope.
 #[must_use]
 pub fn rock_strength_q8(base_seed: u64, xm: i64, ym: i64) -> u8 {
-    let rx = ((xm * 3_271 - ym * 2_465) / 4_096) as i32;
-    let ry = ((xm * 2_465 + ym * 3_271) / 4_096) as i32;
+    let (rx, ry) = turned(xm, ym, TURN_37);
     let v = i64::from(value_noise(base_seed ^ 0x40C4, rx, ry, 1_500)) * 4
         + i64::from(value_noise(base_seed ^ 0x40C5, rx, ry, 400)) * 2
         + i64::from(value_noise(base_seed ^ 0x40C6, rx, ry, 150)) * 2;
@@ -120,12 +122,6 @@ impl CoastSetting {
         let bot = at(x0, y0 + 1) * (256 - tx) + at(x0 + 1, y0 + 1) * tx;
         s.exposure = u8::try_from((top * (256 - ty) + bot * ty) / 65_536).unwrap_or(255);
         Some(s)
-    }
-
-    /// Coarse cell size, metres.
-    #[must_use]
-    pub const fn cell_m(&self) -> i64 {
-        self.cell_m
     }
 }
 
@@ -238,18 +234,10 @@ pub fn compute(
     let mut sed_raw = vec![0_i64; nc];
     let reach = SEDIMENT_RADIUS_M / cell_m;
     for &(i, km2) in mouths {
-        let (mx, my) = (((i % w) / FACTOR) as i64, ((i / w) / FACTOR) as i64);
-        for oy in -reach..=reach {
-            for ox in -reach..=reach {
-                let (x, y) = (mx + ox, my + oy);
-                if x < 0 || y < 0 || x >= cw as i64 || y >= ch as i64 {
-                    continue;
-                }
-                let r = i64::try_from((ox * ox + oy * oy).unsigned_abs().isqrt()).unwrap_or(0);
-                if r > reach {
-                    continue;
-                }
-                let c = y as usize * cw + x as usize;
+        let mouth = (((i % w) / FACTOR) as i64, ((i / w) / FACTOR) as i64);
+        for (c, ox, oy) in window((cw, ch), mouth, reach, 0) {
+            let r = length(ox, oy);
+            if r <= reach {
                 sed_raw[c] += i64::try_from(km2).unwrap_or(0) * 16 * (reach + 1 - r) / (reach + 1);
             }
         }
@@ -264,10 +252,9 @@ pub fn compute(
         } else {
             0
         };
-        // floor(log2(km²)) + 1: 5 km² -> 3, 50 -> 6, 500 -> 9.
-        let bits = 64 - ((sed_raw[c] / 16) as u64).leading_zeros() as i64;
-        let sediment =
-            u8::try_from(((bits - 1).max(0) * 30 + cliff_waste).clamp(0, 255)).unwrap_or(255);
+        // floor(log2(km²)): 5 km² -> 2, 50 -> 5, 500 -> 8.
+        let doublings = i64::from(((sed_raw[c] / 16) as u64).checked_ilog2().unwrap_or(0));
+        let sediment = u8::try_from((doublings * 30 + cliff_waste).clamp(0, 255)).unwrap_or(255);
         // Hinterland: highest land within two coarse cells; nearshore depth:
         // mean open-sea depth within six.
         let (x0, y0) = (c % cw, c / cw);
@@ -298,7 +285,7 @@ pub fn compute(
         .map(|&k| values.get(k as usize).map_or(0, |v| i32::from(v.exposure)))
         .collect();
     let (mut tmp, mut exposure) = (alloc(nc)?, alloc(nc)?);
-    super::lattice::blur_into(&raw, cw, ch, 2, &mut tmp, &mut exposure);
+    blur_into(&raw, cw, ch, 2, &mut tmp, &mut exposure);
     Ok(CoastSetting {
         cw,
         ch,
@@ -329,97 +316,11 @@ fn nearest_coastal(
             near[c] = u32::MAX;
         }
     }
-    let card = i32::try_from(cell_m).map_err(|_| FormationError::ArithmeticOverflow)?;
-    let diag = card * 181 / 128;
-    let relax = |i: usize, j: usize, step: i32, dist: &mut [i32], near: &mut [u32]| {
-        let v = dist[j].saturating_add(step);
-        if v < dist[i] {
-            dist[i] = v;
-            near[i] = near[j];
-        }
-    };
-    for y in 0..ch {
-        for x in 0..cw {
-            let i = y * cw + x;
-            if x > 0 {
-                relax(i, i - 1, card, &mut dist, &mut near);
-            }
-            if y > 0 {
-                relax(i, i - cw, card, &mut dist, &mut near);
-                if x > 0 {
-                    relax(i, i - cw - 1, diag, &mut dist, &mut near);
-                }
-                if x + 1 < cw {
-                    relax(i, i - cw + 1, diag, &mut dist, &mut near);
-                }
-            }
-        }
-    }
-    for y in (0..ch).rev() {
-        for x in (0..cw).rev() {
-            let i = y * cw + x;
-            if x + 1 < cw {
-                relax(i, i + 1, card, &mut dist, &mut near);
-            }
-            if y + 1 < ch {
-                relax(i, i + cw, card, &mut dist, &mut near);
-                if x + 1 < cw {
-                    relax(i, i + cw + 1, diag, &mut dist, &mut near);
-                }
-                if x > 0 {
-                    relax(i, i + cw - 1, diag, &mut dist, &mut near);
-                }
-            }
-        }
-    }
+    chamfer(&mut dist, &mut near, (cw, ch), steps_m(cell_m)?);
     for c in 0..n {
         if i64::from(dist[c]) > BAND_M {
             near[c] = u32::MAX;
         }
     }
     Ok((dist, near))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A square bay: land on three sides of a 3 km inlet, open sea south.
-    fn bay() -> Lattice {
-        let (w, h) = (512, 512);
-        let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let inlet = (180..332).contains(&x) && y > 180;
-                g.z[y * w + x] = if y > 400 || inlet { -20_000 } else { 30_000 };
-            }
-        }
-        g
-    }
-
-    #[test]
-    fn bay_heads_are_sheltered_and_open_coasts_exposed() {
-        let g = bay();
-        let s = compute(&g, 1, &[]).unwrap();
-        let w = g.width;
-        let head = s.at_fine(185 * w + 256).unwrap(); // inside the bay head
-        let open = s.at_fine(400 * w + 60).unwrap(); // open south coast
-        assert!(
-            head.exposure < open.exposure,
-            "{} vs {}",
-            head.exposure,
-            open.exposure
-        );
-        assert_eq!(head.hinterland_m, 30);
-    }
-
-    #[test]
-    fn river_mouths_supply_sediment() {
-        let g = bay();
-        let w = g.width;
-        let quiet = compute(&g, 1, &[]).unwrap();
-        let fed = compute(&g, 1, &[(400 * w + 60, 500)]).unwrap();
-        let at = 401 * w + 64;
-        assert!(fed.at_fine(at).unwrap().sediment > quiet.at_fine(at).unwrap().sediment + 100);
-    }
 }

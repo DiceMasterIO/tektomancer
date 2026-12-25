@@ -48,10 +48,16 @@ pub fn isqrt_i(v: i128) -> i64 {
     i64::try_from(v.max(0).unsigned_abs().isqrt()).unwrap_or(i64::MAX)
 }
 
+/// Length of an integer vector, rounded down.
+#[must_use]
+pub fn length(dx: i64, dy: i64) -> i64 {
+    isqrt_i(i128::from(dx) * i128::from(dx) + i128::from(dy) * i128::from(dy))
+}
+
 /// Unit vector (Q14) along `(dx, dy)`, or `(ONE_Q14, 0)` for a zero vector.
 #[must_use]
 pub fn unit(dx: i64, dy: i64) -> (i64, i64) {
-    let len = isqrt_i(i128::from(dx) * i128::from(dx) + i128::from(dy) * i128::from(dy));
+    let len = length(dx, dy);
     if len == 0 {
         return (ONE_Q14, 0);
     }
@@ -91,29 +97,42 @@ pub fn m_to_q8(g: &Lattice, m: i64) -> i64 {
     m * 1_000_000 * CELL_Q8 / g.spacing_um.max(1)
 }
 
+/// The interior nodes of a `width x height` lattice in the square of
+/// half-side `radius` around `centre` (both Q8): index and Q8 offset from
+/// the centre, row by row.
+pub(super) fn nodes_around(
+    (width, height): (usize, usize),
+    centre: (i64, i64),
+    radius: i64,
+) -> impl Iterator<Item = (usize, i64, i64)> {
+    let span = |c: i64, nodes: usize| {
+        ((c - radius) / CELL_Q8).max(1)..=((c + radius) / CELL_Q8 + 1).min(nodes as i64 - 2)
+    };
+    let columns = span(centre.0, width);
+    span(centre.1, height).flat_map(move |y| {
+        columns.clone().map(move |x| {
+            (
+                y as usize * width + x as usize,
+                x * CELL_Q8 - centre.0,
+                y * CELL_Q8 - centre.1,
+            )
+        })
+    })
+}
+
 /// Lowers every interior land node within `radius` (Q8) of `centre` to at
 /// most `bed + rise × (d / radius)²`, a parabolic channel cross-section
 /// meeting the surrounding surface at `bed + rise`. Only lowers.
 pub fn carve_disc(g: &mut Lattice, centre: (i64, i64), radius: i64, bed: i64, rise: i64) {
-    let (w, h) = (g.width as i64, g.height as i64);
     let r = radius.max(1);
-    let (x0, x1) = ((centre.0 - r) / CELL_Q8, (centre.0 + r) / CELL_Q8 + 1);
-    let (y0, y1) = ((centre.1 - r) / CELL_Q8, (centre.1 + r) / CELL_Q8 + 1);
-    for y in y0.max(1)..=y1.min(h - 2) {
-        for x in x0.max(1)..=x1.min(w - 2) {
-            let (dx, dy) = (x * CELL_Q8 - centre.0, y * CELL_Q8 - centre.1);
-            let d2 = dx * dx + dy * dy;
-            if d2 > r * r {
-                continue;
-            }
-            let j = (y as usize) * g.width + x as usize;
-            if g.z[j] <= 0 {
-                continue;
-            }
-            let target = bed + rise * d2 / (r * r);
-            if i64::from(g.z[j]) > target {
-                g.z[j] = i32::try_from(target.max(1)).unwrap_or(g.z[j]);
-            }
+    for (j, dx, dy) in nodes_around((g.width, g.height), centre, r) {
+        let d2 = dx * dx + dy * dy;
+        if d2 > r * r || g.z[j] <= 0 {
+            continue;
+        }
+        let target = bed + rise * d2 / (r * r);
+        if i64::from(g.z[j]) > target {
+            g.z[j] = i32::try_from(target.max(1)).unwrap_or(g.z[j]);
         }
     }
 }
@@ -136,42 +155,47 @@ pub fn pick(h: u64, n: u64) -> u64 {
     ((u128::from(h) * u128::from(n.max(1))) >> 64) as u64
 }
 
+/// Smooth 1-D noise in −1000..=1000 over `t`: hashed knots every `period`,
+/// joined by a smoothstep. `salt` separates the knots of different uses.
+#[must_use]
+pub fn noise_1d(seed: u64, salt: i64, t: i64, period: i64) -> i64 {
+    let period = period.max(1);
+    let (k, f) = (t.div_euclid(period), t.rem_euclid(period) * 1000 / period);
+    let at = |k: i64| pick(hash3(seed, k, salt), 2_001) as i64 - 1_000;
+    let sf = f * f * (3_000 - 2 * f) / 1_000_000;
+    at(k) + (at(k + 1) - at(k)) * sf / 1000
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn integer_trig_matches_the_unit_circle() {
-        assert_eq!(sin_q14(0), 0);
-        assert!((sin_q14(TURN / 4) - ONE_Q14).abs() <= 3);
-        assert!((cos_q14(TURN / 2) + ONE_Q14).abs() <= 3);
-        // sin 30° = 0.5.
-        assert!((sin_q14(TURN / 12) - ONE_Q14 / 2).abs() <= 3);
+    fn integer_trig_follows_the_unit_circle() {
+        let near = |a: i64, b: i64| (a - b).abs() <= 3;
+        assert!(near(sin_q14(0), 0) && near(sin_q14(TURN / 4), ONE_Q14));
+        assert!(near(sin_q14(TURN / 12), ONE_Q14 / 2) && near(cos_q14(TURN / 2), -ONE_Q14));
         for a in (0..TURN).step_by(997) {
             let (s, c) = (sin_q14(a), cos_q14(a));
-            let r = s * s + c * c;
-            assert!((r - ONE_Q14 * ONE_Q14).abs() < ONE_Q14 * 8, "{a}: {r}");
+            assert!(
+                (s * s + c * c - ONE_Q14 * ONE_Q14).abs() < ONE_Q14 * 8,
+                "{a}"
+            );
         }
         let v = rotate((ONE_Q14, 0), TURN / 4);
-        assert!(v.0.abs() <= 3 && (v.1 - ONE_Q14).abs() <= 3);
+        assert!(near(v.0, 0) && near(v.1, ONE_Q14));
     }
 
     #[test]
-    fn a_carved_disc_is_a_parabolic_channel_and_only_lowers() {
+    fn a_carved_disc_is_parabolic_and_only_lowers() {
         let mut g = Lattice::new(21, 21, 39_062_500).unwrap();
         g.z.fill(10_000);
-        carve_disc(
-            &mut g,
-            (10 * CELL_Q8, 10 * CELL_Q8),
-            4 * CELL_Q8,
-            8_000,
-            2_000,
-        );
-        assert_eq!(g.z[10 * 21 + 10], 8_000);
-        assert_eq!(g.z[10 * 21 + 12], 8_500);
-        assert_eq!(g.z[10 * 21 + 16], 10_000);
+        let centre = (10 * CELL_Q8, 10 * CELL_Q8);
+        carve_disc(&mut g, centre, 4 * CELL_Q8, 8_000, 2_000);
+        let row = [10, 12, 16].map(|x| g.z[10 * 21 + x]);
+        assert_eq!(row, [8_000, 8_500, 10_000]);
         let before = g.z.clone();
-        carve_disc(&mut g, (10 * CELL_Q8, 10 * CELL_Q8), 4 * CELL_Q8, 12_000, 0);
-        assert_eq!(g.z, before, "carving never raises");
+        carve_disc(&mut g, centre, 4 * CELL_Q8, 12_000, 0);
+        assert_eq!(g.z, before);
     }
 }

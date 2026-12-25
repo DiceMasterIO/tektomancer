@@ -38,31 +38,10 @@ fn fraction_at(lines: Lines, temperature_c: f64, slope_deg: f64) -> f64 {
 }
 
 /// Evaluates the proxy for a node at `height_m` with the saved climate,
-/// under the mid-latitude snow line.
-///
-/// `peak_m` is the highest fine-terrain point of the footprint, when known.
-#[must_use]
-pub fn snow(
-    cover: Cover,
-    terrain: TerrainKind,
-    temperature_c: f64,
-    height_m: f64,
-    slope_deg: f64,
-    peak_m: Option<f64>,
-) -> SnowSample {
-    snow_under(
-        Lines::LEGACY,
-        (cover, terrain),
-        temperature_c,
-        height_m,
-        slope_deg,
-        peak_m,
-    )
-}
-
-/// [`snow`] under the snow line `lines` (a recipe-9 world's line at the
-/// cell's latitude, `arda_core::biome::Lines::at`); the reported snowline
-/// height is the lapse-adjusted midpoint of that line.
+/// under the snow line `lines` (a recipe-9 world's line at the cell's
+/// latitude, `arda_core::biome::Lines::at`); the reported snowline height is
+/// the lapse-adjusted midpoint of that line. `peak_m` is the highest
+/// fine-terrain point of the footprint, when known.
 #[must_use]
 pub fn snow_under(
     lines: Lines,
@@ -104,80 +83,38 @@ pub fn snow_under(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use Cover::{Bare, Grass, Ice, Rock};
+    use TerrainKind::{Lake, Land, Sea};
 
+    /// The fixture worlds have no snow. A place is °C, metres, degrees and
+    /// the peak's metres above it; its snow the fraction there, that of the
+    /// peak and the snowline.
     #[test]
-    fn a_recipe_9_high_latitude_line_snows_colder() {
-        // At 65° the shared snow line starts at -12 °C: -9 °C is bare there.
-        let north = Lines::at(65_000);
-        let s = snow_under(
-            north,
-            (Cover::Grass, TerrainKind::Land),
-            -9.0,
-            300.0,
-            2.0,
-            None,
-        );
-        assert!(s.fraction.abs() < 1e-12 && !s.perennial);
-        let mid = snow(Cover::Grass, TerrainKind::Land, -9.0, 300.0, 2.0, None);
-        assert!((mid.fraction - 1.0).abs() < 1e-12);
-    }
-
-    #[test]
-    fn warm_lowland_is_bare_and_cold_crest_is_snowed() {
-        let warm = snow(Cover::Grass, TerrainKind::Land, 12.0, 200.0, 2.0, None);
-        assert!(warm.fraction.abs() < 1e-12 && !warm.perennial);
-        let cold = snow(Cover::Rock, TerrainKind::Land, -9.0, 3600.0, 10.0, None);
-        assert!((cold.fraction - 1.0).abs() < 1e-12 && cold.perennial);
-    }
-
-    #[test]
-    fn ramp_midpoint_is_half_and_steep_faces_shed_snow() {
-        let mid = snow(Cover::Bare, TerrainKind::Land, -5.5, 3000.0, 0.0, None);
-        assert!((mid.fraction - 0.5).abs() < 1e-12);
-        let cliff = snow(Cover::Rock, TerrainKind::Land, -9.0, 3000.0, 60.0, None);
-        assert!((cliff.fraction - 0.25).abs() < 1e-12);
-    }
-
-    #[test]
-    fn ice_cover_is_always_snowed_and_open_water_never() {
-        let ice = snow(Cover::Ice, TerrainKind::Land, 3.0, 100.0, 0.0, None);
-        assert!((ice.fraction - 1.0).abs() < 1e-12 && ice.perennial);
-        let sea = snow(Cover::Bare, TerrainKind::Sea, -20.0, -5.0, 0.0, None);
-        assert!(sea.fraction.abs() < 1e-12);
-    }
-
-    #[test]
-    fn altitude_lowers_peak_temperature_and_sets_the_snowline() {
-        // -3.5 C at 2000 m: bare at the node, the 800 m higher peak is at -8.7 C.
-        let s = snow(
-            Cover::Grass,
-            TerrainKind::Land,
-            -3.5,
-            2000.0,
-            5.0,
-            Some(2800.0),
-        );
-        assert!(s.fraction.abs() < 1e-12);
-        assert_eq!(s.peak_fraction, Some(1.0));
-        assert!((s.snowline_m - (2000.0 + 2.0 / LAPSE_C_PER_M)).abs() < 1e-9);
-    }
-
-    #[test]
-    fn sea_snowline_is_measured_from_sea_level_not_the_seafloor() {
-        // Regression (I26): a 3 km deep sea cell at 10 °C used to report its
-        // snowline 3 km too low, below sea level.
-        let deep = snow(Cover::Bare, TerrainKind::Sea, 10.0, -3000.0, 0.0, None);
-        let shallow = snow(Cover::Bare, TerrainKind::Sea, 10.0, -5.0, 0.0, None);
-        let expected = SEA_LEVEL_M + (10.0 - SNOWLINE_C) / LAPSE_C_PER_M;
-        assert!(
-            (deep.snowline_m - expected).abs() < 1e-9,
-            "{}",
-            deep.snowline_m
-        );
-        assert!((deep.snowline_m - shallow.snowline_m).abs() < 1e-12);
-        assert!(deep.snowline_m > 0.0);
-        // Land and lake cells keep their own surface.
-        let land = snow(Cover::Grass, TerrainKind::Land, 10.0, 400.0, 0.0, None);
-        assert!((land.snowline_m - (400.0 + (10.0 - SNOWLINE_C) / LAPSE_C_PER_M)).abs() < 1e-9);
+    fn snow_follows_cold_slope_and_height() {
+        let snow = |lines, ground, [t, height, slope, rise]: [f64; 4]| {
+            let s = snow_under(lines, ground, t, height, slope, Some(height + rise));
+            assert_eq!(s.perennial, s.fraction >= 0.5);
+            let shown = [s.fraction, s.peak_fraction.unwrap(), s.snowline_m];
+            shown.map(|v| (v * 100.0).round() / 100.0)
+        };
+        for (ground, place, expected) in [
+            ((Grass, Land), [12.0, 200.0, 2.0, 0.0], [0.0, 0.0, 2892.31]),
+            ((Bare, Land), [-5.5, 3e3, 0.0, 0.0], [0.5, 0.5, 3000.0]),
+            ((Rock, Land), [-9.0, 3600.0, 10.0, 0.0], [1.0, 1.0, 3061.54]),
+            ((Rock, Land), [-9.0, 3e3, 60.0, 0.0], [0.25, 0.25, 2461.54]),
+            ((Ice, Land), [3.0, 100.0, 0.0, 0.0], [1.0, 1.0, 1407.69]),
+            ((Grass, Land), [-3.5, 2e3, 5.0, 800.0], [0.0, 1.0, 2307.69]),
+            ((Bare, Land), [-5.5, 3e3, 0.0, -100.0], [0.5, 0.5, 3000.0]),
+            // The sea's temperature is that of its surface, not of its floor.
+            ((Bare, Sea), [-20.0, -3e3, 0.0, 0.0], [0.0, 0.0, -2230.77]),
+            ((Bare, Lake), [-20.0, 400.0, 0.0, 0.0], [0.0, 0.0, -1830.77]),
+        ] {
+            assert_eq!(snow(Lines::LEGACY, ground, place), expected);
+        }
+        // At 65 degrees north snow starts at -12 °C.
+        let north = snow(Lines::at(65_000), (Grass, Land), [-9.0, 300.0, 2.0, 0.0]);
+        assert_eq!(north, [0.0, 0.0, 992.31]);
+        let unknown = snow_under(Lines::LEGACY, (Rock, Land), 0.0, 0.0, 0.0, None);
+        assert_eq!(unknown.peak_fraction, None);
     }
 }

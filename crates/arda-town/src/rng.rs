@@ -5,15 +5,9 @@
 //! any piece can be regenerated alone.
 
 use crate::num::{bits, floor_i, index_of};
+use arda_ids::SplitMix64;
 
-/// SplitMix64 finaliser.
-#[must_use]
-pub const fn mix(mut z: u64) -> u64 {
-    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
+pub use arda_ids::hash::{mix, unit};
 
 /// Hash of a seed and two integers.
 #[must_use]
@@ -34,33 +28,26 @@ pub fn hash_str(seed: u64, key: &str) -> u64 {
         .fold(mix(seed ^ 0x51ED_270B), |h, b| mix(h ^ u64::from(b)))
 }
 
-/// A unit float in `[0, 1)` from a hash.
-#[must_use]
-pub fn unit(h: u64) -> f64 {
-    (h >> 11) as f64 / (1u64 << 53) as f64
-}
-
-/// A small deterministic PRNG (SplitMix64 stream).
+/// A small deterministic PRNG (a SplitMix64 stream).
 #[derive(Debug, Clone)]
-pub struct Rng(u64);
+pub struct Rng(SplitMix64);
 
 impl Rng {
     /// A stream for `key` under `seed`.
     #[must_use]
     pub fn new(seed: u64, key: &str) -> Self {
-        Self(hash_str(seed, key))
+        Self(SplitMix64::after_first(hash_str(seed, key)))
     }
 
     /// A stream for an integer key under `seed`.
     #[must_use]
     pub const fn keyed(seed: u64, a: u64, b: u64) -> Self {
-        Self(hash(seed, a, b))
+        Self(SplitMix64::after_first(hash(seed, a, b)))
     }
 
     /// Next raw value.
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        mix(self.0)
+    pub const fn next_u64(&mut self) -> u64 {
+        self.0.next_u64()
     }
 
     /// Uniform in `[0, 1)`.
@@ -96,6 +83,20 @@ impl Rng {
             index_of(self.next_u64(), n)
         }
     }
+
+    /// An entry of `pool` drawn by weight (the first when every weight is
+    /// zero). One draw, even for an empty pool.
+    pub fn weighted<T: Copy>(&mut self, pool: &[(T, u32)]) -> Option<T> {
+        let total: u32 = pool.iter().map(|p| p.1).sum();
+        let mut t = u32::try_from(self.next_u64() % u64::from(total.max(1))).unwrap_or(0);
+        for &(item, w) in pool {
+            if t < w {
+                return Some(item);
+            }
+            t -= w;
+        }
+        pool.first().map(|p| p.0)
+    }
 }
 
 /// Smooth 1-D value noise in `[-1, 1]` with unit wavelength.
@@ -128,24 +129,4 @@ pub fn noise2(seed: u64, x: f64, y: f64) -> f64 {
     let top = g(0, 0) + (g(1, 0) - g(0, 0)) * sx;
     let bot = g(0, 1) + (g(1, 1) - g(0, 1)) * sx;
     top + (bot - top) * sy
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn streams_are_stable_and_bounded() {
-        let mut a = Rng::new(7, "plots");
-        let mut b = Rng::new(7, "plots");
-        for _ in 0..100 {
-            let x = a.range(3, 9);
-            assert_eq!(x, b.range(3, 9));
-            assert!((3..=9).contains(&x));
-        }
-        for i in 0..100 {
-            let n = noise1(3, f64::from(i) * 0.13);
-            assert!((-1.0..=1.0).contains(&n));
-        }
-    }
 }

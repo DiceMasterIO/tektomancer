@@ -5,11 +5,16 @@
 //!
 //! Spans are axis-aligned so parapets fall on square edges and deck planks
 //! run true. The axis is the one nearest the river's normal; the way is bent
-//! onto it with Hermite blends that start and end on its own curve.
+//! onto it with Hermite blends that start and end on its own curve
+//! (`approach`).
 
-use super::{square_centre, square_of, ChannelPlan, WayPlan, Window};
-use crate::curve::{self, dist, hermite, unit, Dense, Station, P};
-use crate::input::{m_to_ft, Crossing, CrossingKind, RiverChannel, RoadClass, Terrain, SQUARE_M};
+use super::approach::{finish, Lay};
+use super::axis::{along, orient, Search};
+use super::{square_centre, square_of, to_p, ChannelPlan, WayPlan, Window};
+use crate::curve::{self, dist, Dense, Station, P};
+use crate::input::{Crossing, CrossingKind, RiverChannel, RoadClass, Terrain, SQUARE_M};
+use crate::standing::Standing;
+use arda_ids::plane::{cross, sub};
 
 /// Straight run beyond each end of the span before the blend starts, metres.
 pub const APPROACH_M: f64 = 4.0 * SQUARE_M;
@@ -21,11 +26,14 @@ pub const LANDING_SQ: i64 = 3;
 /// crossing is never cut to a pad: each of its shores gets a landing stage
 /// of its own ([`super::shore`]; review 3.5-9).
 pub const MAX_FERRY_SQ: i64 = 256;
-/// Gap of land a ferry's open water may hold (a rock, a sand bar), squares.
-const FERRY_GAP_SQ: i64 = 3;
-/// How far along its way from a record's foot a ferry's water may start,
-/// squares (one cell).
-const FERRY_SEED_SQ: i64 = 64;
+/// A ferry's open water. Settle puts a record at a cell centre, often on the
+/// shore, so the water may start a cell away along the axis; it may hold a
+/// rock or a sand bar.
+const FERRY_WATER: Search = Search {
+    seed_sq: 64,
+    gap_sq: 3,
+    longest_sq: MAX_FERRY_SQ,
+};
 
 /// A resolved crossing on the global square lattice.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,55 +68,37 @@ impl CrossingPlan {
     /// Global `(gx, gy)` of along index `a` and across index `r`.
     #[must_use]
     pub fn square(&self, a: i64, r: i64) -> (i64, i64) {
-        if self.east_west {
-            (a, r)
-        } else {
-            (r, a)
-        }
+        orient(self.east_west, a, r)
     }
 }
 
-pub(super) fn along(ew: bool, p: P) -> f64 {
-    if ew {
-        p[0]
-    } else {
-        p[1]
-    }
+/// Where a crossing record stands, world metres.
+pub(super) fn position(c: &Crossing) -> P {
+    to_p([c.x_m, c.y_m])
 }
 
-pub(super) fn from_axes(ew: bool, a: f64, c: f64) -> P {
-    if ew {
-        [a, c]
-    } else {
-        [c, a]
-    }
+/// Whether a crossing record's work can reach `win`.
+pub(super) fn reaches(c: &Crossing, win: Window) -> bool {
+    win.dist_m(position(c)) <= reach_m(c)
 }
 
-/// Resolves every crossing that can reach `win`, straightening its way.
-#[allow(clippy::cast_precision_loss)] // widths and indices are small
-pub fn plan_all(
+/// Resolves every crossing of `records` that can reach `win`, in their
+/// order, straightening its way. Also returns the ids of those that met no
+/// way or no water.
+pub fn plan_all<'a>(
     win: Window,
-    crossings: &[Crossing],
+    records: impl IntoIterator<Item = &'a Crossing>,
     ways: &mut [WayPlan],
     channels: &mut Vec<ChannelPlan>,
     terrain: &dyn Terrain,
-    standing: &crate::standing::Standing,
+    standing: &Standing,
 ) -> (Vec<CrossingPlan>, Vec<u64>) {
-    let mut sorted: Vec<&Crossing> = crossings.iter().collect();
-    sorted.sort_by_key(|c| c.id);
     let (mut out, mut orphans) = (Vec::new(), Vec::new());
-    for c in sorted {
-        let pos = [c.x_m as f64, c.y_m as f64];
-        if win.dist_m(pos) > reach_m(c) {
-            continue;
-        }
-        match plan_one(c, pos, ways, channels, terrain, standing) {
+    for c in records.into_iter().filter(|c| reaches(c, win)) {
+        match plan_one(c, position(c), ways, channels, terrain, standing) {
             Some(p) => out.push(p),
             None => orphans.push(c.id),
         }
-    }
-    for w in ways.iter_mut() {
-        w.dense = Dense::new(std::mem::take(&mut w.dense.runs));
     }
     (out, orphans)
 }
@@ -153,46 +143,6 @@ pub fn reach_m(c: &Crossing) -> f64 {
     }
 }
 
-/// The along-axis squares of the open water under `rows` next to `mid`,
-/// by the terrain's own knowledge ([`Terrain::open_water`]): `None` when it
-/// does not know, `Some(None)` when the water is longer than
-/// [`MAX_FERRY_SQ`] or absent.
-fn open_run(
-    terrain: &dyn Terrain,
-    east_west: bool,
-    rows: (i64, i64),
-    mid: i64,
-) -> Option<Option<(i64, i64)>> {
-    let at = |a: i64, r: i64| {
-        let (gx, gy) = if east_west { (a, r) } else { (r, a) };
-        terrain.open_water(gx, gy)
-    };
-    at(mid, rows.0)?;
-    let wet = |a: i64| (rows.0..=rows.1).any(|r| at(a, r) == Some(true));
-    // Settle puts a record at a cell centre, often on the shore: the
-    // water nearest it along the way, within one cell.
-    let Some(seed) = (0..=FERRY_SEED_SQ)
-        .flat_map(|d| [mid - d, mid + d])
-        .find(|&a| wet(a))
-    else {
-        return Some(None);
-    };
-    let (mut lo, mut hi) = (seed, seed);
-    while let Some(a) = (hi + 1..=hi + 1 + FERRY_GAP_SQ).find(|&a| wet(a)) {
-        hi = a;
-        if hi - lo > MAX_FERRY_SQ {
-            return Some(None);
-        }
-    }
-    while let Some(a) = (lo - 1 - FERRY_GAP_SQ..lo).rev().find(|&a| wet(a)) {
-        lo = a;
-        if hi - lo > MAX_FERRY_SQ {
-            return Some(None);
-        }
-    }
-    Some(Some((lo, hi)))
-}
-
 fn synthetic_channel(c: &Crossing, foot: P, dir: P) -> ChannelPlan {
     let w = f64::from(c.width_m).max(3.0);
     let half = synthetic_half(w);
@@ -233,92 +183,106 @@ fn intersect(a: &Dense, b: &Dense, pos: P, reach: f64) -> Option<P> {
     best.map(|b| b.1)
 }
 
+/// Where segment `p–p2` meets segment `q–q2`, if it does.
 fn seg_x(p: P, p2: P, q: P, q2: P) -> Option<P> {
-    let r = [p2[0] - p[0], p2[1] - p[1]];
-    let s = [q2[0] - q[0], q2[1] - q[1]];
-    let den = r[0] * s[1] - r[1] * s[0];
+    let r = sub(p2, p);
+    let s = sub(q2, q);
+    let den = cross(r, s);
     if den.abs() < 1e-12 {
         return None;
     }
-    let qp = [q[0] - p[0], q[1] - p[1]];
-    let t = (qp[0] * s[1] - qp[1] * s[0]) / den;
-    let u = (qp[0] * r[1] - qp[1] * r[0]) / den;
+    let qp = sub(q, p);
+    let t = cross(qp, s) / den;
+    let u = cross(qp, r) / den;
     ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then(|| curve::lerp(p, p2, t))
 }
 
-#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)] // small indices
+/// The channel nearest `hit` on the way, or a synthetic one laid square to
+/// the way there.
+fn channel_at(
+    c: &Crossing,
+    hit: &curve::Hit,
+    channels: &mut Vec<ChannelPlan>,
+    standing: &Standing,
+) -> usize {
+    let nearest = channels
+        .iter()
+        .enumerate()
+        .filter(|(_, ch)| !ch.guide)
+        .filter_map(|(i, ch)| ch.dense.nearest(hit.foot, 150.0).map(|h| (h.d, i)))
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, i)) = nearest {
+        return i;
+    }
+    let mut ch = synthetic_channel(c, hit.foot, hit.dir);
+    // A crossing over a lake or the sea already has its water: the
+    // synthetic channel only orients it and paints nothing.
+    ch.guide = standing.at(square_of(hit.foot[0]), square_of(hit.foot[1]));
+    channels.push(ch);
+    channels.len() - 1
+}
+
+/// The along-axis squares of `ch`'s water under `rows` around `mid`.
+#[allow(clippy::cast_possible_truncation)] // small indices
+fn channel_water(
+    ch: &ChannelPlan,
+    east_west: bool,
+    rows: (i64, i64),
+    mid: i64,
+) -> Option<(i64, i64)> {
+    let reach = ((ch.width_m * 2.0 + 60.0) / SQUARE_M).ceil() as i64;
+    let mut water: Option<(i64, i64)> = None;
+    for r in rows.0..=rows.1 {
+        for a in mid - reach..=mid + reach {
+            let (gx, gy) = orient(east_west, a, r);
+            if ch.is_water(square_centre(gx, gy)) {
+                water = Some(water.map_or((a, a), |(lo, hi)| (lo.min(a), hi.max(a))));
+            }
+        }
+    }
+    water
+}
+
+/// Lays one crossing record on the way nearest it; `None` when no way
+/// passes or the way meets no water there.
 pub(super) fn plan_one(
     c: &Crossing,
     pos: P,
     ways: &mut [WayPlan],
     channels: &mut Vec<ChannelPlan>,
     terrain: &dyn Terrain,
-    standing: &crate::standing::Standing,
+    standing: &Standing,
 ) -> Option<CrossingPlan> {
-    let (wi, hit) = pick_way(c, pos, ways)?;
-    let ci = channels
-        .iter()
-        .enumerate()
-        .filter(|(_, ch)| !ch.guide)
-        .filter_map(|(i, ch)| ch.dense.nearest(hit.foot, 150.0).map(|h| (h.d, i)))
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|x| x.1);
-    let ci = match ci {
-        Some(i) => i,
-        None => {
-            let mut ch = synthetic_channel(c, hit.foot, hit.dir);
-            // A crossing over a lake or the sea already has its water: the
-            // synthetic channel only orients it and paints nothing.
-            ch.guide = standing.at(square_of(hit.foot[0]), square_of(hit.foot[1]));
-            channels.push(ch);
-            channels.len() - 1
-        }
-    };
-    let ch = &channels[ci];
-    let centre = intersect(&ways[wi].dense, &ch.dense, pos, 200.0).unwrap_or(hit.foot);
+    let (way, hit) = pick_way(c, pos, ways)?;
+    let channel = channel_at(c, &hit, channels, standing);
+    let ch = &channels[channel];
+    let centre = intersect(&ways[way].dense, &ch.dense, pos, 200.0).unwrap_or(hit.foot);
     let flow = ch.dense.nearest(centre, 1e9)?.dir;
     let east_west = flow[1].abs() >= flow[0].abs();
-    let rows = rows_for(c.kind, &ways[wi], east_west, centre);
+    let rows = rows_for(c.kind, &ways[way], east_west, centre);
     let mid = square_of(along(east_west, centre));
-    // Open water the terrain knows: the whole of it, shore to shore.
-    let open = (c.water != "river")
-        .then(|| open_run(terrain, east_west, rows, mid))
-        .flatten();
-    let water = match open {
-        Some(run) => run,
-        None => {
-            let reach = ((ch.width_m * 2.0 + 60.0) / SQUARE_M).ceil() as i64;
-            let mut water: Option<(i64, i64)> = None;
-            for r in rows.0..=rows.1 {
-                for a in mid - reach..=mid + reach {
-                    let (gx, gy) = if east_west { (a, r) } else { (r, a) };
-                    if ch.is_water(square_centre(gx, gy)) {
-                        water = Some(water.map_or((a, a), |(lo, hi)| (lo.min(a), hi.max(a))));
-                    }
-                }
-            }
-            water
-        }
+    let open = |a: i64, r: i64| {
+        let (gx, gy) = orient(east_west, a, r);
+        terrain.open_water(gx, gy)
+    };
+    let water = if c.water != "river" && open(mid, rows.0).is_some() {
+        // Open water the terrain knows: the whole of it, shore to shore.
+        FERRY_WATER.stretch(mid, |a| (rows.0..=rows.1).any(|r| open(a, r) == Some(true)))?
+    } else {
+        channel_water(ch, east_west, rows, mid)?
     };
     let lay = Lay {
         id: c.id,
         kind: c.kind,
-        way: wi,
-        channel: ci,
+        way,
+        channel,
         centre,
         east_west,
         rows,
-        water: water?,
+        water,
         width_m: ch.width_m,
     };
-    let out = finish(&lay, ways, terrain).map(|x| x.0);
-    // `straighten` spliced stations into this way: rebuild its chunk index
-    // now, so the next crossing's nearest-way query sees the moved stations
-    // (review round 2 #35).
-    if let Some(w) = ways.get_mut(wi) {
-        w.dense = Dense::new(std::mem::take(&mut w.dense.runs));
-    }
-    out
+    finish(&lay, ways, terrain).map(|(plan, _)| plan)
 }
 
 /// The across-axis rows a crossing of `kind` on `way` occupies around
@@ -345,192 +309,6 @@ pub(super) fn rows_for(
         let b = (across_m / SQUARE_M).round() as i64;
         (b - h, b + h - 1)
     }
-}
-
-/// A crossing placed on the lattice, before its structure and approach.
-pub(super) struct Lay {
-    /// Crossing id.
-    pub id: u64,
-    /// Bridge, ford or ferry.
-    pub kind: CrossingKind,
-    /// Index of the way.
-    pub way: usize,
-    /// Index of the channel.
-    pub channel: usize,
-    /// Where the way meets the water.
-    pub centre: P,
-    /// Span axis.
-    pub east_west: bool,
-    /// Across-axis rows.
-    pub rows: (i64, i64),
-    /// Along-axis squares holding water.
-    pub water: (i64, i64),
-    /// Channel width, metres.
-    pub width_m: f64,
-}
-
-/// Completes a laid crossing: abutments, deck level, the plan, and the
-/// way straightened onto the span. Also returns the arc range of the way
-/// the approach replaced, if any.
-#[allow(clippy::cast_precision_loss)] // widths and indices are small
-pub(super) fn finish(
-    l: &Lay,
-    ways: &mut [WayPlan],
-    terrain: &dyn Terrain,
-) -> Option<(CrossingPlan, Option<(f64, f64)>)> {
-    let (wi, east_west, rows, water) = (l.way, l.east_west, l.rows, l.water);
-    let road = ways[wi].dense.nearest(l.centre, 1e9)?;
-    let sign = if along(east_west, road.dir) >= 0.0 {
-        1.0
-    } else {
-        -1.0
-    };
-    let across_c = (rows.0 + rows.1 + 1) as f64 * SQUARE_M / 2.0;
-    let abut = if l.kind == CrossingKind::Bridge {
-        ABUTMENT_SQ
-    } else {
-        0
-    };
-    let span = (water.0 - abut, water.1 + abut);
-    let stone = l.kind == CrossingKind::Bridge
-        && (ways[wi].class == RoadClass::Highway
-            || (ways[wi].class == RoadClass::Road && ways[wi].wealth >= 80));
-    // The banks as the map draws them when the terrain knows (review
-    // 3.6-6: decks read the coarse surface and stood -40..+95 ft off the
-    // refined banks).
-    let bank = |a: i64| {
-        let p = from_axes(east_west, (a as f64 + 0.5) * SQUARE_M, across_c);
-        #[allow(clippy::cast_possible_truncation)] // world squares fit i64
-        let (gx, gy) = (
-            (p[0] / SQUARE_M).floor() as i64,
-            (p[1] / SQUARE_M).floor() as i64,
-        );
-        terrain
-            .play_ft(gx, gy)
-            .map_or_else(|| terrain.height_m(p[0], p[1]), |ft| f64::from(ft) * 0.3048)
-    };
-    let deck_m = bank(span.0).max(bank(span.1)) + if stone { 0.6 } else { 0.3 };
-    let plan = CrossingPlan {
-        id: l.id,
-        kind: l.kind,
-        way: wi,
-        channel: l.channel,
-        east_west,
-        rows,
-        water,
-        span,
-        deck_ft: m_to_ft(deck_m),
-        stone,
-        class: ways[wi].class,
-        width_m: l.width_m,
-    };
-    let (lo_m, hi_m) = (
-        span.0 as f64 * SQUARE_M - APPROACH_M,
-        (span.1 + 1) as f64 * SQUARE_M + APPROACH_M,
-    );
-    let (pa, pb) = if sign > 0.0 {
-        (lo_m, hi_m)
-    } else {
-        (hi_m, lo_m)
-    };
-    let pa = from_axes(east_west, pa, across_c);
-    let pb = from_axes(east_west, pb, across_c);
-    let axis = from_axes(east_west, sign, 0.0);
-    let bridge = (l.kind == CrossingKind::Bridge).then_some(deck_m);
-    let arcs = straighten(&mut ways[wi].dense, road, pa, pb, axis, bridge, terrain);
-    Some((plan, arcs))
-}
-
-/// Replaces the way's stations around `hit` with blend → straight → blend.
-/// Arc lengths outside the replaced stretch are untouched, so ruts and
-/// milestones elsewhere do not move.
-fn straighten(
-    dense: &mut Dense,
-    hit: curve::Hit,
-    pa: P,
-    pb: P,
-    axis: P,
-    deck_m: Option<f64>,
-    terrain: &dyn Terrain,
-) -> Option<(f64, f64)> {
-    let span = dist(pa, pb);
-    let blend = 10.0 + 0.25 * span;
-    let back = dist(hit.foot, pa);
-    let fwd = dist(hit.foot, pb);
-    let (s_lo, s_hi) = (hit.s - back - blend, hit.s + fwd + blend);
-    let run = dense.runs.iter_mut().find(|r| {
-        r.first().is_some_and(|a| a.s <= hit.s) && r.last().is_some_and(|b| b.s >= hit.s)
-    })?;
-    let lo = run.iter().rposition(|st| st.s <= s_lo).unwrap_or(0);
-    let hi = run
-        .iter()
-        .position(|st| st.s >= s_hi)
-        .unwrap_or(run.len() - 1);
-    if hi <= lo + 1 {
-        return None;
-    }
-    let tan = |i: usize| {
-        let (a, b) = (
-            run[i.saturating_sub(1)].p,
-            run[(i + 1).min(run.len() - 1)].p,
-        );
-        unit([b[0] - a[0], b[1] - a[1]])
-    };
-    let (a, b) = (run[lo], run[hi]);
-    let mut pts: Vec<(P, u8)> = hermite(a.p, tan(lo), pa, axis)
-        .into_iter()
-        .map(|p| (p, 0))
-        .collect();
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded counts
-    let n = ((span / curve::STEP_M).ceil() as u32).max(1);
-    for k in 1..=n {
-        pts.push((curve::lerp(pa, pb, f64::from(k) / f64::from(n)), 1));
-    }
-    pts.extend(hermite(pb, axis, b.p, tan(hi)).into_iter().map(|p| (p, 2)));
-    let mut chord = vec![0.0];
-    let mut prev = a.p;
-    for (p, _) in &pts {
-        let last = chord.last().copied().unwrap_or(0.0);
-        chord.push(last + dist(prev, *p));
-        prev = *p;
-    }
-    let total = chord.last().copied().unwrap_or(1.0).max(1e-9);
-    let first_blend = chord
-        .get(pts.iter().filter(|x| x.1 == 0).count())
-        .copied()
-        .unwrap_or(0.0);
-    let second_blend = chord
-        .get(pts.iter().filter(|x| x.1 < 2).count())
-        .copied()
-        .unwrap_or(total);
-    let mut fresh = vec![a];
-    for (i, (p, part)) in pts.iter().enumerate() {
-        let f = chord[i + 1] / total;
-        let straight_z = deck_m.unwrap_or_else(|| terrain.height_m(p[0], p[1]));
-        let z = match part {
-            0 => {
-                let t = chord[i + 1] / first_blend.max(1e-9);
-                a.z + (deck_m.unwrap_or(a.z) - a.z) * t.min(1.0)
-            }
-            1 => straight_z,
-            _ => {
-                let t = (chord[i + 1] - second_blend) / (total - second_blend).max(1e-9);
-                let from = deck_m.unwrap_or(b.z);
-                from + (b.z - from) * t.clamp(0.0, 1.0)
-            }
-        };
-        fresh.push(Station {
-            p: *p,
-            s: a.s + (b.s - a.s) * f,
-            z: if deck_m.is_none() && *part != 1 {
-                terrain.height_m(p[0], p[1])
-            } else {
-                z
-            },
-        });
-    }
-    run.splice(lo..=hi, fresh);
-    Some((a.s, b.s))
 }
 
 #[cfg(test)]

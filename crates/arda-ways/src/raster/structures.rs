@@ -1,9 +1,10 @@
 //! Bridges, fords and ferries at 5-ft scale.
 
-use super::Grid;
-use crate::input::{CrossingKind, Terrain, SWIM_FT};
+use super::{Cell, Grid};
+use crate::input::{CrossingKind, Terrain, SQUARE_M, SWIM_FT};
+use crate::plan::axis::orient;
 use crate::plan::crossing::{CrossingPlan, LANDING_SQ};
-use crate::plan::Plan;
+use crate::plan::{is_water, square_centre, Plan};
 use crate::sidecar::{EdgeRole, Feature};
 use arda_tactical::layout::EdgeAxis;
 use arda_tactical::WallRole;
@@ -21,20 +22,17 @@ pub fn paint(g: &mut Grid, plan: &Plan, terrain: &dyn Terrain) {
 
 /// Global anchor (in squares) of along coordinate `a` and across `r`.
 fn at(c: &CrossingPlan, a: f64, r: f64) -> (f64, f64) {
-    if c.east_west {
-        (a, r)
-    } else {
-        (r, a)
-    }
+    orient(c.east_west, a, r)
 }
 
-/// Rotation of a linear piece whose rotation 0 runs east–west.
+/// Rotation of a piece laid along the span whose rotation 0 runs east–west.
 fn run_rot(c: &CrossingPlan) -> u16 {
-    if c.east_west {
-        0
-    } else {
-        90
-    }
+    orient(c.east_west, 0, 90).0
+}
+
+/// Rotation of a piece laid across the span whose rotation 0 runs east–west.
+fn cross_rot(c: &CrossingPlan) -> u16 {
+    orient(c.east_west, 0, 90).1
 }
 
 #[allow(clippy::cast_precision_loss)] // small grid indices
@@ -46,7 +44,7 @@ fn bridge(g: &mut Grid, c: &CrossingPlan, terrain: &dyn Terrain) {
         let (gx, gy) = c.square(a, r);
         terrain
             .play_ft(gx, gy)
-            .unwrap_or_else(|| g.get(gx, gy).map_or(c.deck_ft, super::Cell::elevation))
+            .unwrap_or_else(|| g.get(gx, gy).map_or(c.deck_ft, Cell::elevation))
     };
     let (floor, deck_id, kit) = if c.stone {
         ("flagstone", "prop.bridge_deck_stone", "stone")
@@ -61,7 +59,6 @@ fn bridge(g: &mut Grid, c: &CrossingPlan, terrain: &dyn Terrain) {
                 continue;
             };
             cell.class = Some(c.class);
-            cell.rank = (9, c.class.hierarchy());
             cell.difficult = false;
             if cell.water {
                 over_water = true;
@@ -153,15 +150,11 @@ fn ford(g: &mut Grid, c: &CrossingPlan, plan: &Plan, terrain: &dyn Terrain) {
             let (gx, gy) = c.square(a, r);
             let near_bank = match ch {
                 Some(ch) => ch
-                    .dist(
-                        crate::plan::square_centre(gx, gy),
-                        ch.width_m / 2.0 - 2.5 * crate::input::SQUARE_M,
-                    )
+                    .dist(square_centre(gx, gy), ch.width_m / 2.0 - 2.5 * SQUARE_M)
                     .is_none(),
                 // Within two squares of dry ground on the terrain's raster.
                 None => (-2..=2).any(|dy| {
-                    (-2..=2)
-                        .any(|dx| !crate::plan::is_water(&plan.channels, terrain, gx + dx, gy + dy))
+                    (-2..=2).any(|dx| !is_water(&plan.channels, terrain, gx + dx, gy + dy))
                 }),
             };
             let bar = g.hash(0x6BA2, gx, gy) < 0.7;
@@ -222,7 +215,7 @@ fn ferry(g: &mut Grid, c: &CrossingPlan) {
     let land = LANDING_SQ.min((len - 2) / 2).max(1);
     let bank_ft = |g: &Grid, a: i64| {
         let (gx, gy) = c.square(a, c.rows.0);
-        g.get(gx, gy).map_or(0, |x| x.elevation())
+        g.get(gx, gy).map_or(0, Cell::elevation)
     };
     let (lo_ft, hi_ft) = (bank_ft(g, c.water.0 - 1), bank_ft(g, c.water.1 + 1));
     for (a0, a1, ft) in [
@@ -239,7 +232,7 @@ fn ferry(g: &mut Grid, c: &CrossingPlan) {
                 cell.class = Some(c.class);
                 cell.deck_ft = Some(ft);
                 let (x, y) = at(c, a as f64 + 0.5, r as f64 + 0.5);
-                g.prop(x, y, "prop.dock_planks", if c.east_west { 90 } else { 0 });
+                g.prop(x, y, "prop.dock_planks", cross_rot(c));
             }
         }
     }
@@ -262,5 +255,5 @@ fn ferry(g: &mut Grid, c: &CrossingPlan) {
     // The ferry itself, moored just off the first landing.
     let boat_a = (c.water.0 + land + 1).min(c.water.1) as f64;
     let (x, y) = at(c, boat_a + 0.5, (c.rows.0 + c.rows.1 + 1) as f64 / 2.0);
-    g.prop(x, y, "prop.ferry_boat", if c.east_west { 90 } else { 0 });
+    g.prop(x, y, "prop.ferry_boat", cross_rot(c));
 }

@@ -310,6 +310,17 @@ impl Phonology {
         items.get(rng.weighted(&w)).map(|x| x.0)
     }
 
+    /// One consonant; `initial` leaves out those that never start a word.
+    fn consonant(&self, rng: &mut Rng, initial: bool) -> Option<Ph> {
+        let pool: Vec<(Ph, u32)> = self
+            .consonants
+            .iter()
+            .copied()
+            .filter(|(p, _)| !initial || !self.no_initial.contains(p))
+            .collect();
+        Self::pick(rng, &pool)
+    }
+
     fn vowel(&self, rng: &mut Rng, class: Option<bool>) -> Ph {
         let pool: Vec<(Ph, u32)> = self
             .vowels
@@ -336,16 +347,8 @@ impl Phonology {
                 if let Some(c) = rng.pick(&self.clusters) {
                     out.extend_from_slice(c);
                 }
-            } else {
-                let pool: Vec<(Ph, u32)> = self
-                    .consonants
-                    .iter()
-                    .copied()
-                    .filter(|(p, _)| !first || !self.no_initial.contains(p))
-                    .collect();
-                if let Some(p) = Self::pick(rng, &pool) {
-                    out.push(p);
-                }
+            } else if let Some(p) = self.consonant(rng, first) {
+                out.push(p);
             }
         }
         let v = self.vowel(rng, class);
@@ -406,15 +409,7 @@ impl Phonology {
         for _ in 0..32 {
             let mut w = Vec::with_capacity(3);
             if rng.chance(550) {
-                let pool: Vec<(Ph, u32)> = self
-                    .consonants
-                    .iter()
-                    .copied()
-                    .filter(|(p, _)| !self.no_initial.contains(p))
-                    .collect();
-                if let Some(p) = Self::pick(rng, &pool) {
-                    w.push(p);
-                }
+                w.extend(self.consonant(rng, true));
             }
             w.push(self.vowel(rng, self.harmony.then_some(false)));
             if rng.chance(self.final_coda / 2) {

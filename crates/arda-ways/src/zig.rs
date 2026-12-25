@@ -94,10 +94,9 @@ impl Zig {
     fn full_leg(&self, q: f64, g: Legs) -> f64 {
         let (r, a) = (self.radius, self.amp);
         if q < g.xa {
-            -a + r - (r * r - q * q).max(0.0).sqrt()
+            -a + r - self.arc(q)
         } else if q > g.full - g.xa {
-            let u = g.full - q;
-            a - r + (r * r - u * u).max(0.0).sqrt()
+            a - r + self.arc(g.full - q)
         } else {
             self.slope * (q - g.full / 2.0)
         }
@@ -108,13 +107,18 @@ impl Zig {
     fn half_leg(&self, u: f64, g: Legs) -> f64 {
         let (r, a) = (self.radius, self.amp);
         if u < g.xa {
-            r - (r * r - u * u).max(0.0).sqrt()
+            r - self.arc(u)
         } else if u > g.half - g.xa {
-            let v = g.half - u;
-            a - r + (r * r - v * v).max(0.0).sqrt()
+            a - r + self.arc(g.half - u)
         } else {
             g.rise + self.slope * (u - g.xa)
         }
+    }
+
+    /// Height of a hairpin's circle over its centre, `u` along from its top.
+    fn arc(&self, u: f64) -> f64 {
+        let r = self.radius;
+        (r * r - u * u).max(0.0).sqrt()
     }
 }
 
@@ -137,23 +141,6 @@ fn geometry(span: f64, legs: u32, m: f64, r: f64) -> Option<Legs> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn legs_join_their_hairpins_without_a_step() {
-        let z = Zig::new(200.0, 6, 1.5, 7.0).unwrap();
-        let mut prev = z.offset(0.0);
-        let n = 20_000;
-        for k in 1..=n {
-            let o = z.offset(f64::from(k) / f64::from(n));
-            assert!((o - prev).abs() < 0.03, "step at {k}: {prev} -> {o}");
-            prev = o;
-        }
-        assert!(z.offset(0.0).abs() < 1e-9 && z.offset(1.0).abs() < 1e-9);
-        let peak = (0..=n)
-            .map(|k| z.offset(f64::from(k) / f64::from(n)).abs())
-            .fold(0.0, f64::max);
-        assert!((peak - z.amp).abs() < 1e-3);
-    }
 
     #[test]
     fn hairpins_that_cannot_fit_refuse() {

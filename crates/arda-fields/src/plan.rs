@@ -4,7 +4,7 @@
 use crate::compounds::{self, Compound, CompoundKind};
 use crate::fields::Field;
 use crate::geom::{h2, Grid, Sq, CELL_SQUARES, SQUARE_M};
-use crate::input::{FieldInputs, RoadClass, TerrainSample, Tier};
+use crate::input::{FieldInputs, RoadClass, TerrainSample};
 use crate::linear::{self, Line, RoadNet, MAX_LANE_SQ};
 use crate::partition::{Partition, PartitionInputs, FIELD_SPAN};
 use rayon::prelude::*;
@@ -73,36 +73,21 @@ impl Plan {
     pub fn build(inputs: &FieldInputs<'_>, win: (i64, i64, i64, i64), seed: u64) -> Self {
         let (x0, y0) = (win.0 - MARGIN, win.1 - MARGIN);
         let (w, h) = (win.2 + 2 * MARGIN, win.3 + 2 * MARGIN);
-        // Per-square samples are independent: in parallel (goal 50).
         let (source, barrier) = (inputs.terrain, inputs.barrier_water);
         let mut terrain = Grid::new(x0, y0, w, h, TerrainSample::default());
-        terrain.data.par_iter_mut().enumerate().for_each(|(i, t)| {
-            let s = Sq::new(
-                x0 + i64::try_from(i).unwrap_or(0) % w,
-                y0 + i64::try_from(i).unwrap_or(0) / w,
-            );
-            let m = s.centre_m();
-            *t = source.sample(m[0], m[1]);
-        });
+        fill(&mut terrain, |m, _| source.sample(m[0], m[1]));
         let mut cover = Grid::new(x0, y0, w, h, Cover::Wild);
-        cover
-            .data
-            .par_iter_mut()
-            .zip(&terrain.data)
-            .enumerate()
-            .for_each(|(i, (c, t))| {
-                let wet = match barrier {
-                    Some(f) => {
-                        let k = i64::try_from(i).unwrap_or(0);
-                        let m = Sq::new(x0 + k % w, y0 + k / w).centre_m();
-                        f(m[0], m[1])
-                    }
-                    None => t.water_depth_m > 0.0,
-                };
-                if wet {
-                    *c = Cover::Water;
-                }
-            });
+        fill(&mut cover, |m, i| {
+            let wet = match barrier {
+                Some(f) => f(m[0], m[1]),
+                None => terrain.data[i].water_depth_m > 0.0,
+            };
+            if wet {
+                Cover::Water
+            } else {
+                Cover::Wild
+            }
+        });
         let net = RoadNet::new(inputs.roads);
         #[allow(clippy::cast_possible_truncation)] // a constant 960
         let reach = MAX_LANE_SQ as i64 + CELL_SQUARES;
@@ -113,16 +98,7 @@ impl Plan {
             (y0 + h + reach).div_euclid(CELL_SQUARES) + 1,
         );
         let compounds = compounds::enumerate(inputs, &net, seed, cells);
-        for (i, c) in compounds.iter().enumerate() {
-            let tag = Cover::Compound(u32::try_from(i).unwrap_or(u32::MAX));
-            for (s, cs) in &c.squares {
-                match cover.get(*s) {
-                    Some(Cover::Water) if cs.water_ft == 0 => {}
-                    Some(Cover::Compound(_)) | None => {}
-                    Some(_) => cover.set(*s, tag),
-                }
-            }
-        }
+        claim_compounds(&mut cover, &compounds);
         let mut roads = Grid::new(x0, y0, w, h, None);
         net.rasterize(&mut roads);
         for (c, r) in cover.data.iter_mut().zip(&roads.data) {
@@ -134,56 +110,16 @@ impl Plan {
             .iter()
             .map(|c| c.lane_start.and_then(|s| linear::lane(&net, s, c.lane_out)))
             .collect();
-        let rect = (x0, y0, x0 + w, y0 + h);
         for lane in lanes.iter().flatten() {
-            lane.for_each_square(rect, |s| {
-                if cover.get(s) == Some(&Cover::Wild) {
-                    cover.set(s, Cover::Lane);
-                }
-            });
+            cover_wild(&mut cover, lane, Cover::Lane);
         }
         aprons(&mut cover, &compounds);
         reserve_cores(&mut cover, inputs);
-        let partition = Partition::new(&PartitionInputs::from(inputs), seed, rect);
+        let partition = Partition::new(&PartitionInputs::from(inputs), seed, cover.rect());
         // Only the fields the window can see (review 3.5-14: the whole
         // margin was located, 128 times the window).
-        let (comps, located) = crate::flood::fields_seen(&cover, &partition, win);
-        let mut fields = Vec::new();
-        for (site, members) in &comps {
-            let (site, members) = (*site, members.as_slice());
-            if members.len() < MIN_FIELD_SQ || thin(members) {
-                for m in members {
-                    cover.set(*m, Cover::Rough);
-                }
-                continue;
-            }
-            let st = &partition.sites[site];
-            let (kind, crop) = (st.kind, st.crop);
-            let first = members[0];
-            let id = h2(seed, 0x1D, first.x, first.y) & ((1 << 53) - 1);
-            let mut sum = [0.0, 0.0];
-            for m in members {
-                let c = m.centre();
-                sum[0] += c[0];
-                sum[1] += c[1];
-            }
-            let idx = Cover::Field(u32::try_from(fields.len()).unwrap_or(u32::MAX));
-            for m in members {
-                cover.set(*m, idx);
-            }
-            let squares = u32::try_from(members.len()).unwrap_or(u32::MAX);
-            let kit = crate::boundary::kit_for(inputs, kind, st.slope, squares);
-            fields.push(Field {
-                id,
-                kind,
-                crop,
-                kit,
-                squares,
-                first,
-                sum,
-                site,
-            });
-        }
+        let (parcels, located) = crate::flood::fields_seen(&cover, &partition, win);
+        let fields = lay_fields(inputs, seed, &partition, &parcels, &mut cover);
         Self {
             seed,
             win,
@@ -224,6 +160,82 @@ impl Plan {
     }
 }
 
+/// Fills a grid with `value` of each square's centre in world metres and
+/// its index. Samples are independent, so they run in parallel (goal 50).
+fn fill<T: Clone + Send + Sync>(grid: &mut Grid<T>, value: impl Fn([f64; 2], usize) -> T + Sync) {
+    let mut data = std::mem::take(&mut grid.data);
+    data.par_iter_mut()
+        .enumerate()
+        .for_each(|(i, slot)| *slot = value(grid.square_at(i).centre_m(), i));
+    grid.data = data;
+}
+
+/// Marks the still-unclaimed squares of a band as `tag`.
+fn cover_wild(cover: &mut Grid<Cover>, band: &Line, tag: Cover) {
+    band.for_each_square(cover.rect(), |s| {
+        if cover.get(s) == Some(&Cover::Wild) {
+            cover.set(s, tag);
+        }
+    });
+}
+
+/// Marks the compounds' squares, the first compound keeping a square two
+/// claim; water stays water except where a compound holds its own (a leat).
+fn claim_compounds(cover: &mut Grid<Cover>, compounds: &[Compound]) {
+    for (i, c) in compounds.iter().enumerate() {
+        let tag = Cover::Compound(u32::try_from(i).unwrap_or(u32::MAX));
+        for (s, cs) in &c.squares {
+            match cover.get(*s) {
+                Some(Cover::Water) if cs.water_ft == 0 => {}
+                Some(Cover::Compound(_)) | None => {}
+                Some(_) => cover.set(*s, tag),
+            }
+        }
+    }
+}
+
+/// Turns the parcels (a partition site and its squares, row-major) into
+/// fields and marks their squares; slivers become rough corners.
+fn lay_fields(
+    inputs: &FieldInputs<'_>,
+    seed: u64,
+    partition: &Partition,
+    parcels: &[(usize, Vec<Sq>)],
+    cover: &mut Grid<Cover>,
+) -> Vec<Field> {
+    let mut fields = Vec::new();
+    for (site, members) in parcels {
+        if members.len() < MIN_FIELD_SQ || thin(members) {
+            for m in members {
+                cover.set(*m, Cover::Rough);
+            }
+            continue;
+        }
+        let st = &partition.sites[*site];
+        let first = members[0];
+        let mut sum = [0.0, 0.0];
+        let tag = Cover::Field(u32::try_from(fields.len()).unwrap_or(u32::MAX));
+        for m in members {
+            let c = m.centre();
+            sum[0] += c[0];
+            sum[1] += c[1];
+            cover.set(*m, tag);
+        }
+        let squares = u32::try_from(members.len()).unwrap_or(u32::MAX);
+        fields.push(Field {
+            id: h2(seed, 0x1D, first.x, first.y) & ((1 << 53) - 1),
+            kind: st.kind,
+            crop: st.crop,
+            kit: crate::boundary::kit_for(inputs, st.kind, st.slope, squares),
+            squares,
+            first,
+            sum,
+            site: *site,
+        });
+    }
+    fields
+}
+
 /// Whether a parcel is a sliver: mean width (twice its area over its
 /// perimeter) below [`MIN_FIELD_WIDTH`]. `members` is a whole component in
 /// row-major order.
@@ -245,44 +257,25 @@ fn thin(members: &[Sq]) -> bool {
     width < MIN_FIELD_WIDTH
 }
 
-/// People per hectare of a built-up core, by tier (village and town
-/// densities of `mockup-artifact.md`).
-fn core_density(tier: Tier) -> f64 {
-    match tier {
-        Tier::Hamlet | Tier::Village => 60.0,
-        Tier::Town | Tier::City => 150.0,
-    }
-}
-
 /// Marks each settlement's built-up ground, which fields never enter: the
 /// plans' own footprints when the caller knows them, else a disc sized by
 /// population.
 fn reserve_cores(cover: &mut Grid<Cover>, inputs: &FieldInputs<'_>) {
     if let Some(core) = inputs.cores {
         for i in 0..cover.data.len() {
-            let i64w = cover.w.max(1);
-            let k = i64::try_from(i).unwrap_or(0);
-            let (x, y) = (cover.x0 + k % i64w, cover.y0 + k / i64w);
-            if cover.data[i] == Cover::Wild && core(x, y) {
+            let s = cover.square_at(i);
+            if cover.data[i] == Cover::Wild && core(s.x, s.y) {
                 cover.data[i] = Cover::Built;
             }
         }
         return;
     }
     for s in inputs.settlements {
-        let ha = f64::from(s.population) / core_density(s.tier);
-        let r = (ha * 10_000.0 / std::f64::consts::PI).sqrt() / SQUARE_M;
-        let c = [s.x_m / SQUARE_M, s.y_m / SQUARE_M];
-        let line = Line {
-            pts: vec![c],
-            half: r,
+        let disc = Line {
+            pts: vec![[s.x_m / SQUARE_M, s.y_m / SQUARE_M]],
+            half: s.core_radius_m() / SQUARE_M,
         };
-        let rect = (cover.x0, cover.y0, cover.x0 + cover.w, cover.y0 + cover.h);
-        line.for_each_square(rect, |q| {
-            if cover.get(q) == Some(&Cover::Wild) {
-                cover.set(q, Cover::Built);
-            }
-        });
+        cover_wild(cover, &disc, Cover::Built);
     }
 }
 

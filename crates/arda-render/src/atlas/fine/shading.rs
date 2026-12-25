@@ -4,9 +4,10 @@
 
 use super::{
     arid_near, axis_positions, coast, lake_surface_near, position, relief, shore_near, FineAtlas,
-    SavedFields, SavedMaterial, BROAD_STEPS, CELL_UM, KM_UM, RING_STEPS,
+    RgbMean, SavedFields, SavedMaterial, BROAD_STEPS, CELL_UM, KM_UM, RING_STEPS,
 };
 use crate::atlas::{invalid, AxisKernel};
+use crate::interpolate::bspline;
 use crate::RenderError;
 
 impl FineAtlas {
@@ -31,29 +32,12 @@ impl FineAtlas {
         // Uniform cubic B-spline: a smoothing (not interpolating) patch whose
         // low-pass removes 39 m D8 staircases that only show below ~12 m/px.
         let weights = |t: i128| {
-            let one = 65_536_i128;
-            let u = one - t;
-            let t2 = (t * t) >> 16;
-            let t3 = (t2 * t) >> 16;
-            let u2 = (u * u) >> 16;
-            let u3 = (u2 * u) >> 16;
-            (
-                [
-                    u3 / 6,
-                    (3 * t3 - 6 * t2 + 4 * one) / 6,
-                    (-3 * t3 + 3 * t2 + 3 * t + one) / 6,
-                    t3 / 6,
-                ],
-                [
-                    -u2 / 2,
-                    (3 * t2 - 4 * t) / 2,
-                    (-3 * t2 + 2 * t + one) / 2,
-                    t2 / 2,
-                ],
-            )
+            // `t` is a Q16 fraction, so it fits i64.
+            let (w, d) = bspline(i64::try_from(t).map_err(|_| invalid("cubic height overflow"))?);
+            Ok::<_, RenderError>((w.map(i128::from), d.map(i128::from)))
         };
-        let (wx, dwx) = weights(tx);
-        let (wy, dwy) = weights(ty);
+        let (wx, dwx) = weights(tx)?;
+        let (wy, dwy) = weights(ty)?;
         let heights = self.field.heights();
         let at = |cx: i128, cy: i128| -> i128 {
             let cx = cx.clamp(0, w - 1);
@@ -118,21 +102,6 @@ impl FineAtlas {
                 Self::slope_q12(h(0, r * s)?, h(0, -r * s)?, r * s)?,
             ))
         };
-        let broad = |r_km: i128| -> Result<(i64, i64), RenderError> {
-            let r = r_km * KM_UM;
-            Ok((
-                Self::slope_q12(
-                    sky.context_height_mm(x + r, y)?,
-                    sky.context_height_mm(x - r, y)?,
-                    r,
-                )?,
-                Self::slope_q12(
-                    sky.context_height_mm(x, y + r)?,
-                    sky.context_height_mm(x, y - r)?,
-                    r,
-                )?,
-            ))
-        };
         // Concavity at the drawn scale: never finer than the pixel footprint.
         let ring = (RING_STEPS * s).max(footprint_um);
         let ring_samples = [h(ring, 0)?, h(-ring, 0)?, h(0, ring)?, h(0, -ring)?];
@@ -179,7 +148,12 @@ impl FineAtlas {
                     i64::try_from(y / 100_000).unwrap_or(0),
                 ),
                 footprint_um,
-                gradients: [(gx, gy), fine(BROAD_STEPS)?, broad(1)?, broad(3)?],
+                gradients: [
+                    (gx, gy),
+                    fine(BROAD_STEPS)?,
+                    sky.gradient_q12(x, y, KM_UM)?,
+                    sky.gradient_q12(x, y, 3 * KM_UM)?,
+                ],
                 concavity_mm: concavity,
                 sky_q12: i64::from(sky.sample_q12(x, y)?),
                 ring_min_mm: ring_min,
@@ -219,8 +193,7 @@ impl FineAtlas {
         if self.sky.is_none() {
             return Err(invalid("formed shading requires the 1 km context"));
         }
-        let mut color_sum = [0_u128; 3];
-        let mut count = 0_u128;
+        let mut mean = RgbMean::default();
         for iy in 0..ny {
             let py = position(ys, ye - ys, iy, ny);
             for ix in 0..nx {
@@ -260,20 +233,12 @@ impl FineAtlas {
                         self.sea_colour(qx, qy, height, &shore_mix)?
                     }
                 };
-                for (sum, c) in color_sum.iter_mut().zip(color) {
-                    *sum += u128::from(c);
-                }
-                count += 1;
+                mean.add(color);
             }
         }
-        if count == 0 {
-            return Err(invalid("formed footprint is empty"));
-        }
-        let mut color = [0_u8; 3];
-        for (channel, sum) in color.iter_mut().zip(color_sum) {
-            *channel = u8::try_from((sum + count / 2) / count)
-                .map_err(|_| invalid("formed averaged RGB outside channel range"))?;
-        }
-        Ok(color)
+        mean.finish(
+            "formed footprint is empty",
+            "formed averaged RGB outside channel range",
+        )
     }
 }

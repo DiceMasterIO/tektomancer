@@ -1,55 +1,19 @@
 //! Input records: roads and crossings as `arda-settle` writes them to
 //! `society/roads.json`, river channels, and the terrain callback.
 //!
-//! The road and crossing types mirror `arda-settle`'s `Road`, `RoadClass`,
-//! `Crossing` and `CrossingKind` field for field, so its JSON deserialises
-//! straight into them (fields this crate does not use are ignored).
+//! [`Road`] and [`Crossing`] are `arda-settle`'s records field for field, so
+//! its JSON deserialises straight into them (fields this crate does not use
+//! are ignored); the enums are the shared ones of `arda-ids`.
 
 use serde::{Deserialize, Serialize};
+
+pub use arda_ids::{CrossingKind, RoadClass};
 
 /// Side of one 5-ft square in world metres: a 100 m cell is a 64 × 64
 /// block (goal 42), so a square is exactly 1.5625 m. The value is a binary
 /// fraction, so square-centre positions are exact in floating point and
 /// two windows compute bit-identical positions for a shared square.
 pub const SQUARE_M: f64 = 100.0 / 64.0;
-
-/// Road class with the canonical stored codes (vocabulary I3): `none = 0,
-/// track = 1, road = 2, highway = 3, footpath = 4`. Use
-/// [`RoadClass::hierarchy`], not the code, to compare importance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RoadClass {
-    /// No road (raster filler; a road record of this class is ignored).
-    None = 0,
-    /// Track to a hamlet.
-    Track = 1,
-    /// Road to a village.
-    Road = 2,
-    /// Trunk road between towns.
-    Highway = 3,
-    /// Footpath between neighbours.
-    Footpath = 4,
-}
-
-impl RoadClass {
-    /// The canonical stored code.
-    #[must_use]
-    pub const fn code(self) -> u8 {
-        self as u8
-    }
-
-    /// Importance, lowest first: none, footpath, track, road, highway.
-    #[must_use]
-    pub const fn hierarchy(self) -> u8 {
-        match self {
-            Self::None => 0,
-            Self::Footpath => 1,
-            Self::Track => 2,
-            Self::Road => 3,
-            Self::Highway => 4,
-        }
-    }
-}
 
 /// Per-class 5-ft geometry, from the "Roads" and "Inside a cell" rules of
 /// `docs/capstone/mockup-artifact.md` and goal 37.
@@ -67,77 +31,28 @@ pub struct ClassSpec {
     pub deck_sq: u32,
 }
 
-impl RoadClass {
-    /// Width, verge, ditch, grade and deck rules for the class. Widths are
-    /// the canonical ones (vocabulary I4): highway 5, road 4, track 2 and
-    /// footpath 1 squares. `wealth` does not change geometry, only surface.
-    #[must_use]
-    pub fn spec(self, wealth: u8) -> ClassSpec {
-        let _ = wealth;
-        match self {
-            Self::Highway => ClassSpec {
-                width_sq: 5,
-                verge_sq: 1.0,
-                ditches: true,
-                max_grade: 0.08,
-                deck_sq: 4,
-            },
-            Self::Road => ClassSpec {
-                width_sq: 4,
-                verge_sq: 1.0,
-                ditches: false,
-                max_grade: 0.10,
-                deck_sq: 3,
-            },
-            Self::Track => ClassSpec {
-                width_sq: 2,
-                verge_sq: 0.5,
-                ditches: false,
-                max_grade: 0.14,
-                deck_sq: 2,
-            },
-            Self::Footpath | Self::None => ClassSpec {
-                width_sq: 1,
-                verge_sq: 0.0,
-                ditches: false,
-                max_grade: 0.25,
-                deck_sq: 2,
-            },
-        }
-    }
+/// The ways layer's rules for the shared road classes.
+pub trait ClassRules {
+    /// Width, verge, ditch, grade and deck rules for the class. `wealth`
+    /// does not change geometry, only surface.
+    fn spec(self, wealth: u8) -> ClassSpec;
 }
 
-/// Ids are serialised as JSON strings (vocabulary I5) and read from either
-/// a string or a number, so older `roads.json` files still load.
-pub mod id_serde {
-    use serde::{de, Deserialize, Deserializer, Serializer};
-
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Raw {
-        Num(u64),
-        Str(String),
-    }
-
-    /// Writes an id as a string.
-    ///
-    /// # Errors
-    /// Serializer failure.
-    // serde's serialize_with hands a reference.
-    #[allow(clippy::trivially_copy_pass_by_ref)]
-    pub fn serialize<S: Serializer>(v: &u64, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&v.to_string())
-    }
-
-    /// Reads an id from a string or a number.
-    ///
-    /// # Errors
-    /// Neither form, or out of range.
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
-        Ok(match Raw::deserialize(d)? {
-            Raw::Num(n) => n,
-            Raw::Str(s) => s.parse::<u64>().map_err(de::Error::custom)?,
-        })
+impl ClassRules for RoadClass {
+    fn spec(self, _wealth: u8) -> ClassSpec {
+        let (verge_sq, ditches, deck_sq) = match self {
+            Self::Highway => (1.0, true, 4),
+            Self::Road => (1.0, false, 3),
+            Self::Track => (0.5, false, 2),
+            Self::Footpath | Self::None => (0.0, false, 2),
+        };
+        ClassSpec {
+            width_sq: u32::from(self.width_squares()).max(1),
+            verge_sq,
+            ditches,
+            max_grade: f64::from(self.max_grade_pct()) / 100.0,
+            deck_sq,
+        }
     }
 }
 
@@ -149,7 +64,7 @@ fn default_wealth() -> u8 {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Road {
     /// 1-based id in build order (u64, as `arda-settle` writes it).
-    #[serde(with = "id_serde")]
+    #[serde(with = "arda_ids::u64_str")]
     pub id: u64,
     /// Class.
     pub class: RoadClass,
@@ -161,23 +76,11 @@ pub struct Road {
     pub wealth: u8,
 }
 
-/// How a road gets over water (`arda-settle` `CrossingKind`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CrossingKind {
-    /// A bridge.
-    Bridge,
-    /// A ford.
-    Ford,
-    /// A ferry.
-    Ferry,
-}
-
 /// One crossing object (`arda-settle` `Crossing`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Crossing {
     /// 1-based id (u64, as `arda-settle` writes it).
-    #[serde(with = "id_serde")]
+    #[serde(with = "arda_ids::u64_str")]
     pub id: u64,
     /// Bridge, ford or ferry.
     pub kind: CrossingKind,
@@ -205,7 +108,7 @@ pub struct Crossing {
 /// (smoothed) centreline are water.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RiverChannel {
-    /// Stable id (for reports).
+    /// Stable id.
     pub id: u64,
     /// Centreline in world metres, upstream first.
     pub centreline: Vec<[f64; 2]>,

@@ -4,7 +4,7 @@
 //! divides by two at every butterfly in *both* directions; global min/max
 //! mapping cancels the resulting positive common scale factor.
 
-use arda_core::HeightMm;
+use arda_core::fixed::round_ratio;
 use thiserror::Error;
 
 #[path = "spectral_tables.rs"]
@@ -72,13 +72,13 @@ pub(super) fn validated_shape(width: usize, height: usize) -> Result<usize, Spec
         .ok_or(SpectralError::ArithmeticOverflow)
 }
 
-fn round_ratio(numerator: i128, denominator: i128) -> i128 {
-    // Callers use strictly positive, bounded denominators and products.
-    if numerator < 0 {
-        -((-numerator + denominator / 2) / denominator)
-    } else {
-        (numerator + denominator / 2) / denominator
+/// Checks that `input` covers supported axes exactly, and returns its length.
+fn white_count(input: &[i64], width: usize, height: usize) -> Result<usize, SpectralError> {
+    let count = validated_shape(width, height)?;
+    if input.len() != count {
+        return Err(SpectralError::LengthMismatch);
     }
+    Ok(count)
 }
 
 fn narrow(value: i128) -> Result<i64, SpectralError> {
@@ -165,202 +165,80 @@ fn transform_2d(
     Ok(())
 }
 
-/// Filters caller-supplied Q60 real white noise by physical `1/|frequency|²`
-/// and maps its filtered range once to millimetre heights.
-///
-/// Physical sample spacing is assumed equal on X and Y. For a rectangular
-/// grid, `long/width` and `long/height` express integer frequencies on the
-/// longer axis's wavelength scale. DC is removed. The borrowed input is
-/// excluded from `max_scratch_bytes`; admission includes the complex grid,
-/// one complex column, and the output height vector. All allocations are
-/// fallible. The output is row-major and no query or region is normalized
-/// separately.
-pub fn filter_heights(
-    input: &[i64],
-    width: usize,
-    height: usize,
-    minimum: HeightMm,
-    maximum: HeightMm,
-    max_scratch_bytes: u64,
-) -> Result<Vec<HeightMm>, SpectralError> {
-    let count = validated_shape(width, height)?;
-    if input.len() != count {
-        return Err(SpectralError::LengthMismatch);
-    }
-    if minimum >= maximum {
-        return Err(SpectralError::InvalidHeightRange);
-    }
-    if input
-        .iter()
-        .any(|&sample| sample.unsigned_abs() > Q60_I64.unsigned_abs())
-    {
-        return Err(SpectralError::InvalidNoiseRange);
-    }
-    let peak = count
-        .checked_mul(std::mem::size_of::<Complex>() + std::mem::size_of::<HeightMm>())
-        .and_then(|n| n.checked_add(height * std::mem::size_of::<Complex>()))
-        .ok_or(SpectralError::ArithmeticOverflow)?;
-    if u64::try_from(peak).map_err(|_| SpectralError::ArithmeticOverflow)? > max_scratch_bytes {
-        return Err(SpectralError::ResourceLimit);
-    }
-    let mut field = Vec::new();
-    field
-        .try_reserve_exact(count)
-        .map_err(|_| SpectralError::ResourceLimit)?;
-    field.extend(input.iter().copied().map(|re| Complex { re, im: 0 }));
-    let mut column = Vec::new();
-    column
-        .try_reserve_exact(height)
-        .map_err(|_| SpectralError::ResourceLimit)?;
-    transform_2d(&mut field, width, height, &mut column, false)?;
-
-    let long = width.max(height);
-    let xscale = long / width;
-    let yscale = long / height;
-    for y in 0..height {
-        let ky = y.min(height - y) * yscale;
-        for x in 0..width {
-            let at = y * width + x;
-            if x == 0 && y == 0 {
-                field[at] = Complex::default();
-                continue;
-            }
-            let kx = x.min(width - x) * xscale;
-            let denominator =
-                i128::try_from(kx * kx + ky * ky).map_err(|_| SpectralError::ArithmeticOverflow)?;
-            field[at].re = narrow(round_ratio(i128::from(field[at].re), denominator))?;
-            field[at].im = narrow(round_ratio(i128::from(field[at].im), denominator))?;
-        }
-    }
-    transform_2d(&mut field, width, height, &mut column, true)?;
-    let lo = field
-        .iter()
-        .map(|c| c.re)
-        .min()
-        .ok_or(SpectralError::NoRelief)?;
-    let hi = field
-        .iter()
-        .map(|c| c.re)
-        .max()
-        .ok_or(SpectralError::NoRelief)?;
-    if lo == hi {
-        return Err(SpectralError::NoRelief);
-    }
-    let denominator = i128::from(hi) - i128::from(lo);
-    let range = i128::from(maximum.raw()) - i128::from(minimum.raw());
-    let mut out = Vec::new();
-    out.try_reserve_exact(count)
-        .map_err(|_| SpectralError::ResourceLimit)?;
-    for c in field {
-        let delta = (i128::from(c.re) - i128::from(lo)) * range;
-        let h = i128::from(minimum.raw()) + round_ratio(delta, denominator);
-        out.push(HeightMm::new(
-            i32::try_from(h).map_err(|_| SpectralError::ArithmeticOverflow)?,
-        ));
-    }
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn filter(input: &[i64], width: usize, height: usize) -> Result<Vec<HeightMm>, SpectralError> {
-        filter_heights(
-            input,
-            width,
-            height,
-            HeightMm::new(-1000),
-            HeightMm::new(1000),
-            1_000_000,
-        )
-    }
+    use crate::formation::tests::case;
 
     #[test]
-    fn dimensions_length_range_and_budget_are_checked() {
-        assert_eq!(filter(&[0; 6], 2, 3), Err(SpectralError::InvalidDimensions));
-        assert_eq!(filter(&[0; 2], 2, 2), Err(SpectralError::LengthMismatch));
-        assert_eq!(filter(&[0; 4], 2, 2), Err(SpectralError::NoRelief));
-        assert_eq!(
-            filter(&[Q60_I64 / 3; 4], 2, 2),
-            Err(SpectralError::NoRelief)
-        );
-        assert_eq!(
-            filter(&[i64::MIN, 0, 0, 0], 2, 2),
-            Err(SpectralError::InvalidNoiseRange)
-        );
-        assert_eq!(
-            filter(&[Q60_I64 + 1, 0, 0, 0], 2, 2),
-            Err(SpectralError::InvalidNoiseRange)
-        );
-        assert_eq!(
-            filter_heights(&[0; 4], 2, 2, HeightMm::new(1), HeightMm::new(1), 1000),
-            Err(SpectralError::InvalidHeightRange)
-        );
-        assert_eq!(
-            filter_heights(&[0; 4], 2, 2, HeightMm::new(0), HeightMm::new(1), 1),
-            Err(SpectralError::ResourceLimit)
-        );
-    }
-
-    #[test]
-    fn single_fourier_mode_survives_and_preserves_symmetry() {
+    fn filtered_reliefs_are_pinned() {
         let q = Q60_I64;
-        let input: Vec<i64> = (0..8).flat_map(|_| [q, 0, -q, 0, q, 0, -q, 0]).collect();
-        let out = filter(&input, 8, 8).unwrap();
-        for row in out.as_chunks::<8>().0 {
-            assert_eq!(row[0], HeightMm::new(1000));
-            assert_eq!(row[2], HeightMm::new(-1000));
-            assert_eq!(row[1], row[3]);
-            assert_eq!(row[1], row[5]);
-            assert_eq!(row[0], row[4]);
+        let mode: Vec<i64> = (0..8).flat_map(|_| [q, 0, -q, 0, q, 0, -q, 0]).collect();
+        let scale = calibration(&mode, 8, 3_000, 10_000).unwrap();
+        let relief = |input: &[i64], w, h| filter_relief(input, w, h, &scale, 10_000).unwrap();
+        let mut impulse = [0; 64];
+        impulse[4 * 8 + 4] = q;
+        let out = relief(&impulse, 8, 8);
+        // The filter is periodic and reflection symmetric.
+        for (x, y) in (0..8).flat_map(|y| (0..8).map(move |x| (x, y))) {
+            let h = out[y * 8 + x].raw();
+            assert!((h - out[y * 8 + (8 - x) % 8].raw()).abs() <= 1);
+            assert!((h - out[(8 - y) % 8 * 8 + x].raw()).abs() <= 1);
         }
-        assert_eq!(out, filter(&input, 8, 8).unwrap());
-    }
-
-    #[test]
-    fn impulse_filter_is_periodic_and_reflection_symmetric() {
-        let mut input = [0; 64];
-        input[4 * 8 + 4] = Q60_I64;
-        let out = filter(&input, 8, 8).unwrap();
-        for y in 0..8 {
-            for x in 0..8 {
-                let opposite_x = (8 - x) % 8;
-                let opposite_y = (8 - y) % 8;
-                assert!((out[y * 8 + x].raw() - out[y * 8 + opposite_x].raw()).abs() <= 1);
-                assert!((out[y * 8 + x].raw() - out[opposite_y * 8 + x].raw()).abs() <= 1);
-            }
-        }
-    }
-
-    #[test]
-    fn rectangular_equal_physical_frequencies_receive_equal_weight() {
-        // 8x4 equal-cell grid: kx=2 and ky=1 both represent two cycles per
-        // longer-axis wavelength. A raw index-radius filter would not agree.
-        let half = Q60_I64 / 2;
+        // Equal physical frequencies weigh the same on a rectangle.
         let wave = [1_i64, 0, -1, 0];
-        let input: Vec<i64> = (0..4)
-            .flat_map(|y| (0..8).map(move |x| half * (wave[x % 4] + wave[y])))
+        let cross: Vec<i64> = (0..4)
+            .flat_map(|y| (0..8).map(move |x| q / 2 * (wave[x % 4] + wave[y])))
             .collect();
-        let out = filter(&input, 8, 4).unwrap();
-        assert!((out[1].raw() - out[8].raw()).abs() <= 1);
-        assert_eq!(out[0], HeightMm::new(1000));
-        assert_eq!(out[2 + 2 * 8], HeightMm::new(-1000));
+        let rect = relief(&cross, 8, 4);
+        assert!((rect[1].raw() - rect[8].raw()).abs() <= 1);
+        let white = white_noise(42, 16, 8, 10_000).unwrap();
+        let square = white_noise(42, 8, 8, 512).unwrap();
+        let from_white = calibration(&square, 8, 3_000, 10_000).unwrap();
+        crate::golden::check(
+            "spectral",
+            [
+                case("scale", &from_white),
+                case("mode", &relief(&mode, 8, 8)),
+                case("impulse", &out),
+                case("rectangle", &rect),
+                case("white", &relief(&white, 16, 8)),
+            ],
+        );
     }
 
     #[test]
-    fn normalized_fft_forward_then_inverse_preserves_mode_up_to_common_scale() {
+    fn bad_filter_input_is_refused() {
+        use SpectralError::{
+            InvalidDimensions, InvalidNoiseRange, InvalidReliefScale, LengthMismatch, NoRelief,
+            ResourceLimit,
+        };
+        let white = white_noise(42, 8, 8, 512).unwrap();
         let q = Q60_I64;
-        let mut values = [
-            Complex { re: q, im: 0 },
-            Complex::default(),
-            Complex { re: -q, im: 0 },
-            Complex::default(),
-        ];
-        fft(&mut values, false).unwrap();
-        fft(&mut values, true).unwrap();
-        assert!((i128::from(values[0].re) - Q60 / 4).abs() <= 2);
-        assert!(i128::from(values[1].re).abs() <= 2);
-        assert!((i128::from(values[2].re) + Q60 / 4).abs() <= 2);
+        for (input, side, span, budget, want) in [
+            (&white[..9], 3, 3_000, 10_000, InvalidDimensions),
+            (&white[..2], 2, 3_000, 10_000, LengthMismatch),
+            (&[0; 4][..], 2, 3_000, 10_000, NoRelief),
+            (&[q / 3; 4][..], 2, 3_000, 10_000, NoRelief),
+            (
+                &[i64::MIN, 0, 0, 0][..],
+                2,
+                3_000,
+                10_000,
+                InvalidNoiseRange,
+            ),
+            (&[q + 1, 0, 0, 0][..], 2, 3_000, 10_000, InvalidNoiseRange),
+            (&white[..], 8, 0, 10_000, InvalidReliefScale),
+            (&white[..], 8, u32::MAX, 10_000, InvalidReliefScale),
+            (&white[..], 8, 3_000, 1, ResourceLimit),
+        ] {
+            assert_eq!(calibration(input, side, span, budget), Err(want));
+        }
+        let scale = calibration(&white, 8, 3_000, 10_000).unwrap();
+        let filter = |input: &[i64], budget| filter_relief(input, 8, 8, &scale, budget);
+        assert_eq!(filter(&[i64::MIN; 64], 10_000), Err(InvalidNoiseRange));
+        assert_eq!(filter(&[0; 64], 1), Err(ResourceLimit));
+        let flat = filter(&[0; 64], 10_000).unwrap();
+        assert!(flat.iter().all(|&h| h == arda_core::HeightMm::SEA_LEVEL));
     }
 }

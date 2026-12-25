@@ -55,7 +55,7 @@ Jobs attach to buildings in this order (goal 52):
 3. The society layer's offices bind (14 §soc-offices; holder = the master or a worker of the office's building, else a mature resident or household head), then the tier appoints its officials: village `reeve`; town `mayor`, `magistrate`, `tax_collector`; city `lord_mayor`, two `magistrate`s, two `tax_collector`s; a capital adds a `herald` (`tiers.json`). An official is skipped when a held office covers it (a `reeve` office stands in for the reeve, an `elder` office for a headman or elder; `occupations.json` `offices[].covers`) or when the tier's civic cap is reached (hamlet 1, village 3, town 8, city 16; `tiers.json` `civic_cap`; assumed, tunable). Office holders keep their own job: a hamlet's elder is usually also its farmer, woodcutter or fisher.
 4. Everyone left takes a land job weighted by `occupations.json`, the settlement's functions and the tier's rural/urban factor (per mille: hamlet 1000/150, village 1000/300, town 220/1000, city 60/1400). Children and elders get the nominal jobs `child` and `retired`.
 
-Target statistics (tests): farming 60–80 % of working adults in hamlets and villages (goal-prompt text "roughly 60–80 %"), 5–35 % in towns, about 1 % in cities; port towns 30–45 % maritime; one master per inn, temple and smithy.
+Target statistics (`arda-npc/tests/it/settlements.rs` checks looser bounds): farming 60–80 % of working adults in hamlets and villages (goal-prompt text "roughly 60–80 %"), 5–35 % in towns, about 1 % in cities; port towns 30–45 % maritime; one master per inn, temple and smithy.
 
 ### §npc-personality
 
@@ -78,7 +78,7 @@ Every NPC has an SRD 5.1 sheet (goal 54):
 
 Notables are the masters of notable workplaces, the holders of society offices and the officials. Counts per tier (hamlet 2–4, village 6–12, town 20–60 from logic/06 step 5; city 60–200 assumed, tunable: logic/06 gives no city figure). Above the range, the least important masters are demoted to their job's stat block (office holders never are); below it, household heads are promoted by the tier's list (hamlet `headman`, `land`, `yeoman`; village `elder`, `yeoman`; town `elder`, `yeoman`; city `magistrate`, `factor`), where `land` keeps the head's own land job (the woodcutter of a logging hamlet stays a woodcutter) and a civic title (a government job) is skipped once the tier's civic cap is reached. A civic figure is a notable with a government job or a civic office (`ruler`, `lord`, `steward`, `reeve`, `elder`, `commons_voice`, `harbourmaster`). Hence a hamlet of 20–80 people has exactly one civic figure — the elder of 14 §soc-offices, or a promoted headman without the society layer — and its other notables are its boatwright or land folk. A hamlet with fewer than two mature heads may fall short; this is recorded, not an error.
 
-Target statistics on the seed-42 MICRO world (tests, `arda-people/tests/notable_mix.rs`): masters ≤ 40 % of notables, tradesfolk ≥ 40 %, labourers 5–30 %, gentry and nobles ≤ 10 %; government jobs ≤ 12 %, religion ≤ 12 %; hamlet notables ≥ 70 % agriculture, extraction, maritime or labour; town and city notables ≥ 45 % craft, trade or service; no settlement above its tier's civic cap.
+Target statistics on the seed-42 MICRO world: masters ≤ 40 % of notables, tradesfolk ≥ 40 %, labourers 5–30 %, gentry and nobles ≤ 10 %; government jobs ≤ 12 %, religion ≤ 12 %; hamlet notables ≥ 70 % agriculture, extraction, maritime or labour; town and city notables ≥ 45 % craft, trade or service; no settlement above its tier's civic cap. `arda-people/tests/it/built.rs` checks the masters, tradesfolk and gentry-and-noble shares.
 
 ### §npc-ranks
 
@@ -112,7 +112,7 @@ Wealth (0–255) is `settlement/4 + home/4 + 30 × rank + d40`, then held inside
 
 ### §npc-queries
 
-`Population` answers `residents(building)`, `workers(building)`, `by_job(key)`, `job_of(id)`, `notables()`, `job_counts()`, `category_counts()` (goal 57). Realm-level and world-level queries (by realm, by job across settlements) are the service's, built by iterating settlements (16 §api-routes).
+`Population` answers `residents(building)`, `workers(building)`, `by_job(key)`, `job_of(id)`, `notables()`, `category_counts()` (goal 57). Realm-level and world-level queries (by realm, by job across settlements) are the service's, built by iterating settlements (16 §api-routes).
 
 ### §npc-game-schema
 
@@ -158,7 +158,7 @@ None: pure functions.
 
 ## Outcomes & side effects
 
-`Population` and `Npc` values (serde). `examples/town.rs` writes `out/npc/town.json`. No other files.
+`Population` and `Npc` values (serde). `examples/town/` writes `out/npc/town.json`. No other files.
 
 ## Dimensions not in play
 

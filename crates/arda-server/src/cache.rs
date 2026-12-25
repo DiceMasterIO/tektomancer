@@ -3,8 +3,9 @@
 //! Every server cache is one of these, so resident memory is the sum of the
 //! configured budgets (goal-prompt §8: limits refuse, never silently grow).
 
+use crate::error::{lock, ServerResult};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 struct Entry<V> {
     value: Arc<V>,
@@ -83,23 +84,26 @@ impl<K: Ord + Clone, V> ByteLru<K, V> {
         }
     }
 
-    /// Bytes currently held.
-    #[must_use]
-    pub const fn used(&self) -> usize {
-        self.used
-    }
-
     /// Entries currently held.
-    #[must_use]
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.entries.len()
     }
+}
 
-    /// Whether the cache is empty.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+/// The value cached for `key`: on a miss `make` builds it, with the cache
+/// unlocked, and it is charged its `bytes`.
+pub(crate) fn cached<K: Ord + Clone, V>(
+    cache: &Mutex<ByteLru<K, V>>,
+    key: K,
+    bytes: impl Fn(&V) -> usize,
+    make: impl FnOnce() -> ServerResult<V>,
+) -> ServerResult<Arc<V>> {
+    if let Some(hit) = lock(cache)?.get(&key) {
+        return Ok(hit);
     }
+    let value = Arc::new(make()?);
+    let bytes = bytes(&value);
+    Ok(lock(cache)?.insert(key, value, bytes))
 }
 
 #[cfg(test)]
@@ -107,31 +111,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn evicts_least_recently_used_within_the_byte_budget() {
+    fn the_least_recently_used_leave_first() {
         let mut lru = ByteLru::new(10);
-        lru.insert(1, Arc::new("a"), 4);
-        lru.insert(2, Arc::new("b"), 4);
-        assert!(lru.get(&1).is_some());
-        lru.insert(3, Arc::new("c"), 4);
-        assert!(lru.get(&2).is_none(), "2 was least recently used");
-        assert!(lru.get(&1).is_some() && lru.get(&3).is_some());
-        assert_eq!(lru.used(), 8);
-    }
-
-    #[test]
-    fn oversized_values_are_served_but_never_cached() {
-        let mut lru = ByteLru::new(3);
-        let v = lru.insert(1, Arc::new(7), 4);
-        assert_eq!(*v, 7);
-        assert!(lru.is_empty() && lru.used() == 0);
-    }
-
-    #[test]
-    fn reinserting_a_key_replaces_its_accounting() {
-        let mut lru = ByteLru::new(10);
-        lru.insert(1, Arc::new(1), 6);
-        lru.insert(1, Arc::new(2), 3);
-        assert_eq!((lru.len(), lru.used()), (1, 3));
-        assert_eq!(lru.get(&1).as_deref(), Some(&2));
+        for key in [1, 2] {
+            lru.insert(key, Arc::new(key), 4);
+        }
+        assert_eq!(lru.get(&1).as_deref(), Some(&1));
+        lru.insert(3, Arc::new(3), 4);
+        assert_eq!((lru.get(&2), lru.len(), lru.used), (None, 2, 8));
+        // A value too large for the cache is handed back, another replaces
+        // the one under its key, and exactly the capacity fits.
+        assert_eq!(*lru.insert(1, Arc::new(9), 11), 9);
+        assert_eq!((lru.get(&1).as_deref(), lru.used), (Some(&1), 8));
+        lru.insert(3, Arc::new(30), 6);
+        assert_eq!(lru.get(&3).as_deref(), Some(&30));
+        assert_eq!((lru.len(), lru.used), (2, 10));
+        lru.remove(&3);
+        assert_eq!((lru.len(), lru.used), (1, 4));
     }
 }

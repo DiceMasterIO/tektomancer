@@ -66,6 +66,10 @@ fn politics_of(w: &arda_people::World, id: u64) -> Option<&RealmSociety> {
         .and_then(|s| s.realms.iter().find(|r| r.state.id == id))
 }
 
+fn picked<T: Clone>(records: &[T], wanted: impl Fn(&T) -> bool) -> Vec<T> {
+    records.iter().filter(|r| wanted(r)).cloned().collect()
+}
+
 /// `GET /v1/realms`.
 pub(crate) async fn list(State(state): Shared) -> ServerResult<Response> {
     let body = blocking(state, move |s| {
@@ -103,36 +107,14 @@ pub(crate) async fn one(State(state): Shared, path: Segments) -> ServerResult<Re
             .realm(id)
             .ok_or_else(|| ServerError::NotFound(format!("no realm {id}")))?
             .clone();
-        let society = w.society.as_ref();
-        let relations = society
-            .map(|x| {
-                x.relations
-                    .iter()
-                    .filter(|r| r.a == id || r.b == id)
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
-        let events = society
-            .map(|x| {
-                x.history
-                    .events
-                    .iter()
-                    .filter(|e| e.realms.contains(&id))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
-        let reigns = society
-            .map(|x| {
-                x.history
-                    .reigns
-                    .iter()
-                    .filter(|g| g.realm_id == id)
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
+        let (relations, events, reigns) = match &w.society {
+            Some(s) => (
+                picked(&s.relations, |r| r.a == id || r.b == id),
+                picked(&s.history.events, |e| e.realms.contains(&id)),
+                picked(&s.history.reigns, |g| g.realm_id == id),
+            ),
+            None => Default::default(),
+        };
         Ok(RealmDetail {
             record,
             politics: politics_of(w, id).cloned(),

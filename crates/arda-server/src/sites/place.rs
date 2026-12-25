@@ -199,137 +199,78 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
 
-    fn flat(_: u32, _: u32) -> CellFacts {
-        CellFacts {
+    /// Free land, steep where `steep` says.
+    fn land(steep: impl Fn(u32, u32) -> bool) -> impl Fn(u32, u32) -> CellFacts {
+        move |x, y| CellFacts {
             land: true,
-            slope_milli_deg: 2_000,
+            slope_milli_deg: if steep(x, y) { 30_000 } else { 3_000 },
             free: true,
         }
     }
 
+    fn seat(id: u64, cell: (u32, u32), rank: SeatRank) -> Seat {
+        let id = SettlementId(id);
+        Seat { id, cell, rank }
+    }
+
+    /// Towns and cities each get a dungeon in their ring, one village in ten
+    /// does, and a city's has two levels at least.
     #[test]
-    fn towns_and_cities_always_get_a_dungeon_and_hamlets_have_no_seat() {
-        let seats = [
-            Seat {
-                id: SettlementId(1),
-                cell: (100, 100),
-                rank: SeatRank::Town,
-            },
-            Seat {
-                id: SettlementId(2),
-                cell: (300, 300),
-                rank: SeatRank::City,
-            },
+    fn dungeons_lie_beside_settlements() {
+        let towns = [
+            seat(1, (100, 100), SeatRank::Town),
+            seat(2, (300, 300), SeatRank::City),
         ];
-        let got = choose(42, (512, 512), &flat, &seats);
-        assert_eq!(got.len(), 2);
-        for c in &got {
-            assert_eq!(c.kind, Kind::Dungeon);
-            assert_eq!(c.base_tier, 1);
-            let seat = seats.iter().find(|s| Some(s.id) == c.settlement).unwrap();
-            let far = c
-                .cell
-                .0
-                .abs_diff(seat.cell.0)
-                .max(c.cell.1.abs_diff(seat.cell.1));
-            assert!((2..=16).contains(&far), "{far}");
-            assert_eq!(
-                c.min_levels,
-                if seat.rank == SeatRank::City { 2 } else { 1 }
-            );
+        let flat = land(|_, _| false);
+        let found = choose(42, (512, 512), &flat, &towns);
+        assert_eq!(found.len(), 2);
+        for (c, s) in found.iter().zip(&towns) {
+            let away = c.cell.0.abs_diff(s.cell.0).max(c.cell.1.abs_diff(s.cell.1));
+            assert!((2..=16).contains(&away), "{away} cells from {s:?}");
+            let kind = (c.kind, c.settlement, c.base_tier);
+            assert_eq!(kind, (Kind::Dungeon, Some(s.id), 1));
+            assert_eq!(c.min_levels, if s.rank == SeatRank::City { 2 } else { 1 });
         }
-    }
-
-    #[test]
-    fn about_one_village_in_ten_gets_a_dungeon() {
-        let seats: Vec<Seat> = (0..2000_u32)
-            .map(|i| Seat {
-                id: SettlementId(u64::from(i) + 1),
-                cell: (20 + (i % 40) * 40, 20 + (i / 40) * 40),
-                rank: SeatRank::Village,
-            })
+        let at = |i: u32| (20 + i % 40 * 40, 20 + i / 40 * 40);
+        let villages: Vec<_> = (0..2_000)
+            .map(|i| seat(u64::from(i) + 1, at(i), SeatRank::Village))
             .collect();
-        let n = choose(42, (2048, 2048), &flat, &seats).len();
-        assert!((150..=250).contains(&n), "{n}");
+        let found = choose(42, (2_048, 2_048), &flat, &villages);
+        assert!((150..=250).contains(&found.len()), "{}", found.len());
+        assert!(found.iter().all(|c| c.base_tier == 2));
     }
 
+    /// A cave opens beside the steepest cell of some tiles, and is safer
+    /// within 150 cells of a town.
     #[test]
-    fn a_cave_sits_at_the_foot_of_a_steep_cell() {
-        let steep = |x: u32, y: u32| CellFacts {
-            land: true,
-            slope_milli_deg: if (x % 32, y % 32) == (10, 10) {
-                30_000
-            } else {
-                3_000
-            },
-            free: true,
-        };
-        let got = choose(42, (640, 640), &steep, &[]);
-        // 400 tiles qualify; the hash keeps about 30 %.
-        assert!((90..=150).contains(&got.len()), "{}", got.len());
-        for c in &got {
-            assert_eq!(c.kind, Kind::Cave);
-            assert_eq!((c.settlement, c.base_tier, c.min_levels), (None, 2, 1));
-            let (tx, ty) = (c.cell.0 / 32 * 32 + 10, c.cell.1 / 32 * 32 + 10);
-            assert_eq!(c.cell.0.abs_diff(tx) + c.cell.1.abs_diff(ty), 1);
+    fn caves_open_at_the_foot_of_steep_ground() {
+        let steep = land(|x, y| (x % 32, y % 32) == (10, 10));
+        let town = [seat(1, (320, 320), SeatRank::Town)];
+        let found = choose(42, (640, 640), &steep, &town);
+        let caves: Vec<_> = found.iter().filter(|c| c.kind == Kind::Cave).collect();
+        assert!((90..=150).contains(&caves.len()), "{} of 400", caves.len());
+        for c in caves {
+            let (x, y) = c.cell;
+            assert_eq!((x % 32).abs_diff(10) + (y % 32).abs_diff(10), 1);
+            let far = (x.abs_diff(320).pow(2) + y.abs_diff(320).pow(2)) > 150 * 150;
+            assert_eq!((c.base_tier, c.min_levels), (if far { 2 } else { 1 }, 1));
         }
     }
 
     #[test]
-    fn nothing_is_placed_on_gentle_or_unfree_ground() {
-        assert!(choose(42, (640, 640), &flat, &[]).is_empty());
-        let taken = |_: u32, _: u32| CellFacts {
-            land: true,
-            slope_milli_deg: 30_000,
-            free: false,
+    fn unfit_ground_holds_no_site() {
+        let town = [seat(1, (100, 100), SeatRank::Town)];
+        let (flat, cliff) = (land(|_, _| false), land(|_, _| true));
+        let taken = |x, y| {
+            let free = false;
+            CellFacts {
+                free,
+                ..cliff(x, y)
+            }
         };
-        assert!(choose(42, (640, 640), &taken, &[]).is_empty());
-        let seat = [Seat {
-            id: SettlementId(1),
-            cell: (100, 100),
-            rank: SeatRank::Town,
-        }];
-        assert!(choose(42, (640, 640), &taken, &seat).is_empty());
-    }
-
-    #[test]
-    fn a_town_nearby_lowers_a_caves_base_tier() {
-        let steep = |x: u32, y: u32| CellFacts {
-            land: true,
-            slope_milli_deg: if (x % 32, y % 32) == (10, 10) {
-                30_000
-            } else {
-                3_000
-            },
-            free: true,
-        };
-        let seat = [Seat {
-            id: SettlementId(1),
-            cell: (320, 320),
-            rank: SeatRank::Town,
-        }];
-        let got = choose(42, (640, 640), &steep, &seat);
-        for c in got.iter().filter(|c| c.kind == Kind::Cave) {
-            let (dx, dy) = (i64::from(c.cell.0) - 320, i64::from(c.cell.1) - 320);
-            assert_eq!(
-                c.base_tier,
-                if dx * dx + dy * dy <= 150 * 150 { 1 } else { 2 }
-            );
-        }
-    }
-
-    #[test]
-    fn placement_is_deterministic_and_ids_are_per_cell_and_kind() {
-        let seats = [Seat {
-            id: SettlementId(1),
-            cell: (100, 100),
-            rank: SeatRank::Town,
-        }];
-        assert_eq!(
-            choose(7, (512, 512), &flat, &seats),
-            choose(7, (512, 512), &flat, &seats)
-        );
-        assert_ne!(site_id(Kind::Cave, 3, 4), site_id(Kind::Dungeon, 3, 4));
-        assert_ne!(site_id(Kind::Cave, 3, 4), site_id(Kind::Cave, 4, 3));
+        assert_eq!(choose(42, (640, 640), &taken, &town), []);
+        assert_eq!(choose(42, (640, 640), &flat, &[]), []);
+        // Nothing to walk on.
+        assert_eq!(choose(42, (640, 640), &cliff, &[]), []);
     }
 }

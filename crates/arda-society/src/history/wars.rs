@@ -6,11 +6,12 @@
 //! and differing cultures and falls with mutual trade.
 
 use super::founding::Founding;
-use super::{event, stories, BorderShift, EventKind, Timeline, War};
+use super::{event, stories, templated_event, BorderShift, EventKind, Timeline, War};
 use crate::ctx::Ctx;
 use crate::num::{i32_of, i64_of};
 use crate::refs::EntityRef;
 use crate::rng::Stream;
+use crate::tables::entries;
 use crate::text::{join_and, pick_fill, Slots};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,6 +24,16 @@ pub struct WarRun {
     pub shifts: Vec<BorderShift>,
     /// War tension per realm-index pair, per mille per decade.
     pub tension: BTreeMap<(usize, usize), i64>,
+}
+
+/// One war to record, by realm index.
+struct Campaign {
+    pair: (usize, usize),
+    begin: i32,
+    end: Option<i32>,
+    winner: Option<usize>,
+    gained: Vec<usize>,
+    trade: u64,
 }
 
 const DURATIONS: [i32; 10] = [1, 1, 2, 2, 3, 3, 4, 6, 8, 11];
@@ -93,18 +104,16 @@ pub fn wars(
             let sb = strength[b] * rng.range(70, 130);
             let (win, lose) = if sa >= sb { (a, b) } else { (b, a) };
             let take = 1 + usize::from(dur >= 4);
-            let gained = capture(ctx, f, win, lose, begin, take, &mut shifted, &mut rng);
-            add_war(
-                ctx,
-                &mut run,
-                tl,
-                (a, b),
-                (begin, Some(end)),
-                Some(win),
-                &gained,
-                t,
-                &mut rng,
-            );
+            let gained = capture(ctx, f, (win, lose), begin, take, &mut shifted, &mut rng);
+            let war = Campaign {
+                pair: (a, b),
+                begin,
+                end: Some(end),
+                winner: Some(win),
+                gained,
+                trade: t,
+            };
+            add_war(ctx, &mut run, tl, &war, &mut rng);
             last_end = end;
             y = end + 20 + i32_of(rng.range(0, 10));
         }
@@ -112,28 +121,24 @@ pub fn wars(
         let mut now = Stream::new(ctx.seed, "war_now", key, 0);
         let begin = present - i32_of(now.range(1, 5));
         if now.chance(crate::num::u64_of(tension * 3 / 4)) && begin > last_end + 5 {
-            add_war(
-                ctx,
-                &mut run,
-                tl,
-                (a, b),
-                (begin, None),
-                None,
-                &[],
-                t,
-                &mut now,
-            );
+            let war = Campaign {
+                pair: (a, b),
+                begin,
+                end: None,
+                winner: None,
+                gained: Vec::new(),
+                trade: t,
+            };
+            add_war(ctx, &mut run, tl, &war, &mut now);
         }
     }
     run
 }
 
-#[allow(clippy::too_many_arguments)]
 fn capture(
     ctx: &Ctx<'_>,
     f: &Founding,
-    win: usize,
-    lose: usize,
+    (win, lose): (usize, usize),
     begin: i32,
     take: usize,
     shifted: &mut BTreeSet<usize>,
@@ -158,18 +163,15 @@ fn capture(
     got
 }
 
-#[allow(clippy::too_many_arguments)]
-fn add_war(
-    ctx: &Ctx<'_>,
-    run: &mut WarRun,
-    tl: &mut Timeline,
-    (a, b): (usize, usize),
-    (begin, end): (i32, Option<i32>),
-    winner: Option<usize>,
-    gained: &[usize],
-    trade: u64,
-    rng: &mut Stream,
-) {
+fn add_war(ctx: &Ctx<'_>, run: &mut WarRun, tl: &mut Timeline, war: &Campaign, rng: &mut Stream) {
+    let &Campaign {
+        pair: (a, b),
+        begin,
+        end,
+        winner,
+        ref gained,
+        trade,
+    } = war;
     let t = &ctx.t.history;
     let (ra, rb) = (&ctx.realms[a], &ctx.realms[b]);
     let border: Vec<usize> = ra
@@ -200,7 +202,7 @@ fn add_war(
         EventKind::War,
         begin,
         title.clone(),
-        pick_fill(key_list(t, "war"), rng, &slots),
+        pick_fill(entries(&t.events, "war"), rng, &slots),
     );
     e.end_year = end;
     e.ongoing = end.is_none();
@@ -238,16 +240,7 @@ fn add_war(
     } else {
         "peace_gains"
     };
-    let mut p = event(
-        EventKind::Peace,
-        end,
-        pick_fill(
-            t.titles.get("peace").map_or(&[][..], Vec::as_slice),
-            rng,
-            &slots,
-        ),
-        pick_fill(key_list(t, key), rng, &slots),
-    );
+    let mut p = templated_event(t, EventKind::Peace, end, ("peace", key), &slots, rng);
     p.realms = vec![rw.id, rl.id];
     p.cause = Some(war_id);
     p.refs.push(EntityRef::Event { id: war_id });
@@ -255,16 +248,8 @@ fn add_war(
     for &i in gained {
         let s = ctx.s(i);
         let sl = slots.clone().with("settlement", s.name.clone());
-        let mut e = event(
-            EventKind::BorderShift,
-            end,
-            pick_fill(
-                t.titles.get("border_shift").map_or(&[][..], Vec::as_slice),
-                rng,
-                &sl,
-            ),
-            pick_fill(key_list(t, "border_shift"), rng, &sl),
-        );
+        let shift = ("border_shift", "border_shift");
+        let mut e = templated_event(t, EventKind::BorderShift, end, shift, &sl, rng);
         e.settlements.push(s.id);
         e.realms = vec![rl.id, rw.id];
         e.refs.push(EntityRef::Event { id: peace_id });
@@ -281,8 +266,4 @@ fn add_war(
             war_event: war_id,
         });
     }
-}
-
-fn key_list<'a>(t: &'a crate::tables::HistoryTable, key: &str) -> &'a [String] {
-    t.events.get(key).map_or(&[][..], Vec::as_slice)
 }

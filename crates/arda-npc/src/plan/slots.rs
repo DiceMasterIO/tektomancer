@@ -45,6 +45,11 @@ impl Plan<'_> {
         }
     }
 
+    /// Whether `p` holds an office slot.
+    pub(super) fn held(&self, p: usize) -> bool {
+        self.bound.get(p).is_some_and(Option::is_some)
+    }
+
     fn free(&self, p: usize) -> bool {
         self.bound.get(p).is_some_and(Option::is_none)
     }

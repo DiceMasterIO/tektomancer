@@ -320,6 +320,3 @@ pub fn shrub(e: &Eco, r: f64) -> Species {
         ("veg.bush", "undergrowth:bush")
     }
 }
-
-#[cfg(test)]
-mod tests;

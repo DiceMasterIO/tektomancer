@@ -35,10 +35,7 @@ pub struct ChannelCache {
 
 impl ChannelCache {
     fn cell(&self, src: &dyn Source, c: CellKey) -> Result<Arc<Vec<Piece>>, BlocksError> {
-        let poisoned = || BlocksError::Overlay {
-            layer: "ways",
-            message: "channel cache poisoned".into(),
-        };
+        let poisoned = || BlocksError::overlay("ways", "channel cache poisoned");
         if let Some(p) = self.cells.lock().map_err(|_| poisoned())?.get(&c) {
             return Ok(Arc::clone(p));
         }
@@ -57,10 +54,7 @@ impl ChannelCache {
     /// # Errors
     /// A world layer failed to read.
     pub fn water_at(&self, src: &dyn Source, c: CellKey) -> Result<Arc<RiverWater>, BlocksError> {
-        let poisoned = || BlocksError::Overlay {
-            layer: "fields",
-            message: "river water cache poisoned".into(),
-        };
+        let poisoned = || BlocksError::overlay("fields", "river water cache poisoned");
         if let Some(w) = self.water.read().map_err(|_| poisoned())?.get(&c) {
             return Ok(Arc::clone(w));
         }

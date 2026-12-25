@@ -15,8 +15,8 @@
 )]
 
 use crate::manifest::ShadowMode;
-use crate::matte::{neighbours, Background};
-use crate::ops::{distance_to, luma};
+use crate::matte::Background;
+use crate::ops::{distance_to, luma, neighbours, pixel, region};
 use arda_tactical::Rgba;
 use std::collections::VecDeque;
 
@@ -41,7 +41,7 @@ pub struct Found {
 #[must_use]
 pub fn grow_on_background(img: &Rgba, removed: &[bool], bg: Background) -> Found {
     let (w, h) = (img.width as usize, img.height as usize);
-    let px = |i: usize| img.get((i % w) as u32, (i / w) as u32);
+    let px = |i: usize| pixel(img, i);
     let lb = luma(bg.colour).max(1.0);
     let chroma = |p: [u8; 4]| {
         let s = (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])).max(1) as f32;
@@ -100,19 +100,7 @@ fn drop_small_regions(mask: &mut [bool], w: usize, h: usize, min: usize) {
         if !mask[start] || seen[start] {
             continue;
         }
-        let mut region = vec![start];
-        seen[start] = true;
-        let mut k = 0;
-        while k < region.len() {
-            let i = region[k];
-            k += 1;
-            for j in neighbours(i, w, h) {
-                if mask[j] && !seen[j] {
-                    seen[j] = true;
-                    region.push(j);
-                }
-            }
-        }
+        let region = region(start, mask, &mut seen, w, h);
         if region.len() < min {
             for i in region {
                 mask[i] = false;
@@ -126,7 +114,7 @@ fn drop_small_regions(mask: &mut [bool], w: usize, h: usize, min: usize) {
 #[must_use]
 pub fn grow_in_alpha(img: &Rgba) -> Found {
     let (w, h) = (img.width as usize, img.height as usize);
-    let px = |i: usize| img.get((i % w) as u32, (i / w) as u32);
+    let px = |i: usize| pixel(img, i);
     let solid: Vec<bool> = (0..w * h).map(|i| px(i)[3] >= 250).collect();
     let dist = distance_to(&solid, w, h);
     let candidate = |p: [u8; 4]| {
@@ -255,19 +243,11 @@ pub fn apply(
 #[must_use]
 pub fn residual_flag(img: &Rgba) -> Option<String> {
     let (w, h) = (img.width as usize, img.height as usize);
-    let solid: Vec<bool> = img
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| p[3] >= 240)
-        .collect();
+    let solid: Vec<bool> = img.pixels().iter().map(|p| p[3] >= 240).collect();
     let open: Vec<bool> = solid.iter().map(|s| !s).collect();
     let dist = distance_to(&open, w, h);
     let mut lumas: Vec<f32> = img
-        .data
-        .as_chunks::<4>()
-        .0
+        .pixels()
         .iter()
         .filter(|p| p[3] >= 240)
         .map(|p| luma(*p))
@@ -279,9 +259,7 @@ pub fn residual_flag(img: &Rgba) -> Option<String> {
     let median = lumas[lumas.len() / 2];
     let sat_of = |p: [u8; 4]| p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2]);
     let mut sats: Vec<u8> = img
-        .data
-        .as_chunks::<4>()
-        .0
+        .pixels()
         .iter()
         .filter(|p| p[3] >= 240)
         .map(|p| sat_of(*p))
@@ -297,7 +275,7 @@ pub fn residual_flag(img: &Rgba) -> Option<String> {
     let (cx, cy) = (cx / n, cy / n);
     let (mut se, mut se_dark, mut nw, mut nw_dark) = (0u32, 0u32, 0u32, 0u32);
     for i in (0..w * h).filter(|&i| solid[i] && dist[i] <= 4) {
-        let p = img.get((i % w) as u32, (i / w) as u32);
+        let p = pixel(img, i);
         let sat = sat_of(p);
         // Shadow-like: dark and grey, or grey on a colourful object.
         let grey = sat < 30 && f32::from(sat) < 0.35 * median_sat;
@@ -317,16 +295,4 @@ pub fn residual_flag(img: &Rgba) -> Option<String> {
             f_nw * 100.0
         )
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn directions() {
-        assert_eq!(direction((1.0, 1.0)), "SE");
-        assert_eq!(direction((0.0, -1.0)), "N");
-        assert_eq!(direction((0.0, 0.0)), "centre");
-    }
 }

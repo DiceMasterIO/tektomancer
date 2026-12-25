@@ -8,10 +8,10 @@
     clippy::cast_possible_wrap
 )]
 
-use super::{plank_rect, DARK_WOOD, EAST, PALE_WOOD, SOUTH, STONE};
-use crate::placeholders::material::{painted, stone, Rng};
+use super::{plank_rect, rubble_chunk, DARK_WOOD, EAST, PALE_WOOD, SOUTH, STONE};
+use crate::placeholders::material::{painted, Rng};
 use crate::placeholders::paint::{blob, tone};
-use crate::placeholders::relief::{bevel, dome, Bounds, Relief, INK, NO_INK};
+use crate::placeholders::relief::{bevel, Bounds, Relief, INK, NO_INK};
 
 /// Rubble heap (2 × 2): a mound of broken masonry with a few splintered beams.
 pub fn rubble_heap(r: &mut Relief, seed: u64, _s: f32) {
@@ -24,13 +24,7 @@ pub fn rubble_heap(r: &mut Relief, seed: u64, _s: f32) {
         let c = (w * (0.5 + dx * d), h * (0.5 + dy * d));
         let rad = w * rng.range(0.035, 0.07);
         let col = tone(STONE, rng.range(0.74, 1.12));
-        r.part(
-            Bounds::around(c.0, c.1, rad * 1.4),
-            blob(seed ^ i, c.0, c.1, rad, 0.35),
-            stone(seed ^ (i * 7), col),
-            dome(i as f32 * 0.5, rad * 0.8, rad),
-            INK,
-        );
+        rubble_chunk(r, seed, i, c, rad, col, i as f32 * 0.5);
     }
     for k in 0..3u64 {
         let (dx, dy) = rng.dir();

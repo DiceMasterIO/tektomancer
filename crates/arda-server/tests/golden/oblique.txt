@@ -1,0 +1,3 @@
+200 image/png GET /v1/overview.png?quality=512&style=atlas-oblique  bd8f3c7ed0815676c2dd0ad14b30554c5047b3f702bb1ba32306af127a651ee3
+200 image/png GET /v1/tiles/overview/1/0/1.png?oblique=1  c7ea2aa88522288747d186c58c211b4319d3f0ab272de9d768101a0f43aaca82
+200 image/webp GET /v1/tiles/overview/0/0/0.webp?oblique=1&labels=1  7d054b005996223dfcabf63a1e244a63ce8459429de15cc5b2b09068f0c88086

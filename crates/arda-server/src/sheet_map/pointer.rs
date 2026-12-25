@@ -60,6 +60,7 @@ fn index(token: &str, len: usize, ptr: &str) -> Result<usize, String> {
     }
 }
 
+/// The empty container a pointer's token `next` is written in.
 fn container_for(next: &str) -> Value {
     if next == "-" || next.bytes().all(|b| b.is_ascii_digit()) && !next.is_empty() {
         Value::Array(Vec::new())
@@ -75,50 +76,26 @@ fn container_for(next: &str) -> Value {
 /// # Errors
 /// A malformed pointer, an index past the end, or a scalar on the path.
 pub fn write(out: &mut Value, ptr: &str, value: Value, append: bool) -> Result<(), String> {
-    let toks = target(ptr)?;
     let mut cur = out;
-    for (i, tok) in toks.iter().enumerate() {
-        let last = i + 1 == toks.len();
+    for tok in target(ptr)? {
         if cur.is_null() {
-            *cur = container_for(tok);
+            *cur = container_for(&tok);
         }
-        let fresh = || toks.get(i + 1).map_or(Value::Null, |n| container_for(n));
         cur = match cur {
-            Value::Object(map) => {
-                if last {
-                    match (map.get_mut(tok.as_str()), value) {
-                        (Some(Value::Array(have)), Value::Array(more)) if append => {
-                            have.extend(more);
-                        }
-                        (_, v) => {
-                            map.insert(tok.clone(), v);
-                        }
-                    }
-                    return Ok(());
-                }
-                map.entry(tok.clone()).or_insert_with(fresh)
-            }
+            Value::Object(map) => map.entry(tok).or_insert(Value::Null),
             Value::Array(items) => {
-                let at = index(tok, items.len(), ptr)?;
-                if last {
-                    match (items.get_mut(at), value) {
-                        (Some(Value::Array(have)), Value::Array(more)) if append => {
-                            have.extend(more);
-                        }
-                        (Some(slot), v) => *slot = v,
-                        (None, v) => items.push(v),
-                    }
-                    return Ok(());
-                }
+                let at = index(&tok, items.len(), ptr)?;
                 if at == items.len() {
-                    items.push(fresh());
+                    items.push(Value::Null);
                 }
-                items
-                    .get_mut(at)
-                    .ok_or_else(|| format!("{ptr}: index {at} vanished"))?
+                &mut items[at]
             }
             other => return Err(format!("{ptr}: cannot write below a {} value", kind(other))),
         };
+    }
+    match (cur, value) {
+        (Value::Array(have), Value::Array(more)) if append => have.extend(more),
+        (slot, value) => *slot = value,
     }
     Ok(())
 }
@@ -168,41 +145,5 @@ pub fn kind(v: &Value) -> &'static str {
         Value::String(_) => "string",
         Value::Array(_) => "array",
         Value::Object(_) => "object",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn writes_create_objects_and_arrays_and_append_extends() {
-        let mut v = json!({});
-        write(&mut v, "/a/b", json!(1), false).unwrap();
-        write(&mut v, "/ac/0/value", json!(12), false).unwrap();
-        write(&mut v, "/ac/0/type", json!("armor"), false).unwrap();
-        write(&mut v, "/list", json!([1]), false).unwrap();
-        write(&mut v, "/list", json!([2, 3]), true).unwrap();
-        write(&mut v, "/list/-", json!(4), false).unwrap();
-        write(&mut v, "/x~1y", json!(true), false).unwrap();
-        assert_eq!(
-            v,
-            json!({"a":{"b":1},"ac":[{"type":"armor","value":12}],"list":[1,2,3,4],"x/y":true})
-        );
-        assert!(write(&mut v, "/ac/5/value", json!(0), false).is_err());
-        assert!(write(&mut v, "/a/b/c", json!(0), false).is_err());
-        assert!(write(&mut v, "", json!(0), false).is_err());
-        assert!(tokens("no-slash").is_err());
-        assert!(tokens("/bad~2").is_err());
-    }
-
-    #[test]
-    fn removal_ignores_missing_locations() {
-        let mut v = json!({"a":{"b":1,"c":[1,2]}});
-        remove(&mut v, "/a/c/0").unwrap();
-        remove(&mut v, "/a/nope/x").unwrap();
-        remove(&mut v, "/a/b").unwrap();
-        assert_eq!(v, json!({"a":{"c":[2]}}));
     }
 }

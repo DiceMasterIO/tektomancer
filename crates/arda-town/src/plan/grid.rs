@@ -72,6 +72,12 @@ impl Kind {
             Self::Street | Self::Square | Self::Bridge | Self::Gate | Self::Green
         )
     }
+
+    /// Whether this is water, open or decked over.
+    #[must_use]
+    pub const fn water_or_deck(self) -> bool {
+        matches!(self, Self::Water | Self::Bridge)
+    }
 }
 
 /// The square-resolution plan index.
@@ -292,6 +298,13 @@ impl Side {
         }
     }
 
+    /// How far cell `c` lies towards this side: its projection on the step.
+    #[must_use]
+    pub const fn along(self, c: (i64, i64)) -> i64 {
+        let (dx, dy) = self.step();
+        c.0 * dx + c.1 * dy
+    }
+
     /// Quarter turns clockwise from north.
     #[must_use]
     pub const fn turns(self) -> u8 {
@@ -356,6 +369,21 @@ impl SquareRect {
     #[must_use]
     pub const fn h(&self) -> i64 {
         self.y1 - self.y0
+    }
+
+    /// Size in squares.
+    #[must_use]
+    pub const fn area(&self) -> i64 {
+        self.w() * self.h()
+    }
+
+    /// The length of the given side.
+    #[must_use]
+    pub const fn side_len(&self, side: Side) -> i64 {
+        match side {
+            Side::North | Side::South => self.w(),
+            Side::East | Side::West => self.h(),
+        }
     }
 
     /// Whether the rectangles share any square.

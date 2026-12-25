@@ -1,6 +1,6 @@
 //! Typed handoff from accepted physical MST streams to the checked hierarchy.
 use super::{
-    hierarchy::{self, ElderLink, Minimum, NodeRow, Store, UnionRow},
+    hierarchy::{self, ElderLink, NodeRow, Store, UnionRow},
     mst::{MstProduct, SortError, StageError},
     routing::RoutingStore,
     witness_binding::{BindingError, BreakpointRegistry, WitnessResolver},
@@ -90,13 +90,7 @@ pub fn build_from_mst<S: Store, R: RoutingStore>(
         routing: PhantomData,
     };
     let mut resolver = WitnessResolver::new(routing, registry, maximum_source_reads);
-    let minima = product.minima.map(|m| {
-        m.map(|m| Minimum {
-            at: m.at,
-            floor_mm: m.floor_mm,
-        })
-        .map_err(HandoffError::Minimum)
-    });
+    let minima = product.minima.map(|m| m.map_err(HandoffError::Minimum));
     let edges = product.edges.map(|e| e.map_err(HandoffError::Edge));
     let work = hierarchy::build(
         product.extent,

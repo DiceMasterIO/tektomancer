@@ -20,7 +20,8 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use super::drainage::{neighbour, FIXED};
+use super::buckets::Buckets;
+use super::drainage::*;
 use super::FormationError;
 use crate::noise::hash_2d;
 
@@ -62,59 +63,24 @@ pub fn fill_graded(
     next: &mut [u32],
     closed: &mut [u8],
 ) -> Result<(), FormationError> {
-    const NONE: u32 = u32::MAX;
-    let n = z.len();
-    if n == 0 {
+    let Some(mut queue) = Buckets::of_fixed(z, flags, next, closed)? else {
         return Ok(());
-    }
-    let (lo, hi) = z
-        .iter()
-        .fold((i32::MAX, i32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-    let range = usize::try_from(i64::from(hi) - i64::from(lo) + 1)
-        .map_err(|_| FormationError::ArithmeticOverflow)?;
-    let mut head: Vec<u32> = super::lattice::alloc(range)?;
-    let mut tail: Vec<u32> = super::lattice::alloc(range)?;
-    head.fill(NONE);
-    closed.fill(0);
-    let push_bucket = |head: &mut [u32], tail: &mut [u32], next: &mut [u32], b: usize, i: u32| {
-        next[i as usize] = NONE;
-        if head[b] == NONE {
-            head[b] = i;
-        } else {
-            next[tail[b] as usize] = i;
-        }
-        tail[b] = i;
     };
-    let bucket = |v: i32| usize::try_from(i64::from(v) - i64::from(lo)).unwrap_or(0);
-    for i in 0..n {
-        if flags[i] & FIXED != 0 {
-            closed[i] = 1;
-            push_bucket(&mut head, &mut tail, next, bucket(z[i]), i as u32);
-        }
-    }
     // Raised cells wait in a min-heap on their graded height, so the flood
     // over a depression advances as a weighted wavefront, not in rings.
     let mut pit: BinaryHeap<Reverse<(i32, u32)>> = BinaryHeap::new();
-    let mut b = 0_usize;
     loop {
-        while b < range && head[b] == NONE {
-            b += 1;
-        }
-        let from_pit = match (pit.peek(), b < range) {
-            (Some(&Reverse((pz, _))), true) => i64::from(pz) < i64::from(lo) + b as i64,
-            (Some(_), false) => true,
-            (None, true) => false,
-            (None, false) => break,
-        };
-        let c = if from_pit {
-            match pit.pop() {
-                Some(Reverse((_, c))) => c as usize,
-                None => break,
-            }
+        let level = queue.level();
+        let next_pit = pit
+            .peek()
+            .is_some_and(|&Reverse((pz, _))| level.is_none_or(|level| i64::from(pz) < level));
+        let next = if next_pit {
+            pit.pop().map(|Reverse((_, c))| c as usize)
         } else {
-            let c = head[b] as usize;
-            head[b] = next[c];
-            c
+            queue.pop()
+        };
+        let Some(c) = next else {
+            return Ok(());
         };
         let zc = z[c];
         for k in 0..8 {
@@ -129,15 +95,10 @@ pub fn fill_graded(
                 z[ni] = zc.saturating_add(step_mm(seed, eps_mm, ni, width, k));
                 pit.push(Reverse((z[ni], ni as u32)));
             } else {
-                let nb = bucket(z[ni]);
-                push_bucket(&mut head, &mut tail, next, nb, ni as u32);
-                if nb < b {
-                    b = nb;
-                }
+                queue.push(z[ni], ni);
             }
         }
     }
-    Ok(())
 }
 
 /// Grades one locally flooded region (recipe 9; [`super::drainage::fill_local`]):
@@ -180,7 +141,3 @@ pub(crate) fn grade_region(
         }
     }
 }
-
-#[cfg(test)]
-#[path = "grading_tests.rs"]
-mod tests;

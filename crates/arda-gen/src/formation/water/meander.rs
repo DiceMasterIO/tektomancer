@@ -17,7 +17,8 @@ use arda_core::DischargeMilli;
 
 use super::super::lattice::Lattice;
 use super::geom::{
-    carve_disc, cos_q14, hash3, isqrt_i, m_to_q8, pick, rotate, sin_q14, CELL_Q8, ONE_Q14, TURN,
+    carve_disc, cos_q14, hash3, length, m_to_q8, node_q8, nodes_around, noise_1d, pick, rotate,
+    sin_q14, CELL_Q8, ONE_Q14, TURN,
 };
 use super::network::{floor_width, Stream};
 use super::{nominal_discharge, WaterFeatures};
@@ -93,7 +94,6 @@ pub(super) struct Plan {
 
 fn plan(g: &Lattice, s: &Stream, area: &[u32], seed: u64) -> Plan {
     let m = s.cells.len();
-    let cell_m2 = super::cell_m2(g);
     let half = usize::try_from(m_to_q8(g, 1_000) / CELL_Q8)
         .unwrap_or(1)
         .max(1);
@@ -105,17 +105,17 @@ fn plan(g: &Lattice, s: &Stream, area: &[u32], seed: u64) -> Plan {
         room: vec![0; m],
         amp: vec![0; m],
     };
+    // Slow ±20% variation of the wavelength along the stream (3 km).
+    let knot = m_to_q8(g, 3_000).max(1);
     let jitter = |k: usize| {
-        // Slow ±20% variation of the wavelength along the stream (3 km).
-        let v = s.along[k] / m_to_q8(g, 3_000).max(1);
+        let (v, f) = (s.along[k] / knot, s.along[k] % knot * 1000 / knot);
         let a = pick(hash3(seed, v, 11), 400) as i64;
         let b = pick(hash3(seed, v + 1, 11), 400) as i64;
-        let f = s.along[k] % m_to_q8(g, 3_000).max(1) * 1000 / m_to_q8(g, 3_000).max(1);
         800 + (a * (1000 - f) + b * f) / 1000
     };
     let mut last_floor = (0, 0);
     for k in 0..m {
-        let km2 = u64::from(area[s.cells[k]]) * cell_m2 / 1_000_000;
+        let km2 = g.km2(area[s.cells[k]]);
         let q = nominal_discharge(km2);
         let w_m = i64::from(arda_core::hydrology::channel_width_dm(q).unwrap_or(0)) / 10;
         p.lambda[k] = m_to_q8(g, (11 * w_m).max(MIN_WAVELENGTH_M)) * jitter(k) / 1000;
@@ -187,7 +187,6 @@ fn plane_belt(
     beds: Option<&[i64]>,
 ) {
     let ramp = p.lambda[a] / 2;
-    let (w, h) = (g.width as i64, g.height as i64);
     // Q8 distance to millimetres of rise at FLOODPLAIN_TILT_PERMILLE.
     let lateral = g.spacing_um / 1000 / CELL_Q8 * FLOODPLAIN_TILT_PERMILLE;
     for k in a..=b {
@@ -203,41 +202,42 @@ fn plane_belt(
             c0.1 + t.0 * p.shift[k] / ONE_Q14,
         );
         let floor = beds.map_or_else(|| s.bed(g, k), |beds| beds[k - a]) + 300;
-        let (x0, x1) = ((c.0 - half) / CELL_Q8, (c.0 + half) / CELL_Q8 + 1);
-        let (y0, y1) = ((c.1 - half) / CELL_Q8, (c.1 + half) / CELL_Q8 + 1);
-        for y in y0.max(1)..=y1.min(h - 2) {
-            for x in x0.max(1)..=x1.min(w - 2) {
-                let (dx, dy) = (x * CELL_Q8 - c.0, y * CELL_Q8 - c.1);
-                let d = isqrt_i(i128::from(dx * dx + dy * dy));
-                if d > half {
-                    continue;
-                }
-                let j = (y as usize) * g.width + x as usize;
-                let z = i64::from(g.z[j]);
-                // The floodplain rises gently away from the belt axis, so it
-                // drains to the river rather than into a cutoff crescent.
-                let plain = floor + d * lateral / 1000;
-                if z <= plain || z - floor > BELT_CUT_MM + FLOOR_RISE_MM {
-                    continue;
-                }
-                let blend = ((d * 1000 / half.max(1) - 800).max(0) * 5).min(1000);
-                let target = plain + (z - plain) * blend / 1000;
-                g.z[j] = i32::try_from(target).unwrap_or(g.z[j]);
+        for (j, dx, dy) in nodes_around((g.width, g.height), c, half) {
+            let d = length(dx, dy);
+            if d > half {
+                continue;
             }
+            // The floodplain rises gently away from the belt axis, so it
+            // drains to the river rather than into a cutoff crescent.
+            let plain = floor + d * lateral / 1000;
+            plane_node(g, j, plain, floor, d * 1000 / half.max(1));
         }
     }
+}
+
+/// Lowers node `j` to the floodplain height `plain` when it stands above it
+/// and at most [`BELT_CUT_MM`] + [`FLOOR_RISE_MM`] above `floor`. Past 800 of
+/// the 1,000 thousandths `out` from the middle of the plain, it blends back
+/// to the old surface.
+pub(super) fn plane_node(g: &mut Lattice, j: usize, plain: i64, floor: i64, out: i64) {
+    let z = i64::from(g.z[j]);
+    if z <= plain || z - floor > BELT_CUT_MM + FLOOR_RISE_MM {
+        return;
+    }
+    let blend = ((out - 800).max(0) * 5).min(1000);
+    g.z[j] = i32::try_from(plain + (z - plain) * blend / 1000).unwrap_or(g.z[j]);
 }
 
 /// Carve half-width of the channel at `k`: half the bankfull width, at
 /// least 60 m so the 100 m samples always see it (Q8).
 pub(super) fn channel_radius(g: &Lattice, s: &Stream, area: &[u32], k: usize) -> i64 {
-    let km2 = u64::from(area[s.cells[k]]) * super::cell_m2(g) / 1_000_000;
+    let km2 = g.km2(area[s.cells[k]]);
     let w_dm = arda_core::hydrology::channel_width_dm(nominal_discharge(km2)).unwrap_or(0);
     m_to_q8(g, (i64::from(w_dm) / 20).max(60))
 }
 
 pub(super) fn carve_depth_mm(g: &Lattice, s: &Stream, area: &[u32], k: usize) -> i64 {
-    let km2 = u64::from(area[s.cells[k]]) * super::cell_m2(g) / 1_000_000;
+    let km2 = g.km2(area[s.cells[k]]);
     let d_cm = arda_core::water::bankfull_depth_cm(nominal_discharge(km2)).unwrap_or(0);
     (i64::from(d_cm) * 10).max(MIN_DEPTH_MM)
 }
@@ -314,15 +314,12 @@ pub fn apply(
                 None => carve_course(g, s, area, &curve, a, b),
             }
             let valley = s.along[b] - s.along[a];
-            let length: i64 = curve
+            let course: i64 = curve
                 .windows(2)
-                .map(|w| {
-                    let (dx, dy) = (w[1].0 .0 - w[0].0 .0, w[1].0 .1 - w[0].0 .1);
-                    isqrt_i(i128::from(dx * dx + dy * dy))
-                })
+                .map(|w| length(w[1].0 .0 - w[0].0 .0, w[1].0 .1 - w[0].0 .1))
                 .sum();
             features.stats.meander_valley_q8 += valley;
-            features.stats.meander_course_q8 += length;
+            features.stats.meander_course_q8 += course;
             features.stats.meander_spans += 1;
             super::oxbow::plan(
                 g,
@@ -340,22 +337,11 @@ pub fn apply(
     cutoffs
 }
 
-/// Smooth 1-D noise in −1000..=1000 over `t` with knots every `period`.
-fn wobble(seed: u64, t: i64, period: i64) -> i64 {
-    let period = period.max(1);
-    let (k, f) = (t.div_euclid(period), t.rem_euclid(period) * 1000 / period);
-    let at = |k: i64| pick(hash3(seed, k, 5), 2_001) as i64 - 1_000;
-    // Smoothstep between knots.
-    let sf = f * f * (3_000 - 2 * f) / 1_000_000;
-    at(k) + (at(k + 1) - at(k)) * sf / 1000
-}
-
 /// Integrates the Kinoshita curve from `a` to `b`: points (Q8) with the
 /// stream position each is nearest to.
 fn integrate(s: &Stream, p: &Plan, a: usize, b: usize, seed: u64) -> Vec<((i64, i64), usize)> {
     let pts = |k: usize| s.centre[k];
-    let start = s.centre[a];
-    let mut pos = start;
+    let mut pos = s.centre[a];
     let mut kk = a;
     let mut phase = pick(seed, TURN as u64) as i64;
     let skew = if seed & 1 == 0 { 1 } else { -1 };
@@ -394,8 +380,8 @@ fn integrate(s: &Stream, p: &Plan, a: usize, b: usize, seed: u64) -> Vec<((i64, 
         let arc = (p.lambda[kk] * p.sinuosity[kk] / 1000).max(CELL_Q8);
         // Natural bends differ: amplitude varies ±28% over about 1.3 bends
         // and bend length ±25% over about 2 bends.
-        let amp_mod = 1_000 + 280 * wobble(seed ^ 0xA1, travelled, arc * 13 / 10) / 1_000;
-        let len_mod = 1_000 + 250 * wobble(seed ^ 0xA2, travelled, arc * 21 / 10) / 1_000;
+        let amp_mod = 1_000 + 280 * noise_1d(seed ^ 0xA1, 5, travelled, arc * 13 / 10) / 1_000;
+        let len_mod = 1_000 + 250 * noise_1d(seed ^ 0xA2, 5, travelled, arc * 21 / 10) / 1_000;
         let omega = p.omega[kk] * ramp / 1000 * amp_mod / 1000;
         // Kinoshita: ω cos φ + ω³ (Js sin 3φ − Jf cos 3φ), Js = 1/12,
         // Jf = 1/64, with ω³ in turns: ω³ (2π)² / TURN². The skew term
@@ -414,6 +400,13 @@ fn integrate(s: &Stream, p: &Plan, a: usize, b: usize, seed: u64) -> Vec<((i64, 
     }
     out.push((s.centre[b], b));
     out
+}
+
+/// Carves the channel of stream position `k` at its own cell, down to `bed`.
+fn carve_cell(g: &mut Lattice, s: &Stream, area: &[u32], k: usize, bed: i64) {
+    let depth = carve_depth_mm(g, s, area, k);
+    let radius = channel_radius(g, s, area, k);
+    carve_disc(g, node_q8(s.cells[k], g.width), radius, bed, depth);
 }
 
 /// Carves the new course with a monotone bed one carve depth below the
@@ -441,13 +434,7 @@ fn carve_course(
         if s.bed(g, k) <= bed || g.z[s.cells[k]] <= 0 {
             break;
         }
-        let depth = carve_depth_mm(g, s, area, k);
-        let c = s.cells[k];
-        let p = (
-            (c % g.width) as i64 * CELL_Q8,
-            (c / g.width) as i64 * CELL_Q8,
-        );
-        carve_disc(g, p, channel_radius(g, s, area, k), bed, depth);
+        carve_cell(g, s, area, k, bed);
     }
 }
 
@@ -491,29 +478,26 @@ fn carve_course_graded(
     let span = (end - b) as i64;
     for k in b + 1..end {
         let level = bed - (bed - target) * (k - b) as i64 / span;
-        let depth = carve_depth_mm(g, s, area, k);
-        let c = s.cells[k];
-        let p = (
-            (c % g.width) as i64 * CELL_Q8,
-            (c / g.width) as i64 * CELL_Q8,
-        );
-        carve_disc(g, p, channel_radius(g, s, area, k), level, depth);
+        carve_cell(g, s, area, k, level);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
 
     #[test]
     fn sinuosity_rises_as_slope_falls() {
         let q = DischargeMilli::new(5_000);
-        let steep = target_sinuosity(4_000, q);
-        let mid = target_sinuosity(1_000, q);
-        let flat = target_sinuosity(100, q);
-        assert_eq!(steep, 1_000, "above the braiding threshold: no meanders");
-        assert!(flat > mid && mid > 1_050, "{flat} {mid}");
-        assert!(flat <= 2_200);
-        assert!(omega_for(flat) > omega_for(mid));
+        // Above the braiding threshold there are no meanders.
+        assert_eq!(target_sinuosity(4_000, q), 1_000);
+        let table: Vec<_> = [4_000, 1_000, 500, 100, 1]
+            .map(|slope| {
+                let s = target_sinuosity(slope, q);
+                (s, omega_for(s))
+            })
+            .into();
+        crate::golden::check("form_meander", [case("sinuosity", &table)]);
     }
 }

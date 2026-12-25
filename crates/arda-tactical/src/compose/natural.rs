@@ -17,7 +17,8 @@
 //! same inputs give the same pixels.
 
 use super::stamp::{Op, Stamp};
-use super::{pick, stamp_of, Pose, Sprites};
+use super::walls::pick;
+use super::{stamp_of, Pose, Sprites};
 use crate::catalog::WallRole;
 use crate::layout::{EdgeAxis, TacticalLayout, WallSegment};
 use crate::library::Library;
@@ -181,7 +182,7 @@ fn cut(points: &[(f32, f32)], closed: bool) -> Vec<(f32, f32)> {
 /// The rounded outline of a chain, squares. The chain's unit edges are
 /// replaced by their midpoints, which puts a one-square staircase on a
 /// straight diagonal and chamfers every corner; each midpoint is nudged by
-/// a hash of its world position, then the line is cut [`PASSES`] times.
+/// a hash of its world position, then the line is cut `PASSES` times.
 /// An open chain keeps its two end vertices.
 #[must_use]
 pub fn outline(c: &Chain, seed: u64, origin: (i64, i64)) -> Vec<(f32, f32)> {
@@ -494,7 +495,3 @@ pub(super) fn draw(
     let outline = stamp.map_or_else(Vec::new, |st| walls.into_ops(st));
     (fill.into_ops(flat), outline)
 }
-
-#[cfg(test)]
-#[path = "natural_tests.rs"]
-mod tests;

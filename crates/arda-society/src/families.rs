@@ -3,7 +3,7 @@
 //! in a table is a family the code uses, every family is present and deep
 //! enough, and every `{slot}` is one its call site provides.
 
-use crate::tables::HistoryTable;
+use crate::tables::{entries, HistoryTable};
 use std::collections::BTreeMap;
 
 /// One template family.
@@ -258,7 +258,7 @@ fn check_section(
         }
     }
     for fam in families {
-        let list = table.get(fam.key).map_or(&[][..], Vec::as_slice);
+        let list = entries(table, fam.key);
         if list.is_empty() {
             return Err(format!("{what}: family `{}` is empty or missing", fam.key));
         }
@@ -280,7 +280,7 @@ pub fn lint(h: &HistoryTable) -> Result<(), String> {
     check_list("war_names", &h.war_names, WAR_NAME_SLOTS, 12)?;
     check_list("plague_names", &h.plague_names, &[], 16)?;
     for tier in ["hamlet", "village"] {
-        let kinds = h.ruin_kinds.get(tier).map_or(&[][..], Vec::as_slice);
+        let kinds = entries(&h.ruin_kinds, tier);
         check_list(&format!("ruin_kinds.{tier}"), kinds, &[], 6)?;
     }
     Ok(())

@@ -13,10 +13,13 @@
 //! pure functions of position, so neighbouring windows lay the same
 //! crossings (goal 46).
 
-use super::crossing::{along, finish, plan_one, rows_for, CrossingPlan, Lay};
+use super::approach::{finish, Lay};
+use super::axis::{along, orient, point, Search};
+use super::crossing::{self, position, reaches, rows_for, CrossingPlan};
 use super::{is_water, square_of, ChannelPlan, WayPlan, Window};
-use crate::curve::{dist, Dense, P};
+use crate::curve::{dist, P};
 use crate::input::{Crossing, CrossingKind, RoadClass, Terrain, SQUARE_M};
+use crate::standing::Standing;
 use arda_tactical::noise::hash2;
 
 /// Wet stretches of a way closer than this are one crossing, metres.
@@ -31,15 +34,15 @@ const ATTACH_M: f64 = 120.0;
 const SEARCH_M: f64 = super::DENSE_MARGIN_M;
 /// Rows the span may move across its axis to find the narrowest water.
 const SHIFT_SQ: i64 = 3;
-/// How far from the way the water may start, squares.
-const SEED_SQ: i64 = 4;
-/// Dry squares a span bridges between two stretches of water: at least the
-/// straight approach, so no water is left under it.
-const GAP_SQ: i64 = 5;
-/// Longest water run one crossing spans, squares (1 km); longer runs (a
-/// way running along the river) are left alone. 96 squares (150 m) left
-/// the widest rivers uncrossed (review 3.5-9).
-const MAX_RUN_SQ: i64 = 640;
+/// The river water one crossing spans.
+const RIVER_WATER: Search = Search {
+    seed_sq: 4,
+    // At least the straight approach, so no water is left under it.
+    gap_sq: 5,
+    // 1 km; longer runs (a way running along the river) are left alone.
+    // 96 squares (150 m) left the widest rivers uncrossed (review 3.5-9).
+    longest_sq: 640,
+};
 /// Set in the id of a crossing no record names: bit 62, far above any id
 /// `arda-settle` writes (review round 2 #25: bit 30 of a u32 met real ids
 /// once they reached 2^30).
@@ -56,31 +59,22 @@ struct Stretch {
     at: P,
 }
 
-/// Plans every crossing that can reach `win`.
+/// Plans every crossing that can reach `win`; `records` in id order. Also
+/// returns the ids of the records near the window that were not laid.
 pub fn plan_all(
     win: Window,
-    crossings: &[Crossing],
+    records: &[&Crossing],
     ways: &mut [WayPlan],
     channels: &mut Vec<ChannelPlan>,
     terrain: &dyn Terrain,
-    standing: &crate::standing::Standing,
+    standing: &Standing,
 ) -> (Vec<CrossingPlan>, Vec<u64>) {
-    let mut sorted: Vec<&Crossing> = crossings.iter().collect();
-    sorted.sort_by_key(|c| c.id);
-    let (mut out, mut orphans) = (Vec::new(), Vec::new());
+    // Open water first: its crossings keep their records' positions.
+    let open_water = records.iter().copied().filter(|c| c.water != "river");
+    let (mut out, mut orphans) =
+        crossing::plan_all(win, open_water, ways, channels, terrain, standing);
     let mut reserved: Vec<(usize, f64, f64)> = Vec::new();
-    #[allow(clippy::cast_precision_loss)] // world metres are far below 2^52
-    let pos = |c: &Crossing| [c.x_m as f64, c.y_m as f64];
-    let near = |c: &Crossing| win.dist_m(pos(c)) <= super::crossing::reach_m(c);
-    // Open water first, as before.
-    for c in sorted.iter().filter(|c| c.water != "river" && near(c)) {
-        match plan_one(c, pos(c), ways, channels, terrain, standing) {
-            Some(p) => out.push(p),
-            None => orphans.push(c.id),
-        }
-    }
-    reindex(ways);
-    let mut used = vec![false; sorted.len()];
+    let mut used = vec![false; records.len()];
     let mut failed: Vec<(usize, i64, i64)> = Vec::new();
     while out.len() < MAX_CROSSINGS {
         let all = stretches(win, ways, channels, terrain);
@@ -98,13 +92,13 @@ pub fn plan_all(
         let open = open.map(|(_, s)| s);
         let Some(&st) = open else { break };
         // A record goes to the stretch nearest it, not the first laid.
-        let rec = attach(&sorted, &used, &st, ways).filter(|&i| {
-            let at = pos(sorted[i]);
+        let rec = attach(records, &used, &st, ways).filter(|&i| {
+            let at = position(records[i]);
             let d = dist(at, st.at);
             all.iter().all(|o| dist(at, o.at) >= d)
         });
         let (id, kind) = match rec {
-            Some(i) => (sorted[i].id, sorted[i].kind),
+            Some(i) => (records[i].id, records[i].kind),
             None => (
                 synthetic_id(&st, &ways[st.way]),
                 default_kind(ways[st.way].class),
@@ -118,13 +112,12 @@ pub fn plan_all(
                 let (a, b) = arcs.unwrap_or((st.s0, st.s1));
                 reserved.push((plan.way, a.min(st.s0), b.max(st.s1)));
                 out.push(plan);
-                reindex(ways);
             }
             None => failed.push(key(&st)),
         }
     }
-    for (i, c) in sorted.iter().enumerate() {
-        if c.water == "river" && !used[i] && near(c) {
+    for (c, used) in records.iter().zip(used) {
+        if c.water == "river" && !used && reaches(c, win) {
             orphans.push(c.id);
         }
     }
@@ -164,12 +157,6 @@ fn near_clusters(all: &[Stretch], win: Window) -> Vec<bool> {
         }
     }
     cluster.iter().map(|&c| reach[c]).collect()
-}
-
-fn reindex(ways: &mut [WayPlan]) {
-    for w in ways.iter_mut() {
-        w.dense = Dense::new(std::mem::take(&mut w.dense.runs));
-    }
 }
 
 fn key(s: &Stretch) -> (usize, i64, i64) {
@@ -233,15 +220,14 @@ fn stretches(
 
 /// The unused crossing record nearest the stretch, preferring the way's
 /// own class.
-fn attach(sorted: &[&Crossing], used: &[bool], st: &Stretch, ways: &[WayPlan]) -> Option<usize> {
+fn attach(records: &[&Crossing], used: &[bool], st: &Stretch, ways: &[WayPlan]) -> Option<usize> {
     let class = ways[st.way].class;
-    sorted
+    records
         .iter()
         .enumerate()
         .filter(|(i, c)| !used[*i] && c.water == "river")
         .filter_map(|(i, c)| {
-            #[allow(clippy::cast_precision_loss)] // world metres are far below 2^52
-            let d = dist([c.x_m as f64, c.y_m as f64], st.at);
+            let d = dist(position(c), st.at);
             let reach = ATTACH_M + f64::from(c.width_m) * 1.5;
             (d <= reach).then_some((d + if c.road_class == class { 0.0 } else { 60.0 }, i))
         })
@@ -293,7 +279,7 @@ fn lay(
     };
     let east_west = flow[1].abs() >= flow[0].abs();
     let mid = square_of(along(east_west, centre));
-    let across = if east_west { [0.0, 1.0] } else { [1.0, 0.0] };
+    let across = point(east_west, 0.0, 1.0);
     // (water length, rows, water, centre) of the narrowest placing.
     type Placing = (i64, (i64, i64), (i64, i64), P);
     let mut best: Option<Placing> = None;
@@ -301,7 +287,13 @@ fn lay(
         let off = k as f64 * SQUARE_M;
         let c = [centre[0] + across[0] * off, centre[1] + across[1] * off];
         let rows = rows_for(kind, &ways[st.way], east_west, c);
-        let Some(water) = water_run(channels, terrain, east_west, rows, mid) else {
+        let wet = |a: i64| {
+            (rows.0..=rows.1).any(|r| {
+                let (gx, gy) = orient(east_west, a, r);
+                is_water(channels, terrain, gx, gy)
+            })
+        };
+        let Some(water) = RIVER_WATER.stretch(mid, wet) else {
             continue;
         };
         let len = water.1 - water.0;
@@ -322,39 +314,4 @@ fn lay(
         width_m,
     };
     finish(&l, ways, terrain)
-}
-
-/// The along-axis squares of the water under `rows` next to `mid`: from the
-/// water nearest the way, grown while more water follows within
-/// [`GAP_SQ`] squares in any row.
-fn water_run(
-    channels: &[ChannelPlan],
-    terrain: &dyn Terrain,
-    east_west: bool,
-    rows: (i64, i64),
-    mid: i64,
-) -> Option<(i64, i64)> {
-    let wet = |a: i64| {
-        (rows.0..=rows.1).any(|r| {
-            let (gx, gy) = if east_west { (a, r) } else { (r, a) };
-            is_water(channels, terrain, gx, gy)
-        })
-    };
-    let seed = (0..=SEED_SQ)
-        .flat_map(|d| [mid - d, mid + d])
-        .find(|&a| wet(a))?;
-    let (mut lo, mut hi) = (seed, seed);
-    while let Some(a) = (hi + 1..=hi + 1 + GAP_SQ).find(|&a| wet(a)) {
-        hi = a;
-        if hi - lo > MAX_RUN_SQ {
-            return None;
-        }
-    }
-    while let Some(a) = (lo - 1 - GAP_SQ..lo).rev().find(|&a| wet(a)) {
-        lo = a;
-        if hi - lo > MAX_RUN_SQ {
-            return None;
-        }
-    }
-    Some((lo, hi))
 }

@@ -9,8 +9,7 @@ use rayon::prelude::*;
 use std::collections::BTreeSet;
 
 mod shapes;
-#[cfg(test)]
-use shapes::shapes;
+
 use shapes::{shapes_results, Shape};
 
 /// Resolution of an area image; every scale uses the same 100 m terrain.
@@ -67,45 +66,6 @@ fn visual_alpha(physical: u16, marker: u16) -> u32 {
     let physical = u32::from(physical);
     let faint = (u32::from(marker) * 46 + 127) / 255;
     physical + (65_535 - physical) * faint / 65_535
-}
-
-#[cfg(test)]
-pub(crate) fn raster(
-    cells: &AreaCells,
-    inputs: impl IntoIterator<Item = ChannelInput>,
-    origin: GlobalCell,
-    scale: AreaImageScale,
-) -> Result<Vec<u8>, RenderError> {
-    raster_limited(cells, inputs, origin, scale, MAX_COVERAGE_WORK)
-}
-
-#[cfg(test)]
-fn raster_limited(
-    cells: &AreaCells,
-    inputs: impl IntoIterator<Item = ChannelInput>,
-    origin: GlobalCell,
-    scale: AreaImageScale,
-    work_limit: u64,
-) -> Result<Vec<u8>, RenderError> {
-    raster_limited_results(
-        cells,
-        inputs.into_iter().map(Ok),
-        origin,
-        scale,
-        work_limit,
-        &[],
-    )
-}
-
-#[cfg(test)]
-pub(crate) fn raster_results(
-    cells: &AreaCells,
-    inputs: impl IntoIterator<Item = Result<ChannelInput, RenderError>>,
-    origin: GlobalCell,
-    scale: AreaImageScale,
-    lakes: &[Lake],
-) -> Result<Vec<u8>, RenderError> {
-    raster_limited_results(cells, inputs, origin, scale, MAX_COVERAGE_WORK, lakes)
 }
 
 // At most one depth per area cell: a fixed <=2 MiB lookup, independent of
@@ -189,17 +149,6 @@ fn coverage_work_limit(side: u32) -> u64 {
 }
 
 impl<'a> AreaRaster<'a> {
-    #[cfg(test)]
-    pub(crate) fn new(
-        cells: &'a AreaCells,
-        inputs: impl IntoIterator<Item = Result<ChannelInput, RenderError>>,
-        origin: GlobalCell,
-        scale: AreaImageScale,
-        lakes: &[Lake],
-    ) -> Result<Self, RenderError> {
-        Self::new_with_terrain(cells, None, inputs, origin, scale, lakes)
-    }
-
     pub(crate) fn new_with_terrain(
         cells: &'a AreaCells,
         terrain: Option<&'a AtlasTerrain>,
@@ -217,18 +166,6 @@ impl<'a> AreaRaster<'a> {
             lakes,
             coverage_work_limit(scale.side()),
         )
-    }
-
-    #[cfg(test)]
-    fn with_work_limit(
-        cells: &'a AreaCells,
-        inputs: impl IntoIterator<Item = Result<ChannelInput, RenderError>>,
-        origin: GlobalCell,
-        scale: AreaImageScale,
-        lakes: &[Lake],
-        work_limit: u64,
-    ) -> Result<Self, RenderError> {
-        Self::with_terrain_and_work_limit(cells, None, inputs, origin, scale, lakes, work_limit)
     }
 
     fn with_terrain_and_work_limit(
@@ -459,22 +396,38 @@ impl<'a> AreaRaster<'a> {
 }
 
 #[cfg(test)]
-fn raster_limited_results(
-    cells: &AreaCells,
-    inputs: impl IntoIterator<Item = Result<ChannelInput, RenderError>>,
-    origin: GlobalCell,
-    scale: AreaImageScale,
-    work_limit: u64,
-    lakes: &[Lake],
-) -> Result<Vec<u8>, RenderError> {
-    let mut raster = AreaRaster::with_work_limit(cells, inputs, origin, scale, lakes, work_limit)?;
-    let side = scale.side() as usize;
-    let mut rgb = Vec::with_capacity(side * side * 3);
-    for y in 0..side {
-        rgb.extend_from_slice(raster.row(y)?);
-    }
-    Ok(rgb)
-}
+mod tests {
+    use super::*;
 
-#[cfg(test)]
-mod tests;
+    /// A shape costs work also where water hides it, and the limit grows with
+    /// the pixels of images beyond 4K.
+    #[test]
+    fn hidden_channels_spend_the_work_budget() {
+        let sea = AreaCells::flat(arda_core::Cell::default());
+        let place = |at| GlobalCell { x: at, y: at };
+        let draw = |limit| {
+            let wide = ChannelInput {
+                from: place(255),
+                to: place(256),
+                from_width_dm: 200_000,
+                to_width_dm: 200_000,
+                discharge: 40,
+            };
+            let (scale, inputs) = (AreaImageScale::Preview, [Ok(wide)]);
+            let raster = AreaRaster::with_terrain_and_work_limit(
+                &sea,
+                None,
+                inputs,
+                place(0),
+                scale,
+                &[],
+                limit,
+            );
+            let mut raster = raster.unwrap();
+            (0..512).try_for_each(|y| raster.row(y).map(drop)).is_ok()
+        };
+        assert_eq!([draw(1_000), draw(MAX_COVERAGE_WORK)], [false, true]);
+        let limits = [512, 4_096, 32_768].map(coverage_work_limit);
+        assert_eq!(limits, [1, 1, 64].map(|n| n * MAX_COVERAGE_WORK));
+    }
+}

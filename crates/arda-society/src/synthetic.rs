@@ -55,7 +55,7 @@ pub fn world(seed: u64) -> Result<WorldSettlements, crate::SocietyError> {
         while settlements.iter().any(|s: &Settlement| s.name == name) {
             name = names::place(&t.names, culture, &mut r);
         }
-        let mut s = describe(id, name, x, y, tier, realm, culture, &mut r);
+        let mut s = describe(id, name, (x, y), tier, realm, culture, &mut r);
         s.buildings = mix(&s);
         settlements.push(s);
     }
@@ -95,12 +95,10 @@ fn nearest_seat(x: i64, y: i64) -> u64 {
         .map_or(1, |s| s.3)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn describe(
     id: u64,
     name: String,
-    x: i64,
-    y: i64,
+    (x, y): (i64, i64),
     tier: Tier,
     realm: u64,
     culture: &str,

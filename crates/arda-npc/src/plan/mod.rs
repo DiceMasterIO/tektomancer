@@ -279,8 +279,13 @@ impl<'a> Plan<'a> {
 
     /// SRD race of a person.
     pub(crate) fn race(&self, person: usize) -> &'static RaceData {
+        self.race_data(self.people[person].race)
+    }
+
+    /// SRD race at `index` of the race table, the first for a bad index.
+    pub(crate) fn race_data(&self, index: usize) -> &'static RaceData {
         let races = &self.data.srd.races;
-        races.get(self.people[person].race).unwrap_or(&races[0])
+        races.get(index).unwrap_or(&races[0])
     }
 
     /// A workshop's craft: its `craft:` tag, else one drawn from the

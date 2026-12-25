@@ -11,6 +11,7 @@
 
 use crate::source::Terrain;
 use crate::MidzoomError;
+use arda_core::fixed::round_ratio;
 
 /// Coarse halo (stored nodes) a caller needs around its refined span.
 pub const COARSE_HALO: i64 = 10;
@@ -223,9 +224,9 @@ pub fn spline_at(coarse: &Coarse, field: &[i64], i: i64, j: i64, n: i64) -> (i64
     // d/dx = (d/dt) / spacing; weights carry 6n³ · 2n² = 12 n⁵.
     let dscale = 12 * n * n * n * n * n * (crate::source::FINE_UM as i128 / 1_000);
     (
-        i64::try_from(crate::fixed::round_div(v, scale)).unwrap_or(0),
-        i64::try_from(crate::fixed::round_div(gx * 4_096, dscale)).unwrap_or(0),
-        i64::try_from(crate::fixed::round_div(gy * 4_096, dscale)).unwrap_or(0),
+        i64::try_from(round_ratio(v, scale)).unwrap_or(0),
+        i64::try_from(round_ratio(gx * 4_096, dscale)).unwrap_or(0),
+        i64::try_from(round_ratio(gy * 4_096, dscale)).unwrap_or(0),
     )
 }
 
@@ -238,5 +239,5 @@ pub fn bilinear_at(coarse: &Coarse, field: &[i64], i: i64, j: i64, n: i64) -> i6
     let top = f(kx, ky) * i128::from(n - rx) + f(kx + 1, ky) * i128::from(rx);
     let bottom = f(kx, ky + 1) * i128::from(n - rx) + f(kx + 1, ky + 1) * i128::from(rx);
     let v = top * i128::from(n - ry) + bottom * i128::from(ry);
-    i64::try_from(crate::fixed::round_div(v, i128::from(n * n))).unwrap_or(0)
+    i64::try_from(round_ratio(v, i128::from(n * n))).unwrap_or(0)
 }

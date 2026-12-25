@@ -218,4 +218,33 @@ pub(crate) const fn formed_river_colour(band: super::RiverBand) -> [u8; 3] {
 }
 
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+    use crate::overview::{ChannelStyle, Feature};
+    use crate::tests::{golden, scene};
+
+    /// Channels over plain land at four pixels a cell, where the threads of a
+    /// braid show.
+    #[test]
+    fn overview_channels_are_pinned() {
+        use ChannelStyle::{Fine, Formed, Legacy};
+        let at = scene::AREAS[3];
+        let cases = [(0, Legacy), (4, Fine), (5, Formed), (9, Formed)].map(|(recipe, style)| {
+            let (terrain, context) = (
+                scene::terrain(at, recipe, scene::wide_um(recipe)),
+                scene::channels(at),
+            );
+            let bounds = [2_048, 4_096, 2_048, 4_096];
+            let tile = ChannelTile::new(&context, at, bounds, [4_096; 2], style, &terrain);
+            let (mut tile, mut held) = (tile.unwrap(), Vec::new());
+            for y in 2_048..2_400 {
+                let mut row = vec![150; 2_048 * 3];
+                tile.blend_row(y, &mut row, &[Feature::Land; 2_048])
+                    .unwrap();
+                held.extend(row);
+            }
+            (format!("recipe {recipe}"), held)
+        });
+        golden::check("channels", cases);
+    }
+}

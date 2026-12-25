@@ -42,9 +42,8 @@ fn temple(c: &mut Canon, ctx: &mut Ctx<'_>, front_x: i64, vestry: bool) {
         }
         y += 2;
     }
-    let alt =
+    let _ =
         put(c, "prop.altar", aisle, d - 3, 0).or_else(|| put(c, "prop.altar", aisle - 1, d - 3, 0));
-    let _ = alt;
     let _ = put(c, "prop.statue", aisle, d - 1, 0);
     for x in [aisle - 2, aisle + 2] {
         let i = put(c, "prop.candle_stand", x, d - 3, 0);

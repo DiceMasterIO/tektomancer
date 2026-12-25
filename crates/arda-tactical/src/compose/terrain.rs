@@ -23,6 +23,7 @@
 
 use super::field::{centred, Field, Frame};
 use crate::layout::TacticalLayout;
+use crate::noise::smoothstep;
 
 /// Contour interval in feet.
 const STEP_FT: f32 = 5.0;
@@ -35,14 +36,14 @@ const GRID: u32 = 4;
 /// a 10-ft step across one square reaches 2 or more.
 const LEDGE_SLOPE: (f32, f32) = (1.25, 0.75);
 
-/// Square elevations relative to `base`, smoothed over a 5 × 5 window.
+/// Square elevations smoothed over a 5 × 5 window.
 ///
 /// Elevations come rounded to 5-ft steps (vocabulary I20), so a steady
 /// grade arrives as flat terraces joined by 5-ft risers. Averaging with
 /// neighbours no more than 5 ft away recovers the underlying grade, while
 /// neighbours across a rise of 10 ft or more are left out, so cliffs stay
 /// sharp.
-fn smoothed(layout: &TacticalLayout, base: i32) -> Vec<f32> {
+fn smoothed(layout: &TacticalLayout) -> Vec<f32> {
     const K: [i32; 5] = [1, 4, 6, 4, 1];
     let (w, h) = (i64::from(layout.width), i64::from(layout.height));
     let mut out = Vec::with_capacity(layout.squares.len());
@@ -59,7 +60,7 @@ fn smoothed(layout: &TacticalLayout, base: i32) -> Vec<f32> {
                     let e = i32::from(layout.square(x + dx, y + dy).elevation_ft);
                     if (e - own).abs() <= 5 {
                         let k = i64::from(kx * ky);
-                        sum += k * i64::from(e - base);
+                        sum += k * i64::from(e);
                         n += k;
                     }
                 }
@@ -77,8 +78,6 @@ pub struct Terrain<'a> {
     layout: &'a TacticalLayout,
     frame: Frame,
     ppsq: f32,
-    /// The datum heights are stored above: sea level (0) for every layout.
-    pub base: i32,
     elev: Vec<f32>,
     flat: Vec<bool>,
     grid: Option<(usize, usize, Vec<f32>)>,
@@ -93,9 +92,8 @@ impl<'a> Terrain<'a> {
         // same world point differently in a cell and in a window holding
         // it (logic/16 Invariant 5). Elevations fit f32 to well under a
         // 1/256-ft unit at every height a world reaches.
-        let base = 0;
         let (w, h) = (i64::from(layout.width), i64::from(layout.height));
-        let elev = smoothed(layout, base);
+        let elev = smoothed(layout);
         let at = |x: i64, y: i64| {
             elev[usize::try_from(y.clamp(0, h - 1) * w + x.clamp(0, w - 1)).unwrap_or(0)]
         };
@@ -114,7 +112,6 @@ impl<'a> Terrain<'a> {
             layout,
             frame: *frame,
             ppsq,
-            base,
             elev,
             flat,
             grid: None,
@@ -197,7 +194,7 @@ impl<'a> Terrain<'a> {
         catmull(row(j - 1), row(j), row(j + 1), row(j + 2), ty)
     }
 
-    /// Height in feet above [`Terrain::base`] at a pixel position.
+    /// Height in feet above sea level at a pixel position.
     #[must_use]
     // Grid indices of in-canvas positions.
     #[allow(
@@ -224,7 +221,7 @@ impl<'a> Terrain<'a> {
         top + (c + (d - c) * tx - top) * ty
     }
 
-    /// Heights of every pixel in 1/256 ft above [`Terrain::base`],
+    /// Heights of every pixel in 1/256 ft above sea level,
     /// row-major, computed in parallel.
     #[must_use]
     pub fn heights(&self, width: u32, height: u32) -> Vec<i32> {
@@ -293,17 +290,14 @@ impl<'a> Terrain<'a> {
             let (ox, oy) = ((dx * reach).round() as i64, (dy * reach).round() as i64);
             let s_of = |(ax, ay): (f32, f32)| (ax * ax + ay * ay).sqrt() * k;
             let (down, upv) = (s_of(grad(x + ox, y + oy)), s_of(grad(x - ox, y - oy)));
-            let rim = super::field::smooth(
-                ((down.max(upv) - LEDGE_SLOPE.0) / LEDGE_SLOPE.1).clamp(0.0, 1.0),
-            );
+            let rim = smoothstep((down.max(upv) - LEDGE_SLOPE.0) / LEDGE_SLOPE.1);
             if down > slope * 1.25 {
                 hill *= 1.0 + 0.2 * rim * ((down / slope - 1.25) * 2.0).min(1.0);
             } else if upv > slope * 1.25 {
                 hill *= 1.0 - 0.22 * rim * ((upv / slope - 1.25) * 2.0).min(1.0);
             }
         }
-        let strength = ledges.clamp(0.0, 1.0)
-            * super::field::smooth(((slope - LEDGE_SLOPE.0) / LEDGE_SLOPE.1).clamp(0.0, 1.0));
+        let strength = ledges.clamp(0.0, 1.0) * smoothstep((slope - LEDGE_SLOPE.0) / LEDGE_SLOPE.1);
         if strength <= 0.0 {
             return hill;
         }

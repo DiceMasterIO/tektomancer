@@ -39,8 +39,8 @@ What holds across all five surfaces:
 - System UI face at 14px root; monospace for code, endpoints and the cache HUD (`apps/viewer/src/styles.css:12-13`, `:28`, `:108`).
 - Map-first split layout: a full-bleed map or canvas column with a bottom tools bar, and a right-hand inspector panel of label/value rows (`apps/viewer/src/styles.css:48-82`). World, Tactical, Cell and Editor use it with a Leaflet map; Area uses it with a canvas stage.
 - Dark translucent HUD chips laid over maps for coordinates and cache state, fixed-colour regardless of theme (`apps/viewer/src/styles.css:53-59`, `:105-112`).
-- Plain-text status vocabulary: loading, error and unavailable states are bordered `.notice` panels whose copy names the endpoint or the server condition (`apps/viewer/src/App.tsx:81-88`; `apps/viewer/src/views/TacticalView.tsx:13-26`).
-- Copy register: lowercase, terse, technical, with `·` as separator and raw API paths inline (`apps/viewer/src/views/WorldView.tsx:208-212`; `apps/viewer/src/views/LayoutEditor.tsx:202-204`).
+- Plain-text status vocabulary: loading, error and unavailable states are bordered `.notice` panels whose copy names the endpoint or the server condition (`apps/viewer/src/App.tsx:81-88`; `apps/viewer/src/views/TacticalView.tsx:16-30`).
+- Copy register: lowercase, terse, technical, with `·` as separator and raw API paths inline (`apps/viewer/src/views/WorldView.tsx:182-186`; `apps/viewer/src/views/LayoutEditor.tsx:190-192`).
 
 ## Dials (observed)
 

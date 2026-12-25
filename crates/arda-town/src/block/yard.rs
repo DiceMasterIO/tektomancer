@@ -5,14 +5,14 @@
 //! (a woodpile in a paddock, hay drying in a meadow), so neighbouring
 //! parcels differ. Both depend only on the plan, never on the window.
 
-use super::exterior::{all, beside_at, kind, prop};
-use super::interior::GProp;
+use super::exterior::{all, beside_at, prop};
+use super::ground::kind;
+use super::interior::clutter::{draw, Pool};
+use super::interior::{footprint, GProp};
 use crate::function::BuildingFunction as F;
 use crate::plan::grid::{Kind, Side};
 use crate::plan::{Building, TownPlan, WealthLevel as W};
 use crate::rng::{mix, Rng};
-
-type Pool = &'static [(&'static str, u32)];
 
 fn yard_pool(f: F, w: W) -> Pool {
     match (f, w) {
@@ -59,18 +59,6 @@ fn yard_pool(f: F, w: W) -> Pool {
     }
 }
 
-fn draw(rng: &mut Rng, pool: Pool) -> &'static str {
-    let total: u32 = pool.iter().map(|p| p.1).sum();
-    let mut t = u32::try_from(rng.next_u64() % u64::from(total.max(1))).unwrap_or(0);
-    for &(id, w) in pool {
-        if t < w {
-            return id;
-        }
-        t -= w;
-    }
-    pool.first().map_or("prop.woodpile", |p| p.0)
-}
-
 /// Whether a function's yard is dressed here.
 #[must_use]
 pub fn dressed(f: F) -> bool {
@@ -111,10 +99,7 @@ pub fn home(plan: &TownPlan, b: &Building, rng: &mut Rng, out: &mut Vec<GProp>) 
             sides[rng.index(2)]
         };
         let depth = if rng.chance(0.3) { 2 } else { 1 };
-        let span = match side {
-            Side::North | Side::South => b.rect.w(),
-            _ => b.rect.h(),
-        };
+        let span = b.rect.side_len(side);
         let start =
             i64::try_from(rng.index(usize::try_from(span.max(1)).unwrap_or(1))).unwrap_or(0);
         let spot = (0..span).find_map(|k| {
@@ -131,8 +116,7 @@ pub fn home(plan: &TownPlan, b: &Building, rng: &mut Rng, out: &mut Vec<GProp>) 
         if let Some((x, y)) = spot {
             used.push((x, y));
             let rot = if rng.chance(0.5) { 0 } else { 90 };
-            let (w, h) = super::interior::size(id);
-            let fits = if rot == 90 { (h, w) } else { (w, h) };
+            let fits = footprint(id, rot);
             if all(plan, x, y, fits.0, fits.1, &[Kind::Yard]) {
                 out.push(prop(id, x, y, rot));
             }
@@ -144,10 +128,7 @@ pub fn home(plan: &TownPlan, b: &Building, rng: &mut Rng, out: &mut Vec<GProp>) 
         } else {
             "prop.barrel"
         };
-        let span = match b.front {
-            Side::North | Side::South => b.rect.w(),
-            _ => b.rect.h(),
-        };
+        let span = b.rect.side_len(b.front);
         let k = i64::try_from(rng.index(usize::try_from(span.max(1)).unwrap_or(1))).unwrap_or(0);
         if let Some((x, y)) = beside_at(plan, b, b.front, k, 1, &[Kind::Front]) {
             out.push(prop(id, x, y, 0));
@@ -231,7 +212,7 @@ fn door_paths(plan: &TownPlan, b: &Building) -> Vec<(i64, i64)> {
 }
 
 /// A working yard dressed for its building's trade (the WFC leaves yards
-/// bare): at most [`YARD_MOST`] props and one per [`SQUARES_PER_PROP`] yard
+/// bare): at most [`YARD_MOST`] props and one per `SQUARES_PER_PROP` yard
 /// squares, each piece of the trade's kit once, never on a doorway's path
 /// and never touching another of this yard's props. A pure function of the
 /// plan and the building, so every window agrees.
@@ -416,8 +397,7 @@ pub fn croft(plan: &TownPlan, x: i64, y: i64, pick: u64, out: &mut Vec<GProp>) {
                 // The parcel favours some of the kinds.
                 let k = usize::try_from((mix(pick ^ p) % 3 + extra * 2) % 8).unwrap_or(0);
                 let id = ids[k];
-                let (w, h) = super::interior::size(id);
-                let (w, h) = if rot == 90 { (h, w) } else { (w, h) };
+                let (w, h) = footprint(id, rot);
                 if own(w.max(2), h.max(2)) {
                     out.push(prop(id, x, y, rot));
                 }

@@ -183,35 +183,42 @@ pub fn job_id(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn req(ground: &str) -> BakeRequestParsed {
-        let mut layout = TacticalLayout::new("cell_1_2", 64, 64, ground);
-        layout.origin = Some([64, 128]);
-        BakeRequestParsed {
+    pub(crate) fn request(edit: impl FnOnce(&mut BakeRequestParsed)) -> BakeRequestParsed {
+        let mut request = BakeRequestParsed {
             gx: 1,
             gy: 2,
             ppsq: 64,
             world_grade: false,
-            layout,
+            layout: TacticalLayout::new("cell_1_2", 2, 2, "grass"),
             ignored: BakeIgnored::default(),
-        }
+        };
+        edit(&mut request);
+        request
     }
 
+    /// Another release, world, library or cell is another job.
     #[test]
-    fn job_ids_are_content_addressed() {
-        let g = "0.9.0";
-        let a = job_id((g, 42), "v1", &req("grass")).unwrap();
-        assert_eq!(a.len(), 32);
-        assert!(a.bytes().all(|b| b.is_ascii_hexdigit()));
-        assert_eq!(a, job_id((g, 42), "v1", &req("grass")).unwrap());
-        assert_ne!(a, job_id((g, 43), "v1", &req("grass")).unwrap());
-        assert_ne!(a, job_id((g, 42), "v2", &req("grass")).unwrap());
-        assert_ne!(a, job_id((g, 42), "v1", &req("dirt")).unwrap());
-        assert_ne!(a, job_id(("0.9.1", 42), "v1", &req("grass")).unwrap());
-        let mut graded = req("grass");
-        graded.world_grade = true;
-        assert_ne!(a, job_id((g, 42), "v1", &graded).unwrap());
+    fn a_job_is_named_by_what_it_draws() {
+        let same = request(|_| ());
+        let of = |release, seed, library| job_id((release, seed), library, &same).unwrap();
+        type Edit = fn(&mut BakeRequestParsed);
+        let edited = |edit: Edit| job_id(("1", 42), "v1", &request(edit)).unwrap();
+        let ids = [
+            of("1", 42, "v1"),
+            of("1.1", 42, "v1"),
+            of("1", 43, "v1"),
+            of("1", 42, "v2"),
+            edited(|r| r.gx = 2),
+            edited(|r| r.gy = 1),
+            edited(|r| r.ppsq = 96),
+            edited(|r| r.world_grade = true),
+            edited(|r| r.layout.squares[3].elevation_ft = 5),
+        ];
+        assert_eq!((ids[0].len(), &ids[0]), (32, &edited(|_| ())));
+        let ids: std::collections::BTreeSet<_> = ids.into();
+        assert_eq!(ids.len(), 9);
     }
 }

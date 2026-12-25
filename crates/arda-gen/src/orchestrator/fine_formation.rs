@@ -14,10 +14,7 @@ use crate::{
     formation::{form_world, water::WaterFeatures, FormationError, Recipe, FINE_SPACING_UM},
 };
 
-use super::{fine_source, GenError};
-
-/// Recipe version recorded for formed terrain by default.
-pub const RECIPE_VERSION: u16 = Recipe::DEFAULT.version();
+use super::{fine_source, write_error, GenError};
 
 /// Forms and writes one `recipe` candidate. `destination` must not exist.
 /// Returns the rivers and lakes formation shaped (logic/02 §world-water),
@@ -36,11 +33,7 @@ pub fn generate(
 ) -> Result<Option<WaterFeatures>, GenError> {
     // Geometry and file-size admission are shared with the spectral source;
     // its FFT RAM estimate does not apply, so RAM is admitted by `form`.
-    let geometry_limits = fine_source::FineSourceLimits {
-        max_ram_bytes: u128::MAX,
-        max_file_bytes: limits.max_file_bytes,
-    };
-    let plan = fine_source::admit(config, geometry_limits)?;
+    let plan = fine_source::admit(config, limits.file_only())?;
     let formed = form_world(
         seed,
         attempt,
@@ -51,18 +44,12 @@ pub fn generate(
         config.latitude_band(),
     )?;
     let (lattice, shore, water) = (formed.lattice, formed.shore, formed.water);
-    let io = |source: std::io::Error| GenError::Write {
-        path: destination.display().to_string(),
-        source,
-    };
+    let io = |source| write_error(destination, source);
     // logic/02 §fine-formation shore: the shore layer travels beside the
     // candidate and is published with it (`terrain/shore.bin`).
     if let Some(shore) = shore {
         let sidecar = super::fine_world::shore_sidecar(destination);
-        std::fs::write(&sidecar, shore.encode()).map_err(|source| GenError::Write {
-            path: sidecar.display().to_string(),
-            source,
-        })?;
+        std::fs::write(&sidecar, shore.encode()).map_err(|source| write_error(&sidecar, source))?;
     }
     let file = OpenOptions::new()
         .write(true)

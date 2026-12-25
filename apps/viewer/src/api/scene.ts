@@ -7,20 +7,9 @@
 // shape the views index into; every type comes from ts-rs.
 
 import type { CoverLevelDto, MovementDto, ObscurementDto, Runs, SceneDto, TacticalScene, Token } from "@arda";
+import { fail, isIntPair, isRecord, isUint } from "./shape.ts";
 
 export type { SceneDto, TacticalScene, Token };
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-function isUint(v: unknown): v is number {
-  return typeof v === "number" && Number.isInteger(v) && v >= 0;
-}
-
-function fail(what: string, why: string): never {
-  throw new Error(`${what}: ${why}`);
-}
 
 /** Expands a run-length grid to `len` row-major values; throws when the runs do not cover exactly `len` squares. */
 export function expandRuns<T>(runs: Runs<T>, len: number, what = "grid"): T[] {
@@ -61,8 +50,7 @@ export function parseScene(body: unknown): TacticalScene {
   const what = "tactical scene";
   if (!isRecord(body)) fail(what, "body is not an object");
   if (!isUint(body["tactical_format"])) fail(what, "tactical_format is not an integer");
-  const origin = body["origin_gs"];
-  if (!Array.isArray(origin) || origin.length !== 2 || !origin.every((n) => Number.isInteger(n))) fail(what, "origin_gs is not an [x, y] pair");
+  if (!isIntPair(body["origin_gs"])) fail(what, "origin_gs is not an [x, y] pair");
   if (body["time"] !== "day" && body["time"] !== "night") fail(what, "time is not day or night");
   parseSceneDto(body["scene"], `${what} scene`);
   const tokens = body["tokens"];

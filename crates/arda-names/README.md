@@ -16,7 +16,7 @@ let spec = PlaceSpec::new(PlaceKind::Village, 1)
     .features(&[Meaning::Oak]);
 let town = place_name(&lang, &spec);
 // town.native = "Erena", town.gloss = "Oakford", town.literal = "ford of the oaks",
-// town.pronunciation = "E-re-na"  (pinned by tests/determinism.rs)
+// town.pronunciation = "E-re-na"  (names are pinned by tests/it.rs)
 
 let npc = person_name(&lang, Sex::Female, &FamilyCtx::new(1));
 // npc.full = "Teemin Tarnero", npc.gloss = "Teemin, daughter of Tarner"
@@ -70,7 +70,7 @@ cargo run -p arda-names --example lexicon  [seed]   # the first 60 words per lan
 
 ## Dialects
 
-`DialectMap::new(&lang, seed, width, height)` draws up to ten isoglosses across the realm. Each one is a regular sound change, such as lenition, palatalisation, a vowel shift, apocope or rhotacism, which holds on one side of a straight line. `dialect_at(x, y)` returns the local language. Neighbouring towns differ by the few lines between them, and distant towns differ by many, so similarity decays with distance. The `dialects` test measures that decay.
+`DialectMap::new(&lang, seed, width, height)` draws up to ten isoglosses across the realm. Each one is a regular sound change, such as lenition, palatalisation, a vowel shift, apocope or rhotacism, which holds on one side of a straight line. `dialect_at(x, y)` returns the local language. Neighbouring towns differ by the few lines between them, and distant towns differ by many, so similarity decays with distance.
 
 ## Uniqueness and the blocklist
 
@@ -80,12 +80,12 @@ cargo run -p arda-names --example lexicon  [seed]   # the first 60 words per lan
 
 ## Guarantees and tests
 
-- **Deterministic.** Generation uses integers only and a hand-rolled SplitMix64 keyed by seed, preset and caller key. Every public type is serde-serialisable, and a round trip reproduces every name (`tests/determinism.rs`, which also pins a golden name).
-- **Phonotactically valid, spellable and clean.** Every root and name passes its language's rules and the spellability check, and none is blocked (`tests/phonotactics.rs`).
-- **Unique within a scope** (`tests/uniqueness.rs`).
-- **Distinct presets.** Phoneme and bigram Jensen-Shannon divergences between presets clear fixed floors and are more than twice the variation between seeds of one preset (`tests/distinctness.rs`).
-- **Dialect distance grows with map distance** (`tests/dialects.rs`).
-- **Fast.** 100 000 names take about 0.4 s, and the test requires under 1 s (`tests/performance.rs`).
+- **Deterministic.** Generation uses integers only and a hand-rolled SplitMix64 keyed by seed, preset and caller key. Every public type is serde-serialisable and reads back unchanged, and the names of every culture are pinned (`tests/it.rs`).
+- **Phonotactically valid, spellable and clean.** Every root and name passes its language's rules and the spellability check, and none is blocked (`tests/it.rs`).
+- **Unique within a scope** (`tests/it.rs`).
+- **Distinct presets.** Each preset has its own sounds and spelling.
+- **Dialect distance grows with map distance.**
+- **Fast.** 100 000 names take about 0.4 s, and the release gate requires under 1 s (`gate_names_100k` in `tests/it.rs`).
 
 ## Adopting it
 

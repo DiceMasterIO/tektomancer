@@ -7,6 +7,7 @@ pub mod routes;
 
 use crate::error::ServerResult;
 use crate::query::WorldQuery;
+use crate::tactical::dungeon::scene_of;
 use arda_dungeon::site::{danger_tier, level_seed, level_sizes, MAX_ATTEMPTS};
 use arda_dungeon::{DungeonError, Kind, Params};
 use arda_ids::SettlementId;
@@ -77,16 +78,10 @@ impl Site {
 }
 
 /// The world's sites, ordered by id.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Sites(Vec<Site>);
 
 impl Sites {
-    /// No sites.
-    #[must_use]
-    pub fn empty() -> Self {
-        Self::default()
-    }
-
     /// Every site, by id.
     #[must_use]
     pub fn all(&self) -> &[Site] {
@@ -116,52 +111,7 @@ impl Sites {
     ) -> ServerResult<Self> {
         let seed = query.world().seed();
         let size = query.cells();
-        let n = u32::from(arda_core::AREA_CELLS);
-        // ceiling: one sequential pass over every area through the query's
-        // bounded area cache, and one `CellFacts` per cell held until the
-        // sites are chosen (about 200 MB for a 5,000 × 10,000 cell world).
-        // Place per area, in parallel, if a default world's start grows
-        // past a few seconds (OI-63).
-        let mut facts: Vec<CellFacts> = Vec::with_capacity(size.0 as usize * size.1 as usize);
-        facts.resize(
-            size.0 as usize * size.1 as usize,
-            CellFacts {
-                land: false,
-                slope_milli_deg: 0,
-                free: false,
-            },
-        );
-        for ay in 0..size.1.div_ceil(n) {
-            for ax in 0..size.0.div_ceil(n) {
-                let area = query.area(
-                    i32::try_from(ax).unwrap_or(i32::MAX),
-                    i32::try_from(ay).unwrap_or(i32::MAX),
-                )?;
-                for y in 0..n.min(size.1 - ay * n) {
-                    for x in 0..n.min(size.0 - ax * n) {
-                        let c = area.cell(
-                            u16::try_from(x).unwrap_or(u16::MAX),
-                            u16::try_from(y).unwrap_or(u16::MAX),
-                        )?;
-                        let (gx, gy) = (ax * n + x, ay * n + y);
-                        let land = c.terrain == arda_core::TerrainKind::Land;
-                        let soc = query.society().map(|s| s.at(gx, gy));
-                        let free = land
-                            && c.watercourse_order == 0
-                            && c.road == arda_core::RoadClass::None
-                            && c.built_by == 0
-                            && soc.is_none_or(|s| {
-                                s.land_use == 0 && s.owner == 0 && s.road.unwrap_or(0) == 0
-                            });
-                        facts[(gy * size.0 + gx) as usize] = CellFacts {
-                            land,
-                            slope_milli_deg: c.slope_milli_deg,
-                            free,
-                        };
-                    }
-                }
-            }
-        }
+        let facts = cell_facts(query)?;
         let seats: Vec<Seat> = settlements
             .unwrap_or_default()
             .iter()
@@ -192,18 +142,61 @@ impl Sites {
     }
 }
 
+/// What placement reads of every cell of the world, row-major.
+fn cell_facts(query: &WorldQuery) -> ServerResult<Vec<CellFacts>> {
+    let size = query.cells();
+    let n = u32::from(arda_core::AREA_CELLS);
+    // ceiling: one sequential pass over every area through the query's
+    // bounded area cache, and one `CellFacts` per cell held until the
+    // sites are chosen (about 200 MB for a 5,000 × 10,000 cell world).
+    // Place per area, in parallel, if a default world's start grows
+    // past a few seconds (OI-63).
+    let sea = CellFacts {
+        land: false,
+        slope_milli_deg: 0,
+        free: false,
+    };
+    let mut facts = vec![sea; size.0 as usize * size.1 as usize];
+    for ay in 0..size.1.div_ceil(n) {
+        for ax in 0..size.0.div_ceil(n) {
+            let area = query.area(
+                i32::try_from(ax).unwrap_or(i32::MAX),
+                i32::try_from(ay).unwrap_or(i32::MAX),
+            )?;
+            for y in 0..n.min(size.1 - ay * n) {
+                for x in 0..n.min(size.0 - ax * n) {
+                    let c = area.cell(
+                        u16::try_from(x).unwrap_or(u16::MAX),
+                        u16::try_from(y).unwrap_or(u16::MAX),
+                    )?;
+                    let (gx, gy) = (ax * n + x, ay * n + y);
+                    let land = c.terrain == arda_core::TerrainKind::Land;
+                    let soc = query.society().map(|s| s.at(gx, gy));
+                    let free = land
+                        && c.watercourse_order == 0
+                        && c.road == arda_core::RoadClass::None
+                        && c.built_by == 0
+                        && soc.is_none_or(|s| {
+                            s.land_use == 0 && s.owner == 0 && s.road.unwrap_or(0) == 0
+                        });
+                    facts[(gy * size.0 + gx) as usize] = CellFacts {
+                        land,
+                        slope_milli_deg: c.slope_milli_deg,
+                        free,
+                    };
+                }
+            }
+        }
+    }
+    Ok(facts)
+}
+
 /// Whether `params` generates and builds the scene `/scene` serves: the
 /// scene is built with the render seed of the level's name, as the level
 /// and scene handlers build it (logic/18 §site-levels).
 fn usable(params: &Params, world_seed: u64, library: &Library) -> bool {
     match arda_dungeon::generate(params) {
-        Ok(d) => {
-            let seed = crate::tactical::key::render_seed(
-                world_seed,
-                &crate::tactical::Anchor::Name(d.layout.name.clone()),
-            );
-            arda_scene::build_scene(&d.layout, library, seed, Some(&d.rules)).is_ok()
-        }
+        Ok(d) => scene_of(world_seed, library, &d).is_ok(),
         Err(DungeonError::Generation(_) | DungeonError::Params(_)) => false,
     }
 }
@@ -251,33 +244,21 @@ fn build(seed: u64, c: &Chosen, library: &Library) -> Option<Site> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
     use super::*;
-    use std::cell::RefCell;
 
+    /// logic/18 §site-levels: seeds are tried in order, eight at most.
     #[test]
-    fn attempts_run_in_order_and_the_first_success_wins() {
-        let tried = RefCell::new(Vec::new());
-        let third = level_seed(42, 7, 1, 2);
-        let got = settle(42, 7, 1, &|s| {
-            tried.borrow_mut().push(s);
-            s == third
-        });
-        assert_eq!(got, Some(third));
-        let want: Vec<u64> = (0..3).map(|a| level_seed(42, 7, 1, a)).collect();
-        assert_eq!(*tried.borrow(), want);
-    }
-
-    #[test]
-    fn eight_failures_give_the_level_up() {
-        let tried = RefCell::new(0_u32);
-        assert_eq!(
-            settle(42, 7, 1, &|_| {
-                *tried.borrow_mut() += 1;
-                false
-            }),
-            None
-        );
-        assert_eq!(*tried.borrow(), MAX_ATTEMPTS);
+    fn a_level_takes_the_first_seed_that_works() {
+        let seeds: Vec<u64> = (0..8).map(|n| level_seed(42, 7, 1, n)).collect();
+        for (n, seed) in seeds.iter().enumerate() {
+            let tried = std::cell::Cell::new(0);
+            let works = |s| {
+                tried.set(tried.get() + 1);
+                s == *seed
+            };
+            let found = settle(42, 7, 1, &works);
+            assert_eq!((found, tried.get()), (Some(*seed), n + 1));
+        }
+        assert_eq!(settle(42, 7, 1, &|s| !seeds.contains(&s)), None);
     }
 }

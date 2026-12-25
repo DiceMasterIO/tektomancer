@@ -12,6 +12,7 @@
 //! `0`, so it is refused rather than waved through.
 
 use crate::error::SettleError;
+use crate::field::chamfer;
 use crate::grid::{filled, Grid};
 use crate::num::sat_u16;
 use arda::TerrainKind;
@@ -92,7 +93,6 @@ pub fn resolve(g: &mut Grid) -> Result<Resolved, SettleError> {
     {
         return Ok(Resolved::default());
     }
-    let (w, h) = (g.width, g.height);
     let mut level = levels(g)?;
     let mut dist = filled(g.len(), u32::MAX, "water distance")?;
     for (d, l) in dist.iter_mut().zip(&level) {
@@ -100,48 +100,13 @@ pub fn resolve(g: &mut Grid) -> Result<Resolved, SettleError> {
             *d = 0;
         }
     }
-    let relax =
-        |dist: &mut Vec<u32>, level: &mut Vec<Option<i32>>, i: usize, j: usize, step: u32| {
-            let c = dist[j].saturating_add(step);
-            if c < dist[i] {
-                dist[i] = c;
-                level[i] = level[j];
-            }
-        };
-    for y in 0..h {
-        for x in 0..w {
-            let i = y * w + x;
-            if x > 0 {
-                relax(&mut dist, &mut level, i, i - 1, 100);
-            }
-            if y > 0 {
-                relax(&mut dist, &mut level, i, i - w, 100);
-                if x > 0 {
-                    relax(&mut dist, &mut level, i, i - w - 1, 141);
-                }
-                if x + 1 < w {
-                    relax(&mut dist, &mut level, i, i - w + 1, 141);
-                }
-            }
+    chamfer(g.width, g.height, |i, j, step| {
+        let c = dist[j].saturating_add(step);
+        if c < dist[i] {
+            dist[i] = c;
+            level[i] = level[j];
         }
-    }
-    for y in (0..h).rev() {
-        for x in (0..w).rev() {
-            let i = y * w + x;
-            if x + 1 < w {
-                relax(&mut dist, &mut level, i, i + 1, 100);
-            }
-            if y + 1 < h {
-                relax(&mut dist, &mut level, i, i + w, 100);
-                if x + 1 < w {
-                    relax(&mut dist, &mut level, i, i + w + 1, 141);
-                }
-                if x > 0 {
-                    relax(&mut dist, &mut level, i, i + w - 1, 141);
-                }
-            }
-        }
-    }
+    });
     let mut out = Resolved::default();
     for (i, lv) in level.iter().enumerate() {
         if !g.is_land(i) || g.har_dm[i] != UNKNOWN_DM {

@@ -36,7 +36,7 @@ pub fn cells_near(g: &PlanGrid, pts: &[Vec2], r: f64) -> Vec<usize> {
 
 /// Paints the market square or green.
 pub fn square(g: &mut PlanGrid, sq: &MarketSquare) {
-    let (lo, hi) = bbox(&sq.polygon);
+    let (lo, hi) = geom::bounds(&sq.polygon);
     let (i0, j0) = g.cell_of(lo);
     let (i1, j1) = g.cell_of(hi);
     let kind = if sq.green { Kind::Green } else { Kind::Square };
@@ -49,28 +49,6 @@ pub fn square(g: &mut PlanGrid, sq: &MarketSquare) {
             }
         }
     }
-}
-
-fn bbox(p: &[Vec2]) -> (Vec2, Vec2) {
-    let mut lo = Vec2 {
-        x: f64::MAX,
-        y: f64::MAX,
-    };
-    let mut hi = Vec2 {
-        x: f64::MIN,
-        y: f64::MIN,
-    };
-    for v in p {
-        lo = Vec2 {
-            x: lo.x.min(v.x),
-            y: lo.y.min(v.y),
-        };
-        hi = Vec2 {
-            x: hi.x.max(v.x),
-            y: hi.y.max(v.y),
-        };
-    }
-    (lo, hi)
 }
 
 /// Paints the castle: bailey, a two-square curtain and a gate passage.
@@ -111,10 +89,7 @@ pub fn castle(g: &mut PlanGrid, ward: &CastleWard) {
 
 /// Paints the wall band along a closed ring.
 pub fn wall(g: &mut PlanGrid, ring: &[Vec2], thickness: f64) {
-    let mut closed = ring.to_vec();
-    if let Some(&f) = ring.first() {
-        closed.push(f);
-    }
+    let closed = geom::closed(ring);
     for k in cells_near(g, &closed, thickness * 0.5) {
         if !matches!(g.kind[k], Kind::Bailey | Kind::Gate) {
             g.kind[k] = Kind::Wall;
@@ -196,10 +171,7 @@ pub fn gates(
     streets: &[Street],
     rivers: &[RiverLine],
 ) -> Vec<Gate> {
-    let mut closed = ring.to_vec();
-    if let Some(&f) = ring.first() {
-        closed.push(f);
-    }
+    let closed = geom::closed(ring);
     let mut out = Vec::new();
     for s in streets.iter().filter(|s| s.class == StreetClass::Main) {
         for x in geom::crossings(&s.points, &closed) {
@@ -232,18 +204,6 @@ pub fn gates(
         }
     }
     out
-}
-
-/// Marks wall-band cells that lie over water, so the depth map treats
-/// them as river bed (the wall stands on arches there).
-#[must_use]
-pub fn wall_over_water(g: &PlanGrid, water: &dyn Fn(Vec2) -> bool) -> Vec<usize> {
-    (0..g.kind.len())
-        .filter(|&k| {
-            let (i, j) = g.ij(k);
-            g.kind[k] == Kind::Wall && water(g.centre(i, j))
-        })
-        .collect()
 }
 
 #[cfg(test)]

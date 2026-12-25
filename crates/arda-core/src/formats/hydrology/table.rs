@@ -266,69 +266,6 @@ impl<R: Read + Seek, T: FixedRecord> TableReader<R, T> {
         Ok(Some(value))
     }
 }
-/// Borrowed linked-table range; each yielded row is checked without collecting children or carries.
-pub struct SpanReader<'a, R, T> {
-    table: &'a mut TableReader<R, T>,
-    next: u64,
-    end: u64,
-    previous: Option<RecordKey>,
-}
-impl<R: Read + Seek, T: FixedRecord> TableReader<R, T> {
-    /// Validate a linked range and stream unique ascending child IDs or carry stream keys.
-    pub fn span(&mut self, span: TableSpan) -> Result<SpanReader<'_, R, T>> {
-        span.validate_total(self.header.count)?;
-        Ok(SpanReader {
-            table: self,
-            next: span.offset,
-            end: span.offset + span.count,
-            previous: None,
-        })
-    }
-}
-impl<R: Read + Seek, T: FixedRecord> Iterator for SpanReader<'_, R, T> {
-    type Item = Result<T>;
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.next == self.end {
-            return None;
-        }
-        let result = self.table.read_at(self.next).and_then(|v| {
-            require(
-                self.previous.is_none_or(|p| p < v.key()),
-                "linked span is not unique ascending",
-            )?;
-            self.previous = Some(v.key());
-            Ok(v)
-        });
-        self.next += 1;
-        if result.is_err() {
-            self.next = self.end;
-        }
-        Some(result)
-    }
-}
-/// Check that row-ordered nonempty spans partition a flat linked table exactly once.
-/// Empty spans have the canonical zero offset and consume no records.
-pub fn validate_span_partition(
-    spans: impl IntoIterator<Item = TableSpan>,
-    total: u64,
-) -> Result<()> {
-    let mut next = 0_u64;
-    for span in spans {
-        span.validate_total(total)?;
-        if span.count == 0 {
-            continue;
-        }
-        require(
-            span.offset == next,
-            "linked spans overlap, contain gaps, or are reordered",
-        )?;
-        next = next
-            .checked_add(span.count)
-            .ok_or(HydrologyFormatError::Overflow)?;
-    }
-    require(next == total, "linked table has unreferenced records")
-}
-
 /// Constant-memory writer that enforces declared count and canonical keyed order.
 pub struct TableWriter<W, T> {
     writer: W,

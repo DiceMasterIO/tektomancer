@@ -2,7 +2,7 @@
 //! loaded (stacked) library, so a consumer can draw effect and damage art
 //! (1.0 task 05).
 
-use super::routes::{image, log, revalidated, TACTICAL_CACHE_CONTROL};
+use super::routes::Reply;
 use super::{Encoded, Hit};
 use crate::error::{ServerError, ServerResult};
 use crate::routes::{segments, Segments};
@@ -44,8 +44,8 @@ pub(super) async fn asset_png(
                 p[0]
             ))
         })?;
-    let etag = state.tactical.etags().of("library.asset", &[&id]);
-    if let Some(r) = revalidated(&headers, &etag, TACTICAL_CACHE_CONTROL) {
+    let reply = Reply::new(state.tactical.etags().of("library.asset", &[&id]), start);
+    if let Some(r) = reply.not_modified(&headers) {
         return Ok(r);
     }
     let lib = state.tactical.library();
@@ -54,47 +54,6 @@ pub(super) async fn asset_png(
         .and_then(|a| lib.image(&a.id))
         .ok_or_else(|| ServerError::NotFound(format!("no asset {id:?} in the library")))?;
     let png = super::encode::encode_png(img.width, img.height, &img.data)?;
-    let encoded = Encoded::new(png);
-    let ms = log("library.asset", id, Hit::Miss, encoded.bytes.len(), start);
-    Ok(image(
-        &headers,
-        &encoded,
-        &etag,
-        "image/png",
-        TACTICAL_CACHE_CONTROL,
-        Hit::Miss,
-        ms,
-    ))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::well_formed;
-
-    #[test]
-    fn ids_are_checked_for_shape() {
-        for ok in [
-            "prop.barrel",
-            "effect.frost.0",
-            "ground.grass.1",
-            "wall.stone.run",
-        ] {
-            assert!(well_formed(ok), "{ok}");
-        }
-        for bad in [
-            "",
-            ".",
-            "a..b",
-            ".a",
-            "a.",
-            "../x",
-            "Prop.barrel",
-            "a b",
-            "a/b",
-            "é",
-        ] {
-            assert!(!well_formed(bad), "{bad}");
-        }
-        assert!(!well_formed(&"a".repeat(97)));
-    }
+    let out = (Arc::new(Encoded::new(png)), Hit::Miss);
+    Ok(reply.encoded("library.asset", id, out, "image/png"))
 }

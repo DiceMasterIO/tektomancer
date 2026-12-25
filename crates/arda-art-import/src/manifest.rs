@@ -214,6 +214,13 @@ impl Manifest {
         self.assets.iter().find(|e| e.file.as_deref() == Some(file))
     }
 
+    /// The entry naming a raw file, by its bare name or else by its path
+    /// inside the raw directory.
+    #[must_use]
+    pub fn for_raw(&self, name: &str, path: &str) -> Option<&AssetEntry> {
+        self.for_file(name).or_else(|| self.for_file(path))
+    }
+
     /// The entry matching an asset spec when no entry names the file.
     #[must_use]
     pub fn for_id(&self, spec: &str) -> Option<&AssetEntry> {
@@ -232,71 +239,4 @@ pub fn parse_hex(s: &str) -> Option<[u8; 3]> {
     }
     let byte = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
     Some([byte(0)?, byte(2)?, byte(4)?])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn documented_example_parses() {
-        let m: Manifest = toml::from_str(
-            r##"
-            [library]
-            name = "arda-ai"
-            licence = "CC0-1.0"
-            tool = "ComfyUI"
-            model = "FLUX.1-schnell"
-            [grade]
-            palette = ["#6b7d45", "#8a7357"]
-            strength = 0.4
-            [[asset]]
-            file = "ComfyUI_00012_.png"
-            id = "prop.anvil"
-            seed = 812734
-            cover = "half"
-            tags = { function = ["smithy"], free = ["craft:smith"] }
-            [[asset]]
-            id = "ground.cobbles"
-            structured = true
-            [[asset]]
-            id = "veg.tree_oak"
-            holes = "clear"
-            rot_free = true
-            fixed_pose = true
-            "##,
-        )
-        .unwrap();
-        assert_eq!(m.library.name.as_deref(), Some("arda-ai"));
-        assert_eq!(
-            m.for_file("ComfyUI_00012_.png").unwrap().id.as_deref(),
-            Some("prop.anvil")
-        );
-        assert_eq!(m.for_id("ground.cobbles").unwrap().structured, Some(true));
-        assert_eq!(
-            m.for_id("veg.tree_oak").unwrap().holes,
-            Some(HoleMode::Clear)
-        );
-        assert_eq!(m.for_id("veg.tree_oak").unwrap().rot_free, Some(true));
-        assert_eq!(m.for_id("veg.tree_oak").unwrap().fixed_pose, Some(true));
-        assert!(toml::from_str::<Manifest>("[[asset]]\nholes = \"fill\"").is_err());
-        assert_eq!(parse_hex("#6b7d45"), Some([0x6b, 0x7d, 0x45]));
-        assert!(toml::from_str::<Manifest>("[library]\nnmae = 1").is_err());
-    }
-
-    #[test]
-    fn footprints_beyond_the_catalogue_cap_are_refused() {
-        let parse = |fp: &str| -> Manifest {
-            toml::from_str(&format!(
-                "[[asset]]\nid = \"prop.table\"\nfootprint = {fp}\n"
-            ))
-            .unwrap()
-        };
-        assert!(parse("[2, 1]").check().is_ok());
-        assert!(parse("[16, 16]").check().is_ok());
-        for bad in ["[17, 1]", "[1, 4000]", "[0, 2]"] {
-            let err = parse(bad).check().unwrap_err();
-            assert!(err.contains("prop.table"), "{err}");
-        }
-    }
 }

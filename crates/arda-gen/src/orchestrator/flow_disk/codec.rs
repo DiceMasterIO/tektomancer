@@ -3,19 +3,17 @@
 
 use super::*;
 
-pub(super) fn header(extent: Extent) -> Result<[u8; HEADER]> {
-    let last = CellIndex::new(extent.cells() - 1, extent).ok_or_else(|| invalid("empty domain"))?;
-    let (x, y) = extent.coordinates(last);
+pub(super) fn header(extent: Extent) -> [u8; HEADER] {
     let mut b = [0; HEADER];
     b[..8].copy_from_slice(b"ARDAFL01");
-    b[8..12].copy_from_slice(&(x + 1).to_le_bytes());
-    b[12..16].copy_from_slice(&(y + 1).to_le_bytes());
+    b[8..12].copy_from_slice(&extent.width().to_le_bytes());
+    b[12..16].copy_from_slice(&extent.height().to_le_bytes());
     b[16..24].copy_from_slice(&u64::from(extent.cells()).to_le_bytes());
     b[24..28].copy_from_slice(&80_u32.to_le_bytes());
     b[28..32].copy_from_slice(&4096_u32.to_le_bytes());
     let sum = checksum(&b[..56]);
     b[56..64].copy_from_slice(&sum.to_le_bytes());
-    Ok(b)
+    b
 }
 
 /// Explicit little-endian scratch row; unused payload has one canonical zero encoding.
@@ -25,11 +23,8 @@ pub fn encode_record(record: FlowRecord, extent: Extent) -> Result<[u8; ROW]> {
         return Err(invalid("record state"));
     }
     let m = record.metrics;
-    if record
-        .parent
-        .is_some_and(|p| CellIndex::new(p.raw(), extent).is_none())
-        || m.hand_at
-            .is_some_and(|p| CellIndex::new(p.raw(), extent).is_none())
+    if record.parent.is_some_and(|p| !extent.holds(p))
+        || m.hand_at.is_some_and(|p| !extent.holds(p))
     {
         return Err(invalid("reference outside domain"));
     }

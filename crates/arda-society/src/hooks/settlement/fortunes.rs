@@ -106,7 +106,7 @@ pub(super) fn goods(
             &mut refs,
             &mut sl,
             "harbourmaster",
-            w.role(i, "harbourmaster").or_else(|| w.head(ctx, i)),
+            w.role_or_head(ctx, i, "harbourmaster"),
         );
         c.push(Candidate::new(58, "smugglers", sl, refs));
     }
@@ -184,7 +184,7 @@ pub(super) fn past(
             &mut refs,
             &mut sl,
             "overseer",
-            w.role(i, "mine_overseer").or_else(|| w.head(ctx, i)),
+            w.role_or_head(ctx, i, "mine_overseer"),
         );
         c.push(Candidate::new(
             if collapse.is_some() { 52 } else { 40 },

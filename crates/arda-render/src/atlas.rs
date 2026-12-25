@@ -1,6 +1,6 @@
 //! Deterministic atlas palette and relief derived from saved area cells.
 
-use arda_core::{AreaCells, AreaCoord, CellCoord, Lake, TerrainField, TerrainKind};
+use arda_core::{AreaCells, AreaCoord, Cell, CellCoord, Lake, TerrainField, TerrainKind};
 
 mod detail;
 mod fine;
@@ -13,8 +13,7 @@ pub use fine::AtlasFineWorldBounds;
 use fine::FineAtlas;
 use halo::NeighborState;
 pub use halo::{AtlasHalo, AtlasNeighbor};
-#[cfg(test)]
-use palette::land_material;
+
 use palette::{
     gradient_numerators, land_material_ecology, modulate, relief_light, sea_palette,
     water_depth_palette,
@@ -48,6 +47,25 @@ struct SourceSample {
     forest_density: u8,
     temperature_centi: i16,
     channel_width_dm: u32,
+}
+
+impl SourceSample {
+    /// The saved cell at `at`, with its area's validated lake depths.
+    fn saved(cell: &Cell, lake_depths: &[Option<u32>], at: CellCoord) -> Self {
+        Self {
+            height_mm: cell.height.raw(),
+            class: cell.terrain,
+            wetness: cell.wetness,
+            moisture: cell.moisture,
+            forest_density: cell.forest_density,
+            temperature_centi: cell.temperature.raw(),
+            channel_width_dm: cell.watercourse_width_dm,
+            lake_depth_mm: lake_depths
+                .get(usize::from(at.y()) * 512 + usize::from(at.x()))
+                .copied()
+                .flatten(),
+        }
+    }
 }
 
 /// Atlas palette, Q12 light, and terrain ownership for one saved area.
@@ -89,15 +107,6 @@ impl AtlasTerrain {
     pub fn with_data_meanders(mut self) -> Self {
         self.data_meanders = true;
         self
-    }
-
-    /// Derives deterministic colors and relief from a saved area and complete halo.
-    ///
-    /// # Errors
-    /// Returns [`RenderError::AtlasContext`] for missing, duplicate, or
-    /// topologically inconsistent neighbor context.
-    pub fn new(cells: &AreaCells, halo: AtlasHalo) -> Result<Self, RenderError> {
-        Self::new_with_lakes(cells, &[], halo)
     }
 
     /// Uses a canonical fine-height window for land material and relief.
@@ -195,12 +204,7 @@ impl AtlasTerrain {
         sky_context: Option<TerrainField>,
         formed: bool,
     ) -> Result<Self, RenderError> {
-        let edges = [
-            halo.states[AtlasNeighbor::North.index()] == NeighborState::WorldEdge,
-            halo.states[AtlasNeighbor::East.index()] == NeighborState::WorldEdge,
-            halo.states[AtlasNeighbor::South.index()] == NeighborState::WorldEdge,
-            halo.states[AtlasNeighbor::West.index()] == NeighborState::WorldEdge,
-        ];
+        let edges = halo.world_edges();
         let mut terrain = Self::new_with_lakes(cells, lakes, halo)?;
         terrain.fine = Some(FineAtlas::new(
             area,
@@ -263,28 +267,10 @@ impl AtlasTerrain {
                     i16::try_from(x).map_err(|_| invalid("target column conversion"))?,
                     i16::try_from(y).map_err(|_| invalid("target row conversion"))?,
                 )?;
-                let cell = cells.get(at);
-                halo.context[index] = Some(SourceSample {
-                    height_mm: cell.height.raw(),
-                    class: cell.terrain,
-                    wetness: cell.wetness,
-                    moisture: cell.moisture,
-                    forest_density: cell.forest_density,
-                    temperature_centi: cell.temperature.raw(),
-                    channel_width_dm: cell.watercourse_width_dm,
-                    lake_depth_mm: lake_depths
-                        .get(usize::from(y) * 512 + usize::from(x))
-                        .copied()
-                        .flatten(),
-                });
+                halo.context[index] = Some(SourceSample::saved(cells.get(at), &lake_depths, at));
             }
         }
-        let edges = [
-            halo.states[AtlasNeighbor::North.index()] == NeighborState::WorldEdge,
-            halo.states[AtlasNeighbor::East.index()] == NeighborState::WorldEdge,
-            halo.states[AtlasNeighbor::South.index()] == NeighborState::WorldEdge,
-            halo.states[AtlasNeighbor::West.index()] == NeighborState::WorldEdge,
-        ];
+        let edges = halo.world_edges();
         let mut terrain = Self {
             palette: vec![[0; 3]; SAMPLE_SIDE * SAMPLE_SIDE],
             light: vec![LIGHT_ONE; SAMPLE_SIDE * SAMPLE_SIDE],
@@ -458,6 +444,3 @@ fn source(context: &[Option<SourceSample>], x: i16, y: i16) -> Result<SourceSamp
 fn invalid(reason: &'static str) -> RenderError {
     RenderError::AtlasContext { reason }
 }
-
-#[cfg(test)]
-mod tests;

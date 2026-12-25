@@ -196,7 +196,7 @@ Draw order is **ground → water → floor → props → walls → canopies**, t
 **Performance.** A 64 × 64-square map at 128 px per square (8192 × 8192 px) renders in about 1.5 s in release mode on a 32-thread machine under heavy load. Check it with
 
 ```sh
-cargo test --release -p arda-tactical --test timing -- --ignored --nocapture
+cargo test --release -p arda-tactical --test it -- --ignored --nocapture gate_
 ```
 
 ## Placeholder library

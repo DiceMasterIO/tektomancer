@@ -2,6 +2,8 @@
 //! window, computed from world data alone so that neighbouring windows
 //! build identical geometry (goal 46).
 
+mod approach;
+pub mod axis;
 pub mod crossing;
 pub mod house;
 pub mod relevant;
@@ -11,7 +13,10 @@ pub mod wet;
 
 use crate::curve::{self, dist, Dense, Piece, Station, P};
 use crate::error::WaysError;
-use crate::input::{ClassSpec, Crossing, RiverChannel, Road, RoadClass, Terrain, SQUARE_M};
+use crate::input::{
+    ClassRules, ClassSpec, Crossing, RiverChannel, Road, RoadClass, Terrain, SQUARE_M,
+};
+use arda_ids::plane::{foot, sub};
 use std::cmp::Reverse;
 
 /// Pieces within this distance of the window are sampled densely. It covers
@@ -80,31 +85,30 @@ impl Window {
         })
     }
 
-    /// Distance in metres from `p` to the window rectangle (zero inside).
-    #[must_use]
+    /// Metres between the window rectangle and axis-aligned bounds
+    /// `[x0, y0, x1, y1]` (zero where they overlap).
     #[allow(clippy::cast_precision_loss)] // see `square_centre`
-    pub fn dist_m(&self, p: P) -> f64 {
-        let x0 = self.gx0 as f64 * SQUARE_M;
-        let y0 = self.gy0 as f64 * SQUARE_M;
-        let x1 = x0 + f64::from(self.width) * SQUARE_M;
-        let y1 = y0 + f64::from(self.height) * SQUARE_M;
-        let dx = (x0 - p[0]).max(p[0] - x1).max(0.0);
-        let dy = (y0 - p[1]).max(p[1] - y1).max(0.0);
-        arda_ids::pmath::hypot(dx, dy)
-    }
-
-    /// Whether axis-aligned bounds `[x0, y0, x1, y1]` come within `margin`
-    /// metres of the window.
-    #[must_use]
-    #[allow(clippy::cast_precision_loss)] // see `square_centre`
-    pub fn near_bounds(&self, b: [f64; 4], margin: f64) -> bool {
+    fn gap_m(&self, b: [f64; 4]) -> f64 {
         let x0 = self.gx0 as f64 * SQUARE_M;
         let y0 = self.gy0 as f64 * SQUARE_M;
         let x1 = x0 + f64::from(self.width) * SQUARE_M;
         let y1 = y0 + f64::from(self.height) * SQUARE_M;
         let dx = (b[0] - x1).max(x0 - b[2]).max(0.0);
         let dy = (b[1] - y1).max(y0 - b[3]).max(0.0);
-        arda_ids::pmath::hypot(dx, dy) <= margin
+        arda_ids::pmath::hypot(dx, dy)
+    }
+
+    /// Distance in metres from `p` to the window rectangle (zero inside).
+    #[must_use]
+    pub fn dist_m(&self, p: P) -> f64 {
+        self.gap_m([p[0], p[1], p[0], p[1]])
+    }
+
+    /// Whether axis-aligned bounds `[x0, y0, x1, y1]` come within `margin`
+    /// metres of the window.
+    #[must_use]
+    pub fn near_bounds(&self, b: [f64; 4], margin: f64) -> bool {
+        self.gap_m(b) <= margin
     }
 }
 
@@ -157,9 +161,6 @@ pub struct Junction {
 /// A river channel with its dense centreline.
 #[derive(Debug, Clone)]
 pub struct ChannelPlan {
-    /// Channel id; a synthetic channel carries its crossing's id (ids are
-    /// only reported, never looked up).
-    pub id: u64,
     /// Width, metres.
     pub width_m: f64,
     /// Depth at the centreline, metres.
@@ -185,7 +186,6 @@ impl ChannelPlan {
                 acc
             });
         Self {
-            id: c.id,
             width_m: c.width_m.max(SQUARE_M),
             depth_m: c.depth_m.max(0.3),
             dense: Dense::new(vec![runs]),
@@ -259,7 +259,8 @@ pub(crate) fn build_inner(
     standing: &crate::standing::Standing,
     filter: bool,
 ) -> Plan {
-    let records = crossings;
+    let mut records: Vec<&Crossing> = crossings.iter().collect();
+    records.sort_by_key(|c| c.id);
     let guide = terrain.rivers_rasterised();
     let mut channels: Vec<ChannelPlan> = terrain
         .channels()
@@ -270,19 +271,20 @@ pub(crate) fn build_inner(
         })
         .collect();
     let (mut ways, junctions) = plan_ways(win, roads, terrain, filter);
-    let (crossings, orphans) = if guide {
-        wet::plan_all(win, crossings, &mut ways, &mut channels, terrain, standing)
+    let (laid, orphans) = if guide {
+        wet::plan_all(win, &records, &mut ways, &mut channels, terrain, standing)
     } else {
-        crossing::plan_all(win, crossings, &mut ways, &mut channels, terrain, standing)
+        crossing::plan_all(win, records, &mut ways, &mut channels, terrain, standing)
     };
-    let houses = house::plan_all(&crossings, &ways, &channels, seed);
-    let landings = shore::plan_all(win, &ways, (&crossings, records, &orphans), terrain);
+    let houses = house::plan_all(&laid, &ways, &channels, seed);
+    let unlaid = crossings.iter().filter(|c| orphans.contains(&c.id));
+    let landings = shore::plan_all(win, &ways, &laid, unlaid, terrain);
     Plan {
         window: win,
         ways,
         channels,
         junctions,
-        crossings,
+        crossings: laid,
         orphans,
         houses,
         landings,
@@ -298,13 +300,7 @@ pub(super) fn to_p(v: [i64; 2]) -> P {
 pub(super) fn raw_dist(v: &[P], p: P) -> (f64, bool) {
     let mut best = (f64::MAX, false);
     for (i, w) in v.windows(2).enumerate() {
-        let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
-        let l2 = d[0] * d[0] + d[1] * d[1];
-        let t = if l2 > 0.0 {
-            (((p[0] - w[0][0]) * d[0] + (p[1] - w[0][1]) * d[1]) / l2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = foot(p, w[0], w[1]);
         let dd = dist(p, curve::lerp(w[0], w[1], t));
         let at_end = (i == 0 && t <= 0.0) || (i + 2 == v.len() && t >= 1.0);
         if dd < best.0 {
@@ -349,7 +345,7 @@ fn plan_ways(
         .map(|(r, _)| r)
         .collect();
     order.retain(|r| r.class != RoadClass::None);
-    order.sort_by_key(|r| (Reverse(r.class.hierarchy()), r.id));
+    order.sort_by_key(|r| (Reverse(r.class.rank()), r.id));
     let mut ways: Vec<WayPlan> = Vec::new();
     let mut junctions = Vec::new();
     for road in order {
@@ -359,31 +355,35 @@ fn plan_ways(
             if v.len() < 2 {
                 continue;
             }
-            let idx = ways.len();
             for end in [0, v.len() - 1] {
-                let e = v[end];
+                let Some((main, at)) = junction(&ways, v[end]) else {
+                    continue;
+                };
                 let next = if end == 0 { v[1] } else { v[end - 1] };
-                for (mi, m) in ways.iter().enumerate() {
-                    let (d, at_end) = raw_dist(&m.vertices, e);
-                    if d > 1.0 || at_end {
-                        continue;
-                    }
-                    if let Some(h) = curve_nearest(m, e, 40.0) {
-                        v[end] = h.foot;
-                        junctions.push(Junction {
-                            at: h.foot,
-                            main: mi,
-                            branch: idx,
-                            branch_dir: curve::unit([next[0] - h.foot[0], next[1] - h.foot[1]]),
-                        });
-                        break;
-                    }
-                }
+                v[end] = at;
+                junctions.push(Junction {
+                    at,
+                    main,
+                    branch: ways.len(),
+                    branch_dir: curve::unit(sub(next, at)),
+                });
             }
             ways.push(plan_way(win, road, si, v, spec, terrain));
         }
     }
     (ways, junctions)
+}
+
+/// The first way whose interior the end `e` of another lies on, and the
+/// point of its curve nearest `e`.
+fn junction(ways: &[WayPlan], e: P) -> Option<(usize, P)> {
+    ways.iter().enumerate().find_map(|(i, w)| {
+        let (d, at_end) = raw_dist(&w.vertices, e);
+        if d > 1.0 || at_end {
+            return None;
+        }
+        curve_nearest(w, e, 40.0).map(|h| (i, h.foot))
+    })
 }
 
 fn plan_way(

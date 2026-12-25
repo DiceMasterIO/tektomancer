@@ -5,9 +5,8 @@ use super::*;
 
 impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
     pub(super) fn initialize(&mut self) -> Result<(), R::Error, F::Error> {
-        for raw in 0..self.routing.extent().cells() {
+        for at in self.routing.extent().indices() {
             self.tick(1)?;
-            let at = self.index(raw)?;
             let terrain = self.terrain(at)?;
             if terrain.is_marine() {
                 continue;
@@ -53,9 +52,6 @@ impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
                 };
                 row.metrics.scalar_annual =
                     u64::try_from(amount).map_err(|_| MetricsError::Overflow)?;
-                if row.metrics.scalar_annual >= CHANNEL_ANNUAL {
-                    self.work.channel_cells += 1;
-                }
             }
             self.write(at, row)?;
             let owner = terrain
@@ -103,12 +99,10 @@ impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
             .try_reserve_exact(total)
             .map_err(|_| MetricsError::Limit("allocation"))?;
         self.edges.resize(total, None);
-        self.work.lake_edges = count;
         self.clear(Tape::Component)?;
         self.clear(Tape::Frontier)?;
-        for raw in 0..self.routing.extent().cells() {
+        for at in self.routing.extent().indices() {
             self.tick(1)?;
-            let at = self.index(raw)?;
             if self.terrain(at)?.is_marine() {
                 continue;
             }
@@ -244,7 +238,6 @@ impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
                     .ok_or(MetricsError::Overflow)?;
                 self.lakes[j].order = order;
                 self.lakes[j].processed = true;
-                self.work.max_order = self.work.max_order.max(order);
                 let drainage = self.lakes[j].drainage;
                 for i in range {
                     let edge =
@@ -261,7 +254,6 @@ impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
                     row.metrics.scalar_annual >= CHANNEL_ANNUAL,
                 )
                 .ok_or(MetricsError::Overflow)?;
-                self.work.max_order = self.work.max_order.max(row.metrics.order);
                 self.write(at, row)?;
                 for edge in self.incident(at)?.into_iter().flatten() {
                     self.tick(1)?;
@@ -336,9 +328,8 @@ impl<R: RoutingStore, F: FlowStore> Pass<'_, R, F> {
                 best.map_or((u64::MAX, None), |(d, c)| (d, Some(c)));
             self.write(at, row)?;
         }
-        for raw in 0..self.routing.extent().cells() {
+        for at in self.routing.extent().indices() {
             self.tick(1)?;
-            let at = self.index(raw)?;
             let mut row = self.read(at)?;
             if let Some(id) = row.lake {
                 let j = self.lake(id)?;

@@ -3,23 +3,23 @@
 
 use super::extraction::{self, ExtractionBudget, OwnedChannelCell};
 use super::final_index::FinalIndex;
-use super::fine_flow::FlowStore;
+use super::fine_flow::{FlowRecord, FlowStore};
 use super::local_rivers;
 use super::prepared_codec::PreparedTile;
-use super::routing::{CellIndex, RoutingStore};
+use super::routing::{CellIndex, CellRecord, RoutingStore};
 use super::types::PreparedTerrain;
 use crate::area::fields9;
 use crate::area::shared_compose::{self, SolvedCell};
+use arda_core::formats::hydrology::MODEL_REVISION;
 use arda_core::hydrology::{
-    self, AnnualCatchment, AreaHydrologyContext, BasinId, CatchmentId, ChannelEdge, CrossingId,
-    GlobalLake, GlobalReach, ReceivingAccount, SharedCrossing,
+    AnnualCatchment, AreaHydrologyContext, BasinId, CatchmentId, ChannelEdge, CrossingId,
+    GlobalLake, GlobalReach, ReceivingAccount, SharedCrossing, CHANNEL_DISCHARGE, YEAR_SECONDS,
 };
 use arda_core::{AreaCells, AreaObjects, DischargeMilli, GlobalCell};
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 
 const CELLS: usize = 512 * 512;
-const YEAR: u64 = 31_536_000;
 
 /// Own composition admission; final encoding and borrowed shared stores reserve separately.
 #[derive(Debug, Clone, Copy)]
@@ -169,11 +169,7 @@ impl Context<'_> {
                 self.catchment(CatchmentId(id.0))?;
             }
         }
-        if row.from.x / 512 != row.to.x / 512 || row.from.y / 512 != row.to.y / 512 {
-            let id = CrossingId {
-                low: row.from.min(row.to),
-                high: row.from.max(row.to),
-            };
+        if let Some(id) = extraction::crossing_id(row.from, row.to) {
             let at = self
                 .index
                 .crossings
@@ -188,25 +184,12 @@ impl Context<'_> {
                 return Err(AreaError::Invalid("duplicate copied crossing"));
             }
         }
-        if row.from != row.to && row.mean_discharge.raw() >= 40 {
-            let width = hydrology::channel_width_dm(row.mean_discharge)
-                .filter(|w| *w > 0)
+        if row.from != row.to && row.mean_discharge.raw() >= CHANNEL_DISCHARGE {
+            let channel = extraction::channel_edge(row.from, row.to, row.mean_discharge)
                 .ok_or(AreaError::Limit)?;
             self.admit(0, 0, 1)?;
-            if self
-                .channels
-                .insert(
-                    (row.from, row.to),
-                    ChannelEdge {
-                        from: row.from,
-                        to: row.to,
-                        from_width_dm: width,
-                        to_width_dm: width,
-                        discharge: row.mean_discharge,
-                    },
-                )
-                .is_some()
-            {
+            let steps = (row.from, row.to);
+            if self.channels.insert(steps, channel).is_some() {
                 return Err(AreaError::Invalid("duplicate physical geometry"));
             }
         }
@@ -214,6 +197,65 @@ impl Context<'_> {
         self.reaches.try_reserve(1).map_err(|_| AreaError::Limit)?;
         self.reaches.push(row);
         Ok(())
+    }
+    /// The final water of one cell, with its height above the drainage it reaches.
+    fn water<R: RoutingStore, F: FlowStore>(
+        &mut self,
+        routing: &mut R,
+        flow: &mut F,
+        at: CellIndex,
+        terrain: CellRecord,
+        row: FlowRecord,
+    ) -> Result<SolvedCell, AreaError<R::Error, F::Error>> {
+        let mut water = SolvedCell {
+            marine: terrain.is_marine(),
+            lake: row.lake,
+            ..SolvedCell::default()
+        };
+        if let Some(lake) = row.lake {
+            self.lake(lake)?;
+            if self
+                .lakes
+                .get(&lake)
+                .is_none_or(|global| global.surface.raw() != row.surface_mm)
+            {
+                return Err(AreaError::Invalid("flow/global lake surface disagreement"));
+            }
+        }
+        if water.marine || water.lake.is_some() {
+            return Ok(water);
+        }
+        water.drainage_cells = row.metrics.drainage_cells;
+        water.discharge = DischargeMilli::new(row.metrics.scalar_annual / YEAR_SECONDS);
+        water.order = row.metrics.order;
+        let Some(reference) = row.metrics.hand_at else {
+            return Ok(water);
+        };
+        if reference == at {
+            water.hand_mm = 0;
+            return Ok(water);
+        }
+        self.charge(2)?;
+        let reference_terrain = routing.read(reference).map_err(AreaError::Routing)?;
+        let channel = flow.read(reference).map_err(AreaError::Flow)?;
+        // A recipe-9 reference may be standing water (review 3.2-6): height is
+        // then measured to the lake surface or to sea level, and no channel
+        // discharge applies.
+        let (height, q) = if reference_terrain.is_marine() {
+            (0, 0)
+        } else if channel.lake.is_some() {
+            (channel.surface_mm, 0)
+        } else {
+            let q = channel.metrics.scalar_annual / YEAR_SECONDS;
+            if q < CHANNEL_DISCHARGE {
+                return Err(AreaError::Invalid("HAND reference is not a channel"));
+            }
+            (reference_terrain.height(), q)
+        };
+        water.hand_mm = u32::try_from((i64::from(terrain.height()) - i64::from(height)).max(0))
+            .map_err(|_| AreaError::Limit)?;
+        water.hand_discharge = DischargeMilli::new(q);
+        Ok(water)
     }
 }
 
@@ -231,24 +273,12 @@ fn values<K, V, R, F>(map: BTreeMap<K, V>) -> Result<Vec<V>, AreaError<R, F>> {
 /// Build one final area without local routing, source recomputation or neighbor area reads.
 /// The caller keeps private prepared/routing/flow readers and the shared index alive.
 /// Final encoding validates the saved record limits before any completion manifest exists.
-#[allow(clippy::too_many_arguments)]
-pub fn compose<R: RoutingStore, F: FlowStore>(
-    tile: &PreparedTile,
-    routing: &mut R,
-    flow: &mut F,
-    index: &FinalIndex,
-    lakes: &[GlobalLake],
-    limits: AreaLimits,
-) -> Result<(AreaCells, AreaObjects), AreaError<R::Error, F::Error>> {
-    compose_recipe(tile, routing, flow, index, lakes, limits, 0)
-}
-
-/// [`compose`] for a fine recipe: recipe 9 and later read slope, aspect and
-/// wetness across the area's edges from a three-cell halo of the shared
-/// routing and flow stores (review 3.2-5; logic/02 §recipe 9 fields).
+///
+/// Recipe 9 and later read slope, aspect and wetness across the area's edges
+/// from a three-cell halo of the shared routing and flow stores (review 3.2-5;
+/// logic/02 §recipe 9 fields).
 /// Earlier recipes and legacy terrain (`0`) keep the tile-local fields byte
 /// for byte.
-#[allow(clippy::too_many_arguments)]
 pub fn compose_recipe<R: RoutingStore, F: FlowStore>(
     tile: &PreparedTile,
     routing: &mut R,
@@ -259,18 +289,15 @@ pub fn compose_recipe<R: RoutingStore, F: FlowStore>(
     recipe: u16,
 ) -> Result<(AreaCells, AreaObjects), AreaError<R::Error, F::Error>> {
     let extent = routing.extent();
-    let last =
-        CellIndex::new(extent.cells() - 1, extent).ok_or(AreaError::Invalid("empty extent"))?;
-    let (mx, my) = extent.coordinates(last);
     let valid = tile.valid();
     if u64::try_from(lakes.len()).map_err(|_| AreaError::Limit)? > limits.operations {
         return Err(AreaError::Limit);
     }
     if flow.extent() != extent
-        || index.domain.width_cells != mx + 1
-        || index.domain.height_cells != my + 1
-        || index.domain.exported_areas_wide > (mx + 1) / 512
-        || index.domain.exported_areas_high > (my + 1) / 512
+        || index.domain.width_cells != extent.width()
+        || index.domain.height_cells != extent.height()
+        || index.domain.exported_areas_wide > extent.width() / 512
+        || index.domain.exported_areas_high > extent.height() / 512
         || valid.width != 512
         || valid.height != 512
         || tile.cells().len() != CELLS
@@ -315,9 +342,11 @@ pub fn compose_recipe<R: RoutingStore, F: FlowStore>(
     for (i, cell) in tile.cells().iter().enumerate() {
         context.charge(2)?;
         let raw = u32::try_from(i).map_err(|_| AreaError::Limit)?;
-        let x = ax + raw % 512;
-        let y = ay + raw / 512;
-        let at = CellIndex::new(y * index.domain.width_cells + x, extent)
+        let at = extent
+            .index(GlobalCell {
+                x: ax + raw % 512,
+                y: ay + raw / 512,
+            })
             .ok_or(AreaError::Invalid("prepared coordinate"))?;
         let terrain = routing.read(at).map_err(AreaError::Routing)?;
         let row = flow.read(at).map_err(AreaError::Flow)?;
@@ -329,54 +358,7 @@ pub fn compose_recipe<R: RoutingStore, F: FlowStore>(
         prepared
             .temperature_base_centi
             .push(cell.temperature_base_centi);
-        let mut water = SolvedCell {
-            marine: terrain.is_marine(),
-            lake: row.lake,
-            ..SolvedCell::default()
-        };
-        if let Some(lake) = row.lake {
-            context.lake(lake)?;
-            if context
-                .lakes
-                .get(&lake)
-                .is_none_or(|global| global.surface.raw() != row.surface_mm)
-            {
-                return Err(AreaError::Invalid("flow/global lake surface disagreement"));
-            }
-        }
-        if !water.marine && water.lake.is_none() {
-            water.drainage_cells = row.metrics.drainage_cells;
-            water.discharge = DischargeMilli::new(row.metrics.scalar_annual / YEAR);
-            water.order = row.metrics.order;
-            if let Some(reference) = row.metrics.hand_at {
-                if reference == at {
-                    water.hand_mm = 0;
-                } else {
-                    context.charge(2)?;
-                    let reference_terrain = routing.read(reference).map_err(AreaError::Routing)?;
-                    let channel = flow.read(reference).map_err(AreaError::Flow)?;
-                    // A recipe-9 reference may be standing water (review
-                    // 3.2-6): height is then measured to the lake surface or
-                    // to sea level, and no channel discharge applies.
-                    let (height, q) = if reference_terrain.is_marine() {
-                        (0, 0)
-                    } else if channel.lake.is_some() {
-                        (channel.surface_mm, 0)
-                    } else {
-                        let q = channel.metrics.scalar_annual / YEAR;
-                        if q < 40 {
-                            return Err(AreaError::Invalid("HAND reference is not a channel"));
-                        }
-                        (reference_terrain.height(), q)
-                    };
-                    water.hand_mm =
-                        u32::try_from((i64::from(terrain.height()) - i64::from(height)).max(0))
-                            .map_err(|_| AreaError::Limit)?;
-                    water.hand_discharge = DischargeMilli::new(q);
-                }
-            }
-        }
-        solved.push(water);
+        solved.push(context.water(routing, flow, at, terrain, row)?);
         let batch =
             extraction::cell(routing, flow, at, &mut context.work).map_err(AreaError::Extract)?;
         if let Some(channel) = batch.owned {
@@ -415,7 +397,6 @@ pub fn compose_recipe<R: RoutingStore, F: FlowStore>(
             routing,
             flow,
             (ax, ay),
-            (mx, my),
             (&prepared, &solved),
             &mut context,
         )?)
@@ -437,7 +418,7 @@ pub fn compose_recipe<R: RoutingStore, F: FlowStore>(
             rivers,
             lakes: local_lakes,
             global: AreaHydrologyContext {
-                model_revision: 2,
+                model_revision: MODEL_REVISION,
                 reaches: context.reaches,
                 lakes: copied_lakes,
                 catchments: values(context.catchments)?,
@@ -454,7 +435,6 @@ fn halo<R: RoutingStore, F: FlowStore>(
     routing: &mut R,
     flow: &mut F,
     (ax, ay): (u32, u32),
-    (mx, my): (u32, u32),
     (prepared, solved): (&PreparedTerrain, &[SolvedCell]),
     context: &mut Context<'_>,
 ) -> Result<fields9::Halo, AreaError<R::Error, F::Error>> {
@@ -473,10 +453,12 @@ fn halo<R: RoutingStore, F: FlowStore>(
                 continue;
             }
             context.charge(2)?;
-            let gx = (i64::from(ax) + i64::from(x)).clamp(0, i64::from(mx));
-            let gy = (i64::from(ay) + i64::from(y)).clamp(0, i64::from(my));
-            let raw = u32::try_from(gy * (i64::from(mx) + 1) + gx).map_err(|_| AreaError::Limit)?;
-            let at = CellIndex::new(raw, extent).ok_or(AreaError::Invalid("halo coordinate"))?;
+            let at = extent
+                .index(GlobalCell {
+                    x: ax.saturating_add_signed(x).min(extent.width() - 1),
+                    y: ay.saturating_add_signed(y).min(extent.height() - 1),
+                })
+                .ok_or(AreaError::Invalid("halo coordinate"))?;
             let terrain = routing.read(at).map_err(AreaError::Routing)?;
             let row = flow.read(at).map_err(AreaError::Flow)?;
             h.heights[slot] = terrain.height();

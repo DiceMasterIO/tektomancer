@@ -1,5 +1,7 @@
 //! Voronoi plate seeding (`logic/01` step 1).
 
+use super::SIM_CELL_KM;
+use crate::noise::{fbm, hash_2d};
 use arda_core::{rng, SeedKey, Stage, Tier};
 use rand_core::RngCore;
 
@@ -10,6 +12,26 @@ pub struct SimExtent {
     pub width: i32,
     /// Domain height in 4 km cells.
     pub height: i32,
+}
+
+impl SimExtent {
+    /// The domain of a `vis_w x vis_h` km continent: twice its size, at least
+    /// 8 cells a side.
+    pub(super) fn around(vis_w: i32, vis_h: i32) -> Self {
+        Self {
+            width: (vis_w * 2 / SIM_CELL_KM).max(8),
+            height: (vis_h * 2 / SIM_CELL_KM).max(8),
+        }
+    }
+
+    /// Kilometres from the domain's west and north edges to the visible
+    /// continent in its centre.
+    pub(super) fn margin_km(self, vis_w: i32, vis_h: i32) -> (i32, i32) {
+        (
+            (self.width * SIM_CELL_KM - vis_w) / 2,
+            (self.height * SIM_CELL_KM - vis_h) / 2,
+        )
+    }
 }
 
 /// Sim cells per plate. Calibrated so a 250x500 km continent gets the 8-14
@@ -100,9 +122,8 @@ fn seed_plates_with_zones(seed: u64, sim: SimExtent, attempt: u8, round: bool) -
                 // Euclidean radius (1024 at the domain edge midpoint, like
                 // the square's), jittered ±12% per plate so the core outline
                 // is irregular rather than an ellipse.
-                let euclid = i64::try_from((nx * nx + ny * ny).unsigned_abs().isqrt()).unwrap_or(0);
-                let jitter =
-                    i64::from(crate::noise::hash_2d(seed ^ 0x0C0E, i32::from(id), 7) % 245) - 122;
+                let euclid = (nx * nx + ny * ny).isqrt();
+                let jitter = i64::from(hash_2d(seed ^ 0x0C0E, i32::from(id), 7) % 245) - 122;
                 euclid * (1_024 + jitter) / 1_024
             } else {
                 nx.max(ny)
@@ -118,7 +139,7 @@ fn seed_plates_with_zones(seed: u64, sim: SimExtent, attempt: u8, round: bool) -
                 None
             };
             let margin_oceanic = if round {
-                crate::noise::hash_2d(seed ^ 0x0C0F, i32::from(id), 11).is_multiple_of(3)
+                hash_2d(seed ^ 0x0C0F, i32::from(id), 11).is_multiple_of(3)
             } else {
                 coin.is_some_and(|c| c.is_multiple_of(3))
             };
@@ -154,8 +175,8 @@ fn seed_plates_with_zones(seed: u64, sim: SimExtent, attempt: u8, round: bool) -
 /// bends the boundaries without changing which plates exist.
 #[must_use]
 pub fn plate_of_warped(seed: u64, plates: &[Plate], x: i32, y: i32) -> u8 {
-    let wx = x + crate::noise::fbm(seed ^ 0x0057_A9F1, x, y, 24, 3) * 7 / 32_768;
-    let wy = y + crate::noise::fbm(seed ^ 0x00B4_11E3, x, y, 24, 3) * 7 / 32_768;
+    let wx = x + fbm(seed ^ 0x0057_A9F1, x, y, 24, 3) * 7 / 32_768;
+    let wy = y + fbm(seed ^ 0x00B4_11E3, x, y, 24, 3) * 7 / 32_768;
     plate_of(plates, wx, wy)
 }
 
@@ -166,12 +187,25 @@ pub fn plate_of_warped(seed: u64, plates: &[Plate], x: i32, y: i32) -> u8 {
 #[must_use]
 pub fn plate_of_warped_round(seed: u64, plates: &[Plate], x: i32, y: i32) -> u8 {
     let wx = x
-        + crate::noise::fbm(seed ^ 0x0057_A9F1, x, y, 24, 3) * 7 / 32_768
-        + crate::noise::fbm(seed ^ 0x0157_A9F1, x, y, 128, 2) * 30 / 32_768;
+        + fbm(seed ^ 0x0057_A9F1, x, y, 24, 3) * 7 / 32_768
+        + fbm(seed ^ 0x0157_A9F1, x, y, 128, 2) * 30 / 32_768;
     let wy = y
-        + crate::noise::fbm(seed ^ 0x00B4_11E3, x, y, 24, 3) * 7 / 32_768
-        + crate::noise::fbm(seed ^ 0x01B4_11E3, x, y, 128, 2) * 30 / 32_768;
+        + fbm(seed ^ 0x00B4_11E3, x, y, 24, 3) * 7 / 32_768
+        + fbm(seed ^ 0x01B4_11E3, x, y, 128, 2) * 30 / 32_768;
     plate_of(plates, wx, wy)
+}
+
+/// The plate owning every cell of the domain, row-major, over the warp of
+/// [`plate_of_warped_round`] when `round` and of [`plate_of_warped`] otherwise.
+pub(super) fn owners(seed: u64, plates: &[Plate], sim: SimExtent, round: bool) -> Vec<u8> {
+    let owner = if round {
+        plate_of_warped_round
+    } else {
+        plate_of_warped
+    };
+    (0..sim.height)
+        .flat_map(|y| (0..sim.width).map(move |x| owner(seed, plates, x, y)))
+        .collect()
 }
 
 /// Nearest-site Voronoi assignment. Ties break toward the lower plate id, so
@@ -195,118 +229,53 @@ pub fn plate_of(plates: &[Plate], x: i32, y: i32) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
+
+    fn sim(width: i32, height: i32) -> SimExtent {
+        SimExtent { width, height }
+    }
 
     #[test]
-    fn round_zones_keep_every_draw_and_only_reclassify_crust() {
-        let sim = SimExtent {
-            width: 250,
-            height: 500,
-        };
-        let square = seed_plates(42, sim, 0);
-        let round = seed_plates_round(42, sim, 0);
-        assert_eq!(square.len(), round.len());
-        for (a, b) in square.iter().zip(&round) {
-            assert_eq!(
-                (a.id, a.centre_x, a.centre_y, a.drift_x, a.drift_y),
-                (b.id, b.centre_x, b.centre_y, b.drift_x, b.drift_y)
-            );
+    fn seeded_plates_are_pinned() {
+        let s = sim(51, 102);
+        for seed in 0..20 {
+            // logic/01 step 1: 8 to 14 plates.
+            let n = seed_plates(seed, s, 0).len();
+            assert!((8..=14).contains(&n), "seed {seed}: {n}");
         }
-        assert!(
-            square.iter().zip(&round).any(|(a, b)| a.crust != b.crust),
-            "the zone metric must change some crust"
+        let plates = seed_plates(42, s, 0);
+        // Core continental and rim oceanic, so a continent always exists.
+        for p in &plates {
+            let off = |c: i32, len: i32| (i64::from(c) * 2 - i64::from(len)).abs() * 1024;
+            let radius = (off(p.centre_x, s.width) / i64::from(s.width))
+                .max(off(p.centre_y, s.height) / i64::from(s.height));
+            if !(420..=820).contains(&radius) {
+                assert_eq!(p.crust == CrustType::Continental, radius < 420, "{}", p.id);
+            }
+        }
+        let owners: Vec<_> = (0..s.width * s.height)
+            .map(|i| plate_of(&plates, i % s.width, i / s.width))
+            .collect();
+        let big = sim(250, 500);
+        crate::golden::check(
+            "cont_plates",
+            [
+                case("small", &plates),
+                case("owners", &owners),
+                case("square", &seed_plates(42, big, 0)),
+                case("round", &seed_plates_round(42, big, 0)),
+            ],
         );
-        assert_eq!(round, seed_plates_round(42, sim, 0), "deterministic");
     }
 
-    fn sim() -> SimExtent {
-        SimExtent {
-            width: 51,
-            height: 102,
-        }
-    }
-
-    #[test]
-    fn plate_count_is_within_the_interviewed_range() {
-        // logic/01 step 1: seed 8-14 plates.
-        for seed in 0..20u64 {
-            let n = seed_plates(seed, sim(), 0).len();
-            assert!((8..=14).contains(&n), "seed {seed} produced {n} plates");
-        }
-    }
-
-    /// Review 3.2-9: on large domains the count drawn reaches 220 + 72; the
-    /// `u8` conversion fell back to 8 plates, a flat plain at continental
-    /// scale. The count is capped at 255, the most a `u8` id can name.
+    /// Review 3.2-9: large domains draw up to 292 plates; the count is capped
+    /// at 255, the most a `u8` id can name.
     #[test]
     fn very_large_domains_keep_their_plate_count() {
-        // 900 x 900 sim cells (3,600 km at 4 km): base 220, spread 73.
-        let big = SimExtent {
-            width: 900,
-            height: 900,
-        };
-        let counts: Vec<usize> = (0..64)
-            .map(|seed| seed_plates(seed, big, 0).len())
-            .collect();
-        assert!(
-            counts.iter().all(|&n| (220..=255).contains(&n)),
-            "plate counts {counts:?}"
-        );
-        assert!(counts.contains(&255), "some draw exceeds a u8: {counts:?}");
-        let ids: Vec<u8> = seed_plates(3, big, 0).iter().map(|p| p.id).collect();
-        assert!(ids.windows(2).all(|w| w[0] < w[1]), "ids stay unique");
-    }
-
-    #[test]
-    fn plate_seeding_is_deterministic() {
-        assert_eq!(seed_plates(42, sim(), 0), seed_plates(42, sim(), 0));
-    }
-
-    #[test]
-    fn crust_follows_position() {
-        // Core continental, rim oceanic, margin mixed — so a continent exists
-        // whatever the plate draw does.
-        let s = sim();
-        for p in &seed_plates(42, s, 0) {
-            let nx =
-                (i64::from(p.centre_x) * 2 - i64::from(s.width)).abs() * 1024 / i64::from(s.width);
-            let ny = (i64::from(p.centre_y) * 2 - i64::from(s.height)).abs() * 1024
-                / i64::from(s.height);
-            let radius = nx.max(ny);
-            if radius < 420 {
-                assert_eq!(
-                    p.crust,
-                    CrustType::Continental,
-                    "core plate {} is oceanic",
-                    p.id
-                );
-            }
-            if radius > 820 {
-                assert_eq!(
-                    p.crust,
-                    CrustType::Oceanic,
-                    "rim plate {} is continental",
-                    p.id
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn at_least_one_plate_is_continental() {
-        let plates = seed_plates(42, sim(), 0);
-        assert!(plates.iter().any(|p| p.crust == CrustType::Continental));
-    }
-
-    #[test]
-    fn voronoi_assignment_is_total_and_stable() {
-        let plates = seed_plates(42, sim(), 0);
-        let s = sim();
-        for y in 0..s.height {
-            for x in 0..s.width {
-                let id = plate_of(&plates, x, y);
-                assert!(plates.iter().any(|p| p.id == id));
-                assert_eq!(id, plate_of(&plates, x, y));
-            }
-        }
+        let big = sim(900, 900);
+        let counts: Vec<usize> = (0..64).map(|s| seed_plates(s, big, 0).len()).collect();
+        assert!(counts.iter().all(|n| (220..=255).contains(n)), "{counts:?}");
+        assert!(counts.contains(&255));
+        assert!(seed_plates(3, big, 0).windows(2).all(|w| w[0].id < w[1].id));
     }
 }

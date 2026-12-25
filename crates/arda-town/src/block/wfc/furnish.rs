@@ -124,8 +124,6 @@ impl Frame<'_> {
 pub struct Furnished {
     /// Tile per cell, row-major.
     pub tiles: Vec<u16>,
-    /// Attempts used.
-    pub attempts: u8,
 }
 
 /// The pass-B problem's pieces: domains, edges, anchors and limits.
@@ -220,13 +218,7 @@ pub fn setup(prog: &Programme, v: &Vocab, f: &Frame<'_>) -> Setup {
         anchors.push(Anchor { options, count: 1 });
     }
     let mut limits = Vec::new();
-    let blocking =
-        (0..v.tiles.len())
-            .filter(|&t| !v.walkable(t))
-            .fold(TileSet::empty(), |mut s, t| {
-                s.insert(t);
-                s
-            });
+    let blocking = v.tiles_where(|t, _| !v.walkable(t));
     for (r, room) in lay.rooms.iter().enumerate() {
         let cells: Vec<usize> = (0..n).filter(|&i| lay.cell_room[i] == r).collect();
         let Some(z) = prog.zones.get(room.zone) else {
@@ -356,16 +348,11 @@ pub fn furnish(
             }
         }
     }
-    let open = (0..v.tiles.len())
-        .filter(|&t| {
-            v.walkable(t)
-                && v.piece_of(t)
-                    .is_some_and(|p| matches!(p.what, What::Plain | What::Ground(_)))
-        })
-        .fold(TileSet::empty(), |mut s, t| {
-            s.insert(t);
-            s
-        });
+    let open = v.tiles_where(|t, _| {
+        v.walkable(t)
+            && v.piece_of(t)
+                .is_some_and(|p| matches!(p.what, What::Plain | What::Ground(_)))
+    });
     let aisles: Vec<bool> = f
         .layout
         .rooms
@@ -401,11 +388,5 @@ pub fn furnish(
     };
     let check = |tiles: &[u16]| super::access::reachable(&v, f, tiles);
     let sol = solve(&problem, arda_wfc::MAX_ATTEMPTS, &check)?;
-    Ok((
-        Arc::clone(&v),
-        Furnished {
-            tiles: sol.tiles,
-            attempts: sol.attempts.saturating_add(placed.attempts - 1),
-        },
-    ))
+    Ok((Arc::clone(&v), Furnished { tiles: sol.tiles }))
 }

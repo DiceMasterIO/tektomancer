@@ -4,13 +4,12 @@
 use super::annual::{AnnualNode, AnnualSolution};
 use super::annual_aggregation::DirectSource;
 use super::annual_transfers::TreeTransfer;
-use super::routing::{CellIndex, OutletKind, Receiver, RoutingStore};
+use super::routing::{adjacent, OutletKind, Receiver, RoutingStore};
+use arda_core::formats::hydrology::ANNUAL_SECONDS;
 use arda_core::hydrology::{
     AnnualWaterBalance, GlobalLake, JunctionId, Litres, ReceivingAccount, SpillConnection,
 };
-use arda_core::{DischargeMilli, GlobalCell};
-
-const SECONDS: u128 = 31_536_000;
+use arda_core::DischargeMilli;
 
 /// Invalid solved authority, checked arithmetic, explicit admission or an original read error.
 #[derive(Debug, thiserror::Error)]
@@ -94,15 +93,6 @@ pub fn lake_records<R: RoutingStore>(
         });
     }
     let extent = routing.extent();
-    let last =
-        CellIndex::new(extent.cells() - 1, extent).ok_or(RecordError::Invalid("empty domain"))?;
-    let (mx, my) = extent.coordinates(last);
-    let index = |p: GlobalCell| {
-        if p.x > mx || p.y > my {
-            return None;
-        }
-        CellIndex::new(p.y * (mx + 1) + p.x, extent)
-    };
     let mut reads = 0_u64;
     for transfer in transfers {
         if transfer.annual_volume.0 == 0 {
@@ -118,17 +108,16 @@ pub fn lake_records<R: RoutingStore>(
         let row = rows
             .binary_search_by_key(&id, |l| l.basin)
             .map_err(|_| RecordError::Invalid("missing emitting lake"))?;
-        if rows[row].surface != transfer.sill || index(transfer.from).is_none() {
+        if rows[row].surface != transfer.sill || !extent.contains(transfer.from) {
             return Err(RecordError::Invalid("unsupported source spill"));
         }
         let receiving = if let Some(to) = transfer.to {
-            if transfer.from.x.abs_diff(to.x) > 1
-                || transfer.from.y.abs_diff(to.y) > 1
-                || transfer.from == to
-            {
+            if !adjacent(transfer.from, to) {
                 return Err(RecordError::Invalid("spill adjacency"));
             }
-            let at = index(to).ok_or(RecordError::Invalid("target domain"))?;
+            let at = extent
+                .index(to)
+                .ok_or(RecordError::Invalid("target domain"))?;
             if reads >= limits.source_reads {
                 return Err(RecordError::Limit);
             }
@@ -174,11 +163,7 @@ pub fn lake_records<R: RoutingStore>(
                 }
             }
         } else {
-            if transfer.from.x != 0
-                && transfer.from.y != 0
-                && transfer.from.x != mx
-                && transfer.from.y != my
-            {
+            if !extent.on_rim(transfer.from) {
                 return Err(RecordError::Invalid("interior domain export"));
             }
             ReceivingAccount::DomainExport
@@ -205,7 +190,8 @@ pub fn lake_records<R: RoutingStore>(
     }
     for row in &mut rows {
         row.mean_outflow = DischargeMilli::new(
-            u64::try_from(row.annual_outflow.0 / SECONDS).map_err(|_| RecordError::Overflow)?,
+            u64::try_from(row.annual_outflow.0 / ANNUAL_SECONDS)
+                .map_err(|_| RecordError::Overflow)?,
         );
     }
     Ok(rows)

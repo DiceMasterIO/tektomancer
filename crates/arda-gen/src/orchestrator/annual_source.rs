@@ -12,8 +12,8 @@ use crate::hydrology::forcing::YearForcing;
 use crate::hydrology::forcing_sample::ForcingWindow;
 use crate::hydrology::prepared_domain::PreparedDomain;
 use crate::hydrology::routing::{CellIndex, Extent, OutletKind, Receiver, RoutingStore};
-use arda_core::hydrology::{BasinId, HydrologyDomain, Litres};
-use arda_core::{AreaCoord, GenerateConfig, GlobalCell, HeightMm, RainfallMm};
+use arda_core::hydrology::{BasinId, Litres};
+use arda_core::{AreaCoord, GenerateConfig, HeightMm, RainfallMm};
 
 const WINDOW_NODES: u64 = 55 * 55;
 const WINDOW_WORK: u64 = WINDOW_NODES * 12;
@@ -26,18 +26,6 @@ pub struct SourceLimits {
     pub ram_bytes: u64,
     /// Cell/query/month-profile work events, admitted before reading.
     pub operations: u64,
-}
-/// Actual source work; values do not depend on cache residency in other stages.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct SourceWork {
-    /// Counted source/query/month-profile work events.
-    pub operations: u64,
-    /// Successfully produced modeled cells.
-    pub cells: u64,
-    /// Coarse area windows created; at most domain.count() per full pass.
-    pub windows: u64,
-    /// Nonmarine physical-temperature monthly samples.
-    pub samples: u64,
 }
 /// Prepared/forcing/admission failure, independent of a routing backend's error type.
 #[derive(Debug, thiserror::Error)]
@@ -101,14 +89,14 @@ pub struct AnnualSource<'a> {
     config: GenerateConfig,
     domain: PreparedDomain,
     extent: Extent,
-    forcing_domain: HydrologyDomain,
     windows: Vec<Option<ForcingWindow>>,
     tile_row: u32,
     next: u32,
     mode: Mode,
     failed: bool,
     limits: SourceLimits,
-    work: SourceWork,
+    /// Counted source, query and month-profile work so far.
+    operations: u64,
     runoff: RunoffModel,
 }
 impl<'a> AnnualSource<'a> {
@@ -144,14 +132,6 @@ impl<'a> AnnualSource<'a> {
         }
         let extent = Extent::new(domain.width(), domain.height())
             .ok_or(SourceError::Invalid("routing extent"))?;
-        let forcing_domain = HydrologyDomain {
-            width_cells: domain.width(),
-            height_cells: domain.height(),
-            exported_areas_wide: u32::try_from(config.areas_wide())
-                .map_err(|_| SourceError::Invalid("export columns"))?,
-            exported_areas_high: u32::try_from(config.areas_high())
-                .map_err(|_| SourceError::Invalid("export rows"))?,
-        };
         let mut windows = Vec::new();
         let columns =
             usize::try_from(domain.columns()).map_err(|_| SourceError::Limit("columns"))?;
@@ -166,24 +146,22 @@ impl<'a> AnnualSource<'a> {
             config,
             domain,
             extent,
-            forcing_domain,
             windows,
             tile_row: 0,
             next: 0,
             mode: Mode::Unset,
             failed: false,
             limits,
-            work: SourceWork::default(),
+            operations: 0,
             runoff: RunoffModel::HalfRain,
         })
     }
     fn charge(&mut self, amount: u64) -> Result<(), SourceError> {
-        self.work.operations = self
-            .work
+        self.operations = self
             .operations
             .checked_add(amount)
             .ok_or(SourceError::Limit("operations"))?;
-        if self.work.operations > self.limits.operations {
+        if self.operations > self.limits.operations {
             return Err(SourceError::Limit("operations"));
         }
         Ok(())
@@ -197,23 +175,23 @@ impl<'a> AnnualSource<'a> {
         if self.failed
             || routing.extent() != self.extent
             || at.raw() != self.next
-            || CellIndex::new(at.raw(), self.extent).is_none()
+            || !self.extent.holds(at)
         {
             return Err(
                 SourceError::Invalid("failed source, extent, or canonical next cell").into(),
             );
         }
-        let (x, y) = self.extent.coordinates(at);
-        if y / 512 != self.tile_row {
+        let place = self.extent.cell(at);
+        if place.y / 512 != self.tile_row {
             self.charge(u64::from(self.domain.columns()))?;
             self.windows.fill(None);
-            self.tile_row = y / 512;
+            self.tile_row = place.y / 512;
         }
         self.charge(1)?;
         let record = routing.read(at).map_err(CellSourceError::Routing)?;
         let owner = record
             .owner()
-            .filter(|p| CellIndex::new(p.raw(), self.extent).is_some())
+            .filter(|&p| self.extent.holds(p))
             .ok_or(SourceError::Invalid("unresolved terminal owner"))?;
         let receiver = record
             .receiver(self.extent, at)
@@ -226,7 +204,7 @@ impl<'a> AnnualSource<'a> {
                 return Err(SourceError::Invalid("marine terminal authority").into());
             }
             return Ok(AnnualCell {
-                at: GlobalCell { x, y },
+                at: place,
                 bed: HeightMm::new(record.height()),
                 rain: RainfallMm::new(0),
                 evaporation_um: [0; 12],
@@ -256,51 +234,42 @@ impl<'a> AnnualSource<'a> {
             _ => return Err(SourceError::Invalid("invalid receiving terminal").into()),
         };
         self.charge(1)?;
-        let prepared = self
-            .prepared
-            .cell(GlobalCell { x, y })
-            .map_err(SourceError::Prepared)?;
+        let prepared = self.prepared.cell(place).map_err(SourceError::Prepared)?;
         if prepared.height.raw() != record.height() {
             return Err(SourceError::Invalid("prepared/routing physical height").into());
         }
-        let column = usize::try_from(x / 512).map_err(|_| SourceError::Limit("column"))?;
+        let column = usize::try_from(place.x / 512).map_err(|_| SourceError::Limit("column"))?;
         if self.windows[column].is_none() {
             self.charge(WINDOW_WORK)?;
             let area = AreaCoord::new(
-                i32::try_from(x / 512).map_err(|_| SourceError::Invalid("area x"))?,
-                i32::try_from(y / 512).map_err(|_| SourceError::Invalid("area y"))?,
+                i32::try_from(place.x / 512).map_err(|_| SourceError::Invalid("area x"))?,
+                i32::try_from(place.y / 512).map_err(|_| SourceError::Invalid("area y"))?,
             );
             self.windows[column] = Some(
                 ForcingWindow::for_area(
                     self.grid,
                     self.climate,
                     self.config.latitude_band(),
-                    self.forcing_domain,
+                    self.domain.hydrology(),
                     area,
                 )
                 .map_err(SourceError::Forcing)?,
             );
-            self.work.windows += 1;
         }
         self.charge(SAMPLE_WORK)?;
         let annual = temperature_from_base(prepared.temperature_base_centi, prepared.height, false);
         let year = self.windows[column]
             .as_ref()
             .ok_or(SourceError::Invalid("missing cached window"))?
-            .sample_with_annual_temperature(GlobalCell { x, y }, annual)
+            .sample_with_annual_temperature(place, annual)
             .map_err(SourceError::Forcing)?;
-        self.work.samples += 1;
         Ok(AnnualCell {
-            at: GlobalCell { x, y },
+            at: place,
             bed: prepared.height,
             rain: prepared.annual_rain,
             evaporation_um: year.periods.map(|m| m.evaporation_um),
             terminal,
         })
-    }
-    fn success(&mut self) {
-        self.next += 1;
-        self.work.cells += 1;
     }
     /// Produces one canonical annual aggregation cell; an error permanently stops this pass.
     pub fn cell<R: RoutingStore>(
@@ -315,7 +284,7 @@ impl<'a> AnnualSource<'a> {
         self.mode = Mode::Annual;
         match self.read_cell(routing, at) {
             Ok(cell) => {
-                self.success();
+                self.next += 1;
                 Ok(cell)
             }
             Err(error) => {
@@ -397,7 +366,7 @@ impl<'a> AnnualSource<'a> {
         })();
         match result {
             Ok(cell) => {
-                self.success();
+                self.next += 1;
                 Ok(cell)
             }
             Err(error) => {
@@ -407,17 +376,10 @@ impl<'a> AnnualSource<'a> {
         }
     }
     /// Require exact whole-domain completion before any downstream publication.
-    pub fn finish(&self) -> Result<SourceWork, SourceError> {
+    pub fn finish(&self) -> Result<(), SourceError> {
         if self.failed || self.next != self.extent.cells() {
             return Err(SourceError::Invalid("incomplete source pass"));
         }
-        Ok(self.work)
-    }
-    /// Attempted source work so far, including any surfaced failed query.
-    #[must_use]
-    // Retained for storage validation and optional stage diagnostics.
-    #[allow(dead_code)]
-    pub fn work(&self) -> SourceWork {
-        self.work
+        Ok(())
     }
 }

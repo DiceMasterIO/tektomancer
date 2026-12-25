@@ -228,7 +228,7 @@ pub fn palette(c: Class) -> &'static [(&'static str, u32)] {
     }
 }
 
-/// Every class, for building domains.
+/// Every class in declaration order, so `class as usize` indexes it.
 pub const CLASSES: [Class; 20] = [
     Class::Void,
     Class::Carriage,
@@ -251,6 +251,13 @@ pub const CLASSES: [Class; 20] = [
     Class::Wall,
     Class::Gate,
 ];
+const _: () = {
+    let mut i = 0;
+    while i < CLASSES.len() {
+        assert!(CLASSES[i] as usize == i);
+        i += 1;
+    }
+};
 
 /// Caps per chunk: `(piece, most)`.
 pub const CAPS: &[(&str, u32)] = &[

@@ -47,6 +47,7 @@
 use arda_core::water::{exp2_q16, log2_q16};
 
 use super::lattice::{alloc, Lattice};
+use super::level_noise::turned;
 use super::FormationError;
 use crate::noise::value_noise;
 
@@ -110,10 +111,8 @@ fn pow_q16(a_q8: u64, p_q16: i64) -> i64 {
 
 /// Floor wander at `(xm, ym)` metres, Q8 around 256 (0.65-1.35).
 fn wander_q8(seed: u64, xm: i64, ym: i64) -> i64 {
-    let (ax, ay) = (
-        ((xm * 3_513 - ym * 2_106) / 4_096) as i32,
-        ((xm * 2_106 + ym * 3_513) / 4_096) as i32,
-    );
+    // Turned by 31°.
+    let (ax, ay) = turned(xm, ym, (3_513, 2_106));
     let v = i64::from(value_noise(seed ^ 0x9A11, ax, ay, 2_500)) * 2
         + i64::from(value_noise(seed ^ 0x9A12, ay, -ax, 900));
     256 + v * 90 / (3 * 32_768)
@@ -172,7 +171,7 @@ fn alluvial_floors(
     let (w, h, d) = (g.width, g.height, g.spacing_um);
     let n = w * h;
     let flow = super::flow::route(g)?;
-    let cell_m2 = flow.cell_m2;
+    let cell_m2 = g.cell_m2();
     let at = |i: usize| ((i % w) as i64 * d, (i / w) as i64 * d);
     // Smallest raw area that can reach the threshold at the largest
     // runoff weight (4x).
@@ -370,7 +369,7 @@ fn channel_floor(
     let km2 = a_q8 / 256;
     let q = super::water::nominal_discharge(km2);
     // Bankfull specific stream power ρg·4Q·S / (4 m × √Q) = 9810·√Q·S.
-    let q_root = i64::try_from(super::incision::isqrt(q.raw() * 1_000)).unwrap_or(0);
+    let q_root = i64::try_from((q.raw() * 1_000).isqrt()).unwrap_or(0);
     let power = 981 * q_root * slope_ppm / 100_000_000;
     let weight = ramp_q8(power, POWER_W_M2)
         .min(ramp_q8(slope_ppm, SLOPE_PPM))
@@ -380,7 +379,7 @@ fn channel_floor(
     }
     // Width follows √weight: a partly confined reach still migrates
     // across most of its belt; the bluff it can cut falls off faster.
-    let root_w = i64::try_from(super::incision::isqrt((weight * 256) as u64)).unwrap_or(0);
+    let root_w = (weight * 256).isqrt();
     let half_m = HALF_WIDTH_M * pow_q16(a_q8, 26_214) / 65_536 * root_w / 256;
     let depth_mm = 2_500 * pow_q16(a_q8, 16_384) / 65_536;
     let cut_m = depth_mm * BLUFF_D * weight / 256 / 1_000;

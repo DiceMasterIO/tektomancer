@@ -3,9 +3,15 @@
 
 use super::*;
 use crate::formats::hydrology::FixedRecord;
-use crate::hydrology::{BasinId, ReachId};
+use crate::hydrology::{BasinId, ReachId, ReceivingAccount, CHANNEL_DISCHARGE};
 use crate::objects::{AreaObjects, Terminus};
+use crate::GlobalCell;
 use std::collections::BTreeMap;
+
+/// Whether a course is exactly the local copy of one global cell.
+fn is_cell(course: &[CellCoord], cell: GlobalCell) -> bool {
+    matches!(course, [c] if u32::from(c.x()) == cell.x % 512 && u32::from(c.y()) == cell.y % 512)
+}
 
 pub(super) fn validate_local(o: &AreaObjects) -> Result<()> {
     for pair in o.rivers.windows(2) {
@@ -35,7 +41,7 @@ pub(super) fn validate_local(o: &AreaObjects) -> Result<()> {
     let mut next = vec![None; o.rivers.len()];
     for (i, r) in o.rivers.iter().enumerate() {
         require(
-            r.id > 0 && r.order > 0 && r.width_dm > 0 && r.discharge.raw() >= 40,
+            r.id > 0 && r.order > 0 && r.width_dm > 0 && r.discharge.raw() >= CHANNEL_DISCHARGE,
             "invalid local river fields",
         )?;
         let g = global_reaches
@@ -63,25 +69,20 @@ pub(super) fn validate_local(o: &AreaObjects) -> Result<()> {
         }
         if g.id.is_point() {
             require(
-                r.course.len() == 1
-                    && u32::from(r.course[0].x()) == g.from.x % 512
-                    && u32::from(r.course[0].y()) == g.from.y % 512,
+                is_cell(&r.course, g.from),
                 "point course does not own its source cell",
             )?;
             require(
                 matches!(
                     (g.receiving, r.ends),
-                    (crate::hydrology::ReceivingAccount::Lake(_), Terminus::Basin)
-                        | (
-                            crate::hydrology::ReceivingAccount::DomainExport,
-                            Terminus::OffTile
-                        )
+                    (ReceivingAccount::Lake(_), Terminus::Basin)
+                        | (ReceivingAccount::DomainExport, Terminus::OffTile)
                 ),
                 "point course terminus disagrees with global authority",
             )?;
         }
         if r.ends == Terminus::Basin {
-            let crate::hydrology::ReceivingAccount::Lake(basin) = g.receiving else {
+            let ReceivingAccount::Lake(basin) = g.receiving else {
                 return Err(ObjectsFormatError::Invalid(
                     "basin terminus lacks physical basin destination",
                 ));
@@ -95,7 +96,7 @@ pub(super) fn validate_local(o: &AreaObjects) -> Result<()> {
             )?;
         }
         if r.ends == Terminus::Divergence {
-            let crate::hydrology::ReceivingAccount::Junction(junction) = g.receiving else {
+            let ReceivingAccount::Junction(junction) = g.receiving else {
                 return Err(ObjectsFormatError::Invalid(
                     "divergence lacks junction destination",
                 ));
@@ -105,9 +106,7 @@ pub(super) fn validate_local(o: &AreaObjects) -> Result<()> {
                 "divergence junction disagrees with endpoint",
             )?;
             require(
-                r.course.len() == 1
-                    && u32::from(r.course[0].x()) == g.from.x % 512
-                    && u32::from(r.course[0].y()) == g.from.y % 512,
+                is_cell(&r.course, g.from),
                 "divergence course does not own its source cell",
             )?;
             let base = junction
@@ -133,7 +132,7 @@ pub(super) fn validate_local(o: &AreaObjects) -> Result<()> {
             if let Some(target) = global_reaches.get(&point_id) {
                 require(
                     target.from == junction.cell()
-                        && target.receiving == crate::hydrology::ReceivingAccount::DomainExport
+                        && target.receiving == ReceivingAccount::DomainExport
                         && target.annual_volume.0 > 0,
                     "divergence point is not a positive domain export at its junction",
                 )?;

@@ -44,7 +44,7 @@ World coordinates are metres with y pointing south. One square is exactly 100/64
 
 ## How it works
 
-Everything is a function of global square coordinates and the seed. A window is computed over itself plus a 290-square margin (`plan::MARGIN`), so every field that touches it is seen whole. As a result, gates, field ids and hedgerow trees are the same in every window that shows them. `tests/seams.rs` checks this exactly, both for overlapping windows and for four blocks against their parent.
+Everything is a function of global square coordinates and the seed. A window is computed over itself plus a 290-square margin (`plan::MARGIN`), so every field that touches it is seen whole. As a result, gates, field ids and hedgerow trees are the same in every window that shows them. `tests/it/seams.rs` checks this exactly, for overlapping and tiled windows.
 
 1. **Cover** (`plan.rs`). Each square gets one cover, in this order of precedence:
    - water, from the terrain;

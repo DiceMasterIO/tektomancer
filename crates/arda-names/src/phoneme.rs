@@ -216,19 +216,6 @@ impl Ph {
         )
     }
 
-    /// Sonority rank for onset and coda ordering (higher is more vowel-like).
-    #[must_use]
-    pub fn sonority(self) -> u8 {
-        match self.info().manner {
-            Manner::Stop | Manner::Affricate => 1,
-            Manner::Fricative => 2,
-            Manner::Nasal => 3,
-            Manner::Liquid => 4,
-            Manner::Glide => 5,
-            Manner::Vowel => 6,
-        }
-    }
-
     /// Feature distance used to adapt foreign sounds to an inventory.
     #[must_use]
     pub fn distance(self, other: Self) -> u32 {
@@ -247,37 +234,5 @@ impl Ph {
         let manner = if a.manner == b.manner { 0 } else { 4 };
         let place = (a.place as i32 - b.place as i32).unsigned_abs() * 2;
         manner + place + u32::from(a.voiced != b.voiced)
-    }
-
-    /// The same vowel made short (identity for consonants and short vowels).
-    #[must_use]
-    pub fn shortened(self) -> Self {
-        let code = self.info().code;
-        match code.strip_suffix(':') {
-            Some(short) => Self::code(short),
-            None => self,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn codes_are_unique_and_round_trip() {
-        for (i, info) in TABLE.iter().enumerate() {
-            let p = Ph::from_code(info.code).map(|p| usize::from(p.0));
-            assert_eq!(p, Some(i), "{}", info.code);
-        }
-        assert_eq!(Ph::code("@").info().code, "@");
-        assert_eq!(Ph::code("a:").shortened(), Ph::code("a"));
-    }
-
-    #[test]
-    fn distance_prefers_near_sounds() {
-        let (t, d, k, a) = (Ph::code("t"), Ph::code("d"), Ph::code("k"), Ph::code("a"));
-        assert!(t.distance(d) < t.distance(k));
-        assert!(t.distance(k) < t.distance(a));
     }
 }

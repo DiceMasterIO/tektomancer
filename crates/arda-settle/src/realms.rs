@@ -23,7 +23,7 @@
 use crate::balance;
 use crate::cost::CostSurface;
 use crate::error::SettleError;
-use crate::grid::{filled, Grid};
+use crate::grid::{corners_m, filled, Grid};
 use crate::landmass;
 use crate::model::Settlement;
 use crate::snap;
@@ -39,7 +39,7 @@ type Segment = ((i64, i64), (i64, i64));
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Realm {
     /// 1-based id.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub id: u64,
     /// Name, filled by the naming stage.
@@ -47,13 +47,13 @@ pub struct Realm {
     /// English gloss of the name ("Oakmark").
     pub name_gloss: String,
     /// Seat settlement id.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub seat: u64,
     /// Culture of the seat.
     pub culture: String,
     /// Member settlement ids.
-    #[serde(with = "crate::ids::vec_string")]
+    #[serde(with = "arda_ids::u64_str::vec")]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     pub settlements: Vec<u64>,
     /// Total population of members.
@@ -61,7 +61,7 @@ pub struct Realm {
     /// Land cells (hectares).
     pub land_cells: u64,
     /// Realms sharing a land border.
-    #[serde(with = "crate::ids::vec_string")]
+    #[serde(with = "arda_ids::u64_str::vec")]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
     pub neighbours: Vec<u64>,
     /// Land borders as polylines of `[x_m, y_m]` cell corners.
@@ -384,34 +384,8 @@ fn chain(segs: &[Segment]) -> Vec<Vec<[i64; 2]>> {
                     .get(&cur)
                     .and_then(|v| v.iter().find(|k| !used.contains(*k)).copied());
             }
-            out.push(simplify(&line));
+            out.push(corners_m(&line, 0));
         }
     }
     out
-}
-
-fn simplify(line: &[(i64, i64)]) -> Vec<[i64; 2]> {
-    let mut out = Vec::new();
-    for (k, &(x, y)) in line.iter().enumerate() {
-        let keep = k == 0
-            || k + 1 == line.len()
-            || (x - line[k - 1].0, y - line[k - 1].1) != (line[k + 1].0 - x, line[k + 1].1 - y);
-        if keep {
-            out.push([x * 100, y * 100]);
-        }
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn chaining_joins_segments() {
-        let segs = [((0, 0), (0, 1)), ((0, 1), (0, 2)), ((0, 2), (1, 2))];
-        let lines = chain(&segs);
-        assert_eq!(lines.len(), 1);
-        assert_eq!(lines[0], vec![[0, 0], [0, 200], [100, 200]]);
-    }
 }

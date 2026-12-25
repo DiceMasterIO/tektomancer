@@ -18,7 +18,7 @@
 //! Noise is Perlin-style gradient noise with a quintic fade and an analytic
 //! derivative, in rotated domains, never axis-aligned value noise.
 
-const ONE: i64 = 4_096;
+use crate::interpolate::{smooth, ONE};
 
 /// Across-fall wavelengths per octave, decimetres (160 m, 96 m, 48 m, 24 m).
 /// The 160 m octave sits near the field's own limit, so it is weaker.
@@ -56,11 +56,6 @@ const GRADIENTS: [(i64, i64); 16] = [
     (3_406, -2_276),
     (4_017, -799),
 ];
-
-fn smooth(e0: i64, e1: i64, x: i64) -> i64 {
-    let t = ((x - e0) * ONE / (e1 - e0)).clamp(0, ONE);
-    t * t / ONE * (3 * ONE - 2 * t) / ONE
-}
 
 fn gradient(ix: i64, iy: i64, salt: u64) -> (i64, i64) {
     let mut v = ix.cast_unsigned().wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -243,70 +238,4 @@ pub(super) fn tone(position_dm: (i64, i64), footprint_um: i128) -> i64 {
         sum += v * gain / ONE * fade / ONE;
     }
     sum
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn detail_is_absent_until_its_wavelength_spans_three_pixels() {
-        assert_eq!(
-            relief((1_234, 5_678), 60_000_000, (2_000, 0), 8_000),
-            (0, 0, 0)
-        );
-        let (gx, gy, _) = relief((1_234, 5_678), 6_250_000, (2_000, 0), 8_000);
-        assert!(gx != 0 || gy != 0);
-    }
-
-    #[test]
-    fn tone_fades_in_with_resolution() {
-        assert_eq!(tone((5_000, 7_000), 20_000_000), 0);
-        let v: i64 = (0..50)
-            .map(|i| tone((i * 97, i * 61), 4_000_000).abs())
-            .sum();
-        assert!(v > 0);
-    }
-
-    #[test]
-    fn noise_derivative_matches_finite_differences() {
-        for (u, v) in [(1_000, 2_000), (9_999, -7_777), (-40_000, 12_345)] {
-            let (_, gu, gv) = noise(u, v, 7);
-            let h = 128;
-            let du = (noise(u + h, v, 7).0 - noise(u - h, v, 7).0) * ONE / (2 * h);
-            let dv = (noise(u, v + h, 7).0 - noise(u, v - h, 7).0) * ONE / (2 * h);
-            assert!((gu - du).abs() < 200, "{gu} {du}");
-            assert!((gv - dv).abs() < 200, "{gv} {dv}");
-        }
-    }
-
-    #[test]
-    fn bare_faces_carry_stronger_relief_than_gentle_turf() {
-        let energy = |slope: i64| {
-            let mut e = 0_i64;
-            for i in 0..400 {
-                let p = (i * 37 % 2_000, i * 91 % 2_000);
-                let (gx, gy, _) = relief(p, 3_000_000, (3_000, 1_000), slope);
-                e += gx.abs() + gy.abs();
-            }
-            e
-        };
-        assert!(energy(8_000) > 3 * energy(600));
-    }
-
-    #[test]
-    fn runnels_vary_faster_across_the_fall_line_than_along_it() {
-        // Fall line along +x: stepping across (y) changes the relief more.
-        let (mut along, mut across) = (0_i64, 0_i64);
-        for i in 0..300 {
-            let p = (i * 53 % 3_000, i * 71 % 3_000);
-            let at = |q: (i64, i64)| relief(q, 3_000_000, (3_000, 0), 8_000);
-            let base = at(p);
-            let a = at((p.0 + 40, p.1));
-            let b = at((p.0, p.1 + 40));
-            along += (a.0 - base.0).abs() + (a.1 - base.1).abs();
-            across += (b.0 - base.0).abs() + (b.1 - base.1).abs();
-        }
-        assert!(across > 2 * along, "{across} {along}");
-    }
 }

@@ -4,7 +4,7 @@
 //! chain is made by moving an already-planned event to just after its cause,
 //! never by adding events, so the per-tier event counts stay as they were.
 
-use super::disasters::{make, slots_of};
+use super::disasters::{make, names, slots_of};
 use super::founding::Founding;
 use super::{stories, Event, EventKind, Timeline};
 use crate::ctx::Ctx;
@@ -243,10 +243,11 @@ pub fn plagues(ctx: &Ctx<'_>, f: &Founding, tl: &mut Timeline) {
         let span = i32_of(i64_of(hit.last().map_or(0, |h| h.0) / 35_000));
         let raw = rng.pick(&t.plague_names).cloned().unwrap_or_default();
         let name = stories::unique_name(tl, &raw, year);
+        let places = names(ctx, &others);
         let slots = Slots::new()
             .with("plague", lower_the(&name))
             .with("settlement", ctx.s(origin).name.clone())
-            .with("places", super::disasters::names(ctx, &others));
+            .with("places", places.clone());
         let mut e = make(
             ctx,
             EventKind::Plague,
@@ -274,7 +275,7 @@ pub fn plagues(ctx: &Ctx<'_>, f: &Founding, tl: &mut Timeline) {
         e.cause_kind = Some(kind.to_string());
         let sl = slots_of(ctx, &e, &slots)
             .with("settlement", ctx.s(origin).name.clone())
-            .with("places", super::disasters::names(ctx, &others));
+            .with("places", places);
         let cause_event = cause.and_then(|c| tl.get(c.0)).cloned();
         stories::tell(
             ctx,

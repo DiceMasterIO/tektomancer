@@ -4,13 +4,14 @@
 //! battle deaths bring a new house to power.
 
 use super::founding::Founding;
-use super::{event, stories, Dynasty, EventKind, Reign, Timeline, War};
+use super::{event, stories, templated_event, Dynasty, EventKind, Reign, Timeline, War};
 use crate::ctx::Ctx;
 use crate::names;
 use crate::num::{i32_of, u64_of_usize};
 use crate::politics::government::Regime;
 use crate::refs::EntityRef;
 use crate::rng::Stream;
+use crate::tables::entries;
 use crate::text::{pick_fill, roman, Slots};
 
 /// Formation year per realm (in [`Ctx::realms`] order); pushes the events.
@@ -36,18 +37,8 @@ pub fn form_realms(ctx: &Ctx<'_>, f: &Founding, tl: &mut Timeline) -> Vec<i32> {
                 .with("realm", r.name.clone())
                 .with("settlement", ctx.s(r.seat).name.clone())
                 .with("count", joined.len().saturating_sub(1).to_string());
-            let list = |k: &str| t.events.get(k).map_or(&[][..], Vec::as_slice);
-            let title = pick_fill(
-                t.titles.get("realm_formed").map_or(&[][..], Vec::as_slice),
-                &mut rng,
-                &slots,
-            );
-            let mut e = event(
-                EventKind::RealmFormed,
-                year,
-                title,
-                pick_fill(list("realm_formed"), &mut rng, &slots),
-            );
+            let keys = ("realm_formed", "realm_formed");
+            let mut e = templated_event(t, EventKind::RealmFormed, year, keys, &slots, &mut rng);
             e.realms.push(r.id);
             e.settlements = joined;
             e.severity = 2;
@@ -122,11 +113,7 @@ pub fn reigns(
                 .with("realm", r.name.clone())
                 .with("house", house.name.clone());
             let text = pick_fill(
-                ctx.t
-                    .history
-                    .events
-                    .get("accession")
-                    .map_or(&[][..], Vec::as_slice),
+                entries(&ctx.t.history.events, "accession"),
                 &mut rng,
                 &slots,
             );
@@ -259,13 +246,14 @@ fn push_dynasty_event(
         .with("year", year.to_string())
         .with("settlement", ctx.s(r.seat).name.clone());
     let key = format!("dynasty_{}", d.origin);
-    let list = |m: &std::collections::BTreeMap<String, Vec<String>>| {
-        m.get(&key).map_or(&[][..], Vec::as_slice).to_vec()
-    };
-    let h = &ctx.t.history;
-    let title = pick_fill(&list(&h.titles), &mut rng, &slots);
-    let text = pick_fill(&list(&h.events), &mut rng, &slots);
-    let mut e = event(EventKind::DynastyFounded, year, title, text);
+    let mut e = templated_event(
+        &ctx.t.history,
+        EventKind::DynastyFounded,
+        year,
+        (&key, &key),
+        &slots,
+        &mut rng,
+    );
     e.realms.push(r.id);
     e.settlements.push(ctx.s(r.seat).id);
     e.refs.push(EntityRef::Dynasty { id: d.id.clone() });

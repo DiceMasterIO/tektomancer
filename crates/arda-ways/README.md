@@ -26,7 +26,7 @@ arda_ways::fallback::degrade(&mut layout, &library); // before rendering
 Ids are read from either a JSON number or a string and written as strings
 (vocabulary I5). Road classes use the canonical codes `none = 0`,
 `track = 1`, `road = 2`, `highway = 3` and `footpath = 4` (I3). Use
-`RoadClass::hierarchy()` to compare importance, not the code.
+`RoadClass::rank()` to compare importance, not the code.
 
 ## Geometry and seams
 

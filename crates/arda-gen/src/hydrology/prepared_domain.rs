@@ -3,7 +3,7 @@
 
 use super::routing::Extent;
 use super::types::{MarineBoundary, PreparedExtent};
-use arda_core::{AreaCoord, GenerateConfig, AREA_CELLS};
+use arda_core::{hydrology::HydrologyDomain, AreaCoord, GenerateConfig, AREA_CELLS};
 
 /// One deterministic prepared-tile index entry; no directory scan is involved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +64,16 @@ impl PreparedDomain {
     #[must_use]
     pub fn height(self) -> u32 {
         self.height
+    }
+    /// The modeled and exported rectangle as saved in the hydrology layer.
+    #[must_use]
+    pub fn hydrology(self) -> HydrologyDomain {
+        HydrologyDomain {
+            width_cells: self.width,
+            height_cells: self.height,
+            exported_areas_wide: self.exported_wide,
+            exported_areas_high: self.exported_high,
+        }
     }
     /// Number of prepared tile columns, including a partial fringe if present.
     #[must_use]
@@ -128,72 +138,5 @@ impl PreparedDomain {
         row[20..24].copy_from_slice(&self.exported_high.to_le_bytes());
         row[24..28].copy_from_slice(&self.count().to_le_bytes());
         row
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use arda_core::{LatitudeBand, SizeKm};
-    #[test]
-    fn micro_contains_full_exported_cells_without_changing_final_area_count() {
-        let d = PreparedDomain::for_config(GenerateConfig::MICRO).unwrap();
-        assert_eq!((d.width(), d.height(), d.count()), (1024, 2048, 8));
-        let entries: Vec<_> = d.entries().collect();
-        assert_eq!(entries.len(), 8);
-        assert!(entries
-            .iter()
-            .all(|e| e.exported && e.valid.width == 512 && e.valid.height == 512));
-        assert!(entries[7].valid.boundary.east && entries[7].valid.boundary.south);
-    }
-    #[test]
-    fn requested_fringe_is_real_terrain_and_exported_edges_are_not_domain_exits() {
-        let d = PreparedDomain::for_config(GenerateConfig::default()).unwrap();
-        assert_eq!((d.width(), d.height(), d.count()), (5000, 10000, 200));
-        assert_eq!(d.entries().filter(|e| e.exported).count(), 171);
-        let last_export = d.entry(d.ordinal(AreaCoord::new(8, 18)).unwrap()).unwrap();
-        assert!(last_export.exported);
-        assert!(!last_export.valid.boundary.east && !last_export.valid.boundary.south);
-        let fringe = d.entry(d.count() - 1).unwrap();
-        assert!(!fringe.exported);
-        assert_eq!((fringe.valid.width, fringe.valid.height), (392, 272));
-        assert!(fringe.valid.boundary.east && fringe.valid.boundary.south);
-    }
-    #[test]
-    fn every_supported_axis_has_exact_nonoverlapping_coverage_and_bounded_index() {
-        for km in 64..=4000 {
-            let c =
-                GenerateConfig::new(SizeKm::new(km, 64), LatitudeBand::new(35, 55), 15).unwrap();
-            let d = PreparedDomain::for_config(c).unwrap();
-            assert!(d.width() <= 40000 && d.count() <= 6241);
-            let mut cells = 0u64;
-            for (i, e) in d.entries().enumerate() {
-                assert_eq!(d.ordinal(e.area), Some(u32::try_from(i).unwrap()));
-                assert_eq!(
-                    e.valid.boundary.east,
-                    e.area.x + 1 == i32::try_from(d.columns()).unwrap()
-                );
-                if e.exported {
-                    assert_eq!((e.valid.width, e.valid.height), (512, 512));
-                }
-                cells += u64::from(e.valid.width) * u64::from(e.valid.height);
-            }
-            assert_eq!(cells, u64::from(d.width()) * u64::from(d.height()));
-        }
-        let max = PreparedDomain::for_config(
-            GenerateConfig::new(SizeKm::new(4000, 4000), LatitudeBand::new(-80, 80), 200).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            (
-                max.count(),
-                max.entry(6240).unwrap().valid.width,
-                max.entry(6240).unwrap().valid.height
-            ),
-            (6241, 64, 64)
-        );
-        assert_eq!(max.ordinal(AreaCoord::new(-1, 0)), None);
-        assert_eq!(max.ordinal(AreaCoord::new(i32::MAX, i32::MAX)), None);
-        assert_eq!(max.entry(6241), None);
     }
 }

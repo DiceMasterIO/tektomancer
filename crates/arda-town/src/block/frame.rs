@@ -354,36 +354,3 @@ impl Frame {
             .find(|&(x, y)| self.cell(x, y) == (gx, gy))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frames_rotate_the_front_onto_the_right_side() {
-        let r = SquareRect {
-            x0: 10,
-            y0: 20,
-            x1: 16,
-            y1: 24,
-        };
-        // Front east: canonical row 0 lies on the east column.
-        let f = Frame::new(r, 1);
-        assert_eq!((f.w, f.d), (4, 6));
-        assert_eq!(f.cell(0, 0).0, 15);
-        assert_eq!(f.edge(0, 0, true), (16, 20, EdgeAxis::Vertical));
-        // Every canonical cell maps inside the footprint, one to one.
-        for t in 0..4 {
-            let f = Frame::new(r, t);
-            let mut seen = std::collections::BTreeSet::new();
-            for y in 0..f.d {
-                for x in 0..f.w {
-                    let c = f.cell(x, y);
-                    assert!(r.contains(c.0, c.1));
-                    assert!(seen.insert(c));
-                }
-            }
-            assert_eq!(f.inverse_cell(f.cell(1, 2).0, f.cell(1, 2).1), Some((1, 2)));
-        }
-    }
-}

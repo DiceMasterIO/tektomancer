@@ -19,7 +19,6 @@ pub mod field;
 pub mod gazetteer;
 pub mod grid;
 pub mod hand;
-pub mod ids;
 pub mod landmass;
 pub mod landuse;
 pub mod load;
@@ -41,6 +40,7 @@ pub mod rng;
 pub mod roads;
 pub mod route;
 pub mod seats;
+pub mod sets;
 pub mod snap;
 pub mod stamp;
 pub mod stats;
@@ -181,7 +181,7 @@ pub fn write(dir: &Path, g: &Grid, seed: u64, s: &Society) -> Result<(), SettleE
     write_stamped(dir, g, s, &stamp::Provenance::detached(seed))
 }
 
-/// [`write`] with the generation stamp of `prov`.
+/// [`fn@write`] with the generation stamp of `prov`.
 ///
 /// # Errors
 /// I/O and serialisation errors.

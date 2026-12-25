@@ -8,15 +8,12 @@
 //! the window being cut and blocks join without seams.
 
 use super::frame::Want;
-use super::interior::{size, GLight, GProp};
+use super::ground::kind;
+use super::interior::{footprint, GLight, GProp};
 use crate::function::BuildingFunction as F;
-use crate::plan::grid::{Kind, Side};
+use crate::plan::grid::{Kind, Side, SquareRect};
 use crate::plan::{Building, TownPlan, WealthLevel};
-use crate::rng::{hash_i, unit, Rng};
-
-pub(super) fn kind(plan: &TownPlan, x: i64, y: i64) -> Kind {
-    super::ground::kind(plan, x, y)
-}
+use crate::rng::{hash_i, Rng};
 
 fn free_building(plan: &TownPlan, x: i64, y: i64) -> bool {
     plan.grid
@@ -25,17 +22,8 @@ fn free_building(plan: &TownPlan, x: i64, y: i64) -> bool {
 }
 
 pub(super) fn prop(id: &'static str, x0: i64, y0: i64, rot: u16) -> GProp {
-    let (w, h) = size(id);
-    let (w, h) = if rot % 180 == 90 { (h, w) } else { (w, h) };
-    #[allow(clippy::cast_precision_loss)]
-    let e = [x0 as f64, y0 as f64, (x0 + w) as f64, (y0 + h) as f64];
-    GProp {
-        want: Want::Id(id),
-        x: (e[0] + e[2]) * 0.5,
-        y: (e[1] + e[3]) * 0.5,
-        rot,
-        extent: e,
-    }
+    let (w, h) = footprint(id, rot);
+    GProp::over(Want::Id(id), [x0, y0, x0 + w, y0 + h], rot)
 }
 
 pub(super) fn all(plan: &TownPlan, x0: i64, y0: i64, w: i64, h: i64, ok: &[Kind]) -> bool {
@@ -122,11 +110,6 @@ fn cell(plan: &TownPlan, x: i64, y: i64, out: &mut Vec<GProp>) {
     }
 }
 
-/// A free outside square next to a building side, walking along it.
-fn beside(plan: &TownPlan, b: &Building, side: Side, k: i64, ok: &[Kind]) -> Option<(i64, i64)> {
-    beside_at(plan, b, side, k, 1, ok)
-}
-
 /// A free outside square `depth` squares out from a building side, `k`
 /// squares along it, away from its doors.
 pub(super) fn beside_at(
@@ -144,10 +127,7 @@ pub(super) fn beside_at(
         Side::West => (r.x0 - depth, r.y0 + k),
         Side::East => (r.x1 + depth - 1, r.y0 + k),
     };
-    let inside = match side {
-        Side::North | Side::South => k < r.w(),
-        _ => k < r.h(),
-    };
+    let inside = k < r.side_len(side);
     let door = b.doors.iter().any(|d| {
         let o = d.outside();
         (o.0 - x).abs() <= 1 && (o.1 - y).abs() <= 1
@@ -161,10 +141,7 @@ fn building(plan: &TownPlan, b: &Building, out: &mut Vec<GProp>, lights: &mut Ve
     let mut rng = Rng::keyed(plan.seed, 0xE7E5, b.id.0);
     let front_ok = [Kind::Front, Kind::Street, Kind::Square];
     let yard_ok = [Kind::Yard];
-    let span = match b.front {
-        Side::North | Side::South => b.rect.w(),
-        _ => b.rect.h(),
-    };
+    let span = b.rect.side_len(b.front);
     let drop =
         |ids: &[&'static str], side: Side, ok: &[Kind], rng: &mut Rng, out: &mut Vec<GProp>| {
             let start = i64::from(rng.range(0, i32::try_from(span.max(1) - 1).unwrap_or(0)));
@@ -174,7 +151,7 @@ fn building(plan: &TownPlan, b: &Building, out: &mut Vec<GProp>, lights: &mut Ve
                 if placed >= ids.len() {
                     break;
                 }
-                if let Some((x, y)) = beside(plan, b, side, kk, ok) {
+                if let Some((x, y)) = beside_at(plan, b, side, kk, 1, ok) {
                     out.push(prop(ids[placed], x, y, 0));
                     placed += 1;
                 }
@@ -197,17 +174,7 @@ fn building(plan: &TownPlan, b: &Building, out: &mut Vec<GProp>, lights: &mut Ve
                 &mut rng,
                 out,
             );
-            if let Some(d) = b.doors.first() {
-                let (ox, oy) = d.outside();
-                #[allow(clippy::cast_precision_loss)]
-                lights.push(GLight {
-                    x: ox as f64 + 0.5,
-                    y: oy as f64 + 0.5,
-                    radius_ft: 15,
-                    colour: [255, 200, 120],
-                    owner: None,
-                });
-            }
+            inn_lantern(b, lights);
         }
         F::Warehouse => drop(
             &["prop.crate", "prop.crate", "prop.sacks", "prop.barrel"],
@@ -246,13 +213,28 @@ fn building(plan: &TownPlan, b: &Building, out: &mut Vec<GProp>, lights: &mut Ve
     }
 }
 
+/// The lantern hung outside an inn's or tavern's main door.
+fn inn_lantern(b: &Building, lights: &mut Vec<GLight>) {
+    if let Some(d) = b.doors.first() {
+        let (ox, oy) = d.outside();
+        #[allow(clippy::cast_precision_loss)]
+        lights.push(GLight {
+            x: ox as f64 + 0.5,
+            y: oy as f64 + 0.5,
+            radius_ft: 15,
+            colour: [255, 200, 120],
+            owner: None,
+        });
+    }
+}
+
 fn stall(plan: &TownPlan, b: &Building, rng: &mut Rng, out: &mut Vec<GProp>) {
     let goods = ["prop.crate", "prop.sacks", "prop.barrel"];
     let mut n = 0;
     for side in [b.front, b.front.opposite()] {
         for k in 0..2 {
             if n < 2 && rng.chance(0.7) {
-                if let Some((x, y)) = beside(plan, b, side, k, &[Kind::Square, Kind::Green]) {
+                if let Some((x, y)) = beside_at(plan, b, side, k, 1, &[Kind::Square, Kind::Green]) {
                     // Never block the aisle between stall rows (x or y step of 2).
                     if (x + y).rem_euclid(2) == 0 {
                         out.push(prop(goods[rng.index(3)], x, y, 0));
@@ -318,6 +300,13 @@ fn square(plan: &TownPlan, out: &mut Vec<GProp>) {
     }
 }
 
+/// Keeps the props touching the window `x0..x1 × y0..y1`.
+fn retain_window(props: &mut Vec<GProp>, x0: i64, y0: i64, x1: i64, y1: i64) {
+    #[allow(clippy::cast_precision_loss)]
+    let (a, b, c, d) = (x0 as f64, y0 as f64, x1 as f64, y1 as f64);
+    props.retain(|p| p.extent[0] < c && p.extent[2] > a && p.extent[1] < d && p.extent[3] > b);
+}
+
 /// All exterior dressing touching the window `x0..x1 × y0..y1`.
 #[must_use]
 pub fn dress(plan: &TownPlan, x0: i64, y0: i64, x1: i64, y1: i64) -> (Vec<GProp>, Vec<GLight>) {
@@ -329,12 +318,7 @@ pub fn dress(plan: &TownPlan, x0: i64, y0: i64, x1: i64, y1: i64) -> (Vec<GProp>
             cell(plan, x, y, &mut props);
         }
     }
-    let near = crate::plan::grid::SquareRect {
-        x0: x0 - 3,
-        y0: y0 - 3,
-        x1: x1 + 3,
-        y1: y1 + 3,
-    };
+    let near = SquareRect { x0, y0, x1, y1 }.grown(3);
     for b in plan
         .buildings
         .iter()
@@ -343,13 +327,7 @@ pub fn dress(plan: &TownPlan, x0: i64, y0: i64, x1: i64, y1: i64) -> (Vec<GProp>
         building(plan, b, &mut props, &mut lights);
     }
     square(plan, &mut props);
-    let _ = unit(0);
-    let inside = |p: &GProp| {
-        #[allow(clippy::cast_precision_loss)]
-        let (a, b, c, d) = (x0 as f64, y0 as f64, x1 as f64, y1 as f64);
-        p.extent[0] < c && p.extent[2] > a && p.extent[1] < d && p.extent[3] > b
-    };
-    props.retain(inside);
+    retain_window(&mut props, x0, y0, x1, y1);
     (props, lights)
 }
 
@@ -370,12 +348,7 @@ pub fn fixed(plan: &TownPlan, x0: i64, y0: i64, x1: i64, y1: i64) -> (Vec<GProp>
             }
         }
     }
-    let near = crate::plan::grid::SquareRect {
-        x0: x0 - 3,
-        y0: y0 - 3,
-        x1: x1 + 3,
-        y1: y1 + 3,
-    };
+    let near = SquareRect { x0, y0, x1, y1 }.grown(3);
     for b in plan
         .buildings
         .iter()
@@ -388,21 +361,13 @@ pub fn fixed(plan: &TownPlan, x0: i64, y0: i64, x1: i64, y1: i64) -> (Vec<GProp>
                 &mut Rng::keyed(plan.seed, 0xE7E5, b.id.0),
                 &mut props,
             ),
-            F::Inn | F::Tavern => {
-                let mut all = Vec::new();
-                building(plan, b, &mut all, &mut lights);
-            }
+            F::Inn | F::Tavern => inn_lantern(b, &mut lights),
             _ => {}
         }
         super::yard::working(plan, b, &mut props);
     }
     square(plan, &mut props);
-    let inside = |p: &GProp| {
-        #[allow(clippy::cast_precision_loss)]
-        let (a, b, c, d) = (x0 as f64, y0 as f64, x1 as f64, y1 as f64);
-        p.extent[0] < c && p.extent[2] > a && p.extent[1] < d && p.extent[3] > b
-    };
-    props.retain(inside);
+    retain_window(&mut props, x0, y0, x1, y1);
     (props, lights)
 }
 

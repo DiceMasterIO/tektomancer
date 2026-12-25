@@ -9,11 +9,10 @@
 
 use crate::error::{ServerError, ServerResult};
 use crate::people::people;
-use crate::routes::{blocking, params, Params};
+use crate::routes::{bbox, blocking, params, Params};
 use crate::AppState;
-use arda_settle::gazetteer::{list, Filter, PlaceKind};
+use arda_settle::gazetteer::{list, Filter, GazetteerList, PlaceKind};
 use axum::extract::State;
-use axum::response::{IntoResponse, Response};
 use axum::Json;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -32,22 +31,7 @@ fn filter(q: &BTreeMap<String, String>) -> ServerResult<Filter> {
                 .collect::<ServerResult<Vec<_>>>()
         })
         .transpose()?;
-    let bbox = q
-        .get("bbox")
-        .map(|text| {
-            let n: Vec<i64> = text
-                .split(',')
-                .map(|v| v.trim().parse::<i64>())
-                .collect::<Result<_, _>>()
-                .map_err(|_| ServerError::BadRequest("`bbox` is x0,y0,x1,y1 in metres".into()))?;
-            match n.as_slice() {
-                [x0, y0, x1, y1] if x0 <= x1 && y0 <= y1 => Ok([*x0, *y0, *x1, *y1]),
-                _ => Err(ServerError::BadRequest(
-                    "`bbox` is x0,y0,x1,y1 in metres with x0 <= x1 and y0 <= y1".into(),
-                )),
-            }
-        })
-        .transpose()?;
+    let bbox = bbox(q)?;
     let max_rank = q
         .get("min_rank")
         .map(|v| match v.parse::<u8>() {
@@ -68,9 +52,9 @@ fn filter(q: &BTreeMap<String, String>) -> ServerResult<Filter> {
 pub(crate) async fn get(
     State(state): State<Arc<AppState>>,
     query: Params,
-) -> ServerResult<Response> {
+) -> ServerResult<Json<GazetteerList>> {
     let f = filter(&params(query)?)?;
-    let body = blocking(state, move |s| {
+    blocking(state, move |s| {
         let w = people(s)?;
         let file = w.files.gazetteer.as_ref().ok_or_else(|| {
             ServerError::NotFound(
@@ -79,6 +63,6 @@ pub(crate) async fn get(
         })?;
         Ok(list(file, &w.files.settlements.settlements, &f))
     })
-    .await?;
-    Ok(Json(body).into_response())
+    .await
+    .map(Json)
 }

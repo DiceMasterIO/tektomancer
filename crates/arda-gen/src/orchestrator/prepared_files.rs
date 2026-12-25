@@ -6,11 +6,10 @@ use super::prepared_codec::{
 };
 use super::prepared_domain::PreparedDomain;
 use super::types::PreparedTerrain;
+use crate::hydrology::scratch::{checksum, FileError, IoMeter, IoWork, Scratch};
 use arda_core::{AreaCoord, CellCoord, GlobalCell, AREA_CELLS};
 use std::{
     collections::{BTreeMap, VecDeque},
-    fs::{File, OpenOptions},
-    io::{Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -32,16 +31,6 @@ pub struct Limits {
     /// Attempted opens, metadata reads and payload operations.
     pub io_operations: u64,
     /// Attempted tile queries, including cache hits and invalid requested areas.
-    pub tile_queries: u64,
-}
-/// Successful admission counters; failing attempted filesystem operations stay charged.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct Work {
-    /// Requested file payload bytes.
-    pub io_bytes: u128,
-    /// Opens, metadata and payload operations attempted.
-    pub io_operations: u64,
-    /// Tile queries attempted.
     pub tile_queries: u64,
 }
 /// Malformed authority, incomplete preparation, resource exhaustion or actual I/O error.
@@ -105,76 +94,58 @@ fn admit(directory: &Path, domain: PreparedDomain, limits: Limits) -> Result<(),
     }
     Ok(())
 }
+impl From<FileError> for PreparedError {
+    fn from(error: FileError) -> Self {
+        match error {
+            FileError::Limit(_) => Self::Limit("I/O"),
+            FileError::Io { path, source } => Self::Io { path, source },
+        }
+    }
+}
 struct Meter {
     limits: Limits,
-    work: Work,
+    io: IoWork,
+    tile_queries: u64,
+}
+impl IoMeter for Meter {
+    fn account(&mut self) -> (u128, u64, &mut IoWork) {
+        let limits = self.limits;
+        (limits.io_bytes, limits.io_operations, &mut self.io)
+    }
 }
 impl Meter {
-    fn io(&mut self, bytes: u128) -> Result<(), PreparedError> {
-        let b = self
-            .work
-            .io_bytes
-            .checked_add(bytes)
-            .ok_or(PreparedError::Limit("I/O bytes"))?;
-        let n = self
-            .work
-            .io_operations
-            .checked_add(1)
-            .ok_or(PreparedError::Limit("I/O operations"))?;
-        if b > self.limits.io_bytes || n > self.limits.io_operations {
-            return Err(PreparedError::Limit("I/O"));
+    fn new(limits: Limits) -> Self {
+        Self {
+            limits,
+            io: IoWork::default(),
+            tile_queries: 0,
         }
-        self.work.io_bytes = b;
-        self.work.io_operations = n;
-        Ok(())
     }
     fn query(&mut self) -> Result<(), PreparedError> {
-        if self.work.tile_queries >= self.limits.tile_queries {
+        if self.tile_queries >= self.limits.tile_queries {
             return Err(PreparedError::Limit("tile queries"));
         }
-        self.work.tile_queries += 1;
+        self.tile_queries += 1;
         Ok(())
     }
 }
 fn tile_path(directory: &Path, ordinal: u32) -> PathBuf {
     directory.join(format!("prepared-{ordinal:04}.bin"))
 }
-fn io_error(path: &Path, source: std::io::Error) -> PreparedError {
-    PreparedError::Io {
-        path: path.to_path_buf(),
-        source,
-    }
+fn write_new(path: PathBuf, bytes: &[u8], meter: &mut Meter) -> Result<(), PreparedError> {
+    Ok(Scratch::create(path, meter)?.append(bytes, meter)?)
 }
-// Private accidental-corruption checksum, not an authentication or security primitive.
-fn checksum(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf29ce484222325, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
-    })
-}
-fn write_new(path: &Path, bytes: &[u8], meter: &mut Meter) -> Result<(), PreparedError> {
-    meter.io(0)?;
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|e| io_error(path, e))?;
-    meter.io(bytes.len() as u128)?;
-    file.write_all(bytes).map_err(|e| io_error(path, e))
-}
-fn read_exact(path: &Path, length: usize, meter: &mut Meter) -> Result<Vec<u8>, PreparedError> {
-    meter.io(0)?;
-    let mut file = File::open(path).map_err(|e| io_error(path, e))?;
-    meter.io(0)?;
-    if file.metadata().map_err(|e| io_error(path, e))?.len() != length as u64 {
+fn read_exact(path: PathBuf, length: usize, meter: &mut Meter) -> Result<Vec<u8>, PreparedError> {
+    let mut file = Scratch::open(path, meter)?;
+    if file.length(meter)? != length as u64 {
         return Err(PreparedError::Invalid("file length"));
     }
-    meter.io(length as u128)?;
     let mut bytes = Vec::new();
     bytes
         .try_reserve_exact(length)
         .map_err(|_| PreparedError::Limit("allocation"))?;
     bytes.resize(length, 0);
-    file.read_exact(&mut bytes).map_err(|e| io_error(path, e))?;
+    file.read_next(&mut bytes, meter)?;
     Ok(bytes)
 }
 
@@ -204,10 +175,7 @@ impl PreparedWriter {
             directory: directory.to_path_buf(),
             domain,
             checksums,
-            meter: Meter {
-                limits,
-                work: Work::default(),
-            },
+            meter: Meter::new(limits),
         })
     }
     /// Writes one full preparation's modeled crop. Rejects duplicate/wrong tiles
@@ -225,11 +193,7 @@ impl PreparedWriter {
             return Err(PreparedError::Invalid("duplicate or wrong tile"));
         }
         let bytes = encode_prepared(prepared)?;
-        write_new(
-            &tile_path(&self.directory, ordinal),
-            &bytes,
-            &mut self.meter,
-        )?;
+        write_new(tile_path(&self.directory, ordinal), &bytes, &mut self.meter)?;
         self.checksums[ordinal as usize] = Some(checksum(&bytes));
         Ok(())
     }
@@ -247,19 +211,9 @@ impl PreparedWriter {
             bytes.extend_from_slice(&value.to_le_bytes());
             checksums.push(value);
         }
-        write_new(
-            &self.directory.join("prepared-index.bin"),
-            &bytes,
-            &mut self.meter,
-        )?;
+        let index = self.directory.join("prepared-index.bin");
+        write_new(index, &bytes, &mut self.meter)?;
         PreparedReader::from_parts(self.directory, self.domain, checksums, self.meter)
-    }
-    /// Attempted resources so far; the parent shared-stage ledger includes them.
-    #[must_use]
-    // Retained for storage validation and optional stage diagnostics.
-    #[allow(dead_code)]
-    pub fn work(&self) -> Work {
-        self.meter.work
     }
 }
 
@@ -293,36 +247,6 @@ impl PreparedReader {
             meter,
         })
     }
-    /// Reopens only a completed index for the exact request-derived domain.
-    /// The expected domain bounds byte allocation before index bytes are read.
-    // Retained for storage validation and optional stage diagnostics.
-    #[allow(dead_code)]
-    pub fn open(
-        directory: &Path,
-        domain: PreparedDomain,
-        limits: Limits,
-    ) -> Result<Self, PreparedError> {
-        admit(directory, domain, limits)?;
-        let mut meter = Meter {
-            limits,
-            work: Work::default(),
-        };
-        let bytes = read_exact(
-            &directory.join("prepared-index.bin"),
-            32 + 8 * domain.count() as usize,
-            &mut meter,
-        )?;
-        if bytes[..32] != domain.encode() {
-            return Err(PreparedError::Invalid("index geometry"));
-        }
-        let checksums = bytes[32..]
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|row| u64::from_le_bytes(*row))
-            .collect();
-        Self::from_parts(directory.to_path_buf(), domain, checksums, meter)
-    }
     /// Reads a canonical tile, validating exact length, checksum and indexed crop
     /// before caching it. Evicted immutable data remains in its private source file.
     pub fn tile(&mut self, area: AreaCoord) -> Result<&PreparedTile, PreparedError> {
@@ -344,7 +268,7 @@ impl PreparedReader {
                 .entry(ordinal)
                 .ok_or(PreparedError::Invalid("index entry"))?;
             let bytes = read_exact(
-                &tile_path(&self.directory, ordinal),
+                tile_path(&self.directory, ordinal),
                 encoded_len(entry.valid)?,
                 &mut self.meter,
             )?;
@@ -395,13 +319,6 @@ impl PreparedReader {
         })
     }
 
-    /// Attempted resources; cache policy affects costs but never values.
-    #[must_use]
-    // Retained for storage validation and optional stage diagnostics.
-    #[allow(dead_code)]
-    pub fn work(&self) -> Work {
-        self.meter.work
-    }
     /// Canonical request-derived domain.
     #[must_use]
     pub fn domain(&self) -> PreparedDomain {
@@ -410,5 +327,4 @@ impl PreparedReader {
 }
 
 #[cfg(test)]
-#[path = "prepared_files_tests.rs"]
 mod tests;

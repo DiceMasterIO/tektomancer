@@ -19,7 +19,7 @@
 use super::coastal::{CoastSetting, Setting};
 use super::distance::chamfer_m;
 use super::drainage::{open_sea_flags, FIXED};
-use super::lattice::{alloc, Lattice};
+use super::lattice::{alloc, blur_into, window, Lattice};
 use super::FormationError;
 use crate::noise::value_noise;
 
@@ -76,22 +76,15 @@ fn protected_mouths(
     mouths: &[(usize, u64)],
     radius_m: i64,
 ) -> Result<Vec<bool>, FormationError> {
-    let (w, h) = (g.width as i64, g.height as i64);
-    let d_m = (g.spacing_um / 1_000_000).max(1);
-    let r = radius_m / d_m;
+    let r = radius_m / (g.spacing_um / 1_000_000).max(1);
     let mut mask: Vec<bool> = alloc(g.z.len())?;
     for &(i, km2) in mouths {
         if km2 < OPEN_MOUTH_KM2 {
             continue;
         }
-        let (mx, my) = ((i % g.width) as i64, (i / g.width) as i64);
-        for oy in -r..=r {
-            for ox in -r..=r {
-                let (x, y) = (mx + ox, my + oy);
-                if x >= 0 && y >= 0 && x < w && y < h && ox * ox + oy * oy <= r * r {
-                    mask[(y * w + x) as usize] = true;
-                }
-            }
+        let mouth = ((i % g.width) as i64, (i / g.width) as i64);
+        for (k, ox, oy) in window((g.width, g.height), mouth, r, 0) {
+            mask[k] |= ox * ox + oy * oy <= r * r;
         }
     }
     Ok(mask)
@@ -136,7 +129,7 @@ pub fn apply(
                 .collect();
             let r = usize::try_from(CONVEX_RADIUS_M / d_m).unwrap_or(1).max(1);
             let (mut tmp, mut out) = (alloc(n)?, alloc(n)?);
-            super::lattice::blur_into(&mask, w, h, r, &mut tmp, &mut out);
+            blur_into(&mask, w, h, r, &mut tmp, &mut out);
             out
         };
         for i in 0..n {
@@ -263,98 +256,61 @@ pub fn apply(
 mod tests {
     use super::super::coastal;
     use super::*;
+    use crate::formation::tests::case;
 
-    /// A low sandy coast facing open sea to the south, with a shallow
-    /// nearshore and a large river mouth.
-    fn low_coast() -> (Lattice, Vec<(usize, u64)>) {
+    /// Coastal work on `g`: the case and the worked lattice.
+    fn worked(
+        name: &str,
+        mut g: Lattice,
+        mouths: &[(usize, u64)],
+        volcanoes: &[super::super::margin::Volcano],
+    ) -> ((String, Vec<u8>), Lattice) {
+        let setting = coastal::compute(&g, 5, mouths).unwrap();
+        let out = apply(&mut g, &setting, mouths, 5, 5, volcanoes).unwrap();
+        (case(name, &(out, &g.z)), g)
+    }
+
+    #[test]
+    fn worked_coasts_are_pinned() {
+        // A low sandy coast facing south with a large river mouth.
         let (w, h) = (1_024, 400);
-        let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                g.z[y * w + x] = if y < 100 {
-                    5_000
-                } else {
-                    -(((y - 100) * 25) as i32).min(8_000) - 500
-                };
-            }
+        let mut low = Lattice::new(w, h, 39_062_500).unwrap();
+        for (i, z) in low.z.iter_mut().enumerate() {
+            let y = (i / w) as i32;
+            *z = if y < 100 {
+                5_000
+            } else {
+                -((y - 100) * 25).min(8_000) - 500
+            };
         }
-        let mouths = vec![(99 * w + 500, 2_000)];
-        (g, mouths)
-    }
-
-    #[test]
-    fn low_sandy_exposed_coasts_grow_barriers_with_inlets() {
-        let (mut g, mouths) = low_coast();
-        let setting = coastal::compute(&g, 5, &mouths).unwrap();
-        let out = apply(&mut g, &setting, &mouths, 5, 5, &[]).unwrap();
-        assert!(!out.barrier_cells.is_empty(), "no barrier built");
-        let w = g.width;
-        // Offshore ridge: land ~1-1.6 km (25-41 cells) out, sea inside it.
-        let row = |y: usize| (0..w).filter(|&x| g.z[y * w + x] > 0).count();
-        assert!((125..145).any(|y| row(y) > 0), "barrier row missing");
-        assert_eq!(row(110), 0, "the lagoon stays water");
-        // The river mouth keeps its inlet.
+        let (barrier, g) = worked("barrier", low, &[(99 * w + 500, 2_000)], &[]);
+        // The river mouth keeps its inlet through the barrier.
         assert!((100..160).all(|y| g.z[y * w + 500] <= 0));
-    }
 
-    #[test]
-    fn exposed_high_coasts_are_cut_into_cliffs() {
+        // A 60 m plateau ending in a gentle ramp to the sea.
         let (w, h) = (512, 512);
-        let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                // A 60 m plateau ending in a gentle 1 km ramp to the sea.
-                g.z[y * w + x] = if y < 200 {
-                    60_000
-                } else {
-                    60_000 - ((y - 200) as i32) * 2_500
-                };
-            }
+        let mut high = Lattice::new(w, h, 39_062_500).unwrap();
+        for (i, z) in high.z.iter_mut().enumerate() {
+            *z = 60_000 - ((i / w) as i32 - 200).max(0) * 2_500;
         }
-        let setting = coastal::compute(&g, 5, &[]).unwrap();
-        let before = g.clone();
-        let out = apply(&mut g, &setting, &[], 5, 5, &[]).unwrap();
-        assert!(out.cliff_cut_cells > 0);
-        // The new shore is steeper: the first land cell stands higher.
-        let first = |g: &Lattice| (0..h).rev().find(|&y| g.z[y * w + 256] > 0).unwrap();
-        let (a, b) = (first(&before), first(&g));
-        assert!(b < a, "shore retreated");
-        assert!(g.z[b * w + 256] > before.z[a * w + 256]);
-    }
+        let (cliffs, _) = worked("cliffs", high, &[], &[]);
 
-    #[test]
-    fn volcanic_arc_islands_are_not_planed_to_shoals() {
-        // A 2 km-radius cone summit 600 m above an open sea, 1 km deep.
-        // Unprotected, its all-round convex shore retreats (here ~0.4 km,
-        // with the short fetch of a 16 km domain). On the full-size seed-42
-        // world every arc summit ended 40-80 m deep: the platform formula
-        // at 3-4 km of retreat.
-        let (w, h) = (400, 400);
-        let mut g = Lattice::new(w, h, 39_062_500).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let (dx, dy) = (x as i64 - 200, y as i64 - 200);
-                let r_m = ((dx * dx + dy * dy) as f64).sqrt() * 39.0625;
-                g.z[y * w + x] = (600_000.0 - r_m * 300.0).max(-1_000_000.0) as i32;
-            }
+        // A 600 m volcanic cone in a sea 1 km deep.
+        let w = 400;
+        let mut cone = Lattice::new(w, w, 39_062_500).unwrap();
+        for (i, z) in cone.z.iter_mut().enumerate() {
+            let (dx, dy) = ((i % w) as i64 - 200, (i / w) as i64 - 200);
+            let r_m = ((dx * dx + dy * dy) as f64).sqrt() * 39.0625;
+            *z = (600_000.0 - r_m * 300.0).max(-1_000_000.0) as i32;
         }
-        let setting = coastal::compute(&g, 5, &[]).unwrap();
-        let cone = super::super::margin::Volcano {
+        let arc = super::super::margin::Volcano {
             x_um: 200 * 39_062_500,
             y_um: 200 * 39_062_500,
             radius_m: 9_000,
         };
-        let mut bare = g.clone();
-        apply(&mut bare, &setting, &[], 5, 5, &[]).unwrap();
-        apply(&mut g, &setting, &[], 5, 5, &[cone]).unwrap();
-        let land = |g: &Lattice| g.z.iter().filter(|&&z| z > 0).count();
-        assert!(
-            land(&bare) * 10 < land(&g) * 7,
-            "unprotected cone keeps its land: {} vs {}",
-            land(&bare),
-            land(&g)
-        );
-        assert!(g.z[200 * w + 200] > 500_000, "summit stands");
-        assert!(land(&g) > 7_000, "island kept: {}", land(&g));
+        let (bare, _) = worked("bare_cone", cone.clone(), &[], &[]);
+        let (kept, g) = worked("arc_cone", cone, &[], &[arc]);
+        assert!(g.z[200 * w + 200] > 500_000, "the arc summit stands");
+        crate::golden::check("form_littoral", [barrier, cliffs, bare, kept]);
     }
 }

@@ -45,42 +45,25 @@ pub fn cut(g: &PlanGrid, specs: Vec<LaneSpec>) -> Vec<LaneSpec> {
             })
             .collect();
         let mut keep = vec![true; pts.len()];
-        let mut i = 0;
-        let mut any = false;
-        while i < pts.len() {
-            if !wet[i] {
-                i += 1;
-                continue;
-            }
-            let a = i;
-            while i < pts.len() && wet[i] {
-                i += 1;
-            }
+        for run in geom::runs(&wet) {
             #[allow(clippy::cast_precision_loss)] // sample counts are small
-            let long = (i - a) as f64 * 0.5 > span(s.class);
-            if a == 0 || i >= pts.len() || long {
-                keep[a..i].iter_mut().for_each(|k| *k = false);
-                any = true;
+            let long = run.len() as f64 * 0.5 > span(s.class);
+            if run.start == 0 || run.end >= pts.len() || long {
+                keep[run].fill(false);
             }
         }
-        if !any {
+        if keep.iter().all(|&k| k) {
             out.push(s);
             continue;
         }
-        let mut piece: Vec<Vec2> = Vec::new();
-        for (k, &p) in pts.iter().enumerate() {
-            if keep[k] {
-                piece.push(p);
-            }
-            if (!keep[k] || k + 1 == pts.len()) && !piece.is_empty() {
-                let points = std::mem::take(&mut piece);
-                if geom::length(&points) >= 6.0 {
-                    out.push(LaneSpec {
-                        class: s.class,
-                        points,
-                        width_m: s.width_m,
-                    });
-                }
+        for run in geom::runs(&keep) {
+            let points = pts[run].to_vec();
+            if geom::length(&points) >= 6.0 {
+                out.push(LaneSpec {
+                    class: s.class,
+                    points,
+                    width_m: s.width_m,
+                });
             }
         }
     }
@@ -101,28 +84,19 @@ pub fn decks(g: &mut PlanGrid, s: &Street) -> Vec<Bridge> {
         .iter()
         .map(|&p| {
             let (i, j) = g.cell_of(p);
-            matches!(g.kind_at(i, j), Kind::Water | Kind::Bridge)
+            g.kind_at(i, j).water_or_deck()
         })
         .collect();
     let mut out = Vec::new();
-    let mut i = 0;
-    while i < pts.len() {
-        if !wet[i] {
-            i += 1;
-            continue;
-        }
-        let a = i;
-        while i < pts.len() && wet[i] {
-            i += 1;
-        }
+    for run in geom::runs(&wet) {
         // A street ending in the water gets no deck; nor does a crossing
         // too long for its class.
         #[allow(clippy::cast_precision_loss)] // sample counts are small
-        let long = (i - a) as f64 * 0.5 > span;
-        if a == 0 || i >= pts.len() || long {
+        let long = run.len() as f64 * 0.5 > span;
+        if run.start == 0 || run.end >= pts.len() || long {
             continue;
         }
-        if let Some(b) = deck(g, s, &pts[a - 1..=i]) {
+        if let Some(b) = deck(g, s, &pts[run.start - 1..=run.end]) {
             out.push(b);
         }
     }
@@ -143,7 +117,7 @@ fn deck(g: &mut PlanGrid, s: &Street, run: &[Vec2]) -> Option<Bridge> {
     }
     let wet: Vec<(i64, i64)> = cells
         .into_iter()
-        .filter(|&k| matches!(g.kind[k], Kind::Water | Kind::Bridge))
+        .filter(|&k| g.kind[k].water_or_deck())
         .map(|k| {
             let (i, j) = g.ij(k);
             (g.gx0 + i, g.gy0 + j)
@@ -159,11 +133,7 @@ fn deck(g: &mut PlanGrid, s: &Street, run: &[Vec2]) -> Option<Bridge> {
     // the grid); between two such, the smaller deck.
     let banked = |r: &[(i64, i64, i64)], along_x: bool| {
         r.iter().all(|&(across, from, to)| {
-            let water = |along: i64| {
-                at(g, along_x, across, along)
-                    .is_some_and(|k| matches!(g.kind[k], Kind::Water | Kind::Bridge))
-            };
-            !water(from - 1) && !water(to + 1)
+            !over_water(g, along_x, across, from - 1) && !over_water(g, along_x, across, to + 1)
         })
     };
     let along_x = match (banked(&x, true), banked(&y, false)) {
@@ -202,6 +172,10 @@ fn at(g: &PlanGrid, along_x: bool, across: i64, along: i64) -> Option<usize> {
     }
 }
 
+fn over_water(g: &PlanGrid, along_x: bool, across: i64, along: i64) -> bool {
+    at(g, along_x, across, along).is_some_and(|k| g.kind[k].water_or_deck())
+}
+
 /// The deck rows over the carriageway's water squares `wet`: every row
 /// covers the whole crossing, so the deck is one straight piece, is
 /// carried on to its own banks, and is trimmed to the water.
@@ -215,10 +189,7 @@ fn rows(g: &PlanGrid, wet: &[(i64, i64)], along_x: bool) -> Vec<(i64, i64, i64)>
     }
     let lo = span.values().map(|r| r.0).min().unwrap_or(0);
     let hi = span.values().map(|r| r.1).max().unwrap_or(0);
-    let water = |across: i64, along: i64| {
-        at(g, along_x, across, along)
-            .is_some_and(|k| matches!(g.kind[k], Kind::Water | Kind::Bridge))
-    };
+    let water = |across: i64, along: i64| over_water(g, along_x, across, along);
     span.keys()
         .map(|&across| {
             let (mut from, mut to) = (lo, hi);

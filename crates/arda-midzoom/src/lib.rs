@@ -23,6 +23,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod base;
+mod cache;
 pub mod detail;
 pub mod error;
 pub mod export;

@@ -44,7 +44,7 @@ pub enum Relaxed {
     /// A building interior (plan id).
     Interior {
         /// Building id, as a string (I5).
-        #[serde(with = "crate::ids")]
+        #[serde(with = "arda_ids::u64_str")]
         building: u64,
     },
     /// An outdoor chunk (global chunk coordinates).

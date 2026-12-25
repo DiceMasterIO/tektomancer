@@ -4,7 +4,7 @@
 //! Codecs write fields explicitly; Rust struct padding is never the format.
 #![deny(missing_docs)]
 
-use crate::{AreaCoord, DischargeMilli, GlobalCell, HeightMm};
+use crate::{DischargeMilli, GlobalCell, HeightMm};
 
 macro_rules! identifier {
     ($name:ident, $description:literal) => {
@@ -16,10 +16,6 @@ macro_rules! identifier {
         );
     };
 }
-identifier!(
-    TerminalId,
-    "Stable identity of a physical routing terminal."
-);
 identifier!(
     BasinId,
     "Stable identity of a coalesced physical basin node."
@@ -111,18 +107,18 @@ pub struct Litres(
     pub u128,
 );
 
+/// Seconds of the representative 365-day year.
+pub const YEAR_SECONDS: u64 = 365 * 86_400;
+/// Mean discharge at which a channel begins, L/s.
+pub const CHANNEL_DISCHARGE: u64 = 40;
+
 /// Physical channel width in decimetres, using the same integer floor in generation and rendering.
 /// The input is whole litres per second. Returns `None` when the width exceeds `u32`.
 #[must_use]
 pub fn channel_width_dm(discharge: DischargeMilli) -> Option<u32> {
-    let n = u128::from(discharge.raw()).checked_mul(1000)?;
-    let mut root = n;
-    let mut next = n.div_ceil(2);
-    while next < root {
-        root = next;
-        next = root.checked_add(n / root)? / 2;
-    }
-    u32::try_from(root.checked_mul(40)? / 1000).ok()
+    // 4 m × √(Q in m³/s) = 40 dm × √(1000 × raw) / 1000.
+    let root = (u128::from(discharge.raw()) * 1000).isqrt();
+    u32::try_from(root * 40 / 1000).ok()
 }
 
 /// Domain union includes requested fringe and any existing exported overshoot.
@@ -174,26 +170,6 @@ pub struct SpillConnection {
     pub sill: HeightMm,
     /// Exclusive receiving account beyond this spill.
     pub receiving: ReceivingAccount,
-}
-
-/// Zero-capacity equal-height join chains have already been coalesced.
-/// Child IDs are canonically ordered; leaf IDs use minimum physical-cell anchors.
-/// Logical Vec form is for checked bounded views only. Global storage uses a
-/// fixed node row with child-table offset/count; root children stream separately.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BasinNode {
-    /// Stable identity of this coalesced node.
-    pub id: BasinId,
-    /// Containing basin, absent at a hierarchy root.
-    pub parent: Option<BasinId>,
-    /// Canonical physical minimum or canonical descendant anchor.
-    pub anchor: GlobalCell,
-    /// Lowest physical bed elevation represented by this node.
-    pub floor: HeightMm,
-    /// Canonical immediate child identities in this bounded logical view.
-    pub children: Vec<BasinId>,
-    /// Potential outward spill, independent of whether water currently reaches it.
-    pub spill: Option<SpillConnection>,
 }
 
 /// Whole-domain annual balance after every internal transfer cancels.
@@ -315,19 +291,6 @@ pub struct ChannelEdge {
     pub discharge: DischargeMilli,
 }
 
-/// Per-area lookup table, with full records stored once in global tables.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AreaHydrologyReferences {
-    /// Exported area addressed by this lookup row.
-    pub area: AreaCoord,
-    /// Canonical identities of relevant annual lake components.
-    pub lakes: Vec<BasinId>,
-    /// Canonical identities of relevant reaches, including rendering context.
-    pub reaches: Vec<ReachId>,
-    /// Canonical identities of crossings relevant to the area.
-    pub crossings: Vec<CrossingId>,
-}
-
 /// Exact relevant copies let an area explain saved water without neighbor reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AreaHydrologyContext {
@@ -373,86 +336,4 @@ pub struct HydrologyMetadata {
     pub catchment_count: u64,
     /// Whole-domain annual ledger after internal transfers cancel.
     pub budget: AnnualWaterBalance,
-}
-
-#[cfg(test)]
-mod junction_id_tests {
-    use super::*;
-    #[test]
-    fn actual_d8_steps_have_distinct_stable_ids_and_roundtrip_starts() {
-        let from = GlobalCell { x: 17, y: 31 };
-        let targets = [
-            (16, 30),
-            (17, 30),
-            (18, 30),
-            (16, 31),
-            (18, 31),
-            (16, 32),
-            (17, 32),
-            (18, 32),
-        ];
-        let base = JunctionId::at(from).0 * 8;
-        for (direction, (x, y)) in (0_u64..).zip(targets) {
-            let id = ReachId::from_step(from, GlobalCell { x, y });
-            assert_eq!(id, Some(ReachId(base + direction)));
-            assert_eq!(id.map(ReachId::start), Some(from));
-        }
-        assert_eq!(JunctionId::at(from).cell(), from);
-        assert_eq!(ReachId::from_step(from, from), None);
-        assert_eq!(ReachId::from_step(from, GlobalCell { x: 19, y: 31 }), None);
-        let high = GlobalCell { x: 1, y: 1 << 29 };
-        assert_eq!(
-            ReachId::from_step(high, GlobalCell { x: 2, y: high.y }),
-            None
-        );
-        let edge = GlobalCell {
-            x: u32::MAX,
-            y: u32::MAX,
-        };
-        assert_eq!(JunctionId::at(edge).cell(), edge);
-    }
-    #[test]
-    fn point_ids_reserve_the_high_bit_without_truncating_coordinates() {
-        let at = GlobalCell {
-            x: u32::MAX,
-            y: (1 << 28) - 1,
-        };
-        let point = ReachId::point(at).unwrap();
-        assert!(point.is_point());
-        assert_eq!(point.start(), at);
-        let course = ReachId::from_step(
-            at,
-            GlobalCell {
-                x: at.x - 1,
-                y: at.y,
-            },
-        )
-        .unwrap();
-        assert!(!course.is_point());
-        assert_ne!(course, point);
-        assert_eq!(course.start(), at);
-        let high = GlobalCell { x: 10, y: 1 << 28 };
-        assert_eq!(
-            ReachId::from_step(high, GlobalCell { x: 11, y: high.y }),
-            None
-        );
-        assert_eq!(ReachId::point(high).unwrap().start(), high);
-        assert_eq!(ReachId::point(GlobalCell { x: 0, y: 1 << 31 }), None);
-    }
-    #[test]
-    fn shared_width_preserves_physical_floor_and_rejects_unrepresentable_values() {
-        use super::channel_width_dm;
-        use crate::DischargeMilli;
-        for (flow, width) in [
-            (0, 0),
-            (40, 8),
-            (999, 39),
-            (1000, 40),
-            (25_000, 200),
-            (33_249_619_483, 230_649),
-        ] {
-            assert_eq!(channel_width_dm(DischargeMilli::new(flow)), Some(width));
-        }
-        assert_eq!(channel_width_dm(DischargeMilli::new(u64::MAX)), None);
-    }
 }

@@ -3,10 +3,8 @@
 //! `land_use` from `landuse.bin`, `realm_id` from `realms.bin`.
 
 use crate::error::{ServerError, ServerResult};
+use arda_settle::{output, SettleError};
 use std::path::Path;
-
-/// Bytes held per cell: land-use code, owner, realm and road code.
-pub const BYTES_PER_CELL: usize = 1 + 4 + 2 + 1;
 
 /// The society values of one cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -33,8 +31,22 @@ pub struct SocietyCells {
     road: Option<Vec<u8>>,
 }
 
-fn load_err(what: &str, e: &impl std::fmt::Display) -> ServerError {
-    ServerError::Internal(format!("society {what}: {e}"))
+/// The values of a raster read as `(width, height, values)`, which must
+/// cover the world's `want` cells.
+fn raster<T>(
+    what: &str,
+    read: Result<(usize, usize, T), SettleError>,
+    want: (usize, usize),
+) -> ServerResult<T> {
+    let (w, h, values) = read.map_err(|e| ServerError::Internal(format!("society {what}: {e}")))?;
+    if (w, h) == want {
+        Ok(values)
+    } else {
+        Err(ServerError::Internal(format!(
+            "society {what} is {w} × {h} cells, the world {} × {}",
+            want.0, want.1
+        )))
+    }
 }
 
 impl SocietyCells {
@@ -50,45 +62,24 @@ impl SocietyCells {
             return Ok(None);
         }
         let want = (cells_wide as usize, cells_high as usize);
-        let fits = |what: &str, w: usize, h: usize| {
-            if (w, h) == want {
-                Ok(())
-            } else {
-                Err(ServerError::Internal(format!(
-                    "society {what} is {w} × {h} cells, the world {} × {}",
-                    want.0, want.1
-                )))
-            }
-        };
-        let (w, h, land_use, owner) =
-            arda_settle::output::read_landuse(&landuse).map_err(|e| load_err("landuse.bin", &e))?;
-        fits("landuse.bin", w, h)?;
-        let (rw, rh, realm) = arda_settle::output::read_realm_map(&society.join("realms.bin"))
-            .map_err(|e| load_err("realms.bin", &e))?;
-        fits("realms.bin", rw, rh)?;
+        let uses = output::read_landuse(&landuse).map(|(w, h, u, o)| (w, h, (u, o)));
+        let (land_use, owner) = raster("landuse.bin", uses, want)?;
+        let realms = output::read_realm_map(&society.join("realms.bin"));
+        let realm = raster("realms.bin", realms, want)?;
         let roads = society.join("roads.bin");
         let road = if roads.exists() {
-            let (dw, dh, codes) = arda_settle::output::read_road_map(&roads)
-                .map_err(|e| load_err("roads.bin", &e))?;
-            fits("roads.bin", dw, dh)?;
-            Some(codes)
+            Some(raster("roads.bin", output::read_road_map(&roads), want)?)
         } else {
             None
         };
         Ok(Some(Self {
-            width: w,
-            height: h,
+            width: want.0,
+            height: want.1,
             land_use,
             owner,
             realm,
             road,
         }))
-    }
-
-    /// Resident bytes.
-    #[must_use]
-    pub const fn bytes(&self) -> usize {
-        self.width * self.height * BYTES_PER_CELL
     }
 
     /// The values of global cell `(gx, gy)`; default (none) outside.
@@ -111,66 +102,38 @@ impl SocietyCells {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::temp::Temp;
 
-    fn scratch(tag: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("arda-server-society-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir(&dir).unwrap();
-        dir
-    }
-
-    fn write(dir: &Path, w: usize, h: usize, roads: bool) {
-        let n = w * h;
-        let codes: Vec<u8> = (0..n).map(|i| u8::try_from(i % 11).unwrap()).collect();
-        let owner: Vec<u32> = (0..n).map(|i| u32::try_from(i).unwrap()).collect();
-        let realm: Vec<u16> = (0..n).map(|i| u16::try_from(i % 3).unwrap()).collect();
-        arda_settle::output::write_landuse(&dir.join("landuse.bin"), w, h, &codes, &owner).unwrap();
-        arda_settle::output::write_realm_map(&dir.join("realms.bin"), w, h, &realm).unwrap();
-        if roads {
-            let r: Vec<u8> = (0..n).map(|i| u8::try_from(i % 5).unwrap()).collect();
-            arda_settle::output::write_road_map(&dir.join("roads.bin"), w, h, &r).unwrap();
-        }
-    }
-
+    /// Rasters of 4 x 3 cells that count up, without a road map at first.
     #[test]
-    fn reads_every_raster_by_global_cell() {
-        let dir = scratch("read");
-        write(&dir, 4, 3, true);
-        let s = SocietyCells::open(&dir, 4, 3).unwrap().unwrap();
-        // Cell (1, 2) is index 9.
-        let c = s.at(1, 2);
+    fn rasters_are_read_by_cell() {
+        let dir = Temp::new();
+        let open = |w, h| SocietyCells::open(&dir, w, h);
+        assert_eq!(open(4, 3).unwrap(), None, "a world never settled");
+        let codes: Vec<u8> = (0..12).map(|i| i % 11).collect();
+        let owners: Vec<u32> = (0..12).collect();
+        let realms: Vec<u16> = (0..12).map(|i| i % 5).collect();
+        output::write_landuse(&dir.join("landuse.bin"), 4, 3, &codes, &owners).unwrap();
+        output::write_realm_map(&dir.join("realms.bin"), 4, 3, &realms).unwrap();
+        let cell = |road| SocietyCell {
+            land_use: 9,
+            owner: 9,
+            realm: 4,
+            road,
+        };
+        assert_eq!(open(4, 3).unwrap().unwrap().at(1, 2), cell(None));
+        let roads: Vec<u8> = (0..12).map(|i| i % 4).collect();
+        output::write_road_map(&dir.join("roads.bin"), 4, 3, &roads).unwrap();
+        let cells = open(4, 3).unwrap().unwrap();
+        assert_eq!(cells.at(1, 2), cell(Some(1)));
         assert_eq!(
-            c,
-            SocietyCell {
-                land_use: 9,
-                owner: 9,
-                realm: 0,
-                road: Some(4)
-            }
+            [cells.at(4, 0), cells.at(0, 3)],
+            [SocietyCell::default(); 2]
         );
-        assert_eq!(s.at(4, 0), SocietyCell::default());
-        assert_eq!(s.bytes(), 12 * BYTES_PER_CELL);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_society_without_roads_bin_keeps_the_stored_road() {
-        let dir = scratch("noroads");
-        write(&dir, 2, 2, false);
-        let s = SocietyCells::open(&dir, 2, 2).unwrap().unwrap();
-        assert_eq!(s.at(1, 1).road, None);
-        assert_eq!(s.at(1, 1).owner, 3);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_stale_society_is_refused_and_a_missing_one_is_none() {
-        let dir = scratch("stale");
-        assert!(SocietyCells::open(&dir, 2, 2).unwrap().is_none());
-        write(&dir, 2, 2, true);
-        let err = SocietyCells::open(&dir, 3, 2).unwrap_err();
-        assert!(err.to_string().contains("landuse.bin"), "{err}");
-        let _ = std::fs::remove_dir_all(&dir);
+        // The society of another world.
+        for (w, h) in [(3, 3), (4, 4)] {
+            let refused = open(w, h).unwrap_err().to_string();
+            assert!(refused.contains("landuse.bin is 4 × 3 cells"), "{refused}");
+        }
     }
 }

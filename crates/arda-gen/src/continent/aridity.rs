@@ -9,14 +9,14 @@
 //! Kalahari, Atacama, the Australian interior) lie in that belt.
 //!
 //! The annual water balance per 1 km cell uses the same terms as the shared
-//! hydrology (logic/02 Steps 4, `annual_aggregation::cell_budget`): `P` is
+//! hydrology (logic/02 Steps 4, `annual_aggregation::cell_budget_with`): `P` is
 //! annual rainfall, `E` the sum of twelve monthly Hamon depths, the dry-land
 //! loss is `A = min(P/2, E)`, runoff `R = P − A`, and a permanently wet
 //! cell costs `D = E − A` more. Formation reads `R` for channel sizing and
 //! incision and `D` for the lake balance of endorheic basins, so the bed it
 //! shapes and the lakes the shared hydrology later finds agree.
 
-use super::climate::{climate_smoothed_rain, ContinentClimate};
+use super::climate::{climate_smoothed_rain, latitude_millideg, ContinentClimate};
 use super::ContinentGrid;
 use crate::hydrology::budyko::RunoffModel;
 use crate::hydrology::forcing::{profile_year, LatitudeMilli};
@@ -39,14 +39,6 @@ pub fn subtropical_permille(lat_mdeg: i64) -> i64 {
     }
 }
 
-/// Latitude of row `y` of `height` rows, millidegrees (row 0 is north),
-/// matching the shared hydrology's forcing rows.
-fn row_latitude(band: LatitudeBand, y: i32, height: i32) -> i64 {
-    let north = i64::from(band.north_deg) * 1_000;
-    let span = i64::from(band.north_deg - band.south_deg) * 1_000;
-    north - span * i64::from(y) / i64::from((height - 1).max(1))
-}
-
 /// Recipe-7 climate: the recipe-5 smoothed-relief climate with rainfall
 /// scaled by [`subtropical_permille`] per row.
 #[must_use]
@@ -54,7 +46,7 @@ pub fn climate_recipe7(grid: &ContinentGrid, band: LatitudeBand) -> ContinentCli
     let mut c = climate_smoothed_rain(grid, band);
     let (w, h) = (grid.width(), grid.height());
     for y in 0..h {
-        let f = subtropical_permille(row_latitude(band, y, h));
+        let f = subtropical_permille(latitude_millideg(band, y, h));
         for x in 0..w {
             let i = usize::try_from(y * w + x).unwrap_or(0);
             if let Some(p) = c.rainfall.get_mut(i) {
@@ -78,26 +70,15 @@ pub struct WaterBalance {
     pub deficit_mm: Vec<u16>,
 }
 
-/// One cell's `(runoff, deficit)` in mm/yr from rain `p` and Hamon `e`.
-#[must_use]
-pub fn budget_mm(p: u32, e: u32) -> (u32, u32) {
-    budget_mm_with(RunoffModel::HalfRain, p, e)
-}
-
-/// [`budget_mm`] with the land loss of `model`.
+/// Runoff and the extra loss from standing water, mm, with the land loss of
+/// `model`.
 #[must_use]
 pub fn budget_mm_with(model: RunoffModel, p: u32, e: u32) -> (u32, u32) {
     let a = u32::try_from(model.land_loss(u128::from(p), u128::from(e))).unwrap_or(p.min(e));
     (p - a, e - a)
 }
 
-/// The recipe-7 water balance of `grid` at `band`.
-#[must_use]
-pub fn water_balance(grid: &ContinentGrid, band: LatitudeBand) -> WaterBalance {
-    water_balance_recipe(grid, band, false)
-}
-
-/// [`water_balance`]; with `v9` (recipe 9) the climate is recipe 9's
+/// The water balance of `grid` at `band`; with `v9` (recipe 9) the climate is recipe 9's
 /// ([`super::climate9`]) and the land loss follows Fu's Budyko curve
 /// ([`crate::hydrology::budyko`], review 3.2-1), as the shared annual
 /// solve takes them.
@@ -117,7 +98,7 @@ pub fn water_balance_recipe(grid: &ContinentGrid, band: LatitudeBand, v9: bool) 
     let n = usize::try_from(w * h).unwrap_or(0);
     let (mut runoff_mm, mut deficit_mm) = (vec![0; n], vec![0; n]);
     for y in 0..h {
-        let lat = i32::try_from(row_latitude(band, y, h))
+        let lat = i32::try_from(latitude_millideg(band, y, h))
             .ok()
             .and_then(|l| LatitudeMilli::new(l).ok());
         for x in 0..w {
@@ -158,45 +139,53 @@ pub fn water_balance_recipe(grid: &ContinentGrid, band: LatitudeBand, v9: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
 
     #[test]
-    fn the_subtropical_belt_is_dry_and_mid_latitudes_unchanged() {
-        assert_eq!(subtropical_permille(45_000), 1_000);
-        assert_eq!(subtropical_permille(-40_000), 1_000);
-        assert_eq!(subtropical_permille(38_000), 1_000);
-        assert_eq!(subtropical_permille(20_000), 300);
-        assert_eq!(subtropical_permille(-22_000), 300);
-        assert_eq!(subtropical_permille(32_000), 650);
-        assert_eq!(subtropical_permille(0), 1_200);
-        // Continuous at every knot.
+    fn the_subtropical_belt_is_dry() {
+        for (milli, permille) in [
+            (45_000, 1_000),
+            (-40_000, 1_000),
+            (38_000, 1_000),
+            (32_000, 650),
+            (20_000, 300),
+            (-22_000, 300),
+            (0, 1_200),
+        ] {
+            assert_eq!(subtropical_permille(milli), permille, "{milli}");
+        }
         for knot in [5_000, 15_000, 26_000, 38_000] {
-            let d = subtropical_permille(knot) - subtropical_permille(knot - 1);
-            assert!(d.abs() <= 1, "{knot}: {d}");
+            let step = subtropical_permille(knot) - subtropical_permille(knot - 1);
+            assert!(step.abs() <= 1, "{knot}: {step}");
         }
     }
 
     #[test]
-    fn the_budget_matches_the_shared_hydrology_terms() {
-        // Humid: runoff is half the rain, a lake costs little.
-        assert_eq!(budget_mm(1_200, 700), (600, 100));
-        // Arid: the same half-rain runoff, but a lake costs E − P/2.
-        assert_eq!(budget_mm(300, 1_100), (150, 950));
-        // Evaporation below half the rain: all of E is the land loss.
-        assert_eq!(budget_mm(2_000, 600), (1_400, 0));
-    }
-
-    #[test]
-    fn a_subtropical_continent_is_drier_than_a_temperate_one() {
-        let (w, h) = (40, 40);
-        let heights = (0..w * h)
-            .map(|i| if i % w < 3 { -1_000_000 } else { 200_000 })
+    fn water_balances_are_pinned() {
+        // (rain, evaporation) -> (runoff, extra loss of a lake), mm:
+        // humid, arid, evaporation below half the rain.
+        let budget = |p, e| budget_mm_with(RunoffModel::HalfRain, p, e);
+        assert_eq!(
+            [budget(1_200, 700), budget(300, 1_100), budget(2_000, 600)],
+            [(600, 100), (150, 950), (1_400, 0)]
+        );
+        let heights = (0..40 * 40)
+            .map(|i| if i % 40 < 3 { -1_000_000 } else { 200_000 })
             .collect();
-        let grid = ContinentGrid::from_heights(w, h, heights).unwrap();
-        let temperate = water_balance(&grid, LatitudeBand::new(40, 50));
-        let arid = water_balance(&grid, LatitudeBand::new(18, 24));
-        let at = |b: &WaterBalance, v: fn(&WaterBalance) -> &Vec<u16>| v(b)[20 * 40 + 30];
-        assert!(at(&arid, |b| &b.runoff_mm) < at(&temperate, |b| &b.runoff_mm));
-        assert!(at(&arid, |b| &b.deficit_mm) > at(&temperate, |b| &b.deficit_mm));
-        assert!(at(&arid, |b| &b.deficit_mm) > 2 * at(&arid, |b| &b.runoff_mm));
+        let grid = ContinentGrid::from_heights(40, 40, heights).unwrap();
+        let balance = |lo, hi, v9| water_balance_recipe(&grid, LatitudeBand::new(lo, hi), v9);
+        let (temperate, dry) = (balance(40, 50, false), balance(18, 24, false));
+        let at = 20 * 40 + 30;
+        assert!(dry.runoff_mm[at] < temperate.runoff_mm[at]);
+        assert!(dry.deficit_mm[at] > 2 * dry.runoff_mm[at]);
+        let v9 = balance(18, 24, true);
+        crate::golden::check(
+            "cont_aridity",
+            [
+                case("temperate", &temperate),
+                case("dry", &dry),
+                case("dry_v9", &v9),
+            ],
+        );
     }
 }

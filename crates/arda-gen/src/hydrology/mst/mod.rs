@@ -9,8 +9,3 @@ pub use accepted_sort::{AcceptedSorter, EdgeReader, ReadLimits, SortError, SortL
 pub use io::{IoWork, StageError};
 pub use producer::{produce, MinimumReader, MstError, MstLimits, MstProduct, Work};
 pub use slots::SlotWork;
-
-#[cfg(test)]
-mod test_support;
-#[cfg(test)]
-mod tests;

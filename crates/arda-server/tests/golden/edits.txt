@@ -1,0 +1,18 @@
+400 bad_request POST /v1/tactical/bake @cell /format_version 2  a3c1b5987264fd42bcf86175392477ae990974520ff4ab8ba96c7a4cbc70880d
+400 bad_request POST /v1/tactical/bake @cell /ppsq 16  12f3174e0a4835ea3d7d00963cba7558781c90ef4d95e64fc5bceddbded4e49a
+400 bad_request POST /v1/tactical/bake @cell /colour "red"  7789a1cbce63bcccc818c3bc2f312bd51d328f5c4e1c372107a19e38a10d49c0
+400 out_of_range POST /v1/tactical/bake @cell /gx 1024  8410a4255d67bdd252967533299a56f0d078620415c5efdb15322c17813509e2
+400 out_of_range POST /v1/tactical/bake @cell /gy 2048  3a563cc376b64775cac2d8b12ab9d9d7a7a475b6fcbbeb8d83c7d7c6ac0d03c4
+422 invalid_layout POST /v1/tactical/bake @cell /gx 1023  781d91173e3ee94b3d84b022dbb8ae3abbac82ae8b20e11a6dc6820cbd2b5cf5
+422 invalid_layout POST /v1/tactical/bake @cell /gy 2047  26cec66a52b24c353a438a35f7fdafdb2e190b8fe99a2173e8977e332ede919d
+422 invalid_layout POST /v1/tactical/bake @cell /layout/origin [0,0]  94a15eee132a5d63659b33b565c81b6e53eed08227dff7e537bc9d951ca22cd1
+404 no_block POST /v1/tactical/bake @cell /gx 0 /gy 0 /layout/origin [0,0]  2feee180a0fc77cb0c3c4f1db67b73fa78e4bcb2e6269ec2381539b8520a7aed
+422 invalid_layout POST /v1/tactical/bake @cell /layout/width 63  1db28bb372728a9bece0565ea138d8375e6596bd99b29b2d2f321e6d9e978cdd
+422 invalid_layout POST /v1/tactical/bake @cell /layout/height 63  f4271778408e683bb55504dd66ae4543a5f5d7da974c8ec57ef80ac477fea960
+422 invalid_layout POST /v1/tactical/bake @cell /layout/placements [{"asset":{"id":"prop.none"},"x":1.5,"y":1.5}]  d972d6a64abc65f717b058422290d1d250513b678c870c81ec03f9e62f714372
+400 bad_request POST /v1/tactical/prefetch {"gx":0,"gy":0,"radius":0}  6e10e61152db03cb978fdb4d943ad2cca22843b699e817fa9fa70a184bd25e6d
+400 bad_request POST /v1/tactical/prefetch {"gx":0,"gy":0,"radius":3}  206c00cf2e839d604c23d8c41b5e930db4a48cae0e3cb10d2c1417345da92902
+400 bad_request POST /v1/tactical/prefetch {"gx":0,"gy":0,"ppsq":50}  5a8da44e83d9dc1ea0d3161059c53f29b051c4b0cb3ef722a6de7c2662e75b95
+400 bad_request POST /v1/tactical/prefetch {"gx":0,"gy":0,"colour":1}  dc5e7e566730a907a4f8b9d8a04b8cda46245c287482541001fbe0f41127e3d7
+400 out_of_range POST /v1/tactical/prefetch {"gx":1024,"gy":0}  2806a25b58c1be362e46d7807c32b78c7ecf3b1d46e84d5cf115620877a83ba9
+400 out_of_range POST /v1/tactical/prefetch {"gx":0,"gy":2048}  cc61470339f10f52781983007014983d646dee9c5329358911f975ef10d91f26

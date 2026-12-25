@@ -5,12 +5,17 @@
 //! the political layer (realm edge bands and borders) when asked for; one
 //! render runs at a time so peak memory stays that of a single export.
 
-use crate::cache::ByteLru;
+mod options;
+pub mod routes;
+
+pub use options::{Overlay, Style, TileFormat};
+
+use crate::cache::{cached, ByteLru};
 use crate::dto::TilePyramidDto;
 use crate::error::{lock, ServerError, ServerResult};
 use crate::query::WorldQuery;
 use crate::tiles::{self, Rgb, TILE_PX};
-use arda::{ImageQuality, MapStyle, OverviewLook};
+use arda::ImageQuality;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -45,121 +50,15 @@ pub const LABEL_MAX_QUALITY_PX: u32 = 4096;
 /// Default `/overview.png` long edge.
 pub const DEFAULT_QUALITY_PX: u32 = 2048;
 
-/// Presentation of an overview render.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Style {
-    /// Natural atlas relief (default).
-    Atlas,
-    /// Categorical cartography.
-    Classic,
-    /// Atlas relief seen slightly obliquely (goal 24, opt-in).
-    AtlasOblique,
-}
-
-impl Style {
-    /// Parses `atlas`, `classic` or `atlas-oblique`.
-    ///
-    /// # Errors
-    /// [`ServerError::BadRequest`] for other names.
-    pub fn parse(name: &str) -> ServerResult<Self> {
-        match name {
-            "atlas" => Ok(Self::Atlas),
-            "classic" => Ok(Self::Classic),
-            "atlas-oblique" => Ok(Self::AtlasOblique),
-            other => Err(ServerError::BadRequest(format!(
-                "style must be atlas, classic or atlas-oblique, not {other:?}"
-            ))),
-        }
-    }
-
-    const fn map_style(self) -> MapStyle {
-        match self {
-            Self::Atlas | Self::AtlasOblique => MapStyle::Atlas,
-            Self::Classic => MapStyle::Classic,
-        }
-    }
-
-    const fn look(self) -> OverviewLook {
-        OverviewLook {
-            oblique: matches!(self, Self::AtlasOblique),
-        }
-    }
-}
-
-/// What is painted over the terrain of an overview render (`?overlay=`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Overlay {
-    /// The plain terrain (`none`).
-    None,
-    /// Land use, roads and settlements (`society`).
-    Society,
-    /// The society layer with ivory roads, realm edge bands and dash-dot
-    /// borders (`political`; logic/16 §political-map).
-    Political,
-}
-
-impl Overlay {
-    /// Parses `none`, `society` or `political`.
-    ///
-    /// # Errors
-    /// [`ServerError::BadRequest`] for other names.
-    pub fn parse(name: &str) -> ServerResult<Self> {
-        match name {
-            "none" => Ok(Self::None),
-            "society" => Ok(Self::Society),
-            "political" => Ok(Self::Political),
-            other => Err(ServerError::BadRequest(format!(
-                "overlay must be society, political or none, not {other:?}"
-            ))),
-        }
-    }
-
-    const fn mode(self) -> arda_midzoom::export::SocietyMode {
-        match self {
-            Self::None => arda_midzoom::export::SocietyMode::Off,
-            Self::Society => arda_midzoom::export::SocietyMode::On,
-            Self::Political => arda_midzoom::export::SocietyMode::Political,
-        }
-    }
-}
-
-/// Encoding of an overview tile (goal 68: WebP; PNG kept for compatibility).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum TileFormat {
-    /// RGBA PNG.
-    Png,
-    /// Lossless RGBA WebP.
-    Webp,
-}
-
-impl TileFormat {
-    /// Splits `{y}.png` or `{y}.webp` into the row text and the format.
-    #[must_use]
-    pub fn split(file: &str) -> Option<(&str, Self)> {
-        file.strip_suffix(".png")
-            .map(|y| (y, Self::Png))
-            .or_else(|| file.strip_suffix(".webp").map(|y| (y, Self::Webp)))
-    }
-
-    /// The response `Content-Type`.
-    #[must_use]
-    pub const fn content_type(self) -> &'static str {
-        match self {
-            Self::Png => "image/png",
-            Self::Webp => "image/webp",
-        }
-    }
-}
-
 /// Cache identity of an encoded overview tile:
-/// `(z, x, y, format, oblique, labelled, overlay)`.
-type TileKey = (u32, u32, u32, TileFormat, bool, bool, Overlay);
+/// `(z, x, y, format, style, labelled, overlay)`.
+type TileKey = (u32, u32, u32, TileFormat, Style, bool, Overlay);
 
 /// Cache identity of an overview PNG: `(quality, style, overlay, labelled)`.
 type PngKey = (u32, Style, Overlay, bool);
 
-/// Cache identity of a decoded pyramid base: `(oblique, overlay)`.
-type BaseKey = (bool, Overlay);
+/// Cache identity of a decoded pyramid base: `(style, overlay)`.
+type BaseKey = (Style, Overlay);
 
 /// Overview renders, the decoded pyramid base and cut tiles, all bounded.
 pub struct Overview {
@@ -292,39 +191,27 @@ impl Overview {
         (style, overlay): (Style, Overlay),
         labels: bool,
     ) -> ServerResult<Arc<Vec<u8>>> {
-        let labeler = if labels {
-            Some(self.label_source(quality_px, style)?)
-        } else {
-            None
-        };
-        let key = (quality_px, style, overlay, labels);
-        if let Some(hit) = lock(&self.pngs)?.get(&key) {
-            return Ok(hit);
+        if !labels {
+            return self.png_plain(query, quality_px, (style, overlay));
         }
-        let plain = self.png_plain(query, quality_px, (style, overlay))?;
-        let Some(labeler) = labeler else {
-            return Ok(plain);
-        };
-        let rgb = tiles::decode_rgb(&plain)?;
-        let (w, h) = (rgb.width as usize, rgb.height as usize);
-        let mut rgba = Vec::new();
-        rgba.try_reserve_exact(w * h * 4)
-            .map_err(|_| ServerError::ResourceLimit("overview labels".into()))?;
-        for p in rgb.pixels.as_chunks::<3>().0 {
-            rgba.extend_from_slice(&[p[0], p[1], p[2], 255]);
-        }
-        drop(rgb);
-        let level = labeler.level_for_width(
-            u32::try_from(w).map_err(|_| ServerError::Internal("overview width".into()))?,
-        );
-        labeler.draw_rgba(&level, (0, 0), (w, h), &mut rgba);
-        let bytes = Arc::new(tiles::encode_rgba(
-            u32::try_from(w).map_err(|_| ServerError::Internal("overview width".into()))?,
-            u32::try_from(h).map_err(|_| ServerError::Internal("overview height".into()))?,
-            &rgba,
-        )?);
-        let size = bytes.len();
-        Ok(lock(&self.pngs)?.insert(key, bytes, size))
+        let labeler = self.label_source(quality_px, style)?;
+        let key = (quality_px, style, overlay, true);
+        cached(&self.pngs, key, Vec::len, || {
+            let plain = self.png_plain(query, quality_px, (style, overlay))?;
+            let rgb = tiles::decode_rgb(&plain)?;
+            let (width, height) = (rgb.width, rgb.height);
+            let (w, h) = (width as usize, height as usize);
+            let mut rgba = Vec::new();
+            rgba.try_reserve_exact(w * h * 4)
+                .map_err(|_| ServerError::ResourceLimit("overview labels".into()))?;
+            for p in rgb.pixels.as_chunks::<3>().0 {
+                rgba.extend_from_slice(&[p[0], p[1], p[2], 255]);
+            }
+            drop(rgb);
+            let level = labeler.level_for_width(width);
+            labeler.draw_rgba(&level, (0, 0), (w, h), &mut rgba);
+            tiles::encode_rgba(width, height, &rgba)
+        })
     }
 
     /// The labels an opt-in names request draws, or why it cannot.
@@ -359,35 +246,27 @@ impl Overview {
             return Ok(hit);
         }
         let _one_at_a_time = lock(&self.render)?;
-        if let Some(hit) = lock(&self.pngs)?.get(&key) {
-            return Ok(hit);
-        }
-        let bytes = Arc::new(render(query, quality_px, (style, overlay))?);
-        let size = bytes.len();
-        Ok(lock(&self.pngs)?.insert(key, bytes, size))
+        cached(&self.pngs, key, Vec::len, || {
+            render(query, quality_px, (style, overlay))
+        })
     }
 
-    fn base(&self, query: &WorldQuery, (oblique, overlay): BaseKey) -> ServerResult<Arc<Rgb>> {
-        if let Some(base) = lock(&self.base)?.get(&(oblique, overlay)) {
+    fn base(&self, query: &WorldQuery, look: BaseKey) -> ServerResult<Arc<Rgb>> {
+        if let Some(base) = lock(&self.base)?.get(&look) {
             return Ok(Arc::clone(base));
         }
-        let style = if oblique {
-            Style::AtlasOblique
-        } else {
-            Style::Atlas
-        };
-        let png = self.png_plain(query, self.limits.tile_base_px, (style, overlay))?;
+        let png = self.png_plain(query, self.limits.tile_base_px, look)?;
         let rgb = Arc::new(tiles::decode_rgb(&png)?);
         let mut slots = lock(&self.base)?;
-        Ok(Arc::clone(slots.entry((oblique, overlay)).or_insert(rgb)))
+        Ok(Arc::clone(slots.entry(look).or_insert(rgb)))
     }
 
     /// Slippy tile `(z, x, y)` as a 256 px RGBA PNG or lossless WebP. Both
-    /// encode the same pixels. `oblique` cuts the tile from the oblique
-    /// pyramid (goal 24, opt-in) instead of the default one. `labels` draws
-    /// the gazetteer's names when the world has them; the oblique pyramid
-    /// never carries labels (its ground is shifted). `overlay` picks the
-    /// pyramid: plain, with the society layer, or with the political layer.
+    /// encode the same pixels. `style` and `overlay` pick the pyramid: the
+    /// default or the oblique look (goal 24, opt-in), plain, with the
+    /// society layer or with the political layer. `labels` draws the
+    /// gazetteer's names when the world has them; the oblique pyramid never
+    /// carries labels (its ground is shifted).
     ///
     /// # Errors
     /// [`ServerError::NotFound`] outside the pyramid; render or encode failures.
@@ -395,32 +274,27 @@ impl Overview {
         &self,
         query: &WorldQuery,
         (z, x, y): (u32, u32, u32),
-        (format, oblique, labels, overlay): (TileFormat, bool, bool, Overlay),
+        (format, style, labels, overlay): (TileFormat, Style, bool, Overlay),
     ) -> ServerResult<Arc<Vec<u8>>> {
-        let labeler = self.labels.get().filter(|_| labels && !oblique);
-        let key = (z, x, y, format, oblique, labeler.is_some(), overlay);
-        if z > self.pyramid.max_zoom || x >= (1 << z) || y >= (1 << z) {
-            return Err(ServerError::NotFound(format!(
-                "tile {z}/{x}/{y} is outside the pyramid (zoom 0..={})",
-                self.pyramid.max_zoom
-            )));
-        }
-        if let Some(hit) = lock(&self.tiles)?.get(&key) {
-            return Ok(hit);
-        }
-        let base = self.base(query, (oblique, overlay))?;
-        let mut rgba = tiles::cut(&base, self.pyramid.max_zoom, z, x, y)?;
-        if let Some(l) = labeler {
-            let origin = (i64::from(x) * 256, i64::from(y) * 256);
-            let level = l.level(u8::try_from(z).unwrap_or(u8::MAX));
-            l.draw_rgba(&level, origin, (256, 256), &mut rgba);
-        }
-        let bytes = Arc::new(match format {
-            TileFormat::Png => tiles::encode_rgba(TILE_PX, TILE_PX, &rgba)?,
-            TileFormat::Webp => crate::tactical::images::encode_webp(&rgba, TILE_PX)?,
-        });
-        let size = bytes.len();
-        Ok(lock(&self.tiles)?.insert(key, bytes, size))
+        let labeler = self
+            .labels
+            .get()
+            .filter(|_| labels && style != Style::AtlasOblique);
+        let key = (z, x, y, format, style, labeler.is_some(), overlay);
+        tiles::check(self.pyramid.max_zoom, z, x, y)?;
+        cached(&self.tiles, key, Vec::len, || {
+            let base = self.base(query, (style, overlay))?;
+            let mut rgba = tiles::cut(&base, self.pyramid.max_zoom, z, x, y)?;
+            if let Some(l) = labeler {
+                let origin = (i64::from(x) * 256, i64::from(y) * 256);
+                let level = l.level(u8::try_from(z).unwrap_or(u8::MAX));
+                l.draw_rgba(&level, origin, (256, 256), &mut rgba);
+            }
+            match format {
+                TileFormat::Png => tiles::encode_rgba(TILE_PX, TILE_PX, &rgba),
+                TileFormat::Webp => crate::tactical::images::encode_webp(&rgba, TILE_PX),
+            }
+        })
     }
 }
 
@@ -498,38 +372,33 @@ pub fn quality_ladder(max_px: u32) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::temp::Temp;
 
     #[test]
-    fn the_quality_ladder_is_short_and_holds_the_documented_sizes() {
-        assert_eq!(quality_ladder(8192), [512, 1024, 2048, 4096, 8192]);
-        assert_eq!(quality_ladder(3000), [512, 1024, 2048, 3000]);
+    fn qualities_double_up_to_the_limit() {
+        assert_eq!(quality_ladder(8_192), [512, 1_024, 2_048, 4_096, 8_192]);
+        assert_eq!(quality_ladder(3_000), [512, 1_024, 2_048, 3_000]);
         assert_eq!(quality_ladder(512), [512]);
-        assert!(quality_ladder(u32::MAX).len() <= 24);
-        assert!(quality_ladder(8192).contains(&DEFAULT_QUALITY_PX));
+        assert!(quality_ladder(511).is_empty());
     }
 
+    /// The temporary directory is shared, so another user may have planted a
+    /// link at the next name.
     #[test]
-    fn scratch_dirs_never_reuse_a_planted_path() {
-        let root = std::env::temp_dir().join(format!("arda-scratch-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let victim = root.join("victim");
-        std::fs::create_dir_all(&victim).unwrap();
-        std::fs::write(victim.join("keep.txt"), b"precious").unwrap();
-        let parent = root.join("tmp");
-        std::fs::create_dir_all(&parent).unwrap();
-        // Another local user plants the next predictable name.
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&victim, parent.join("s-0")).unwrap();
-        #[cfg(not(unix))]
-        std::fs::create_dir(parent.join("s-0")).unwrap();
-        let next = AtomicU64::new(0);
-        let dir = scratch_in(&parent, "s", &next).unwrap();
-        assert_eq!(dir.0, parent.join("s-1"));
-        std::fs::write(dir.0.join("render.png"), b"x").unwrap();
-        drop(dir);
-        assert!(!parent.join("s-1").exists(), "scratch is removed");
-        assert!(victim.join("keep.txt").exists());
-        assert!(!victim.join("render.png").exists());
-        std::fs::remove_dir_all(&root).unwrap();
+    #[cfg(unix)]
+    fn scratch_directories_are_new() {
+        let parent = Temp::new();
+        let victim = Temp::new();
+        std::os::unix::fs::symlink(&*victim, parent.join("s-0")).unwrap();
+        let scratch = scratch_in(&parent, "s", &AtomicU64::new(0)).unwrap();
+        assert_eq!(scratch.0, parent.join("s-1"));
+        std::fs::write(scratch.0.join("render.png"), b"x").unwrap();
+        drop(scratch);
+        assert!(!parent.join("s-1").exists());
+        assert_eq!(std::fs::read_dir(&*victim).unwrap().count(), 0);
+        for n in 0..64 {
+            let _ = std::fs::create_dir(parent.join(format!("s-{n}")));
+        }
+        assert!(scratch_in(&parent, "s", &AtomicU64::new(0)).is_err());
     }
 }

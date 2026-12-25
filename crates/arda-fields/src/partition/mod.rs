@@ -16,7 +16,9 @@
 //! holds a point; [`Partition::locate_edge`] also gives the distance to the
 //! field's edge and the field across it, for anti-aliased edges.
 
+mod candidate;
 pub mod context;
+mod corner;
 pub mod cut;
 pub mod guide;
 pub mod lattice;

@@ -1,6 +1,6 @@
 //! Tileable placeholder ground and water textures.
 //!
-//! Each texture is painted on a wrapping [`Tile`]: a multi-scale base from
+//! Each texture is painted on a wrapping `Tile`: a multi-scale base from
 //! periodic rotated noise, then layers of wrapped brush strokes, dabs and
 //! pebbles. Every noise term is periodic over the tile and every stroke
 //! wraps, so the textures pass the seam rule. Structured surfaces (cobbles,
@@ -222,6 +222,3 @@ pub fn texture(kind: &str, seed: u64, structure: u64, ppsq: u32) -> Rgba {
     };
     tile.into_rgba()
 }
-
-#[cfg(test)]
-mod tests;

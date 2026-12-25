@@ -74,7 +74,7 @@ fn sides(x: u32, y: u32, axis: EdgeAxis) -> [Option<(u32, u32)>; 2] {
 
 /// Places the level's traps: 1–2 at 32 × 24, 2–4 at 48 × 36, 3–6 above,
 /// fewer when the level runs out of eligible squares. A trap square is
-/// normal-movement dry floor more than [`EXIT_CLEARANCE`] squares from
+/// normal-movement dry floor more than `EXIT_CLEARANCE` squares from
 /// every exit, on neither side of a door, and used by no other trap; a
 /// poison needle takes the two sides of its own locked door.
 #[must_use]

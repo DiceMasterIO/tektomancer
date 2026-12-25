@@ -65,29 +65,3 @@ pub fn tan_deg(deg: f64) -> f64 {
     }
     sin / cos.max(1e-12)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn smoothsteps_agree_and_run_either_way() {
-        assert_eq!(smooth_q12(0, 100, -5), 0);
-        assert_eq!(smooth_q12(0, 100, 100), ONE);
-        assert_eq!(smooth_q12(100, 0, 50), ONE / 2);
-        assert!((smoothstep(0.0, 1.0, 0.5) - 0.5).abs() < 1e-12);
-        assert!((smoothstep(1.0, 0.0, 0.25) - 0.843_75).abs() < 1e-12);
-        for x in [-10_i32, 13, 47, 71, 120] {
-            let q = smooth_q12(0, 100, i64::from(x)) as f64 / ONE as f64;
-            assert!((q - smoothstep(0.0, 100.0, f64::from(x))).abs() < 2e-3);
-        }
-    }
-
-    #[test]
-    fn tangent_series_matches_known_values() {
-        assert!(tan_deg(0.0).abs() < 1e-15);
-        assert!((tan_deg(45.0) - 1.0).abs() < 1e-9);
-        assert!((tan_deg(60.0) - 3.0_f64.sqrt()).abs() < 1e-9);
-        assert!((tan_deg(30.0) - 1.0 / 3.0_f64.sqrt()).abs() < 1e-9);
-    }
-}

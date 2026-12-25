@@ -242,27 +242,3 @@ pub fn chaikin(pts: &[(f32, f32)], n: usize) -> Vec<(f32, f32)> {
     }
     cur
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn strokes_are_soft_edged_and_do_not_stack() {
-        let mut m = Mask::new(0, 0, 40, 40);
-        m.segment((5.0, 20.0), (35.0, 20.0), 3.0);
-        m.segment((20.0, 5.0), (20.0, 35.0), 3.0);
-        assert!((m.get(20, 20) - 1.0).abs() < 1e-6);
-        assert!(m.a.iter().any(|&c| c > 0.05 && c < 0.95));
-        let halo = m.dilate(2.0);
-        assert!(halo.get(22, 10) > 0.4 && m.get(22, 10) < 0.01);
-        let mut d = Mask::new(0, 0, 60, 10);
-        let mut phase = 0.0;
-        d.dashed(&[(0.0, 5.0), (60.0, 5.0)], 2.0, 4.0, 4.0, &mut phase);
-        assert!(d.get(1, 5) > 0.5 && d.get(6, 5) < 0.5);
-        assert_eq!(
-            chaikin(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], 1).len(),
-            6
-        );
-    }
-}

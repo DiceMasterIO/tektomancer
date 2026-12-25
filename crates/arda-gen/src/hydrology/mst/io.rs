@@ -1,11 +1,11 @@
 //! Checked private MST I/O and fixed minimum/header records.
 use super::hierarchy::Minimum;
 use super::routing::{CellIndex, Extent};
-use std::{
-    fs::{File, OpenOptions},
-    io::{Read, Seek, SeekFrom, Write},
-    path::PathBuf,
-};
+use crate::hydrology::scratch::{checksum, FileError, IoMeter};
+use std::path::PathBuf;
+// The accepted sorter is admitted and counted separately.
+pub use crate::hydrology::scratch::IoWork;
+pub(crate) use crate::hydrology::scratch::Scratch;
 /// All non-routing producer/storage failures.
 #[derive(Debug, thiserror::Error)]
 pub enum StageError {
@@ -40,14 +40,15 @@ pub enum StageError {
     },
 }
 pub(crate) type Result<T> = std::result::Result<T, StageError>;
-/// Actual requested private I/O, excluding the separately admitted accepted sorter.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct IoWork {
-    /// Requested payload bytes, including failed attempts.
-    pub bytes: u128,
-    /// File opens, metadata, seeks and payload calls attempted.
-    pub operations: u64,
+impl From<FileError> for StageError {
+    fn from(error: FileError) -> Self {
+        match error {
+            FileError::Limit(resource) => Self::Limit(resource),
+            FileError::Io { path, source } => Self::Io { path, source },
+        }
+    }
 }
+/// The I/O left to the producer, handed on to its final minimum stream.
 pub(crate) struct Meter {
     pub bytes: u128,
     pub operations: u64,
@@ -61,86 +62,11 @@ impl Meter {
             work: IoWork::default(),
         }
     }
-    pub fn charge(&mut self, n: u128) -> Result<()> {
-        let bytes = self
-            .work
-            .bytes
-            .checked_add(n)
-            .ok_or(StageError::Limit("I/O bytes"))?;
-        let operations = self
-            .work
-            .operations
-            .checked_add(1)
-            .ok_or(StageError::Limit("I/O operations"))?;
-        if bytes > self.bytes {
-            return Err(StageError::Limit("I/O bytes"));
-        }
-        if operations > self.operations {
-            return Err(StageError::Limit("I/O operations"));
-        }
-        self.work = IoWork { bytes, operations };
-        Ok(())
-    }
 }
-pub(crate) struct Scratch {
-    pub file: File,
-    pub path: PathBuf,
-}
-impl Scratch {
-    pub fn create(path: PathBuf, m: &mut Meter) -> Result<Self> {
-        m.charge(0)?;
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|source| StageError::Io {
-                path: path.clone(),
-                source,
-            })?;
-        Ok(Self { file, path })
+impl IoMeter for Meter {
+    fn account(&mut self) -> (u128, u64, &mut IoWork) {
+        (self.bytes, self.operations, &mut self.work)
     }
-    pub fn length(&self, m: &mut Meter) -> Result<u64> {
-        m.charge(0)?;
-        self.file
-            .metadata()
-            .map(|v| v.len())
-            .map_err(|source| StageError::Io {
-                path: self.path.clone(),
-                source,
-            })
-    }
-    fn seek(&mut self, at: u64, m: &mut Meter) -> Result<()> {
-        m.charge(0)?;
-        self.file
-            .seek(SeekFrom::Start(at))
-            .map_err(|source| StageError::Io {
-                path: self.path.clone(),
-                source,
-            })?;
-        Ok(())
-    }
-    pub fn read(&mut self, at: u64, b: &mut [u8], m: &mut Meter) -> Result<()> {
-        self.seek(at, m)?;
-        m.charge(b.len() as u128)?;
-        self.file.read_exact(b).map_err(|source| StageError::Io {
-            path: self.path.clone(),
-            source,
-        })
-    }
-    pub fn write(&mut self, at: u64, b: &[u8], m: &mut Meter) -> Result<()> {
-        self.seek(at, m)?;
-        m.charge(b.len() as u128)?;
-        self.file.write_all(b).map_err(|source| StageError::Io {
-            path: self.path.clone(),
-            source,
-        })
-    }
-}
-pub(crate) fn checksum(b: &[u8]) -> u64 {
-    b.iter().fold(0xcbf29ce484222325, |v, &x| {
-        (v ^ u64::from(x)).wrapping_mul(0x100000001b3)
-    })
 }
 pub(crate) fn minimum_bytes(m: Minimum) -> [u8; 16] {
     let mut b = [0; 16];
@@ -178,11 +104,34 @@ pub(crate) fn header(e: Extent, kind: u8, count: u64, width: u32) -> Result<[u8;
     b[8] = kind;
     b[16..24].copy_from_slice(&count.to_le_bytes());
     b[24..28].copy_from_slice(&width.to_le_bytes());
-    let at = CellIndex::new(e.cells() - 1, e).ok_or(StageError::Invalid("empty extent"))?;
-    let (x, y) = e.coordinates(at);
-    b[28..32].copy_from_slice(&(x + 1).to_le_bytes());
-    b[32..36].copy_from_slice(&(y + 1).to_le_bytes());
+    b[28..32].copy_from_slice(&e.width().to_le_bytes());
+    b[32..36].copy_from_slice(&e.height().to_le_bytes());
     let s = checksum(&b[..56]);
     b[56..].copy_from_slice(&s.to_le_bytes());
     Ok(b)
+}
+/// Whether a private table begins with `header` and is exactly `length` bytes long.
+pub(crate) fn matches(
+    file: &mut Scratch,
+    header: &[u8; 64],
+    length: u64,
+    meter: &mut Meter,
+) -> Result<bool> {
+    let mut stored = [0; 64];
+    file.read(0, &mut stored, meter)?;
+    Ok(stored == *header && file.length(meter)? == length)
+}
+/// Checks the header and length of the complete minimum table.
+pub(crate) fn check_minima(
+    file: &mut Scratch,
+    extent: Extent,
+    count: u32,
+    meter: &mut Meter,
+) -> Result<()> {
+    let rows = u64::from(count);
+    if matches(file, &header(extent, 0, rows, 16)?, 64 + rows * 16, meter)? {
+        Ok(())
+    } else {
+        Err(StageError::Invalid("minimum header/length"))
+    }
 }

@@ -21,9 +21,10 @@
 use arda_core::{Island, IslandCause, ShoreClass, ShoreLayer};
 
 use super::coastal::{self, CoastSetting, Setting};
-use super::drainage::{open_sea_flags_d8, FIXED};
-use super::lattice::{alloc, blur_into, Lattice};
+use super::drainage::{neighbours, open_sea_flags_d8, FIXED};
+use super::lattice::{alloc, at_nodes, blur_into, window, Lattice};
 use super::margin::Volcano;
+use super::sampled::{sample, sampled_size};
 use super::water::Delta;
 use super::FormationError;
 
@@ -83,14 +84,8 @@ pub const CLIFF_RISE_M_V9: i32 = 25;
 /// Recipe-9 cliff: wave exposure at least this (about 20 km of fetch).
 pub const CLIFF_EXPOSURE_V9: u8 = 80;
 
-/// The shore class of one cell (logic/02 §fine-formation shore classes),
-/// as recipes 6-8 classify it.
-#[must_use]
-pub fn classify(c: &ShoreCell) -> ShoreClass {
-    classify_recipe(c, false)
-}
-
-/// [`classify`]; with `v9` (recipe 9, review 3.1-12) a cliff needs
+/// The shore class of one cell (logic/02 §fine-formation shore classes).
+/// With `v9` (recipe 9, review 3.1-12) a cliff needs
 /// [`CLIFF_RISE_M_V9`] within 100 m of the waterline (the survey measures
 /// `rise_m` there) on water of at least [`CLIFF_EXPOSURE_V9`].
 #[must_use]
@@ -146,20 +141,7 @@ pub fn classify_recipe(c: &ShoreCell, v9: bool) -> ShoreClass {
 }
 
 /// Classifies the shore of `g` on a `spacing_um` grid and takes the
-/// island census.
-///
-/// # Errors
-/// Allocation failure.
-pub fn survey(
-    g: &Lattice,
-    spacing_um: i64,
-    base_seed: u64,
-    built: &Builders<'_>,
-) -> Result<ShoreLayer, FormationError> {
-    survey_recipe(g, spacing_um, base_seed, built, false)
-}
-
-/// [`survey`]; with `v9` (recipe 9, review 3.1-12) the rise is the highest
+/// island census. With `v9` (recipe 9, review 3.1-12) the rise is the highest
 /// land within one survey cell (100 m) of the shore cell rather than two
 /// (up to 283 m on the diagonals), and cells are classified by
 /// [`classify_recipe`].
@@ -174,13 +156,9 @@ pub fn survey_recipe(
     v9: bool,
 ) -> Result<ShoreLayer, FormationError> {
     let s = i128::from(spacing_um);
-    let span_x = (g.width as i128 - 1) * i128::from(g.spacing_um);
-    let span_y = (g.height as i128 - 1) * i128::from(g.spacing_um);
-    let (w, h) = ((span_x / s) as usize + 1, (span_y / s) as usize + 1);
+    let (w, h) = sampled_size(g, spacing_um);
     let n = w * h;
-    let z: Vec<i32> = (0..n)
-        .map(|i| super::sampled::sample(g, (i % w) as i128 * s, (i / w) as i128 * s))
-        .collect();
+    let z = at_nodes(w, h, spacing_um, |x, y| sample(g, x.into(), y.into()))?;
     // The published sea is the hydrology's eight-connected one; a 4-connected
     // survey left diagonal inlets and fjord channels unclassified.
     let mut open: Vec<u8> = alloc(n)?;
@@ -205,19 +183,10 @@ pub fn survey_recipe(
     let reach = (cells_per_km * 3 / 2) as i64;
     for &(f, km2) in &mouths {
         let c = coarse_of(f);
-        let (mx, my) = ((c % w) as i64, (c / w) as i64);
-        for oy in -reach..=reach {
-            for ox in -reach..=reach {
-                let (x, y) = (mx + ox, my + oy);
-                if x >= 0
-                    && y >= 0
-                    && x < w as i64
-                    && y < h as i64
-                    && ox * ox + oy * oy <= reach * reach
-                {
-                    let k = y as usize * w + x as usize;
-                    mouth_km2[k] = mouth_km2[k].max(km2);
-                }
+        let mouth = ((c % w) as i64, (c / w) as i64);
+        for (k, ox, oy) in window((w, h), mouth, reach, 0) {
+            if ox * ox + oy * oy <= reach * reach {
+                mouth_km2[k] = mouth_km2[k].max(km2);
             }
         }
     }
@@ -330,12 +299,9 @@ fn provenance(
         mark[coarse_of(f as usize)] |= 1;
     }
     let splat = |mark: &mut [u8], cx: i64, cy: i64, r: i64, bit: u8| {
-        for oy in -r..=r {
-            for ox in -r..=r {
-                let (x, y) = (cx + ox, cy + oy);
-                if x >= 0 && y >= 0 && x < w as i64 && y < h as i64 && ox * ox + oy * oy <= r * r {
-                    mark[y as usize * w + x as usize] |= bit;
-                }
+        for (k, ox, oy) in window((w, h), (cx, cy), r, 0) {
+            if ox * ox + oy * oy <= r * r {
+                mark[k] |= bit;
             }
         }
     };
@@ -359,15 +325,14 @@ fn census(
     mark: &[u8],
 ) -> Result<Vec<Island>, FormationError> {
     let n = w * h;
-    let mut label: Vec<u32> = alloc(n)?;
+    let mut seen: Vec<bool> = alloc(n)?;
     let mut comps: Vec<(u32, i64, i64, i32, [u32; 3])> = Vec::new();
     let mut stack = Vec::new();
     for s0 in 0..n {
-        if z[s0] <= 0 || label[s0] != 0 {
+        if z[s0] <= 0 || seen[s0] {
             continue;
         }
-        let id = u32::try_from(comps.len() + 1).map_err(|_| FormationError::ArithmeticOverflow)?;
-        label[s0] = id;
+        seen[s0] = true;
         stack.push(s0);
         let (mut cells, mut sx, mut sy, mut top, mut marks) = (0_u32, 0_i64, 0_i64, 0, [0_u32; 3]);
         while let Some(c) = stack.pop() {
@@ -378,14 +343,10 @@ fn census(
             for (b, m) in marks.iter_mut().enumerate() {
                 *m += u32::from(mark[c] >> b & 1);
             }
-            let (x, y) = (c % w, c / w);
-            for yy in y.saturating_sub(1)..(y + 2).min(h) {
-                for xx in x.saturating_sub(1)..(x + 2).min(w) {
-                    let k = yy * w + xx;
-                    if z[k] > 0 && label[k] == 0 {
-                        label[k] = id;
-                        stack.push(k);
-                    }
+            for k in neighbours(c, w, h) {
+                if z[k] > 0 && !seen[k] {
+                    seen[k] = true;
+                    stack.push(k);
                 }
             }
         }

@@ -29,7 +29,6 @@ pub mod dialect;
 pub mod error;
 pub mod filter;
 pub mod harmony;
-mod ids;
 pub mod language;
 pub mod meaning;
 pub mod ortho;

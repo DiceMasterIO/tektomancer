@@ -51,23 +51,14 @@ impl SortLimits {
                 break;
             }
             runs = runs.div_ceil(FAN_IN);
-            width = u64::try_from(
-                (u128::from(width) * u128::from(FAN_IN)).min(u128::from(expected_edges.max(1))),
-            )
-            .map_err(|_| SortError::Overflow)?;
+            width = width.saturating_mul(FAN_IN).min(expected_edges.max(1));
         }
-        let path = u64::try_from(directory.as_os_str().as_encoded_bytes().len())
-            .map_err(|_| SortError::Overflow)?;
+        let path = path_bytes(directory)?;
         let row_memory =
             u64::try_from(std::mem::size_of::<Saddle>()).map_err(|_| SortError::Overflow)?;
         let ram_bytes = add(add(mul(mul(2, row_memory)?, r)?, 65536)?, mul(3, path)?)?;
         size(ram_bytes)?;
-        let log = if r <= 1 {
-            0
-        } else {
-            u64::from(64 - (r - 1).leading_zeros())
-        };
-        let comparisons = mul(expected_edges, add(add(log, mul(9, levels - 1)?)?, 2)?)?;
+        let per_row = add(add(batch_passes(r), mul(9, levels - 1)?)?, 2)?;
         let io_bytes = u128::from(
             64u64
                 .checked_mul(expected_edges)
@@ -82,7 +73,7 @@ impl SortLimits {
             scratch_bytes: add(mul(64, expected_edges)?, mul(64, first_runs)?)?,
             io_bytes,
             io_operations: add(add(mul(7, all_runs)?, blocks)?, 2)?,
-            comparisons,
+            comparisons: mul(expected_edges, per_row)?,
         })
     }
 }
@@ -105,10 +96,8 @@ impl ReadLimits {
     /// # Errors
     /// Rejects count, offset or path reservation overflow.
     pub fn required(path: &Path, expected_edges: u64) -> Result<Self> {
-        let path_bytes = u64::try_from(path.as_os_str().as_encoded_bytes().len())
-            .map_err(|_| SortError::Overflow)?;
         let bytes = add(32, mul(ROW, expected_edges)?)?;
-        let ram_bytes = add(8192, path_bytes)?;
+        let ram_bytes = add(8192, path_bytes(path)?)?;
         size(ram_bytes)?;
         Ok(Self {
             ram_bytes,
@@ -117,14 +106,4 @@ impl ReadLimits {
             comparisons: expected_edges.saturating_sub(1),
         })
     }
-}
-/// Actual requested work, including a failed attempted I/O call.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SortWork {
-    /// Attempted buffered read/write bytes.
-    pub io_bytes: u128,
-    /// Attempted explicit filesystem calls.
-    pub io_operations: u64,
-    /// Canonical edge-key comparisons.
-    pub comparisons: u64,
 }

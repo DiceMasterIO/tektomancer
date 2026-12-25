@@ -31,11 +31,11 @@ impl ChildLimits {
             return Err(ChildError::Invalid("zero run buffer"));
         }
         let buffer_records = buffer_records.min(max_links.max(1));
-        let mut runs = ceil(max_links, buffer_records);
+        let mut runs = max_links.div_ceil(buffer_records);
         let mut all_runs = runs;
         let mut generations = 0;
         while runs > 1 {
-            runs = ceil(runs, FAN_IN);
+            runs = runs.div_ceil(FAN_IN);
             all_runs = add(all_runs, runs)?;
             generations = add(generations, 1)?;
         }
@@ -44,23 +44,17 @@ impl ChildLimits {
         } else {
             add(generations, 1)?
         };
-        let blocks = mul(levels, ceil(max_links, 256))?;
+        let blocks = mul(levels, max_links.div_ceil(256))?;
         let io_operations = add(
             add(mul(8, all_runs)?, mul(2, blocks)?)?,
-            add(add(ceil(max_links, 512), ceil(max_links, 170))?, 11)?,
+            add(add(max_links.div_ceil(512), max_links.div_ceil(170))?, 11)?,
         )?;
-        let log = if buffer_records <= 1 {
-            0
-        } else {
-            u64::from(64 - (buffer_records - 1).leading_zeros())
-        };
-        let comparisons = mul(max_links, add(add(log, mul(9, generations)?)?, 3)?)?;
-        let path = u64::try_from(directory.as_os_str().as_encoded_bytes().len())
-            .map_err(|_| ChildError::Overflow)?;
+        let per_row = add(add(batch_passes(buffer_records), mul(9, generations)?)?, 3)?;
         // 64 KiB covers eight Reader descriptors/buffers, writer/cache buffers,
         // the owner, fixed merge heads and temporary filename overhead. Actual
         // directory text is separately charged for three simultaneous paths.
-        let ram_bytes = add(add(mul(32, buffer_records)?, 65_536)?, mul(3, path)?)?;
+        let paths = mul(3, path_bytes(directory)?)?;
+        let ram_bytes = add(add(mul(32, buffer_records)?, 65_536)?, paths)?;
         size(ram_bytes)?;
         Ok(Self {
             buffer_records,
@@ -69,7 +63,7 @@ impl ChildLimits {
             scratch_bytes: mul(48, max_links)?,
             io_bytes: u128::from(max_links) * (64 + 32 * u128::from(generations)),
             io_operations,
-            comparisons,
+            comparisons: mul(max_links, per_row)?,
         })
     }
     /// Adds a worst-case reservation for this many cold-cache parent lookups.
@@ -92,14 +86,4 @@ impl ChildLimits {
         self.comparisons = add(self.comparisons, mul(PAGE_ROWS, loads)?)?;
         Ok(self)
     }
-}
-#[derive(Default, Clone, Copy, Debug)]
-/// Requested work charged before attempting the operation, including failed I/O.
-pub struct ChildWork {
-    /// Requested buffered read/write bytes.
-    pub io_bytes: u128,
-    /// Explicit filesystem calls.
-    pub io_operations: u64,
-    /// Pair/parent key comparisons.
-    pub comparisons: u64,
 }

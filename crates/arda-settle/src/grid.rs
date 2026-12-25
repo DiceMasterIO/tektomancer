@@ -114,11 +114,14 @@ impl Grid {
     /// Row-major index of `(x, y)`, `None` off the grid.
     #[must_use]
     pub fn at(&self, x: i64, y: i64) -> Option<usize> {
-        if x < 0 || y < 0 || x >= ui(self.width) || y >= ui(self.height) {
-            None
-        } else {
-            Some(iu(y) * self.width + iu(x))
-        }
+        index_at(self.width, self.height, x, y)
+    }
+
+    /// Whether `ok` holds for any cell within `r` columns and rows of `i`.
+    #[must_use]
+    pub fn any_within(&self, i: usize, r: i64, ok: impl Fn(usize) -> bool) -> bool {
+        let (x, y) = self.xy(i);
+        (-r..=r).any(|oy| (-r..=r).any(|ox| self.at(x + ox, y + oy).is_some_and(&ok)))
     }
 
     /// Column and row of an index.
@@ -189,6 +192,46 @@ impl Grid {
     pub fn land_cells(&self) -> usize {
         (0..self.len()).filter(|&i| self.is_land(i)).count()
     }
+}
+
+/// Row-major index of `(x, y)` on a `width` × `height` raster, `None` off it.
+#[must_use]
+pub fn index_at(width: usize, height: usize, x: i64, y: i64) -> Option<usize> {
+    if x < 0 || y < 0 || x >= ui(width) || y >= ui(height) {
+        None
+    } else {
+        Some(iu(y) * width + iu(x))
+    }
+}
+
+/// The cells beside `i` on a `width` × `height` raster: west, east, north
+/// and south, where they exist.
+pub fn beside(i: usize, width: usize, height: usize) -> impl Iterator<Item = usize> {
+    let (x, y) = (i % width, i / width);
+    [
+        (x > 0).then(|| i - 1),
+        (x + 1 < width).then(|| i + 1),
+        (y > 0).then(|| i - width),
+        (y + 1 < height).then(|| i + width),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// The corners of a path of cells (collinear interior points dropped), in
+/// metres, `offset_m` metres into each cell.
+#[must_use]
+pub fn corners_m(path: &[(i64, i64)], offset_m: i64) -> Vec<[i64; 2]> {
+    let mut out = Vec::new();
+    for (k, &(x, y)) in path.iter().enumerate() {
+        let keep = k == 0
+            || k + 1 == path.len()
+            || (x - path[k - 1].0, y - path[k - 1].1) != (path[k + 1].0 - x, path[k + 1].1 - y);
+        if keep {
+            out.push([x * CELL_M + offset_m, y * CELL_M + offset_m]);
+        }
+    }
+    out
 }
 
 /// Neighbour offsets, orthogonal first, in a fixed order for determinism.

@@ -15,8 +15,8 @@
 //!
 //! Enclosed basins are not open ocean and are untouched.
 
+use super::distance::{chamfer, steps_m};
 use super::drainage::{open_sea_flags, FIXED};
-use super::incision::isqrt;
 use super::lattice::{alloc, blur_into, Lattice};
 use super::FormationError;
 
@@ -43,8 +43,8 @@ const LABEL_BLUR_CELLS: usize = 15;
 pub fn profile_mm(dist_m: i64, shelf_m: i64) -> i64 {
     if dist_m <= shelf_m {
         let t = (dist_m * 4_096 / shelf_m.max(1)).clamp(0, 4_096);
-        let s1 = i64::try_from(isqrt(u64::try_from(t << 12).unwrap_or(0))).unwrap_or(0);
-        let s2 = i64::try_from(isqrt(u64::try_from(s1 << 12).unwrap_or(0))).unwrap_or(0);
+        let s1 = (t << 12).isqrt();
+        let s2 = (s1 << 12).isqrt();
         let t075 = (s1 * s2) >> 12;
         return 2_000 + (SHELF_BREAK_MM - 2_000) * t075 / 4_096;
     }
@@ -55,8 +55,13 @@ pub fn profile_mm(dist_m: i64, shelf_m: i64) -> i64 {
 
 /// Shelf width for a coastal relief in metres.
 fn shelf_m(relief_m: i64) -> i64 {
+    shelf_width_m(SHELF_PASSIVE_M, relief_m)
+}
+
+/// [`shelf_m`] of a recipe whose low coasts have shelves of `passive_m`.
+fn shelf_width_m(passive_m: i64, relief_m: i64) -> i64 {
     let a = relief_m.clamp(0, ACTIVE_RELIEF_M);
-    SHELF_PASSIVE_M - (SHELF_PASSIVE_M - SHELF_ACTIVE_M) * a / ACTIVE_RELIEF_M
+    passive_m - (passive_m - SHELF_ACTIVE_M) * a / ACTIVE_RELIEF_M
 }
 
 /// Shelf width for a margin activity (0 passive ..= 255 active), metres.
@@ -157,10 +162,34 @@ fn distance_and_label(
             i32::MAX / 2
         } else {
             let d2 = u64::try_from(len2(o) * i64::from(d_m) * i64::from(d_m)).unwrap_or(u64::MAX);
-            i32::try_from(isqrt(d2)).unwrap_or(i32::MAX / 2)
+            i32::try_from(d2.isqrt()).unwrap_or(i32::MAX / 2)
         };
     }
     Ok((dist, label))
+}
+
+/// The open ocean of a macro lattice: `FIXED` flags, its spacing in metres.
+/// The domain rim is flagged even where it is land; only open water below
+/// sea level counts as ocean here.
+fn open_ocean(macro_mm: &Lattice) -> Result<(Vec<u8>, i32), FormationError> {
+    let d_m = i32::try_from(macro_mm.spacing_um / 1_000_000)
+        .map_err(|_| FormationError::ArithmeticOverflow)?
+        .max(1);
+    let mut open: Vec<u8> = alloc(macro_mm.z.len())?;
+    open_sea_flags(&macro_mm.z, macro_mm.width, macro_mm.height, &mut open);
+    for (f, &z) in open.iter_mut().zip(&macro_mm.z) {
+        if z > 0 {
+            *f = 0;
+        }
+    }
+    Ok((open, d_m))
+}
+
+/// Lowers a macro depth to `target`. Only deepens: coasts, land fraction and
+/// shallow macro shelves are unchanged; active margins become narrow and
+/// steep.
+fn deepen(z: &mut i32, target: i64) {
+    *z = i32::try_from(i64::from(*z).min(target)).unwrap_or(*z);
 }
 
 /// The margin profile on the macro lattice, kept for the formed lattice.
@@ -186,18 +215,7 @@ pub fn apply(
 ) -> Result<Shelf, FormationError> {
     let (w, h) = (macro_mm.width, macro_mm.height);
     let n = w * h;
-    let d_m = i32::try_from(macro_mm.spacing_um / 1_000_000)
-        .map_err(|_| FormationError::ArithmeticOverflow)?
-        .max(1);
-    let mut open: Vec<u8> = alloc(n)?;
-    open_sea_flags(&macro_mm.z, w, h, &mut open);
-    // The domain rim is flagged even where it is land; only open water
-    // below sea level counts as ocean here.
-    for (f, &z) in open.iter_mut().zip(&macro_mm.z) {
-        if z > 0 {
-            *f = 0;
-        }
-    }
+    let (open, d_m) = open_ocean(macro_mm)?;
     let (dist, label) = distance_and_label(&open, &relief_m.z, w, h, d_m)?;
     let mut tmp: Vec<i32> = alloc(n)?;
     let mut smooth: Vec<i32> = alloc(n)?;
@@ -219,14 +237,9 @@ pub fn apply(
         if open[i] & FIXED == 0 || dist[i] >= i32::MAX / 2 {
             continue;
         }
-        let dist_m = i64::from(dist[i]);
-        let target = -profile_mm(dist_m, shelf_for_activity_m(act));
+        let target = -profile_mm(i64::from(dist[i]), shelf_for_activity_m(act));
         shelf.target.z[i] = i32::try_from(target).unwrap_or(i32::MIN);
-        let z = i64::from(macro_mm.z[i]);
-        // Only deepen: coasts, land fraction and shallow macro shelves are
-        // unchanged; active margins become narrow and steep.
-        let nz = z.min(target);
-        macro_mm.z[i] = i32::try_from(nz).unwrap_or(macro_mm.z[i]);
+        deepen(&mut macro_mm.z[i], target);
     }
     Ok(shelf)
 }
@@ -269,12 +282,6 @@ pub fn shelf_fill(
     Ok(raised)
 }
 
-/// Recipe-5 shelf width for a coastal relief in metres.
-fn shelf_m_v5(relief_m: i64) -> i64 {
-    let a = relief_m.clamp(0, ACTIVE_RELIEF_M);
-    SHELF_PASSIVE_V5_M - (SHELF_PASSIVE_V5_M - SHELF_ACTIVE_M) * a / ACTIVE_RELIEF_M
-}
-
 /// Recipe 5: labelled two-pass chamfer from non-ocean cells, distance in
 /// metres and the macro relief (m) of the source cell.
 fn distance_and_label_chamfer(
@@ -294,48 +301,7 @@ fn distance_and_label_chamfer(
             dist[i] = i32::MAX / 2;
         }
     }
-    let diag = d_m * 181 / 128;
-    let mut relax = |i: usize, j: usize, step: i32, dist: &mut [i32]| {
-        let c = dist[j].saturating_add(step);
-        if c < dist[i] {
-            dist[i] = c;
-            label[i] = label[j];
-        }
-    };
-    for y in 0..h {
-        for x in 0..w {
-            let i = y * w + x;
-            if x > 0 {
-                relax(i, i - 1, d_m, &mut dist);
-            }
-            if y > 0 {
-                relax(i, i - w, d_m, &mut dist);
-                if x > 0 {
-                    relax(i, i - w - 1, diag, &mut dist);
-                }
-                if x + 1 < w {
-                    relax(i, i - w + 1, diag, &mut dist);
-                }
-            }
-        }
-    }
-    for y in (0..h).rev() {
-        for x in (0..w).rev() {
-            let i = y * w + x;
-            if x + 1 < w {
-                relax(i, i + 1, d_m, &mut dist);
-            }
-            if y + 1 < h {
-                relax(i, i + w, d_m, &mut dist);
-                if x + 1 < w {
-                    relax(i, i + w + 1, diag, &mut dist);
-                }
-                if x > 0 {
-                    relax(i, i + w - 1, diag, &mut dist);
-                }
-            }
-        }
-    }
+    chamfer(&mut dist, &mut label, (w, h), steps_m(d_m.into())?);
     Ok((dist, label))
 }
 
@@ -348,18 +314,7 @@ fn distance_and_label_chamfer(
 pub fn apply_v5(macro_mm: &mut Lattice, relief_m: &Lattice) -> Result<(), FormationError> {
     let (w, h) = (macro_mm.width, macro_mm.height);
     let n = w * h;
-    let d_m = i32::try_from(macro_mm.spacing_um / 1_000_000)
-        .map_err(|_| FormationError::ArithmeticOverflow)?
-        .max(1);
-    let mut open: Vec<u8> = alloc(n)?;
-    open_sea_flags(&macro_mm.z, w, h, &mut open);
-    // The domain rim is flagged even where it is land; only open water
-    // below sea level counts as ocean here.
-    for (f, &z) in open.iter_mut().zip(&macro_mm.z) {
-        if z > 0 {
-            *f = 0;
-        }
-    }
+    let (open, d_m) = open_ocean(macro_mm)?;
     let (dist, label) = distance_and_label_chamfer(&open, &relief_m.z, w, h, d_m)?;
     let mut tmp: Vec<i32> = alloc(n)?;
     let mut smooth: Vec<i32> = alloc(n)?;
@@ -368,14 +323,8 @@ pub fn apply_v5(macro_mm: &mut Lattice, relief_m: &Lattice) -> Result<(), Format
         if open[i] & FIXED == 0 || dist[i] >= i32::MAX / 2 {
             continue;
         }
-        let dist_m = i64::from(dist[i]);
-        let shelf = shelf_m_v5(i64::from(smooth[i]));
-        let target = -profile_mm(dist_m, shelf);
-        let z = i64::from(macro_mm.z[i]);
-        // Only deepen: coasts, land fraction and shallow macro shelves are
-        // unchanged; active margins become narrow and steep.
-        let nz = z.min(target);
-        macro_mm.z[i] = i32::try_from(nz).unwrap_or(macro_mm.z[i]);
+        let shelf = shelf_width_m(SHELF_PASSIVE_V5_M, i64::from(smooth[i]));
+        deepen(&mut macro_mm.z[i], -profile_mm(i64::from(dist[i]), shelf));
     }
     Ok(())
 }
@@ -383,68 +332,60 @@ pub fn apply_v5(macro_mm: &mut Lattice, relief_m: &Lattice) -> Result<(), Format
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
 
     #[test]
     fn coast_distance_is_euclidean_not_octagonal() {
-        // One land cell at the centre of open ocean: distance isolines are
-        // circles, so a diagonal and an axis cell at the same true distance
-        // agree (a chamfer overestimates off-axis directions by up to 8%).
         let (w, h) = (201, 201);
         let mut open = vec![FIXED; w * h];
         open[100 * w + 100] = 0;
-        let relief = vec![7; w * h];
-        let (dist, label) = distance_and_label(&open, &relief, w, h, 1_000).unwrap();
-        assert_eq!(dist[100 * w + 190], 90_000);
-        // (100 + 60, 100 + 67) is 89.94 cells away, (100+80, 100+41) 89.89.
-        assert_eq!(dist[167 * w + 160], 89_938);
-        assert_eq!(dist[141 * w + 180], 89_894);
+        let (dist, label) = distance_and_label(&open, &vec![7; w * h], w, h, 1_000).unwrap();
+        // (60, 67) is 89.94 cells away, (80, 41) 89.89.
+        let at = [100 * w + 190, 167 * w + 160, 141 * w + 180].map(|i| dist[i]);
+        assert_eq!(at, [90_000, 89_938, 89_894]);
         assert!(label.iter().all(|&l| l == 7));
     }
 
     #[test]
-    fn passive_shelves_are_wide_and_active_ones_narrow() {
-        assert!(profile_mm(20_000, shelf_m(0)) < SHELF_BREAK_MM);
-        assert!(profile_mm(20_000, shelf_m(ACTIVE_RELIEF_M)) > SHELF_BREAK_MM);
-        assert!(profile_mm(200_000, shelf_m(0)) > 3_000_000, "abyss far out");
-        assert!(profile_mm(0, shelf_m(100)) <= 2_000, "shore is shallow");
-        // Roughly linear, not a pale near-shore flat: 25% out is > 25 m.
-        assert!(profile_mm(20_000, 80_000) > 25_000);
-    }
-
-    #[test]
-    fn enclosed_basins_keep_their_macro_floor() {
-        // 40 x 40 km: ocean on the west quarter, a closed -200 m basin inside.
+    fn shelves_are_pinned() {
+        let profiles: Vec<i64> = [0, 5_000, 20_000, 60_000, 200_000]
+            .iter()
+            .flat_map(|&d| [0, 100, ACTIVE_RELIEF_M].map(|r| profile_mm(d, shelf_m(r))))
+            .collect();
+        // Ocean on the west quarter, a closed -200 m basin inside.
         let (w, h) = (40, 40);
         let mut m = Lattice::new(w, h, 1_000_000_000).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                m.z[y * w + x] = if x < 10 { -3_000_000 } else { 300_000 };
-            }
+        for (i, z) in m.z.iter_mut().enumerate() {
+            *z = if i % w < 10 { -3_000_000 } else { 300_000 };
         }
         m.z[20 * w + 30] = -200_000;
         let relief = Lattice::new(w, h, 1_000_000_000).unwrap();
         apply(&mut m, &relief, &[]).unwrap();
-        assert_eq!(m.z[20 * w + 30], -200_000, "basin untouched");
-        assert!(m.z[20 * w + 9] >= -3_000_000, "never shallower than macro");
-    }
+        assert_eq!(m.z[20 * w + 30], -200_000);
 
-    #[test]
-    fn passive_shelves_shallow_and_active_ones_keep_their_depth() {
-        // Land on the west 10 cells (39 m), then a 2 km-deep cliff of sea.
+        // Land on the west 10 cells of 39 m, then sea 2 km deep.
         let (w, h) = (400, 6);
         let mut g = Lattice::new(w, h, 39_062_500).unwrap();
         for (i, z) in g.z.iter_mut().enumerate() {
             *z = if i % w < 10 { 5_000 } else { -2_000_000 };
         }
-        let mut active = g.clone();
         let target: Vec<i32> = (0..w * h)
             .map(|i| -profile_mm((i % w) as i64 * 39 - 390, shelf_m(0)) as i32)
             .collect();
-        shelf_fill(&mut g, &target, &vec![0; w * h]).unwrap();
-        shelf_fill(&mut active, &target, &vec![255; w * h]).unwrap();
-        let x = 3 * w + 60; // 2 km offshore
-        assert!(g.z[x] > -60_000 && g.z[x] < 0, "passive shelf {}", g.z[x]);
-        assert_eq!(active.z[x], -2_000_000, "active margin unchanged");
-        assert!(g.z.iter().all(|&z| z < 0 || z == 5_000), "no new land");
+        let shelf = |activity: u8| {
+            let mut g = g.clone();
+            shelf_fill(&mut g, &target, &vec![activity; w * h]).unwrap();
+            g.z
+        };
+        crate::golden::check(
+            "form_bathymetry",
+            [
+                case("profiles", &profiles),
+                case("enclosed_basin", &m.z),
+                case("passive", &shelf(0)),
+                case("half_active", &shelf(128)),
+                case("active", &shelf(255)),
+            ],
+        );
     }
 }

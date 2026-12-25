@@ -2,12 +2,13 @@
 //! treasure, stairs up and down, torch sconces and stalagmites.
 
 use super::{
-    disc, glow, iron_rect, plank_rect, puck, rect, rod, stone_rect, DARK_WOOD, EAST, IRON,
+    disc, glow, iron_rect, plank_rect, puck, rect, rod, rubble_chunk, stone_rect, DARK_WOOD, EAST,
+    IRON,
 };
 use super::{SOUTH, STONE, WOOD};
 use crate::placeholders::material::{cloth, metal, painted, solid, stone, straw, wood, Rng};
 use crate::placeholders::paint::{blob, mix, polygon, tone, Rgb};
-use crate::placeholders::relief::{bevel, dome, level, Bounds, Relief, INK, NO_INK, SOFT_INK};
+use crate::placeholders::relief::{bevel, level, Bounds, Relief, INK, NO_INK, SOFT_INK};
 
 /// Old bone.
 const BONE: Rgb = [214, 204, 178];
@@ -288,13 +289,7 @@ pub fn rubble_pile(r: &mut Relief, seed: u64, s: f32) {
             rng.range(0.07, 0.12)
         };
         let col = tone(STONE, rng.range(0.78, 1.12));
-        r.part(
-            Bounds::around(c.0, c.1, rad * 1.4),
-            blob(seed ^ i, c.0, c.1, rad, 0.35),
-            stone(seed ^ (i * 7), col),
-            dome(i as f32 * 0.8, rad * 0.8, rad),
-            INK,
-        );
+        rubble_chunk(r, seed, i, c, rad, col, i as f32 * 0.8);
     }
 }
 

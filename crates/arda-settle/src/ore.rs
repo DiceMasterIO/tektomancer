@@ -66,26 +66,3 @@ pub fn in_district(seed: u64, x: i64, y: i64) -> bool {
 pub const fn deposit(rock_pm: i64, mean_slope_md: i64) -> bool {
     rock_pm >= ROCK_PM && mean_slope_md >= SLOPE_MD
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn districts_are_rare_and_round() {
-        let mut blocks = 0;
-        for by in 0..40 {
-            for bx in 0..40 {
-                blocks += u32::from(district_centre(42, bx, by).is_some());
-            }
-        }
-        assert!((150..=320).contains(&blocks), "{blocks} of 1600");
-        let (bx, by) = (0..40)
-            .flat_map(|y| (0..40).map(move |x| (x, y)))
-            .find(|&(x, y)| district_centre(42, x, y).is_some())
-            .unwrap();
-        let (cx, cy) = district_centre(42, bx, by).unwrap();
-        assert!(in_district(42, cx, cy) && in_district(42, cx + DISTRICT_R - 1, cy));
-        assert!(deposit(150, 20_000) && !deposit(50, 20_000) && !deposit(150, 10_000));
-    }
-}

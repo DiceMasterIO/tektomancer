@@ -1,10 +1,11 @@
 //! Explicit checked private hierarchy records, including accidental-corruption checksums.
 use super::hierarchy::{ElderDeath, ElderLink, Minimum, NodeRow, PendingSpill, UnionRow};
-use super::routing::{CellIndex, Extent};
+use super::routing::{adjacent, anchor_cell, anchor_key, CellIndex, Extent};
+use super::scratch::checksum;
 use arda_core::{
     formats::hydrology::{encode_record, BasinNodeRow, TableSpan},
-    hydrology::{BasinId, JunctionId, ReachId, ReceivingAccount, SpillConnection},
-    GlobalCell, HeightMm,
+    hydrology::{BasinId, ReceivingAccount},
+    GlobalCell,
 };
 /// Encoded union slot, including 8-byte checksum; never Rust struct layout.
 pub const UNION_BYTES: usize = 96;
@@ -24,34 +25,12 @@ type Result<T> = std::result::Result<T, RowError>;
 mod cursor;
 use cursor::{Read, Write};
 
-/// FNV-1a protects private rows against accidental byte corruption; it is not authentication.
-pub fn checksum(b: &[u8]) -> u64 {
-    b.iter().fold(0xcbf29ce484222325, |v, &b| {
-        (v ^ u64::from(b)).wrapping_mul(0x100000001b3)
-    })
-}
-fn coord_ok(e: Extent, c: GlobalCell) -> bool {
-    let last = CellIndex::new(e.cells() - 1, e);
-    last.is_some_and(|at| {
-        let (x, y) = e.coordinates(at);
-        c.x <= x && c.y <= y
-    })
-}
 fn validate_geometry(e: Extent, from: CellIndex, to: Option<CellIndex>) -> Result<()> {
-    let (x, y) = e.coordinates(from);
-    if let Some(to) = to {
-        let (a, b) = e.coordinates(to);
-        if from == to || x.abs_diff(a) > 1 || y.abs_diff(b) > 1 {
-            return Err(RowError("spill adjacency"));
-        }
-    } else {
-        let last = CellIndex::new(e.cells() - 1, e).ok_or(RowError("empty extent"))?;
-        let (a, b) = e.coordinates(last);
-        if !(x == 0 || y == 0 || x == a || y == b) {
-            return Err(RowError("missing target away from rim"));
-        }
+    match to {
+        Some(to) if !adjacent(e.cell(from), e.cell(to)) => Err(RowError("spill adjacency")),
+        None if !e.on_rim(e.cell(from)) => Err(RowError("missing target away from rim")),
+        _ => Ok(()),
     }
-    Ok(())
 }
 fn optional_index(v: Option<u64>, n: u64) -> Result<()> {
     if v.is_some_and(|x| x >= n) {
@@ -207,7 +186,7 @@ pub fn decode_node(b: &[u8], e: Extent, at: u64, leaves: u64, nodes: u64) -> Res
     r.finish()?;
     if at >= nodes
         || leaf != (at < leaves)
-        || !coord_ok(e, anchor)
+        || !e.contains(anchor)
         || floor_mm > birth_mm
         || (leaf && floor_mm != birth_mm)
     {
@@ -226,8 +205,7 @@ pub fn decode_node(b: &[u8], e: Extent, at: u64, leaves: u64, nodes: u64) -> Res
         return Err(RowError("spill below birth"));
     }
     if let Some(id) = id {
-        let key = (u64::from(anchor.y) << 32) | u64::from(anchor.x);
-        if (leaf && id.0 != key) || (!leaf && id.0 >> 63 != 1) {
+        if (leaf && id.0 != anchor_key(anchor)) || (!leaf && id.0 >> 63 != 1) {
             return Err(RowError("final ID namespace"));
         }
     }
@@ -243,14 +221,11 @@ pub fn decode_node(b: &[u8], e: Extent, at: u64, leaves: u64, nodes: u64) -> Res
     })
 }
 fn validate_elder(v: ElderLink, e: Extent) -> Result<()> {
-    let key = |id: BasinId| GlobalCell {
-        x: u32::try_from(id.0 & u64::from(u32::MAX)).unwrap_or(0),
-        y: u32::try_from(id.0 >> 32).unwrap_or(0),
-    };
-    if !coord_ok(e, key(v.leaf))
-        || v.elder_parent.is_some_and(|p| !coord_ok(e, key(p)))
-        || !coord_ok(e, v.spill.from)
-        || v.spill.to.is_some_and(|c| !coord_ok(e, c))
+    if !e.contains(anchor_cell(v.leaf.0))
+        || v.elder_parent
+            .is_some_and(|p| !e.contains(anchor_cell(p.0)))
+        || !e.contains(v.spill.from)
+        || v.spill.to.is_some_and(|c| !e.contains(c))
     {
         return Err(RowError("elder coordinate extent"));
     }
@@ -266,13 +241,8 @@ fn validate_elder(v: ElderLink, e: Extent) -> Result<()> {
     if v.spill.receiving == ReceivingAccount::Lake(v.leaf) {
         return Err(RowError("self receiving elder"));
     }
-    if v.spill.to.is_none() {
-        let last = CellIndex::new(e.cells() - 1, e).ok_or(RowError("empty extent"))?;
-        let (x, y) = e.coordinates(last);
-        let c = v.spill.from;
-        if !(c.x == 0 || c.y == 0 || c.x == x || c.y == y) {
-            return Err(RowError("elder export away from rim"));
-        }
+    if v.spill.to.is_none() && !e.on_rim(v.spill.from) {
+        return Err(RowError("elder export away from rim"));
     }
     Ok(())
 }
@@ -297,43 +267,3 @@ pub fn encode_elder(v: ElderLink, e: Extent) -> Result<[u8; ELDER_BYTES]> {
     w.u64(id);
     Ok(w.finish())
 }
-/// Decode an exact private elder row and reject tags, trailing bytes and corruption.
-pub fn decode_elder(b: &[u8], e: Extent) -> Result<ElderLink> {
-    let mut r = Read::new(b, ELDER_BYTES)?;
-    let leaf = BasinId(r.u64()?);
-    let elder_parent = r.opt64()?.map(BasinId);
-    let from = r.cell()?;
-    let has = r.flag()?;
-    let c = r.cell()?;
-    if !has && c != (GlobalCell { x: 0, y: 0 }) {
-        return Err(RowError("absent global endpoint payload"));
-    }
-    let to = has.then_some(c);
-    let sill = HeightMm::new(r.i32()?);
-    let tag = r.u8()?;
-    let id = r.u64()?;
-    let receiving = match (tag, id) {
-        (0, id) => ReceivingAccount::Reach(ReachId(id)),
-        (1, id) => ReceivingAccount::Lake(BasinId(id)),
-        (2, 0) => ReceivingAccount::Sea,
-        (3, 0) => ReceivingAccount::DomainExport,
-        (4, id) => ReceivingAccount::Junction(JunctionId(id)),
-        _ => return Err(RowError("receiving tag/payload")),
-    };
-    r.finish()?;
-    let out = ElderLink {
-        leaf,
-        elder_parent,
-        spill: SpillConnection {
-            from,
-            to,
-            sill,
-            receiving,
-        },
-    };
-    validate_elder(out, e)?;
-    Ok(out)
-}
-
-#[cfg(test)]
-mod tests;

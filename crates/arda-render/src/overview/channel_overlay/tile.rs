@@ -35,27 +35,17 @@ pub(in crate::overview) struct ChannelTile {
     last_y: Option<u32>,
 }
 impl ChannelTile {
+    /// With recipe-5 terrain, channel vertices snap to the valley floor
+    /// exactly as area renders do (logic/04 §atlas-formed rivers).
     pub(in crate::overview) fn new(
         context: &OverviewChannelContext,
         at: AreaCoord,
         bounds: [u32; 4],
         canvas: [u32; 2],
         style: ChannelStyle,
+        terrain: &crate::AtlasTerrain,
     ) -> Result<Self, RenderError> {
-        Self::new_with_terrain(context, at, bounds, canvas, style, None)
-    }
-
-    /// With recipe-5 terrain, channel vertices snap to the valley floor
-    /// exactly as area renders do (logic/04 §atlas-formed rivers).
-    pub(in crate::overview) fn new_with_terrain(
-        context: &OverviewChannelContext,
-        at: AreaCoord,
-        bounds: [u32; 4],
-        canvas: [u32; 2],
-        style: ChannelStyle,
-        terrain: Option<&crate::AtlasTerrain>,
-    ) -> Result<Self, RenderError> {
-        let formed = terrain.filter(|t| t.is_formed());
+        let formed = Some(terrain).filter(|t| t.is_formed());
         let v6 = formed.is_none_or(crate::AtlasTerrain::is_formed_v6);
         // Snapped node positions, computed once per node.
         let mut snapped: BTreeMap<GlobalCell, Point> = BTreeMap::new();
@@ -250,6 +240,29 @@ impl ChannelTile {
             last_y: None,
         })
     }
+    /// [`Self::blend_row`] over `rows` of a buffer whose first row is
+    /// overview row `top` and whose rows are `width` pixels, at `columns`.
+    pub(in crate::overview) fn blend_rows(
+        &mut self,
+        rows: std::ops::Range<u32>,
+        columns: [u32; 2],
+        (top, width): (u32, usize),
+        rgb: &mut [u8],
+        features: &[Feature],
+    ) -> Result<(), RenderError> {
+        let axis = |v| usize::try_from(v).map_err(|_| RenderError::ExactOverviewDimensions);
+        let (x0, x1) = (axis(columns[0])?, axis(columns[1])?);
+        for y in rows {
+            let row = axis(y - top)? * width;
+            self.blend_row(
+                y,
+                &mut rgb[(row + x0) * 3..(row + x1) * 3],
+                &features[row + x0..row + x1],
+            )?;
+        }
+        Ok(())
+    }
+
     pub(in crate::overview) fn blend_row(
         &mut self,
         y: u32,
@@ -309,7 +322,7 @@ impl ChannelTile {
         }
         for (x, ids) in self.pixels.iter_mut().enumerate() {
             ids.sort_unstable_by_key(|&i| (std::cmp::Reverse(area2(&self.shapes[i].polygon)), i));
-            if ids.is_empty() || features[x] != Feature::AtlasLand {
+            if ids.is_empty() || features[x] != Feature::Land {
                 continue;
             }
             let global_x = self.bounds[0]

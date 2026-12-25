@@ -7,18 +7,23 @@
 //! Materials come from slope, concavity, aspect and height of the canonical
 //! field itself rather than from 100 m saved cells, so colour follows
 //! landforms without blocks.
+//!
+//! [`v5`] draws recipe-5 worlds with the functions of this file it imports,
+//! so a change to one of those changes stored recipe-5 worlds too.
 
 mod seafloor;
 mod v5;
+mod water;
 
 pub(super) use seafloor::{
     relief_weight, sea_soft, shore_water_soft, wants_relief, wants_smoothing,
 };
+pub(super) use water::{lake, pan, saline_lake, sea, shore_water};
 
 use arda_core::biome::{climate, Lines};
 
-/// Q12 one.
-const ONE: i64 = 4_096;
+use crate::interpolate::{smooth, ONE};
+
 /// Light from the north-west at 42 degrees: horizontal component per axis
 /// (cos 42 / sqrt 2) and vertical component (sin 42), Q12.
 const LIGHT_AXIS: i64 = 2_152;
@@ -71,11 +76,6 @@ pub(super) struct FormedInputs {
 const EXAGGERATION_Q8: [i64; 4] = [256, 384, 768, 1_280];
 /// Lighting weights per scale, Q12 (0.30, 0.25, 0.25, 0.20).
 const SCALE_WEIGHT_Q12: [i64; 4] = [1_229, 1_024, 1_024, 819];
-
-fn smooth(e0: i64, e1: i64, x: i64) -> i64 {
-    let t = ((x - e0) * ONE / (e1 - e0)).clamp(0, ONE);
-    t * t / ONE * (3 * ONE - 2 * t) / ONE
-}
 
 /// Deterministic bilinear value noise in [0, ONE] on a `period_m` lattice.
 fn value_noise(x_m: i64, y_m: i64, period_m: i64) -> i64 {
@@ -155,49 +155,103 @@ fn soft_q12(x: i64) -> i64 {
 /// downhill direction's northward share (north-facing read as sunny); the
 /// pinned looks keep it. Recipe 9 uses the shared rule: minus the
 /// northness times the hemisphere (`arda_core::biome::aspect::sunward`).
-fn sun_share(p: &FormedInputs, gy: i64, slope: i64) -> i64 {
+fn sun_share(p: &FormedInputs, gy: i64, slope: i64, v9: bool) -> i64 {
     if slope <= 0 {
         return 0;
     }
     let north = gy * ONE / slope;
-    if p.v9 {
+    if v9 {
         -north * p.sun_q12 / ONE
     } else {
         north
     }
 }
 
-/// Shaded land colour for one fine point.
-pub(super) fn shade(p: &FormedInputs) -> [u8; 3] {
-    if !p.v6 {
-        return v5::shade(p);
-    }
-    let e = i64::from(p.height_mm);
-    // Material slope and aspect are prefiltered to the output scale: the
-    // 39 m gradient at close range, the 312 m one once a pixel spans a few
-    // hundred metres, so gully-scale canopy and rock do not average into
-    // speckle (logic/04 §atlas-formed vegetation). Lighting still uses every
-    // scale below.
-    let broad = smooth(
-        40_000_000,
-        250_000_000,
-        i64::try_from(p.footprint_um).unwrap_or(i64::MAX),
-    );
+/// What differs between the recipe-5 and recipe-6 land materials.
+struct Palette {
+    /// Lowland vegetation on moist ground.
+    low_wet: u32,
+    /// Wet valley floors.
+    valley: u32,
+    /// Share of the fine-scale moisture jitter, in fifths.
+    jitter_fifths: i64,
+    /// How much convex crests thin the canopy, in twentieths.
+    crest_thinning: i64,
+    /// Canopy at the two ends of its mottle.
+    canopy: (u32, u32),
+    /// Wetland tint.
+    wet: u32,
+    /// Divisor of the ochre crest tint: larger is fainter.
+    crest_divisor: i64,
+}
+
+/// The recipe-6 palette (v0.2).
+const PALETTE: Palette = Palette {
+    low_wet: 0x76_7a40,
+    valley: 0x6c_7a3c,
+    jitter_fifths: 2,
+    crest_thinning: 11,
+    canopy: (0x52_6030, 0x68_7238),
+    wet: 0x62_703c,
+    crest_divisor: 3,
+};
+
+/// Length of a Q12 gradient.
+fn magnitude(x: i64, y: i64) -> i64 {
+    let squared = i128::from(x) * i128::from(x) + i128::from(y) * i128::from(y);
+    i64::try_from(squared.isqrt()).unwrap_or(0)
+}
+
+/// Slope and aspect at one fine point, prefiltered to the output scale.
+struct Ground {
+    /// Southward component of the material gradient, Q12.
+    gy: i64,
+    /// Length of the material gradient, Q12.
+    slope: i64,
+    /// Slope at 312 m, Q12.
+    slope_mid: i64,
+}
+
+/// Material slope and aspect are prefiltered to the output scale: the
+/// 39 m gradient at close range, the 312 m one once a pixel spans a few
+/// hundred metres, so gully-scale canopy and rock do not average into
+/// speckle (logic/04 §atlas-formed vegetation). Lighting still uses every
+/// scale.
+fn ground(p: &FormedInputs) -> Ground {
+    let broad = smooth(40_000_000, 250_000_000, footprint(p));
     let (fx0, fy0) = p.gradients[0];
     let (mx0, my0) = p.gradients[1];
     let gx = fx0 + (mx0 - fx0) * broad / ONE;
     let gy = fy0 + (my0 - fy0) * broad / ONE;
-    let slope = i64::try_from(
-        (i128::from(gx) * i128::from(gx) + i128::from(gy) * i128::from(gy))
-            .unsigned_abs()
-            .isqrt(),
-    )
-    .unwrap_or(0);
+    Ground {
+        gy,
+        slope: magnitude(gx, gy),
+        slope_mid: magnitude(mx0, my0),
+    }
+}
+
+/// The pixel footprint in micrometres, saturating.
+fn footprint(p: &FormedInputs) -> i64 {
+    i64::try_from(p.footprint_um).unwrap_or(i64::MAX)
+}
+
+/// Vegetation, wetland and bare rock: the land colour before shore, snow and
+/// light, and the rock share (Q12). `sunward` is how far the ground faces
+/// the sun.
+fn materials(
+    p: &FormedInputs,
+    palette: &Palette,
+    lines: Lines,
+    ground: &Ground,
+    sunward: i64,
+) -> ([i64; 3], i64) {
+    let e = i64::from(p.height_mm);
+    let slope = ground.slope;
     let mo = i64::from(p.moisture) * ONE / 255;
     let conc = p.concavity_mm;
 
     // Vegetation by elevation band, moisture-dependent (warm palette).
-    let low = mix(rgb(0x8c_8a4c), rgb(0x76_7a40), mo);
+    let low = mix(rgb(0x8c_8a4c), rgb(palette.low_wet), mo);
     let mid = mix(rgb(0xa8_9058), rgb(0x8a_8446), mo);
     let high = rgb(0x8e_7658);
     let mut c = if e < 600_000 {
@@ -209,93 +263,146 @@ pub(super) fn shade(p: &FormedInputs) -> [u8; 3] {
     // Steep, rugged ground (steep at 39 m and 312 m) keeps rock colour in
     // its rills: greening every one-cell gully drew a hatch of thin lines
     // across rock faces (logic/04 §atlas-formed materials).
-    let (m0x, m0y) = p.gradients[1];
-    let mid0 = i64::try_from(
-        (i128::from(m0x) * i128::from(m0x) + i128::from(m0y) * i128::from(m0y))
-            .unsigned_abs()
-            .isqrt(),
-    )
-    .unwrap_or(0);
-    let rugged = smooth(1_024, 2_458, mid0);
+    let rugged = smooth(1_024, 2_458, ground.slope_mid);
     let valley = smooth(5_000, 60_000, conc) / 2 * (ONE - smooth(1_200_000, 2_000_000, e)) / ONE
         * (ONE - rugged)
         / ONE;
-    c = mix(c, rgb(0x6c_7a3c), valley);
+    c = mix(c, rgb(palette.valley), valley);
     // Forest canopy (goal 19): needs moisture and warmth; the tree line
     // falls out of temperature at height (≈ +1…+4 °C mean annual); steep
     // faces thin it. Mottled at 200 m and 60 m like tree clusters.
     // Moisture is saved per 100 m cell with 4–13 km soil patches; blend in
     // a fine-scale term so canopy edges are organic, not blobs.
-    let (fx, fy) = p.position_m;
+    let (xm, ym) = p.position_m;
     // Texture only where its ~450 m patches span several pixels.
-    let fine_keep = ONE
-        - smooth(
-            60_000_000,
-            200_000_000,
-            i64::try_from(p.footprint_um).unwrap_or(i64::MAX),
-        );
-    let fine_mo = mo + (organic_noise(fx, fy, 900) - ONE / 2) * 2 / 5 * fine_keep / ONE;
-    // Canopy follows landform: it thins on convex crests and spurs, so
-    // vegetation reads as golden ridges over green hollows rather than
-    // random patches (goals 24, 25).
+    let fine_keep = ONE - smooth(60_000_000, 200_000_000, footprint(p));
+    let fine_mo =
+        mo + (organic_noise(xm, ym, 900) - ONE / 2) * palette.jitter_fifths / 5 * fine_keep / ONE;
+    // From recipe 6 the canopy follows landform: it thins on convex crests
+    // and spurs, so vegetation reads as golden ridges over green hollows
+    // rather than random patches (goals 24, 25).
     let crest = smooth(5_000, 50_000, -conc);
     let forest = smooth(90 * ONE / 255, 170 * ONE / 255, fine_mo)
-        * p.lines.growth_q12(i64::from(p.temperature_centi))
+        * lines.growth_q12(i64::from(p.temperature_centi))
         / ONE
         * (ONE - smooth(2_458, 4_096, slope))
         / ONE
-        * (ONE - crest * 11 / 20)
+        * (ONE - crest * palette.crest_thinning / 20)
         / ONE;
     // Sun-facing slopes are drier: thinner canopy, more ochre; shaded ones
-    // keep denser forest (goal 19, aspect). The gradient's y runs south, so
-    // `gy / slope` is the downhill direction's northward share; recipe 9
-    // turns it to the sun's side of either hemisphere.
-    let sunward = sun_share(p, gy, slope);
+    // keep denser forest (goal 19, aspect).
     let south = sunward.clamp(0, ONE);
     let dry = south * smooth(410, 2_048, slope) / ONE;
     c = mix(c, rgb(0xa0_8a55), dry / 5);
     let forest = forest * (ONE - 2 * dry / 5) / ONE;
     if forest > 0 {
-        let (xm, ym) = p.position_m;
         // Tree-cluster mottle fades to its mean once pixels exceed its
         // wavelength, so overviews do not alias it into speckle.
         let raw = (organic_noise(xm, ym, 200) * 2 + organic_noise(xm + 401, ym - 257, 60)) / 3;
-        let keep = ONE
-            - smooth(
-                50_000_000,
-                200_000_000,
-                i64::try_from(p.footprint_um).unwrap_or(i64::MAX),
-            );
+        let keep = ONE - smooth(50_000_000, 200_000_000, footprint(p));
         let mottle = ONE / 2 + (raw - ONE / 2) * keep / ONE;
-        let canopy = mix(rgb(0x52_6030), rgb(0x68_7238), mottle);
+        let canopy = mix(rgb(palette.canopy.0), rgb(palette.canopy.1), mottle);
         c = mix(c, canopy, forest * (2_253 + 1_843 * mottle / ONE) / ONE);
     }
     c = mix(
         c,
-        rgb(0x62_703c),
+        rgb(palette.wet),
         i64::from(p.wetness) * ONE / 255 / 3 * (ONE - rugged) / ONE,
     );
-    c = mix(c, rgb(0xb0_8e4e), smooth(5_000, 60_000, -conc) / 3);
+    c = mix(
+        c,
+        rgb(0xb0_8e4e),
+        smooth(5_000, 60_000, -conc) / palette.crest_divisor,
+    );
     // Rock on steep faces, more at altitude.
     // Rock needs steepness at both 39 m and 312 m: small incised lowland
     // gullies stay vegetated; real mountain faces and cliffs show rock.
-    let (mx, my) = p.gradients[1];
-    let slope_mid = i64::try_from(
-        (i128::from(mx) * i128::from(mx) + i128::from(my) * i128::from(my))
-            .unsigned_abs()
-            .isqrt(),
-    )
-    .unwrap_or(0);
-    let rock = smooth(1_843, 3_686, slope) * smooth(1_024, 2_048, slope_mid) / ONE
+    let rock = smooth(1_843, 3_686, slope) * smooth(1_024, 2_048, ground.slope_mid) / ONE
         * (1_024 + 3_072 * smooth(300_000, 1_500_000, e) / ONE)
         / ONE;
-    c = mix(c, rgb(0x74_6e68), rock);
+    (mix(c, rgb(0x74_6e68), rock), rock)
+}
+
+/// Shore without a stored layer: sand on low, gentle ground touching the
+/// sea; bare rock where steep ground meets it (goals 16, 31).
+fn heuristic_shore(mut c: [i64; 3], p: &FormedInputs, slope: i64) -> [i64; 3] {
+    let e = i64::from(p.height_mm);
+    if p.ring_min_mm < 0 {
+        let low = ONE - smooth(1_500, 6_000, e);
+        let gentle = ONE - smooth(410, 1_229, slope);
+        c = mix(c, rgb(0xdc_c99a), low * gentle / ONE);
+        c = mix(
+            c,
+            rgb(0x94_8a7c),
+            smooth(1_229, 2_458, slope) * (ONE - smooth(20_000, 80_000, e)) / ONE,
+        );
+    }
+    c
+}
+
+/// Snow and ice share (Q12) from mean annual temperature at this height
+/// (goal 20): perennial snow ramps in from -4 C to -7 C (the Alpine ELA sits
+/// near -5 C mean annual). Sun-facing slopes count 1.5 C warmer and gullies
+/// up to 2.5 C colder, so snow streaks down couloirs; convex ridges are
+/// wind-scoured (up to 1.5 C warmer); cliffs shed snow.
+fn snow_share(p: &FormedInputs, lines: Lines, sunward: i64, slope: i64) -> i64 {
+    let conc = p.concavity_mm;
+    let t_eff = i64::from(p.temperature_centi) + i64::from(climate::SNOW_SUN_CENTI) * sunward / ONE
+        - i64::from(climate::SNOW_HOLLOW_CENTI) * smooth(0, 40_000, conc) / ONE
+        + i64::from(climate::SNOW_RIDGE_CENTI) * smooth(0, 40_000, -conc) / ONE;
+    lines.snow_q12(t_eff, slope)
+}
+
+/// Multi-scale light, Q12, with `runnels` added to the finest gradient.
+fn light(p: &FormedInputs, runnels: (i64, i64)) -> i64 {
+    let mut lit = 0;
+    for k in 0..4 {
+        let (gx, gy) = p.gradients[k];
+        let (gx, gy) = if k == 0 {
+            (gx + runnels.0, gy + runnels.1)
+        } else {
+            (gx, gy)
+        };
+        lit += SCALE_WEIGHT_Q12[k] * relief_term(gx, gy, EXAGGERATION_Q8[k]) / ONE;
+    }
+    soft_q12(lit * 12 / 5)
+}
+
+/// Ambient occlusion from concavity and sky exposure, Q12.
+fn ambient(p: &FormedInputs) -> i64 {
+    (ONE - 901 * smooth(0, 120_000, p.concavity_mm) / ONE) * (ONE * 3 + p.sky_q12) / (4 * ONE)
+}
+
+/// Highlight tint of sunlit ground, Q12 per channel.
+const HIGHLIGHT_TINT: [i64; 3] = [ONE, 3_891, 3_277];
+
+/// One channel of the lit pixel: `c` under brightness `k`, mixed toward
+/// `shadow` where light `l` is negative, with the highlight `hl` added.
+fn lit_channel(ch: usize, c: i64, k: i64, l: i64, shadow: i64, hl: i64) -> i64 {
+    let sw = (-l).max(0) * 1_843 / ONE;
+    let base = c * k / ONE;
+    let tinted = base * (ONE - sw) / ONE + shadow * sw / ONE * c.max(77) / ONE;
+    tinted + (hl * HIGHLIGHT_TINT[ch] / ONE) * 255 / ONE + if ch == 2 { 8 * sw / ONE } else { 0 }
+}
+
+/// Shaded land colour for one fine point.
+pub(super) fn shade(p: &FormedInputs) -> [u8; 3] {
+    if !p.v6 {
+        return v5::shade(p);
+    }
+    let e = i64::from(p.height_mm);
+    let ground = ground(p);
+    let slope = ground.slope;
+    // The gradient's y runs south, so `gy / slope` is the downhill
+    // direction's northward share; recipe 9 turns it to the sun's side of
+    // either hemisphere.
+    let sunward = sun_share(p, ground.gy, slope, p.v9);
+    let (mut c, rock) = materials(p, &PALETTE, p.lines, &ground, sunward);
     // Surface mottling (logic/04 §atlas-formed materials): rock, scree and
     // turf vary in tone at 250 m and 90 m, ±9% on rock and ±5% on turf.
     // It fades out before its wavelength drops below a few pixels.
     {
-        let fp = i64::try_from(p.footprint_um).unwrap_or(i64::MAX);
-        let keep = ONE - smooth(40_000_000, 120_000_000, fp);
+        let keep = ONE - smooth(40_000_000, 120_000_000, footprint(p));
         if keep > 0 {
             let (mx, my) = p.position_m;
             let n = (organic_noise(mx + 311, my - 97, 250) * 2
@@ -312,30 +419,14 @@ pub(super) fn shade(p: &FormedInputs) -> [u8; 3] {
         c = std::array::from_fn(|ch| c[ch] * f / ONE);
     }
     // Shore (goals 16, 31). With a stored shore layer each class paints its
-    // own material near the waterline; without one, sand on low, gentle
-    // ground touching the sea and bare rock where steep ground meets it.
+    // own material near the waterline; without one, the heuristic applies.
     let stored: i64 = p.shore[1..].iter().sum();
-    if stored > 0 {
-        c = shore_land(c, &p.shore, e, slope);
-    } else if p.ring_min_mm < 0 {
-        let low = ONE - smooth(1_500, 6_000, e);
-        let gentle = ONE - smooth(410, 1_229, slope);
-        c = mix(c, rgb(0xdc_c99a), low * gentle / ONE);
-        c = mix(
-            c,
-            rgb(0x94_8a7c),
-            smooth(1_229, 2_458, slope) * (ONE - smooth(20_000, 80_000, e)) / ONE,
-        );
-    }
-    // Snow and ice from mean annual temperature at this height (goal 20):
-    // perennial snow ramps in from -4 C to -7 C (the Alpine ELA sits near
-    // -5 C mean annual). Sun-facing (south) slopes count 1.5 C warmer and
-    // gullies up to 2.5 C colder, so snow streaks down couloirs; convex
-    // ridges are wind-scoured (up to 1.5 C warmer); cliffs shed snow.
-    let t_eff = i64::from(p.temperature_centi) + i64::from(climate::SNOW_SUN_CENTI) * sunward / ONE
-        - i64::from(climate::SNOW_HOLLOW_CENTI) * smooth(0, 40_000, conc) / ONE
-        + i64::from(climate::SNOW_RIDGE_CENTI) * smooth(0, 40_000, -conc) / ONE;
-    let snow = p.lines.snow_q12(t_eff, slope);
+    c = if stored > 0 {
+        shore_land(c, &p.shore, e, slope)
+    } else {
+        heuristic_shore(c, p, slope)
+    };
+    let snow = snow_share(p, p.lines, sunward, slope);
     c = mix(c, rgb(0xde_d8d1), snow);
 
     // Multi-scale light, plus sub-grid runnels once pixels are small enough
@@ -343,34 +434,20 @@ pub(super) fn shade(p: &FormedInputs) -> [u8; 3] {
     let strength = 614 + 2_458 * smooth(410, 2_867, slope) / ONE + 4_915 * rock / ONE;
     let (bx, by, trough) =
         super::detail::relief(p.position_dm, p.footprint_um, p.gradients[1], strength);
-    let mut lit = 0;
-    for k in 0..4 {
-        let (gx, gy) = p.gradients[k];
-        let (gx, gy) = if k == 0 { (gx + bx, gy + by) } else { (gx, gy) };
-        lit += SCALE_WEIGHT_Q12[k] * relief_term(gx, gy, EXAGGERATION_Q8[k]) / ONE;
-    }
-    let l = soft_q12(lit * 12 / 5);
-    let ao = (ONE - 901 * smooth(0, 120_000, conc) / ONE) * (ONE * 3 + p.sky_q12) / (4 * ONE)
-        * (ONE - trough.clamp(0, ONE) / 4)
-        / ONE;
+    let l = light(p, (bx, by));
+    let ao = ambient(p) * (ONE - trough.clamp(0, ONE) / 4) / ONE;
     let k = (ONE + 2_867 * l / ONE) * ao / ONE;
     // Snow and ice take sky light: their range is pulled toward flat light,
     // so lit snow keeps gradation and shaded snow reads blue-grey rather
     // than charcoal (goals 20, 24).
     let k = k + (ONE - k) * snow * 2 / 5 / ONE;
-    let sw = (-l).max(0) * 1_843 / ONE;
     let shadow: [i64; 3] = std::array::from_fn(|ch| {
         [1_229, 983, 1_065][ch] + ([1_720, 1_880, 2_380][ch] - [1_229, 983, 1_065][ch]) * snow / ONE
     });
     let hl = l.max(0) * 492 / ONE * (ONE - snow / 2) / ONE;
-    let hl_tint = [ONE, 3_891, 3_277];
-    std::array::from_fn(|ch| {
-        let base = c[ch] * k / ONE;
-        let tinted = base * (ONE - sw) / ONE + shadow[ch] * sw / ONE * c[ch].max(77) / ONE;
-        let v =
-            tinted + (hl * hl_tint[ch] / ONE) * 255 / ONE + if ch == 2 { 8 * sw / ONE } else { 0 };
-        u8::try_from(shoulder(v).clamp(0, 255)).unwrap_or(255)
-    })
+    water::bytes(std::array::from_fn(|ch| {
+        shoulder(lit_channel(ch, c[ch], k, l, shadow[ch], hl))
+    }))
 }
 
 /// Soft highlight shoulder: values above 190 approach 255 asymptotically,
@@ -382,37 +459,6 @@ fn shoulder(v: i64) -> i64 {
     } else {
         190 + 65 * (v - 190) / (v - 190 + 65)
     }
-}
-
-/// Sea colour stops by depth (mm): a narrow bright coastal band, teal
-/// shelf, blue slope and navy abyss (goal 30).
-const SEA_STOPS: [(i64, u32); 8] = [
-    (0, 0x7c_c6c4),
-    (3_000, 0x44_a0b0),
-    (15_000, 0x2a_7f9f),
-    (60_000, 0x1d_6388),
-    (200_000, 0x14_4b72),
-    (1_500_000, 0x0d_3a60),
-    (4_000_000, 0x0a_3055),
-    (6_000_000, 0x08_2849),
-];
-
-/// Seafloor colour for one fine point: depth ramp with gentle broad relief
-/// so shelf edges and submarine valleys read (logic/04 §atlas-formed sea).
-pub(super) fn sea(depth_mm: i64, broad: (i64, i64)) -> [u8; 3] {
-    let d = depth_mm.max(0);
-    let mut c = rgb(SEA_STOPS[SEA_STOPS.len() - 1].1);
-    for pair in SEA_STOPS.windows(2) {
-        let (d0, c0) = pair[0];
-        let (d1, c1) = pair[1];
-        if d < d1 {
-            c = mix(rgb(c0), rgb(c1), (d - d0) * ONE / (d1 - d0));
-            break;
-        }
-    }
-    let l = soft_q12(relief_term(broad.0, broad.1, 2_560) * 2);
-    let k = ONE + 614 * l / ONE;
-    std::array::from_fn(|ch| u8::try_from((c[ch] * k / ONE).clamp(0, 255)).unwrap_or(255))
 }
 
 /// Share of a stored shore class on water from its bilinear Q12 weight `w`:
@@ -450,82 +496,3 @@ fn shore_land(mut c: [i64; 3], w: &[i64; 8], e: i64, slope: i64) -> [i64; 3] {
     }
     c
 }
-
-/// Stored shore classes on water: tidal flats read as wet sand-grey
-/// shallows, estuaries as sediment-laden green-teal water.
-pub(super) fn shore_water(c: [u8; 3], depth_mm: i64, w: &[i64; 8]) -> [u8; 3] {
-    let base = c.map(i64::from);
-    let total: i64 = w[1..].iter().sum::<i64>().max(1);
-    let shallow = ONE - smooth(500, 4_000, depth_mm);
-    let flat = mix(base, rgb(0xa6_a283), w[6] * ONE / total * shallow / ONE);
-    let out = mix(flat, rgb(0x4f_8c86), w[7] * ONE / total * 2 / 3);
-    out.map(|v| u8::try_from(v.clamp(0, 255)).unwrap_or(255))
-}
-
-/// Saline lake water by depth (mm): lighter turquoise than fresh lakes,
-/// over pale evaporite shallows (goal 12, recipe 7).
-const SALINE_STOPS: [(i64, u32); 5] = [
-    (0, 0xa8_e2d6),
-    (1_500, 0x78_cfc6),
-    (5_000, 0x4f_b3b4),
-    (15_000, 0x35_93a2),
-    (40_000, 0x26_7890),
-];
-
-/// Saline lake colour for one fine point below the saved water surface.
-pub(super) fn saline_lake(depth_mm: i64) -> [u8; 3] {
-    let d = depth_mm.max(0);
-    let mut c = rgb(SALINE_STOPS[SALINE_STOPS.len() - 1].1);
-    for pair in SALINE_STOPS.windows(2) {
-        let (d0, c0) = pair[0];
-        let (d1, c1) = pair[1];
-        if d < d1 {
-            c = mix(rgb(c0), rgb(c1), (d - d0) * ONE / (d1 - d0));
-            break;
-        }
-    }
-    std::array::from_fn(|ch| u8::try_from(c[ch].clamp(0, 255)).unwrap_or(255))
-}
-
-/// A dry salt pan over land colour `c`: white evaporite crust (Q12 weight
-/// `crust`) and pale clay mudflats (`mudflat`) keep a little of the land's
-/// light and shade (goal 12, recipe 7).
-pub(super) fn pan(c: [u8; 3], crust: i64, mudflat: i64) -> [u8; 3] {
-    let base = c.map(i64::from);
-    let out = mix(base, rgb(0xd9_cdb0), mudflat * 13 / 16);
-    let out = mix(out, rgb(0xf0_ece2), crust * 7 / 8);
-    out.map(|v| u8::try_from(v.clamp(0, 255)).unwrap_or(255))
-}
-
-/// Lake water by depth (mm): a lighter shallow margin grading to deep blue
-/// (goal 29).
-const LAKE_STOPS: [(i64, u32); 6] = [
-    (0, 0x74_b8c8),
-    (1_500, 0x4a_9cc0),
-    (5_000, 0x2d_78ab),
-    (15_000, 0x1c_5690),
-    (40_000, 0x14_4174),
-    (120_000, 0x0f_3462),
-];
-
-/// Lake colour for one fine point below the saved water surface; `v6`
-/// false keeps the recipe-5 stops ([`v5::lake`]).
-pub(super) fn lake(depth_mm: i64, v6: bool) -> [u8; 3] {
-    if !v6 {
-        return v5::lake(depth_mm);
-    }
-    let d = depth_mm.max(0);
-    let mut c = rgb(LAKE_STOPS[LAKE_STOPS.len() - 1].1);
-    for pair in LAKE_STOPS.windows(2) {
-        let (d0, c0) = pair[0];
-        let (d1, c1) = pair[1];
-        if d < d1 {
-            c = mix(rgb(c0), rgb(c1), (d - d0) * ONE / (d1 - d0));
-            break;
-        }
-    }
-    std::array::from_fn(|ch| u8::try_from(c[ch].clamp(0, 255)).unwrap_or(255))
-}
-
-#[cfg(test)]
-mod tests;

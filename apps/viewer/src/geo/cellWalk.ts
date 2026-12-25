@@ -2,6 +2,8 @@
 // rendered with an apron from its neighbours, so the neighbour one step
 // away joins it seamlessly; these helpers only pick which cell that is.
 
+import { hashQuery } from "../hash.ts";
+
 export type Direction = "north" | "east" | "south" | "west";
 
 export const DIRECTIONS: readonly Direction[] = ["north", "west", "east", "south"];
@@ -39,10 +41,6 @@ export function neighbour(cell: Cell, dir: Direction, extent: CellExtent | null)
 /** The Cell tab's location hash for `cell`; `grade` keeps the opt-in world grade (goal 49). */
 export function cellHash(cell: Cell, overlays: boolean, grade = false): string {
   return `#/cell?gx=${cell.gx}&gy=${cell.gy}${overlays ? "&demo=1" : ""}${grade ? "&grade=1" : ""}`;
-}
-
-function hashQuery(): URLSearchParams {
-  return new URLSearchParams(window.location.hash.split("?")[1] ?? "");
 }
 
 /** `demo=1` in the location hash. */

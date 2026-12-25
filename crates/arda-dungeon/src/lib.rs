@@ -21,11 +21,9 @@
 //! the same layout, byte for byte. See `crates/arda-dungeon/README.md`.
 
 #![deny(unsafe_code)]
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod built;
 mod cave;
-pub mod check;
 mod dress;
 mod grid;
 mod rng;
@@ -90,7 +88,7 @@ impl Kind {
 pub struct Params {
     /// Seed. A decimal string on the wire, like every u64 (I5, I17); a
     /// plain number is also read, for hand-written JSON.
-    #[serde(with = "arda_scene::serde_str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub seed: u64,
     /// Dungeon or cave.
     pub kind: Kind,

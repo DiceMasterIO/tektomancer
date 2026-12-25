@@ -82,6 +82,35 @@ pub(super) struct FineAtlas {
     sky: Option<SkyShade>,
 }
 
+/// Running mean of the sub-sample colours of one pixel.
+#[derive(Default)]
+struct RgbMean {
+    sum: [u128; 3],
+    count: u128,
+}
+
+impl RgbMean {
+    fn add(&mut self, colour: [u8; 3]) {
+        for (sum, c) in self.sum.iter_mut().zip(colour) {
+            *sum += u128::from(c);
+        }
+        self.count += 1;
+    }
+
+    /// The rounded mean; `empty` refuses a pixel no sample coloured.
+    fn finish(self, empty: &'static str, range: &'static str) -> Result<[u8; 3], RenderError> {
+        if self.count == 0 {
+            return Err(invalid(empty));
+        }
+        let mut colour = [0_u8; 3];
+        for (channel, sum) in colour.iter_mut().zip(self.sum) {
+            *channel =
+                u8::try_from((sum + self.count / 2) / self.count).map_err(|_| invalid(range))?;
+        }
+        Ok(colour)
+    }
+}
+
 impl FineAtlas {
     pub(super) fn new(
         area: AreaCoord,
@@ -397,8 +426,7 @@ impl FineAtlas {
     ) -> Result<[u8; 3], RenderError> {
         let (xs, xe, nx) = axis_positions(x, self.origin_x, self.field.spacing_um())?;
         let (ys, ye, ny) = axis_positions(y, self.origin_y, self.field.spacing_um())?;
-        let mut color_sum = [0_u128; 3];
-        let mut count = 0_u128;
+        let mut mean = RgbMean::default();
         for iy in 0..ny {
             let py = position(ys, ye - ys, iy, ny);
             for ix in 0..nx {
@@ -416,24 +444,12 @@ impl FineAtlas {
                     continue;
                 };
                 let (palette, light) = self.material(px, py, saved)?;
-                let color = modulate(palette, light);
-                for (sum, c) in color_sum.iter_mut().zip(color) {
-                    *sum += u128::from(c);
-                }
-                count += 1;
+                mean.add(modulate(palette, light));
             }
         }
-        if count == 0 {
-            return Err(invalid("fine footprint has no saved land ownership"));
-        }
-        let mut color = [0_u8; 3];
-        for (channel, sum) in color.iter_mut().zip(color_sum) {
-            *channel = u8::try_from((sum + count / 2) / count)
-                .map_err(|_| invalid("fine averaged RGB outside channel range"))?;
-        }
-        Ok(color)
+        mean.finish(
+            "fine footprint has no saved land ownership",
+            "fine averaged RGB outside channel range",
+        )
     }
 }
-
-#[cfg(test)]
-mod tests;

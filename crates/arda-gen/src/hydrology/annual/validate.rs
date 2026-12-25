@@ -160,10 +160,8 @@ pub(super) fn validate(
             }
         }
     }
-    let mut union: Vec<usize> = vec_of(n, 0)?;
-    for (i, u) in union.iter_mut().enumerate() {
-        *u = i;
-    }
+    let mut union = reserved(n)?;
+    union.extend(0..n);
     let mut join_count = vec_of(n, 0_usize)?;
     let mut witnesses = BTreeSet::new();
     for (j, edge) in input.joins.iter().enumerate() {
@@ -210,10 +208,7 @@ pub(super) fn validate(
     // Parent heights are strictly increasing, so parent chains cannot cycle.
     // Cross-root terminal routes must independently form an acyclic graph.
     let mut marks = vec_of(n, 0_u8)?;
-    let mut chain = Vec::new();
-    chain
-        .try_reserve_exact(n)
-        .map_err(|_| AnnualError::Limit("allocation"))?;
+    let mut chain = reserved(n)?;
     for start in 0..n {
         if parent[start].is_some() || marks[start] == 2 {
             continue;

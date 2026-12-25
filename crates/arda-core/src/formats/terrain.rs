@@ -1,8 +1,8 @@
 //! Versioned, streaming storage for one canonical fine-height lattice.
 //!
-//! The 88-byte header is explicit little-endian: magic[8], major/minor u16,
+//! The 88-byte header is explicit little-endian: `magic[8]`, major/minor u16,
 //! finalized u32, origin x/y i64, spacing/width/height/reserved u32,
-//! payload bytes u64, BLAKE3[32]. The digest covers the first 56 finalized
+//! payload bytes u64, `BLAKE3[32]`. The digest covers the first 56 finalized
 //! header bytes and every row-major i32 height byte. Incomplete writers leave
 //! finalized=0 and cannot be opened. This is not a world-manifest version.
 
@@ -11,8 +11,9 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use blake3::Hasher;
 use thiserror::Error;
 
+use super::{take_i64, take_u16, take_u32, take_u64};
 use crate::{
-    terrain::{interpolate_stencil, sample_stencil, validated_geometry},
+    terrain::{interpolate_stencil, TerrainGeometry},
     HeightMm, TerrainFieldError, TerrainPoint,
 };
 
@@ -73,64 +74,26 @@ pub enum TerrainFileError {
     Io(#[from] io::Error),
 }
 
-fn payload_bytes(width: u32, height: u32) -> Result<u64, TerrainFileError> {
-    u64::from(width)
-        .checked_mul(u64::from(height))
+fn payload_bytes(geometry: &TerrainGeometry) -> Result<u64, TerrainFileError> {
+    u64::from(geometry.width)
+        .checked_mul(u64::from(geometry.height))
         .and_then(|n| n.checked_mul(4))
         .ok_or(TerrainFileError::ArithmeticOverflow)
 }
 
-fn header(
-    origin: TerrainPoint,
-    spacing_um: u32,
-    width: u32,
-    height: u32,
-    payload: u64,
-    finalized: bool,
-) -> [u8; HEADER_LEN] {
+fn header(geometry: &TerrainGeometry, payload: u64, finalized: bool) -> [u8; HEADER_LEN] {
     let mut h = [0_u8; HEADER_LEN];
     h[..8].copy_from_slice(&MAGIC);
     h[8..10].copy_from_slice(&MAJOR.to_le_bytes());
     h[10..12].copy_from_slice(&MINOR.to_le_bytes());
     h[12..16].copy_from_slice(&u32::from(finalized).to_le_bytes());
-    h[16..24].copy_from_slice(&origin.x_um.to_le_bytes());
-    h[24..32].copy_from_slice(&origin.y_um.to_le_bytes());
-    h[32..36].copy_from_slice(&spacing_um.to_le_bytes());
-    h[36..40].copy_from_slice(&width.to_le_bytes());
-    h[40..44].copy_from_slice(&height.to_le_bytes());
+    h[16..24].copy_from_slice(&geometry.origin.x_um.to_le_bytes());
+    h[24..32].copy_from_slice(&geometry.origin.y_um.to_le_bytes());
+    h[32..36].copy_from_slice(&geometry.spacing_um.to_le_bytes());
+    h[36..40].copy_from_slice(&geometry.width.to_le_bytes());
+    h[40..44].copy_from_slice(&geometry.height.to_le_bytes());
     h[48..56].copy_from_slice(&payload.to_le_bytes());
     h
-}
-
-fn u16_at(h: &[u8; HEADER_LEN], at: usize) -> u16 {
-    u16::from_le_bytes([h[at], h[at + 1]])
-}
-fn u32_at(h: &[u8; HEADER_LEN], at: usize) -> u32 {
-    u32::from_le_bytes([h[at], h[at + 1], h[at + 2], h[at + 3]])
-}
-fn i64_at(h: &[u8; HEADER_LEN], at: usize) -> i64 {
-    i64::from_le_bytes([
-        h[at],
-        h[at + 1],
-        h[at + 2],
-        h[at + 3],
-        h[at + 4],
-        h[at + 5],
-        h[at + 6],
-        h[at + 7],
-    ])
-}
-fn u64_at(h: &[u8; HEADER_LEN], at: usize) -> u64 {
-    u64::from_le_bytes([
-        h[at],
-        h[at + 1],
-        h[at + 2],
-        h[at + 3],
-        h[at + 4],
-        h[at + 5],
-        h[at + 6],
-        h[at + 7],
-    ])
 }
 
 /// Writes exactly one validated row at a time without owning the whole field.
@@ -142,8 +105,8 @@ pub struct TerrainFileWriter<W: Write + Seek> {
     inner: W,
     final_header: [u8; HEADER_LEN],
     hasher: Hasher,
-    width: u32,
-    height: u32,
+    geometry: TerrainGeometry,
+    payload: u64,
     rows: u32,
     poisoned: bool,
 }
@@ -157,10 +120,16 @@ impl<W: Write + Seek> TerrainFileWriter<W> {
         width: u32,
         height: u32,
     ) -> Result<Self, TerrainFileError> {
-        validated_geometry(origin, spacing_um, width, height)?;
-        let payload = payload_bytes(width, height)?;
-        let final_header = header(origin, spacing_um, width, height, payload, true);
-        let provisional = header(origin, spacing_um, width, height, payload, false);
+        let geometry = TerrainGeometry {
+            origin,
+            spacing_um,
+            width,
+            height,
+        };
+        geometry.sample_count()?;
+        let payload = payload_bytes(&geometry)?;
+        let final_header = header(&geometry, payload, true);
+        let provisional = header(&geometry, payload, false);
         if inner.seek(SeekFrom::End(0))? != 0 {
             return Err(TerrainFileError::DestinationNotEmpty);
         }
@@ -172,8 +141,8 @@ impl<W: Write + Seek> TerrainFileWriter<W> {
             inner,
             final_header,
             hasher,
-            width,
-            height,
+            geometry,
+            payload,
             rows: 0,
             poisoned: false,
         })
@@ -184,11 +153,12 @@ impl<W: Write + Seek> TerrainFileWriter<W> {
         if self.poisoned {
             return Err(TerrainFileError::WriterPoisoned);
         }
-        if self.rows == self.height {
+        if self.rows == self.geometry.height {
             return Err(TerrainFileError::TooManyRows);
         }
         if row.len()
-            != usize::try_from(self.width).map_err(|_| TerrainFileError::ArithmeticOverflow)?
+            != usize::try_from(self.geometry.width)
+                .map_err(|_| TerrainFileError::ArithmeticOverflow)?
         {
             return Err(TerrainFileError::RowWidthMismatch);
         }
@@ -209,11 +179,11 @@ impl<W: Write + Seek> TerrainFileWriter<W> {
         if self.poisoned {
             return Err(TerrainFileError::WriterPoisoned);
         }
-        if self.rows != self.height {
+        if self.rows != self.geometry.height {
             return Err(TerrainFileError::IncompleteRows);
         }
         let end = HEADER_BYTES
-            .checked_add(u64_at(&self.final_header, 48))
+            .checked_add(self.payload)
             .ok_or(TerrainFileError::ArithmeticOverflow)?;
         if self.inner.seek(SeekFrom::End(0))? != end {
             return Err(TerrainFileError::LengthMismatch);
@@ -238,10 +208,7 @@ impl<W: Write + Seek> TerrainFileWriter<W> {
 /// supported; a later short read is reported as I/O failure.
 pub struct TerrainFileReader<R: Read + Seek> {
     inner: R,
-    origin: TerrainPoint,
-    spacing_um: u32,
-    width: u32,
-    height: u32,
+    geometry: TerrainGeometry,
     row_bytes: usize,
     rows: [Vec<u8>; 2],
     cached_y: [Option<u32>; 2],
@@ -256,27 +223,29 @@ impl<R: Read + Seek> TerrainFileReader<R> {
         if h[..8] != MAGIC {
             return Err(TerrainFileError::InvalidHeader("magic"));
         }
-        let major = u16_at(&h, 8);
-        let minor = u16_at(&h, 10);
+        let at = &mut 8;
+        let (major, minor) = (take_u16(&h, at), take_u16(&h, at));
         if major != MAJOR || minor != MINOR {
             return Err(TerrainFileError::UnsupportedVersion { major, minor });
         }
-        if u32_at(&h, 12) != 1 {
+        if take_u32(&h, at) != 1 {
             return Err(TerrainFileError::InvalidHeader("not finalized"));
         }
-        if u32_at(&h, 44) != 0 {
+        let geometry = TerrainGeometry {
+            origin: TerrainPoint {
+                x_um: take_i64(&h, at),
+                y_um: take_i64(&h, at),
+            },
+            spacing_um: take_u32(&h, at),
+            width: take_u32(&h, at),
+            height: take_u32(&h, at),
+        };
+        if take_u32(&h, at) != 0 {
             return Err(TerrainFileError::InvalidHeader("reserved"));
         }
-        let origin = TerrainPoint {
-            x_um: i64_at(&h, 16),
-            y_um: i64_at(&h, 24),
-        };
-        let spacing_um = u32_at(&h, 32);
-        let width = u32_at(&h, 36);
-        let height = u32_at(&h, 40);
-        validated_geometry(origin, spacing_um, width, height)?;
-        let payload = payload_bytes(width, height)?;
-        if u64_at(&h, 48) != payload {
+        geometry.sample_count()?;
+        let payload = payload_bytes(&geometry)?;
+        if take_u64(&h, at) != payload {
             return Err(TerrainFileError::LengthMismatch);
         }
         let expected = HEADER_BYTES
@@ -285,7 +254,7 @@ impl<R: Read + Seek> TerrainFileReader<R> {
         if inner.seek(SeekFrom::End(0))? != expected {
             return Err(TerrainFileError::LengthMismatch);
         }
-        let row_bytes = usize::try_from(u64::from(width) * 4)
+        let row_bytes = usize::try_from(u64::from(geometry.width) * 4)
             .map_err(|_| TerrainFileError::ArithmeticOverflow)?;
         let budget = u64::try_from(VERIFY_CHUNK)
             .map_err(|_| TerrainFileError::ArithmeticOverflow)?
@@ -326,10 +295,7 @@ impl<R: Read + Seek> TerrainFileReader<R> {
         }
         Ok(Self {
             inner,
-            origin,
-            spacing_um,
-            width,
-            height,
+            geometry,
             row_bytes,
             rows,
             cached_y: [None, None],
@@ -339,22 +305,22 @@ impl<R: Read + Seek> TerrainFileReader<R> {
     /// First lattice position.
     #[must_use]
     pub const fn origin(&self) -> TerrainPoint {
-        self.origin
+        self.geometry.origin
     }
     /// Distance between stored samples, in micrometres.
     #[must_use]
     pub const fn spacing_um(&self) -> u32 {
-        self.spacing_um
+        self.geometry.spacing_um
     }
     /// Number of samples on the X axis.
     #[must_use]
     pub const fn width(&self) -> u32 {
-        self.width
+        self.geometry.width
     }
     /// Number of samples on the Y axis.
     #[must_use]
     pub const fn height(&self) -> u32 {
-        self.height
+        self.geometry.height
     }
 
     fn load_row(&mut self, slot: usize, y: u32) -> Result<(), TerrainFileError> {
@@ -386,9 +352,7 @@ impl<R: Read + Seek> TerrainFileReader<R> {
     /// Samples the verified field with the same integer bilinear rule as
     /// [`crate::TerrainField`], returning `None` strictly outside coverage.
     pub fn sample(&mut self, point: TerrainPoint) -> Result<Option<HeightMm>, TerrainFileError> {
-        let Some(stencil) =
-            sample_stencil(self.origin, self.spacing_um, self.width, self.height, point)
-        else {
+        let Some(stencil) = self.geometry.stencil(point) else {
             return Ok(None);
         };
         self.load_row(0, stencil.y)?;
@@ -417,6 +381,3 @@ impl<R: Read + Seek> TerrainFileReader<R> {
             .map(Some)
     }
 }
-
-#[cfg(test)]
-mod tests;

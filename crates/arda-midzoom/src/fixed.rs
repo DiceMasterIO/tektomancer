@@ -1,6 +1,8 @@
-//! Deterministic integer helpers: Q14 trigonometry, Q12 smoothstep and a
-//! SplitMix hash. No floating point reaches a stored or rendered value
-//! (goal-prompt §8 determinism).
+//! Deterministic integer helpers: Q14 trigonometry, Q12 smoothstep and
+//! value noise over the shared hash. No floating point reaches a stored or
+//! rendered value (goal-prompt §8 determinism).
+
+pub use arda_ids::hash::hash2;
 
 /// Q12 one.
 pub const ONE: i64 = 4_096;
@@ -89,37 +91,6 @@ pub fn isqrt128(v: i128) -> i64 {
     i64::try_from(v.max(0).unsigned_abs().isqrt()).unwrap_or(i64::MAX)
 }
 
-/// SplitMix64 finaliser.
-#[must_use]
-pub const fn mix(mut z: u64) -> u64 {
-    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
-
-/// Hash of a seed, a stream tag and two signed coordinates.
-#[must_use]
-pub const fn hash2(seed: u64, tag: u64, x: i64, y: i64) -> u64 {
-    let a = mix(seed ^ mix(tag));
-    let b = mix(a ^ x.cast_unsigned());
-    mix(b ^ y.cast_unsigned().rotate_left(29))
-}
-
-/// Rounded integer division (half away from zero) on 128 bits.
-#[must_use]
-pub fn round_div(n: i128, d: i128) -> i128 {
-    if d == 0 {
-        return 0;
-    }
-    let (n, d) = if d < 0 { (-n, -d) } else { (n, d) };
-    if n < 0 {
-        -((-n + d / 2) / d)
-    } else {
-        (n + d / 2) / d
-    }
-}
-
 /// Smoothstep-bilinear value noise in `[0, ONE]` on a `period_um` lattice.
 fn value_noise(seed: u64, tag: u64, x_um: i64, y_um: i64, period_um: i64) -> i64 {
     let (ix, iy) = (x_um.div_euclid(period_um), y_um.div_euclid(period_um));
@@ -159,33 +130,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn trig_matches_float_reference_closely() {
-        for phase in (0..TURN).step_by(97) {
-            let (c, s) = cos_sin_q14(phase);
-            #[allow(clippy::cast_precision_loss)]
-            let a = phase as f64 / TURN as f64 * std::f64::consts::TAU;
-            #[allow(clippy::cast_possible_truncation)]
-            let (fc, fs) = (
-                (a.cos() * 16_384.0).round() as i64,
-                (a.sin() * 16_384.0).round() as i64,
-            );
-            assert!((c - fc).abs() <= 2, "cos {phase}: {c} vs {fc}");
-            assert!((s - fs).abs() <= 2, "sin {phase}: {s} vs {fs}");
-        }
-        assert_eq!(cos_sin_q14(0), (16_384, 0));
-        assert_eq!(cos_sin_q14(-TURN / 4).0, cos_sin_q14(TURN / 4).0);
-    }
-
-    #[test]
-    fn smoothstep_is_clamped_and_monotone() {
-        assert_eq!(smooth(0, 100, -5), 0);
-        assert_eq!(smooth(0, 100, 500), ONE);
-        let mut last = 0;
-        for x in 0..=100 {
-            let v = smooth(0, 100, x);
-            assert!(v >= last);
-            last = v;
-        }
-        assert!(smooth(100, 0, 0) == ONE && smooth(100, 0, 100) == 0);
+    fn turns_and_ramps_give_known_values() {
+        let eighths = [0, 1, 2, 4, -2].map(|k| cos_sin_q14(k * TURN / 8));
+        let half = 11_585;
+        let one = TRIG_ONE;
+        assert_eq!(
+            eighths,
+            [(one, 0), (half, half), (0, one), (-one, 0), (0, -one)]
+        );
+        let ramp = [-5, 0, 25, 50, 100, 500].map(|x| smooth(0, 100, x));
+        assert_eq!(ramp, [0, 0, 640, 2_048, ONE, ONE]);
+        assert_eq!([0, 75, 100].map(|x| smooth(100, 0, x)), [ONE, 640, 0]);
+        assert_eq!([-1, 0].map(|x| smooth(0, 0, x)), [0, ONE]);
     }
 }

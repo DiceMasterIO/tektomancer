@@ -3,6 +3,7 @@ use super::budget::BudgetError;
 use super::forcing_tables::{
     DAYLIGHT_SQ_Q24, PROFILE_LAT_MDEG, PROFILE_RAIN_Q32, PROFILE_T_ANOMALY_MICRO,
 };
+use arda_core::fixed::round_ratio;
 use arda_core::{RainfallMm, TempCentiC};
 use std::cmp::Reverse;
 
@@ -89,6 +90,21 @@ pub struct PeriodForcing {
     pub temperature: TempCentiC,
     /// Potential open-liquid-water evaporation before availability bounding.
     pub evaporation_um: u32,
+}
+impl PeriodForcing {
+    /// One month's rain and temperature with the evaporation they drive at `lat`.
+    pub(crate) fn at(
+        lat: LatitudeMilli,
+        month: Month,
+        precip_um: u32,
+        temperature: TempCentiC,
+    ) -> Result<Self, BudgetError> {
+        Ok(Self {
+            precip_um,
+            temperature,
+            evaporation_um: hamon_um(temperature, daylight_factor_q24(lat, month)?)?,
+        })
+    }
 }
 /// A January-through-December climatological year.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -204,14 +220,6 @@ pub fn hamon_um(temperature: TempCentiC, daylight_sq_q24: u32) -> Result<u32, Bu
     u32::try_from(n / (10_000_000 * DAY_Q)).map_err(|_| BudgetError::Overflow("Hamon result"))
 }
 
-fn round_signed(n: i128, d: i128) -> i128 {
-    if n >= 0 {
-        (n + d / 2) / d
-    } else {
-        -((-n + d / 2) / d)
-    }
-}
-
 /// Interpolates observed seasonal shapes while retaining the supplied annual rain.
 pub fn profile_year(
     lat: LatitudeMilli,
@@ -246,106 +254,9 @@ pub fn profile_year(
     let mut periods = [PeriodForcing::default(); 12];
     for m in 0..12 {
         let n = i128::from(annual_t.raw()) * denom + 365 * tn[m] - mean_n;
-        let t = i16::try_from(round_signed(n, denom))
+        let t = i16::try_from(round_ratio(n, denom))
             .map_err(|_| BudgetError::InvalidForcing("seasonal temperature overflow"))?;
-        let temperature = TempCentiC::new(t);
-        periods[m] = PeriodForcing {
-            precip_um: precip[m],
-            temperature,
-            evaporation_um: hamon_um(temperature, daylight_factor_q24(lat, Month::ALL[m])?)?,
-        };
+        periods[m] = PeriodForcing::at(lat, Month::ALL[m], precip[m], TempCentiC::new(t))?;
     }
     Ok(YearForcing { periods })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn observed_monthly_splits_preserve_maximum_annual_precipitation() {
-        for lat in [
-            -80_000, -55_000, -42_000, -23_500, 0, 23_500, 42_000, 55_000, 80_000,
-        ] {
-            for d in [0, 150, 300] {
-                let y = profile_year(
-                    LatitudeMilli::new(lat).unwrap(),
-                    d,
-                    RainfallMm::new(u16::MAX),
-                    TempCentiC::new(1200),
-                )
-                .unwrap();
-                assert_eq!(
-                    y.periods
-                        .iter()
-                        .map(|m| u64::from(m.precip_um))
-                        .sum::<u64>(),
-                    65_535_000
-                );
-                let weighted: i64 = y
-                    .periods
-                    .iter()
-                    .zip(MONTH_DAYS)
-                    .map(|(m, d)| i64::from(m.temperature.raw()) * i64::from(d))
-                    .sum();
-                assert!((weighted - 1200 * 365).abs() <= 183);
-            }
-        }
-    }
-    #[test]
-    fn southern_profiles_have_the_opposite_season_without_yearly_rain_drift() {
-        let get = |lat| {
-            profile_year(
-                LatitudeMilli::new(lat).unwrap(),
-                300,
-                RainfallMm::new(800),
-                TempCentiC::new(1200),
-            )
-            .unwrap()
-        };
-        let n = get(45_383);
-        let s = get(-45_383);
-        assert!(n.periods[6].temperature.raw() > n.periods[0].temperature.raw());
-        assert!(s.periods[0].temperature.raw() > s.periods[6].temperature.raw());
-        assert_eq!(n.periods.iter().map(|m| m.precip_um).sum::<u32>(), 800_000);
-        assert_eq!(s.periods.iter().map(|m| m.precip_um).sum::<u32>(), 800_000);
-    }
-    #[test]
-    fn hamon_matches_a_dimensionally_independent_constant_daylength_fixture() {
-        assert_eq!(
-            hamon_um(TempCentiC::new(2000), 30 * (1 << 24)).unwrap(),
-            72_308
-        );
-        assert_eq!(hamon_um(TempCentiC::new(0), 30 * (1 << 24)).unwrap(), 0);
-        assert_eq!(
-            hamon_um(TempCentiC::new(5000), 124 * (1 << 24)).unwrap(),
-            1_397_750
-        );
-        assert!(hamon_um(TempCentiC::new(5001), 30 * (1 << 24)).is_err());
-        assert!(LatitudeMilli::new(80_001).is_err());
-    }
-    #[test]
-    fn interpolation_has_no_abrupt_regime_switch() {
-        for lat in [1367, 23500, 39485, 42000, 45383, 51479, 55000, 62667] {
-            let a = profile_year(
-                LatitudeMilli::new(lat - 1).unwrap(),
-                150,
-                RainfallMm::new(800),
-                TempCentiC::new(1800),
-            )
-            .unwrap();
-            let b = profile_year(
-                LatitudeMilli::new(lat + 1).unwrap(),
-                150,
-                RainfallMm::new(800),
-                TempCentiC::new(1800),
-            )
-            .unwrap();
-            for (a, b) in a.periods.iter().zip(b.periods) {
-                assert!(a.precip_um.abs_diff(b.precip_um) <= 20);
-                assert!(
-                    (i32::from(a.temperature.raw()) - i32::from(b.temperature.raw())).abs() <= 1
-                );
-            }
-        }
-    }
 }

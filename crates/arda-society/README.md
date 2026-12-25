@@ -194,27 +194,23 @@ adds, so the merge must carry it. No other published material is used.
   value depends on generation order.
 - Maps are `BTreeMap`s, and the maths is integer.
 - The same inputs give byte-identical JSON (tested).
-- A 4,000-settlement, 300-realm world simulates in about 1.5 s in release
-  (`cargo test --release -p arda-society --test scale -- --ignored`).
+- A 4,000-settlement, 300-realm world simulates in about 1.5 s in release.
 - Stored roles stay O(settlements).
 
 ## Tests
 
-| File | Covers |
+One program, `tests/it`:
+
+| Module | Covers |
 |---|---|
-| `determinism` | byte-identical output; JSON round-trip; string ids |
-| `economy` | conservation per good and settlement; flows follow real roads within range |
-| `relations` | one symmetric record per realm pair; war iff an ongoing war; unique faction pairs |
-| `history` | causality; partition replay equals the input; seats fixed; reign continuity; ruins; oldest at the best sites; prosperity endpoint |
-| `references` | every `EntityRef` and every role, building, faction, event and dynasty id resolves |
-| `hooks` | 3–5 hooks and 2–4 history hooks; no unfilled slots; SRD names only; roles have buildings; role ids independent of seed |
-| `input` | settlement-stage JSON loads (string and numeric ids, `none` roads); explicit buildings; refusals |
-| `scale` | a tiled 320-settlement world keeps its invariants |
+| `pinned` | societies, gazetteer pages and trade as digests in `tests/golden/`; trade reach is bounded on a full world |
+| `rules` | goods flow along roads within range; causes come first; history ends in the given realms and seats; wars and treaties agree; every reference resolves; hooks leave no unfilled slot; SRD stat blocks and stable role ids; bad tables are refused |
+| `input` | settlement-stage JSON loads (string and numeric ids, `none` roads); refusals; society JSON round-trip and format check |
 
 ## Open
 
-- The input `Realm` shape mirrors `logic/06`, because `arda-settle` had not
-  yet written `realms.json`. Border courses are ignored.
+- The input `Realm` reads `arda-settle`'s `realms.json`. Border courses are
+  ignored.
 - Rulers' and vassals' names are fixed by history. `arda-npc` should take
   `given_name`, `family_name` and `female` from the slot rather than roll its
   own.

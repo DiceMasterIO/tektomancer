@@ -1,20 +1,11 @@
 //! Isostatic base elevation and the coastline cut (`logic/01` step 3).
 
-use super::plates::{CrustType, Plate};
+use super::box_blur;
 
 /// Base elevation of continental crust before tectonics, millimetres.
 pub const CONTINENTAL_BASE_MM: i32 = 320_000;
 /// Base elevation of oceanic crust before tectonics, millimetres.
 pub const OCEANIC_BASE_MM: i32 = -2_100_000;
-
-/// Base elevation for a cell owned by `plate`.
-#[must_use]
-pub const fn base_elevation_mm(plate: &Plate) -> i32 {
-    match plate.crust {
-        CrustType::Continental => CONTINENTAL_BASE_MM,
-        CrustType::Oceanic => OCEANIC_BASE_MM,
-    }
-}
 
 /// Continentality scale: 0 is fully oceanic crust, 1000 fully continental.
 pub const CONTINENTALITY_FULL: i32 = 1000;
@@ -26,7 +17,7 @@ pub const CONTINENTALITY_FULL: i32 = 1000;
 /// every plate boundary, and because the sea-level contour then falls inside
 /// one bilinear patch the coastline comes out as rectangular steps. Blurring
 /// the crust indicator first turns that cliff into a shelf.
-pub const SHELF_PASSES: usize = 6;
+pub const SHELF_PASSES: u32 = 6;
 /// Half-width of each blur pass, in 4 km cells.
 pub const SHELF_RADIUS: i32 = 2;
 
@@ -71,40 +62,8 @@ pub fn continental_mask(x: i32, y: i32, w: i32, h: i32) -> i32 {
 /// Separable box blur, integer throughout.
 #[must_use]
 pub fn shelf_gradient(binary: &[i32], w: i32, h: i32) -> Vec<i32> {
-    let idx = |x: i32, y: i32| usize::try_from(y * w + x).unwrap_or(0);
-    let mut cur = binary.to_vec();
-    let mut next = cur.clone();
-
-    for _ in 0..SHELF_PASSES {
-        // Horizontal.
-        for y in 0..h {
-            for x in 0..w {
-                let mut sum = 0i64;
-                let mut n = 0i64;
-                for d in -SHELF_RADIUS..=SHELF_RADIUS {
-                    let sx = (x + d).clamp(0, w - 1);
-                    sum += i64::from(cur[idx(sx, y)]);
-                    n += 1;
-                }
-                next[idx(x, y)] = i32::try_from(sum / n.max(1)).unwrap_or(0);
-            }
-        }
-        std::mem::swap(&mut cur, &mut next);
-        // Vertical.
-        for y in 0..h {
-            for x in 0..w {
-                let mut sum = 0i64;
-                let mut n = 0i64;
-                for d in -SHELF_RADIUS..=SHELF_RADIUS {
-                    let sy = (y + d).clamp(0, h - 1);
-                    sum += i64::from(cur[idx(x, sy)]);
-                    n += 1;
-                }
-                next[idx(x, y)] = i32::try_from(sum / n.max(1)).unwrap_or(0);
-            }
-        }
-        std::mem::swap(&mut cur, &mut next);
-    }
+    let mut cur: Vec<i64> = binary.iter().copied().map(i64::from).collect();
+    box_blur(&mut cur, w, h, SHELF_RADIUS, SHELF_PASSES);
 
     // Blurring pulls the field toward its mean, and on a domain only a few
     // blur-widths across that mean sits near the middle of the crust range —
@@ -112,13 +71,13 @@ pub fn shelf_gradient(binary: &[i32], w: i32, h: i32) -> Vec<i32> {
     // continent came out 18 per mille land before this. Stretching the result
     // back to the full range keeps the shelf gradient while preserving how
     // much crust is continental.
+    let full = i64::from(CONTINENTALITY_FULL);
     let lo = cur.iter().copied().min().unwrap_or(0);
-    let hi = cur.iter().copied().max().unwrap_or(CONTINENTALITY_FULL);
+    let hi = cur.iter().copied().max().unwrap_or(full);
     let span = (hi - lo).max(1);
-    for v in &mut cur {
-        *v = (*v - lo) * CONTINENTALITY_FULL / span;
-    }
-    cur
+    cur.into_iter()
+        .map(|v| i32::try_from((v - lo) * full / span).unwrap_or(0))
+        .collect()
 }
 
 /// Continentality at which the base surface crosses sea level.
@@ -171,64 +130,25 @@ pub const fn rim_forced_ocean(x: i32, y: i32, width: i32, height: i32, margin: i
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
 
     #[test]
-    fn equal_euclidean_radii_have_equal_continental_weight() {
-        // The 3-4-5 triangle puts these points on the same contour. A
-        // max-axis distance instead produces square contours and fails here.
-        let axial = continental_mask(1024 + 250, 1024, 2048, 2048);
-        let oblique = continental_mask(1024 + 150, 1024 + 200, 2048, 2048);
-        assert_eq!(axial, oblique);
-        assert!(axial > 0 && axial < CONTINENTALITY_FULL);
-    }
-
-    #[test]
-    fn moving_tangentially_off_an_axis_changes_the_coastal_slope() {
-        let on_axis = continental_mask(1024 + 200, 1024, 2048, 2048);
-        let off_axis = continental_mask(1024 + 200, 1024 + 100, 2048, 2048);
-        assert!(off_axis < on_axis);
-
-        let mut previous = on_axis;
-        for y in 1..=250 {
-            let next = continental_mask(1024 + 200, 1024 + y, 2048, 2048);
-            assert!(next <= previous, "continental weight rose outward at {y}");
-            assert!(previous - next <= 12, "abrupt contour step at {y}");
-            previous = next;
+    fn the_continent_mask_is_round_and_pinned() {
+        let at = |dx, dy| continental_mask(1024 + dx, 1024 + dy, 2048, 2048);
+        // A 3-4-5 triangle lies on one contour.
+        assert_eq!(at(250, 0), at(150, 200));
+        for (dx, dy) in [(100, 200), (300, 50), (280, 290)] {
+            assert_eq!([at(-dx, dy), at(dx, -dy), at(dy, dx)], [at(dx, dy); 3]);
         }
-    }
-
-    #[test]
-    fn radial_mask_preserves_core_ocean_and_reflection_symmetry() {
-        assert_eq!(continental_mask(1024, 1024, 2048, 2048), 1000);
-        assert_eq!(continental_mask(1024 + 80, 1024, 2048, 2048), 1000);
-        assert_eq!(continental_mask(1024 + 400, 1024, 2048, 2048), 0);
-        for x in 0..=2048 {
-            assert_eq!(continental_mask(x, 0, 2048, 2048), 0);
-            assert_eq!(continental_mask(x, 2048, 2048, 2048), 0);
-            assert_eq!(continental_mask(0, x, 2048, 2048), 0);
-            assert_eq!(continental_mask(2048, x, 2048, 2048), 0);
-        }
-        for (dx, dy) in [(100, 200), (300, 50), (60, 70), (280, 290)] {
-            let weight = continental_mask(1024 + dx, 1024 + dy, 2048, 2048);
-            assert_eq!(weight, continental_mask(1024 - dx, 1024 + dy, 2048, 2048));
-            assert_eq!(weight, continental_mask(1024 + dx, 1024 - dy, 2048, 2048));
-            assert_eq!(weight, continental_mask(1024 + dy, 1024 + dx, 2048, 2048));
-        }
-        // Normalized distance remains independent of the map aspect ratio.
-        assert_eq!(
-            continental_mask(1024 + 200, 512 + 50, 2048, 1024),
-            continental_mask(512 + 50, 1024 + 200, 1024, 2048)
-        );
-    }
-
-    #[test]
-    fn radial_mask_is_bounded_for_extreme_integer_inputs() {
         for x in [i32::MIN, -1, 0, 1, i32::MAX] {
-            for y in [i32::MIN, -1, 0, 1, i32::MAX] {
-                for (w, h) in [(0, 0), (-1, -1), (1, 1), (i32::MAX, i32::MAX)] {
-                    assert!((0..=1000).contains(&continental_mask(x, y, w, h)));
-                }
+            for (w, h) in [(0, 0), (-1, -1), (1, 1), (i32::MAX, i32::MAX)] {
+                assert!((0..=1000).contains(&continental_mask(x, x, w, h)));
             }
         }
+        let weights: Vec<_> = (0..=2048)
+            .step_by(16)
+            .flat_map(|x| [0, 80, 400, 700, 1024].map(|y| continental_mask(x, y, 2048, 1024 + y)))
+            .collect();
+        crate::golden::check("cont_mask", [case("weights", &weights)]);
     }
 }

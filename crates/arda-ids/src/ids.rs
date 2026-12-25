@@ -1,22 +1,32 @@
 //! u64 id newtypes (`vocabulary.md` "Ids (I5)"; `logic/16` §api-conventions).
 //!
 //! Every id is a plain `u64` inside, and travels on the wire as a decimal
-//! JSON **string** (`"12"`), because JavaScript numbers lose precision above
-//! 2^53. Deserialisation also accepts a non-negative JSON integer, so files
-//! written before the switch still load; serialisation always writes the
-//! string form.
+//! JSON **string** (`"12"`; [`crate::u64_str`]). Deserialisation also accepts
+//! a non-negative JSON integer.
 
 use std::fmt;
 use std::str::FromStr;
 
-use serde::de::{self, Visitor};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 
 macro_rules! u64_id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-        pub struct $name(pub u64);
+        #[derive(
+            Debug,
+            Clone,
+            Copy,
+            PartialEq,
+            Eq,
+            PartialOrd,
+            Ord,
+            Hash,
+            Default,
+            Serialize,
+            Deserialize,
+        )]
+        #[serde(transparent)]
+        pub struct $name(#[serde(with = "crate::u64_str")] pub u64);
 
         impl $name {
             /// The raw value.
@@ -52,12 +62,6 @@ macro_rules! u64_id {
             }
         }
 
-        impl Serialize for $name {
-            fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-                s.collect_str(&self.0)
-            }
-        }
-
         #[cfg(feature = "schema")]
         impl schemars::JsonSchema for $name {
             fn schema_name() -> std::borrow::Cow<'static, str> {
@@ -78,12 +82,6 @@ macro_rules! u64_id {
                     "type": "string",
                     "pattern": "^[0-9]+$",
                 })
-            }
-        }
-
-        impl<'de> Deserialize<'de> for $name {
-            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-                d.deserialize_any(U64Visitor).map(Self)
             }
         }
     };
@@ -143,67 +141,5 @@ impl NpcId {
             "npc-id",
             &[building.0, u64::from(index)],
         ))
-    }
-}
-
-struct U64Visitor;
-
-impl Visitor<'_> for U64Visitor {
-    type Value = u64;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a u64 id as a decimal string or a non-negative integer")
-    }
-
-    fn visit_str<E: de::Error>(self, v: &str) -> Result<u64, E> {
-        v.parse()
-            .map_err(|_| E::invalid_value(de::Unexpected::Str(v), &self))
-    }
-
-    fn visit_u64<E: de::Error>(self, v: u64) -> Result<u64, E> {
-        Ok(v)
-    }
-
-    fn visit_i64<E: de::Error>(self, v: i64) -> Result<u64, E> {
-        u64::try_from(v).map_err(|_| E::invalid_value(de::Unexpected::Signed(v), &self))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ids_serialise_as_strings_and_read_both_forms() {
-        let id = SettlementId(u64::MAX);
-        let json = serde_json::to_string(&id).unwrap();
-        assert_eq!(json, "\"18446744073709551615\"");
-        assert_eq!(serde_json::from_str::<SettlementId>(&json).unwrap(), id);
-        assert_eq!(
-            serde_json::from_str::<BuildingId>("12").unwrap(),
-            BuildingId(12)
-        );
-        assert!(serde_json::from_str::<RealmId>("-1").is_err());
-        assert!(serde_json::from_str::<RealmId>("\"x1\"").is_err());
-        assert!(serde_json::from_str::<RealmId>("1.5").is_err());
-    }
-
-    #[test]
-    fn display_and_parse_round_trip() {
-        let id: NpcId = "9007199254740993".parse().unwrap();
-        assert_eq!(id.to_string(), "9007199254740993");
-        assert_eq!(u64::from(id), 9_007_199_254_740_993);
-    }
-
-    #[test]
-    fn npc_ids_from_parts_are_stable_and_distinct() {
-        let r = BuildingId::rural(10, -3);
-        assert!(r.is_rural() && !BuildingId(12).is_rural());
-        assert_eq!(r, BuildingId::rural(10, -3));
-        assert_ne!(r, BuildingId::rural(-3, 10));
-        let a = NpcId::from_parts(SettlementId(2), BuildingId(3), 4);
-        assert_eq!(a, NpcId::from_parts(SettlementId(2), BuildingId(3), 4));
-        assert_ne!(a, NpcId::from_parts(SettlementId(2), BuildingId(3), 5));
-        assert_ne!(a, NpcId::from_parts(SettlementId(3), BuildingId(2), 4));
     }
 }

@@ -8,6 +8,13 @@ export function parseCsv(text) {
   let row = [];
   let field = "";
   let quoted = false;
+  // Ends the field and the row; a row with no text in any cell is dropped.
+  const endRow = () => {
+    row.push(field);
+    field = "";
+    if (row.some((cell) => cell !== "")) rows.push(row);
+    row = [];
+  };
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
     if (quoted) {
@@ -26,18 +33,12 @@ export function parseCsv(text) {
       field = "";
     } else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && text[i + 1] === "\n") i += 1;
-      row.push(field);
-      field = "";
-      if (row.some((cell) => cell !== "")) rows.push(row);
-      row = [];
+      endRow();
     } else {
       field += ch;
     }
   }
-  if (field !== "" || row.length > 0) {
-    row.push(field);
-    if (row.some((cell) => cell !== "")) rows.push(row);
-  }
+  if (field !== "" || row.length > 0) endRow();
   const [header, ...body] = rows;
   return body.map((cells) => Object.fromEntries(header.map((name, at) => [name, cells[at] ?? ""])));
 }

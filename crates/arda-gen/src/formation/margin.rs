@@ -13,8 +13,8 @@
 use crate::continent::margins::MarginContext;
 use crate::noise::hash_2d;
 
-use super::incision::isqrt;
-use super::lattice::Lattice;
+use super::lattice::{window, Lattice};
+use super::water::geom::length;
 use super::FormationError;
 
 /// Minimum spacing of arc volcanoes, metres.
@@ -137,47 +137,36 @@ fn stamp_cone(
     summit_mm: i64,
     radius_m: i64,
 ) -> Result<(), FormationError> {
-    let (w, h) = (macro_mm.width as i64, macro_mm.height as i64);
+    let size = (macro_mm.width, macro_mm.height);
     let d_m = (macro_mm.spacing_um / 1_000_000).max(1);
     let (cx, cy) = (x_m / d_m, y_m / d_m);
-    let floor = i64::from(macro_mm.z[usize::try_from(cy * w + cx).unwrap_or(0)]);
-    let r_cells = radius_m / d_m + 1;
-    for oy in -r_cells..=r_cells {
-        for ox in -r_cells..=r_cells {
-            let (x, y) = (cx + ox, cy + oy);
-            if x < 1 || y < 1 || x >= w - 1 || y >= h - 1 {
-                continue;
-            }
-            let r_m = i64::try_from(isqrt(
-                u64::try_from((ox * ox + oy * oy) * d_m * d_m)
-                    .map_err(|_| FormationError::ArithmeticOverflow)?,
-            ))
-            .map_err(|_| FormationError::ArithmeticOverflow)?;
-            if r_m >= radius_m {
-                continue;
-            }
-            // The subaerial cone rises straight from the shore at 35% of the
-            // base radius; the submarine flanks fall steeply from it and
-            // flatten onto the floor. A concave (1 - r/R)² cone from a
-            // 1-4 km deep floor stood above sea within only 0.4 km of its
-            // summit, and formation's envelope averaged every full-size
-            // seed-42 summit under water.
-            let isle_m = radius_m * 35 / 100;
-            let z = if r_m < isle_m {
-                summit_mm * (isle_m - r_m) / isle_m.max(1)
-            } else {
-                let s = (r_m - isle_m) * 4_096 / (radius_m - isle_m).max(1);
-                let u = 4_096 - s;
-                floor.min(0) * (4_096 * 4_096 - u * u) / (4_096 * 4_096)
-            };
-            let t = (radius_m - r_m) * 4_096 / radius_m;
-            let i = usize::try_from(y * w + x).map_err(|_| FormationError::ArithmeticOverflow)?;
-            let zi = i32::try_from(z).map_err(|_| FormationError::ArithmeticOverflow)?;
-            macro_mm.z[i] = macro_mm.z[i].max(zi);
-            // Volcanic edifices are high-relief ground: steep, talus-capped.
-            let rel = i32::try_from(400 * t / 4_096).unwrap_or(400);
-            relief_m.z[i] = relief_m.z[i].max(rel);
+    let centre = usize::try_from(cy * size.0 as i64 + cx).unwrap_or(0);
+    let floor = i64::from(macro_mm.z[centre]);
+    for (i, ox, oy) in window(size, (cx, cy), radius_m / d_m + 1, 1) {
+        let r_m = length(ox * d_m, oy * d_m);
+        if r_m >= radius_m {
+            continue;
         }
+        // The subaerial cone rises straight from the shore at 35% of the
+        // base radius; the submarine flanks fall steeply from it and
+        // flatten onto the floor. A concave (1 - r/R)² cone from a
+        // 1-4 km deep floor stood above sea within only 0.4 km of its
+        // summit, and formation's envelope averaged every full-size
+        // seed-42 summit under water.
+        let isle_m = radius_m * 35 / 100;
+        let z = if r_m < isle_m {
+            summit_mm * (isle_m - r_m) / isle_m.max(1)
+        } else {
+            let s = (r_m - isle_m) * 4_096 / (radius_m - isle_m).max(1);
+            let u = 4_096 - s;
+            floor.min(0) * (4_096 * 4_096 - u * u) / (4_096 * 4_096)
+        };
+        let t = (radius_m - r_m) * 4_096 / radius_m;
+        let zi = i32::try_from(z).map_err(|_| FormationError::ArithmeticOverflow)?;
+        macro_mm.z[i] = macro_mm.z[i].max(zi);
+        // Volcanic edifices are high-relief ground: steep, talus-capped.
+        let rel = i32::try_from(400 * t / 4_096).unwrap_or(400);
+        relief_m.z[i] = relief_m.z[i].max(rel);
     }
     Ok(())
 }
@@ -185,34 +174,20 @@ fn stamp_cone(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formation::tests::case;
 
     #[test]
-    fn a_cone_rises_above_sea_from_the_abyss_and_marks_relief() {
-        let (w, h) = (60, 60);
-        let mut m = Lattice::new(w, h, 1_000_000_000).unwrap();
-        m.z.fill(-2_000_000);
-        let mut r = Lattice::new(w, h, 1_000_000_000).unwrap();
-        stamp_cone(&mut m, &mut r, 30_000, 30_000, 900_000, 12_000).unwrap();
-        assert!(m.z[30 * w + 30] > 800_000, "summit {}", m.z[30 * w + 30]);
-        assert!(m.z[30 * w + 36] < 0, "flank 6 km out is under water");
-        assert_eq!(m.z[30 * w + 50], -2_000_000, "abyss beyond the cone");
-        assert!(r.z[30 * w + 30] >= 390);
-    }
-
-    #[test]
-    fn an_arc_cone_stands_above_sea_over_kilometres_not_a_point() {
-        // Regression (seed-42 full size: every arc summit ended under
-        // water): from a 4 km deep floor, a 400 m cone of 12 km base must
-        // stand above sea for 3 km around its summit.
-        let (w, h) = (60, 60);
-        let mut m = Lattice::new(w, h, 1_000_000_000).unwrap();
-        m.z.fill(-4_000_000);
-        let mut r = Lattice::new(w, h, 1_000_000_000).unwrap();
-        stamp_cone(&mut m, &mut r, 30_000, 30_000, 400_000, 12_000).unwrap();
-        for off in 0..=3 {
-            let z = m.z[30 * w + 30 + off];
-            assert!(z > 0, "{off} km out: {z}");
-        }
-        assert!(m.z[30 * w + 38] < -1_000_000, "steep submarine flank");
+    fn arc_cones_are_pinned() {
+        // (floor, summit) from a shallow and an abyssal floor, 12 km base.
+        let cases = [(-2_000_000, 900_000), (-4_000_000, 400_000)].map(|(floor, top)| {
+            let mut m = Lattice::new(60, 60, 1_000_000_000).unwrap();
+            m.z.fill(floor);
+            let mut r = Lattice::new(60, 60, 1_000_000_000).unwrap();
+            stamp_cone(&mut m, &mut r, 30_000, 30_000, top, 12_000).unwrap();
+            // Land for 3 km around the summit, not a point.
+            assert!((0..=3).all(|off| m.z[30 * 60 + 30 + off] > 0));
+            case(&format!("top{top}"), &(m.z, r.z))
+        });
+        crate::golden::check("form_margin", cases);
     }
 }

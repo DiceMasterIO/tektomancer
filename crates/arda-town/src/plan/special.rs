@@ -52,7 +52,6 @@ fn draft(g: &mut PlanGrid, f: F, rect: SquareRect, front: Side, ancillary: bool)
     };
     Draft {
         function: f,
-        plots: Vec::new(),
         rect,
         front,
         doors,

@@ -2,7 +2,7 @@
 //! against-wall slots and a connectivity guard, so no blocking prop ever
 //! cuts a room (or the cavern) in two or stands in a doorway.
 
-use crate::grid::flood;
+use crate::grid::Rect;
 use crate::rng::Rng;
 use arda_tactical::layout::{AssetRef, Placement};
 
@@ -23,27 +23,11 @@ pub(crate) const fn item(id: &'static str, w: u32, h: u32, blocks: bool) -> Item
     Item { id, w, h, blocks }
 }
 
-/// A rectangle of squares.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Rect {
-    pub(crate) x: u32,
-    pub(crate) y: u32,
-    pub(crate) w: u32,
-    pub(crate) h: u32,
-}
-
-impl Rect {
-    pub(crate) fn contains(&self, x: u32, y: u32) -> bool {
-        x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
-    }
-
-    pub(crate) fn area(&self) -> u32 {
-        self.w * self.h
-    }
-
-    pub(crate) fn centre(&self) -> (u32, u32) {
-        (self.x + self.w / 2, self.y + self.h / 2)
-    }
+/// Where props may go: a room's rectangle and the squares of its zone.
+#[derive(Clone, Copy)]
+pub(crate) struct Area<'a> {
+    pub(crate) room: Rect,
+    pub(crate) region: &'a dyn Fn(u32, u32) -> bool,
 }
 
 /// Which wall of a room a prop backs onto.
@@ -66,6 +50,16 @@ impl Side {
             Self::E => 90,
             Self::S => 180,
             Self::W => 270,
+        }
+    }
+
+    /// One step through this wall.
+    pub(crate) fn outward(self) -> (i64, i64) {
+        match self {
+            Self::N => (0, -1),
+            Self::E => (1, 0),
+            Self::S => (0, 1),
+            Self::W => (-1, 0),
         }
     }
 }
@@ -131,16 +125,12 @@ impl Dresser {
     /// Places `it` with its footprint's top-left at `(x0, y0)` turned by
     /// `rot`, when every covered square is in `region`, free and not kept,
     /// and (for a blocking prop) the region's open squares stay connected.
-    /// `offset` nudges the drawn position (a sconce hugs its wall).
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn place(
         &mut self,
         it: &Item,
-        x0: u32,
-        y0: u32,
+        (x0, y0): (u32, u32),
         rot: u16,
         region: &dyn Fn(u32, u32) -> bool,
-        offset: (f32, f32),
     ) -> bool {
         let (fw, fh) = turned(it, rot);
         if x0 + fw > self.w || y0 + fh > self.h {
@@ -173,10 +163,7 @@ impl Dresser {
             self.occupied[i] = true;
         }
         #[allow(clippy::cast_precision_loss)] // map sides are at most 160
-        let (cx, cy) = (
-            x0 as f32 + fw as f32 / 2.0 + offset.0,
-            y0 as f32 + fh as f32 / 2.0 + offset.1,
-        );
+        let (cx, cy) = (x0 as f32 + fw as f32 / 2.0, y0 as f32 + fh as f32 / 2.0);
         self.placements.push(Placement {
             asset: AssetRef::Id(it.id.to_string()),
             x: cx,
@@ -187,92 +174,89 @@ impl Dresser {
         true
     }
 
-    /// Whether the unblocked squares of `region` form one piece.
+    /// Whether the unblocked squares of `region` form one piece. Every try at
+    /// a blocking prop asks this, so it reads `region` once per square and
+    /// then walks the mask.
     fn connected(&self, region: &dyn Fn(u32, u32) -> bool) -> bool {
-        let open = |x: u32, y: u32| region(x, y) && !self.blocked[self.idx(x, y)];
-        let mut first = None;
-        let mut total = 0usize;
+        let mut open = Vec::with_capacity(self.blocked.len());
         for y in 0..self.h {
             for x in 0..self.w {
-                if open(x, y) {
-                    total += 1;
-                    first.get_or_insert((x, y));
+                open.push(region(x, y) && !self.blocked[self.idx(x, y)]);
+            }
+        }
+        let Some(first) = open.iter().position(|&o| o) else {
+            return true;
+        };
+        // Takes out the squares joined to the first one; none may be left.
+        let w = self.w as usize;
+        let mut stack = vec![first];
+        open[first] = false;
+        while let Some(i) = stack.pop() {
+            let x = i % w;
+            for (inside, n) in [
+                (i >= w, i.wrapping_sub(w)),
+                (x + 1 < w, i + 1),
+                (i + w < open.len(), i + w),
+                (x > 0, i.wrapping_sub(1)),
+            ] {
+                if inside && open[n] {
+                    open[n] = false;
+                    stack.push(n);
                 }
             }
         }
-        let Some(start) = first else { return true };
-        flood(self.w, self.h, start, open)
-            .iter()
-            .filter(|s| **s)
-            .count()
-            == total
+        !open.contains(&true)
     }
 
-    /// Tries `tries` random slots against the walls of `room`.
-    pub(crate) fn on_wall(
-        &mut self,
-        rng: &mut Rng,
-        it: &Item,
-        room: Rect,
-        region: &dyn Fn(u32, u32) -> bool,
-        tries: u32,
-    ) -> bool {
-        for _ in 0..tries {
+    /// Tries `tries` random slots against the walls of the room.
+    pub(crate) fn on_wall(&mut self, rng: &mut Rng, it: &Item, area: Area<'_>, tries: u32) -> bool {
+        (0..tries).any(|_| {
             let side = SIDES[rng.index(4)];
-            if self.at_wall(rng, it, room, side, region) {
-                return true;
-            }
-        }
-        false
+            self.at_wall(rng, it, area, side)
+        })
     }
 
-    /// One random slot against wall `side` of `room`.
+    /// One random slot against wall `side` of the room.
     pub(crate) fn at_wall(
         &mut self,
         rng: &mut Rng,
         it: &Item,
-        room: Rect,
+        Area { room, region }: Area<'_>,
         side: Side,
-        region: &dyn Fn(u32, u32) -> bool,
     ) -> bool {
         let rot = side.rotation();
         let (fw, fh) = turned(it, rot);
         if fw > room.w || fh > room.h {
             return false;
         }
-        let (x0, y0) = match side {
+        let at = match side {
             Side::N => (room.x + rng.range(0, room.w - fw), room.y),
             Side::S => (room.x + rng.range(0, room.w - fw), room.y + room.h - fh),
             Side::E => (room.x + room.w - fw, room.y + rng.range(0, room.h - fh)),
             Side::W => (room.x, room.y + rng.range(0, room.h - fh)),
         };
-        self.place(it, x0, y0, rot, region, (0.0, 0.0))
+        self.place(it, at, rot, region)
     }
 
-    /// Tries `tries` random free-standing positions inside `room` shrunk by
-    /// `margin`, in a random quarter turn.
-    #[allow(clippy::too_many_arguments)]
+    /// Tries `tries` random free-standing positions inside the room shrunk
+    /// by `margin`, in a random quarter turn.
     pub(crate) fn free(
         &mut self,
         rng: &mut Rng,
         it: &Item,
-        room: Rect,
+        Area { room, region }: Area<'_>,
         margin: u32,
-        region: &dyn Fn(u32, u32) -> bool,
         tries: u32,
     ) -> bool {
-        for _ in 0..tries {
-            let rot = [0u16, 90, 180, 270][rng.index(4)];
+        (0..tries).any(|_| {
+            let rot = rng.quarter_turn();
             let (fw, fh) = turned(it, rot);
             if room.w < fw + 2 * margin || room.h < fh + 2 * margin {
-                continue;
+                return false;
             }
-            let x0 = room.x + margin + rng.range(0, room.w - fw - 2 * margin);
-            let y0 = room.y + margin + rng.range(0, room.h - fh - 2 * margin);
-            if self.place(it, x0, y0, rot, region, (0.0, 0.0)) {
-                return true;
-            }
-        }
-        false
+            let x = room.x + margin + rng.range(0, room.w - fw - 2 * margin);
+            let y = room.y + margin + rng.range(0, room.h - fh - 2 * margin);
+            self.place(it, (x, y), rot, region)
+        })
     }
 }

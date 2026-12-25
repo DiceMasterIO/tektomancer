@@ -11,11 +11,6 @@ use crate::num::floor_i;
 use crate::rng::Rng;
 use crate::site::Tier;
 
-fn heading(a: &Arm) -> Vec2 {
-    let l = geom::length(&a.points);
-    (geom::at(&a.points, l.min(50.0)).0 - a.points[0]).norm()
-}
-
 /// A spindle-shaped widened street centred on `c` along `axis`.
 fn lens(c: Vec2, axis: Vec2, len: f64, wid: f64, street_w: f64, rng: &mut Rng) -> Vec<Vec2> {
     let n = 8;
@@ -58,7 +53,7 @@ fn green(c: Vec2, dirs: &[Vec2], r: f64, rng: &mut Rng) -> Vec<Vec2> {
 pub fn market(focal: &Focal, arms: &[Arm], params: &Params, rng: &mut Rng) -> MarketSquare {
     let c = focal.market;
     let (len, wid) = params.square;
-    let dirs: Vec<Vec2> = arms.iter().map(heading).collect();
+    let dirs: Vec<Vec2> = arms.iter().map(|a| a.heading(50.0)).collect();
     if params.green {
         return MarketSquare {
             polygon: green(c, &dirs, len * 0.5, rng),

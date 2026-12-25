@@ -13,6 +13,9 @@ arda-gen.workspace = true
 arda-render.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+blake3.workspace = true
+
 [lints]
 workspace = true
 

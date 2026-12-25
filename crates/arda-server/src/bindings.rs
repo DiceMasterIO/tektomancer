@@ -47,19 +47,7 @@ use crate::tactical::scene_dto::{
 };
 use crate::tactical::tokens::{Token, TokenKind};
 use crate::versions::{Stability, VersionsDto};
-use std::path::PathBuf;
 use ts_rs::TS;
-
-/// Workspace-relative directory of the committed bindings.
-pub const BINDINGS_DIR: &str = "bindings/ts/arda";
-
-/// The committed directory, resolved from this crate's manifest.
-#[must_use]
-pub fn bindings_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(BINDINGS_DIR)
-}
 
 fn one<T: TS + 'static>(cfg: &ts_rs::Config) -> ServerResult<(String, String)> {
     let text =
@@ -253,121 +241,13 @@ exported!(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::schema::tests::assert_committed;
 
     #[test]
     fn committed_bindings_are_fresh() {
-        let dir = bindings_dir();
-        let files = render().unwrap();
-        if std::env::var_os("ARDA_BLESS_BINDINGS").is_some() {
-            std::fs::create_dir_all(&dir).unwrap();
-            for entry in std::fs::read_dir(&dir).unwrap() {
-                std::fs::remove_file(entry.unwrap().path()).unwrap();
-            }
-            for (name, text) in &files {
-                std::fs::write(dir.join(name), text).unwrap();
-            }
-        }
-        let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
-            .unwrap_or_else(|e| panic!("{}: {e}; bless with ARDA_BLESS_BINDINGS=1", dir.display()))
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        on_disk.sort();
-        let mut expected: Vec<String> = files.iter().map(|(n, _)| n.clone()).collect();
-        expected.sort();
-        assert_eq!(
-            on_disk, expected,
-            "stale file set; rerun with ARDA_BLESS_BINDINGS=1"
-        );
-        for (name, text) in &files {
-            let committed = std::fs::read_to_string(dir.join(name)).unwrap();
-            assert_eq!(
-                &committed, text,
-                "{name} is stale; rerun with ARDA_BLESS_BINDINGS=1"
-            );
-        }
-    }
-
-    #[test]
-    fn u64_ids_are_strings_not_bigints() {
-        let files = render().unwrap();
-        assert!(files.iter().all(|(_, text)| !text.contains("bigint")));
-        let cell = &files.iter().find(|(n, _)| n == "CellSample.ts").unwrap().1;
-        assert!(cell.contains("fine: FineHeights | null"), "{cell}");
-    }
-
-    #[test]
-    fn npc_types_are_exported_with_string_ids() {
-        let files = render().unwrap();
-        let text = |name: &str| {
-            files
-                .iter()
-                .find(|(n, _)| n == name)
-                .map(|(_, t)| t.clone())
-                .unwrap_or_else(|| panic!("{name} is not exported"))
-        };
-        for name in [
-            "Npc.ts",
-            "Sheet.ts",
-            "Population.ts",
-            "SettlementProfile.ts",
-            "BuildingSpec.ts",
-        ] {
-            text(name);
-        }
-        assert!(text("NpcId.ts").contains("export type NpcId = string;"));
-        assert!(text("Npc.ts").contains("id: NpcId"));
-        assert!(text("SettlementProfile.ts").contains("id: string"));
-        assert!(text("BuildingSpec.ts").contains("tags?: Array<string>"));
-        let index = text("index.ts");
-        assert!(
-            index.contains("export type { Npc } from \"./Npc\";"),
-            "{index}"
-        );
-    }
-
-    #[test]
-    fn index_exports_every_version_family() {
-        let files = render().unwrap();
-        let index = &files.iter().find(|(n, _)| n == "index.ts").unwrap().1;
-        assert!(
-            index.contains("export const API_VERSION = \"v1\";"),
-            "{index}"
-        );
-        for (key, value) in crate::versions::VersionsDto::current().entries() {
-            let line = format!("export const {} = {value};", key.to_ascii_uppercase());
-            assert!(index.contains(&line), "{line} missing from index.ts");
-        }
-        for name in [
-            "TACTICAL_FORMAT",
-            "LAYOUT_SCHEMA",
-            "SCENE_FORMAT",
-            "RULES_SIDECAR_FORMAT",
-            "NPC_PAGE_FORMAT",
-            "COLUMNAR_LAYOUT_VERSION",
-            "SCHEMA_INDEX_FORMAT",
-            "LIBRARY_CATALOGUE_FORMAT",
-        ] {
-            assert!(index.contains(&format!("export const {name} = ")), "{name}");
-        }
-        assert_eq!(
-            index.matches("export const CONTRACT_VERSION").count(),
-            1,
-            "{index}"
-        );
-    }
-
-    #[test]
-    fn tactical_layout_binding_describes_the_layout_json() {
-        let files = render().unwrap();
-        let find = |n: &str| &files.iter().find(|(f, _)| f == n).unwrap().1;
-        let layout = find("TacticalLayoutDto.ts");
-        assert!(layout.contains("squares: Array<SquareDto>"), "{layout}");
-        let asset = find("AssetRefDto.ts");
-        assert!(
-            asset.contains("\"id\": string") && asset.contains("\"query\""),
-            "{asset}"
-        );
-        assert!(find("NotYetError.ts").contains("planned_source: string"));
+        let rendered = super::render().unwrap();
+        // JSON has no 64-bit integers: ids and seeds are strings.
+        assert!(rendered.iter().all(|(_, text)| !text.contains("bigint")));
+        assert_committed("bindings/ts/arda", "ARDA_BLESS_BINDINGS", &rendered);
     }
 }

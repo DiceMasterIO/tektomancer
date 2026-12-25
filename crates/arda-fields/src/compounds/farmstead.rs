@@ -5,7 +5,7 @@
 //! turns it to face the road.
 
 use super::{axis_towards, cell_centre, facing, Compound, CompoundKind, Local};
-use crate::geom::{h2, s11, u01, Sq};
+use crate::geom::{h2, s11, u01};
 use crate::input::{FieldInputs, Region};
 use crate::linear::RoadNet;
 use arda_tactical::catalog::{AssetClass, WallRole};
@@ -113,9 +113,7 @@ fn plan(l: &mut Local, st: &Style, h: u64) {
     farmhouse(l, st);
     barn(l, st);
     if st.stable {
-        l.ground(2, 11, 8, 16, "packed_earth");
-        l.rect_walls(2, 11, 8, 16, st.house);
-        l.building(2, 11, 8, 16, "stable");
+        l.building((2, 11, 8, 16), "packed_earth", st.house, "stable");
         l.opening(V, 8, 13, WallRole::Door, st.house);
         l.id("prop.trough", 3.0, 12.5, 0);
         l.id("prop.hay_bale", 6.5, 14.5, 0);
@@ -171,9 +169,7 @@ fn kitchen_garden(l: &mut Local) {
 
 fn farmhouse(l: &mut Local, st: &Style) {
     let (x0, y0, x1, y1) = (2, 2, 11, 8);
-    l.ground(x0, y0, x1, y1, st.floor);
-    l.rect_walls(x0, y0, x1, y1, st.house);
-    l.building(x0, y0, x1, y1, "farmhouse");
+    l.building((x0, y0, x1, y1), st.floor, st.house, "farmhouse");
     l.opening(H, 6, y1, WallRole::Door, st.house);
     l.opening(H, 4, y0, WallRole::Window, st.house);
     l.opening(H, 8, y0, WallRole::Window, st.house);
@@ -192,12 +188,9 @@ fn farmhouse(l: &mut Local, st: &Style) {
 }
 
 fn barn(l: &mut Local, st: &Style) {
-    let (x0, y0, x1, y1) = (14, 2, 24, 9);
-    l.ground(x0, y0, x1, y1, "packed_earth");
-    l.rect_walls(x0, y0, x1, y1, st.house);
-    l.building(x0, y0, x1, y1, "barn");
-    l.opening(H, 18, y1, WallRole::Gate, st.house);
-    l.opening(H, 19, y1, WallRole::Gate, st.house);
+    l.building((14, 2, 24, 9), "packed_earth", st.house, "barn");
+    l.opening(H, 18, 9, WallRole::Gate, st.house);
+    l.opening(H, 19, 9, WallRole::Gate, st.house);
     for (x, y, r) in [
         (15.5, 2.5, 0),
         (16.5, 2.5, 90),
@@ -213,10 +206,4 @@ fn barn(l: &mut Local, st: &Style) {
     l.id("prop.sacks", 23.5, 7.5, 90);
     l.id("prop.ladder", 14.5, 6.5, 0);
     l.id("prop.crate", 15.5, 7.5, 0);
-}
-
-/// The square just outside the gate, for tests and lanes.
-#[must_use]
-pub fn gate_outside(c: &Compound) -> Option<Sq> {
-    c.lane_start
 }

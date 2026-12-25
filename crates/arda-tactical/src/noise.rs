@@ -7,14 +7,7 @@
 //! the grid. All arithmetic is IEEE single precision with only `+ - * /` and
 //! `floor`, so it is deterministic on every platform.
 
-/// SplitMix64 finaliser: a strong 64-bit mix.
-#[must_use]
-pub fn mix(mut z: u64) -> u64 {
-    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
+pub use arda_ids::mix;
 
 /// Hashes a seed and two signed coordinates.
 #[must_use]
@@ -38,8 +31,16 @@ pub fn unit(h: u64) -> f32 {
     (h >> 40) as f32 / 16_777_216.0
 }
 
-fn smooth(t: f32) -> f32 {
+/// The cubic ease `3t² − 2t³`; the caller keeps `t` in `[0, 1]`.
+#[must_use]
+pub fn smooth(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
+}
+
+/// [`smooth`] of `t` clamped to `[0, 1]` first.
+#[must_use]
+pub fn smoothstep(t: f32) -> f32 {
+    smooth(t.clamp(0.0, 1.0))
 }
 
 fn lattice(seed: u64, x: i64, y: i64, period: Option<i64>) -> f32 {
@@ -124,42 +125,4 @@ pub fn sincos(turns: f32) -> (f32, f32) {
     let cos = 1.0
         - r2 / 2.0 * (1.0 - r2 / 12.0 * (1.0 - r2 / 30.0 * (1.0 - r2 / 56.0 * (1.0 - r2 / 90.0))));
     (sin, if flip { -cos } else { cos })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sincos_matches_the_standard_library() {
-        for i in -40..=40 {
-            let t = i as f32 * 0.0371;
-            let (s, c) = sincos(t);
-            let a = t * core::f32::consts::TAU;
-            assert!((s - a.sin()).abs() < 1e-5, "sin {t}");
-            assert!((c - a.cos()).abs() < 1e-5, "cos {t}");
-        }
-    }
-
-    #[test]
-    fn periodic_fbm_wraps_exactly() {
-        for i in 0..20 {
-            let (x, y) = (i as f32 * 0.37, i as f32 * 0.21);
-            let a = fbm(7, x, y, 4, Some(3));
-            assert!((a - fbm(7, x + 3.0, y, 4, Some(3))).abs() < 1e-4);
-            assert!((a - fbm(7, x, y + 3.0, 4, Some(3))).abs() < 1e-4);
-        }
-    }
-
-    #[test]
-    fn noise_is_in_unit_range_and_seeded() {
-        let mut differs = false;
-        for i in 0..200 {
-            let (x, y) = (i as f32 * 0.13, i as f32 * 0.29);
-            let v = fbm(1, x, y, 3, None);
-            assert!((0.0..1.0).contains(&v));
-            differs |= v != fbm(2, x, y, 3, None);
-        }
-        assert!(differs);
-    }
 }

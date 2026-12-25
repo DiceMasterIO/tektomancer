@@ -10,6 +10,7 @@ use crate::field::{distance_m, near_low, Integral};
 use crate::grid::{filled, Grid};
 use crate::ore;
 use arda::{Cover, TerrainKind};
+use arda_ids::plane::COMPASS_16;
 
 /// Within a short walk of a fordable reach: 2–14 m wide, order ≤ 3, firm banks.
 pub const FORD: u32 = 1;
@@ -308,26 +309,6 @@ pub fn compute(g: &Grid, seed: u64) -> Result<Sites, SettleError> {
     })
 }
 
-/// Ray directions (x, y) × 1000 at 22.5° steps.
-const RAYS: [(i64, i64); 16] = [
-    (1000, 0),
-    (924, 383),
-    (707, 707),
-    (383, 924),
-    (0, 1000),
-    (-383, 924),
-    (-707, 707),
-    (-924, 383),
-    (-1000, 0),
-    (-924, -383),
-    (-707, -707),
-    (-383, -924),
-    (0, -1000),
-    (383, -924),
-    (707, -707),
-    (924, -383),
-];
-
 /// Rays of this many cells that meet no land count as open to the sea.
 const RAY_CELLS: i64 = 40;
 
@@ -336,7 +317,7 @@ const RAY_CELLS: i64 = 40;
 pub fn open_rays(g: &Grid, i: usize) -> u32 {
     let (x, y) = g.xy(i);
     let mut open = 0;
-    for &(dx, dy) in &RAYS {
+    for &(dx, dy) in &COMPASS_16 {
         let mut blocked = false;
         for t in 1..=RAY_CELLS {
             let px = x + (dx * t + 500 * dx.signum()) / 1000;
@@ -371,14 +352,9 @@ fn harbours(g: &Grid) -> Result<Vec<bool>, SettleError> {
         if !(1..=4).contains(&rays) {
             continue;
         }
-        let (x, y) = g.xy(i);
-        let deep = (-3..=3_i64).any(|oy| {
-            (-3..=3_i64).any(|ox| {
-                g.at(x + ox, y + oy)
-                    .is_some_and(|j| g.terrain[j] == TerrainKind::Sea && g.height_mm[j] <= -3000)
-            })
+        *o = g.any_within(i, 3, |j| {
+            g.terrain[j] == TerrainKind::Sea && g.height_mm[j] <= -3000
         });
-        *o = deep;
     }
     Ok(out)
 }

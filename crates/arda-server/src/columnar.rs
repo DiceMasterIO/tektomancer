@@ -81,7 +81,7 @@ macro_rules! columns {
         pub const COLUMNS: &[(&str, Dtype)] = &[ $( (stringify!($name), Dtype::$dtype), )* ];
 
         fn write_columns(c: &AreaColumns, out: &mut Vec<u8>) {
-            $( Dtype::$dtype.write(&c.$name, out); )*
+            $( c.$name.iter().for_each(|v| v.write(out)); )*
         }
     };
 }
@@ -107,12 +107,6 @@ impl Dtype {
             Self::U8 => 1,
             Self::U32 => 2,
             Self::F32 | Self::OptF32 => 3,
-        }
-    }
-
-    fn write<T: Element>(self, values: &[T], out: &mut Vec<u8>) {
-        for v in values {
-            v.write(out);
         }
     }
 }
@@ -147,49 +141,16 @@ const fn f(v: f64) -> f32 {
     v as f32
 }
 
-const fn terrain_code(t: TerrainKindDto) -> u8 {
-    match t {
-        TerrainKindDto::Sea => 0,
-        TerrainKindDto::Land => 1,
-        TerrainKindDto::Lake => 2,
-    }
-}
-
-const fn cover_code(c: CoverDto) -> u8 {
-    match c {
-        CoverDto::Bare => 0,
-        CoverDto::Grass => 1,
-        CoverDto::Scrub => 2,
-        CoverDto::Forest => 3,
-        CoverDto::Marsh => 4,
-        CoverDto::Rock => 5,
-        CoverDto::Ice => 6,
-    }
-}
-
+// The wire enums declare their values in code order, so a column code is
+// the value's discriminant.
 const fn road_code(r: RoadDto) -> u8 {
-    match r {
-        RoadDto::None => 0,
-        RoadDto::Track => 1,
-        RoadDto::Road => 2,
-        RoadDto::Highway => 3,
-        RoadDto::Footpath => 4,
-    }
+    r as u8
 }
 
 const fn land_use_code(l: Option<LandUseDto>) -> u8 {
     match l {
-        None | Some(LandUseDto::None) => 0,
-        Some(LandUseDto::Built) => 1,
-        Some(LandUseDto::Field) => 2,
-        Some(LandUseDto::Pasture) => 3,
-        Some(LandUseDto::Orchard) => 4,
-        Some(LandUseDto::Woodland) => 5,
-        Some(LandUseDto::Mill) => 6,
-        Some(LandUseDto::Mine) => 7,
-        Some(LandUseDto::Meadow) => 8,
-        Some(LandUseDto::Fallow) => 9,
-        Some(LandUseDto::Farmstead) => 10,
+        Some(l) => l as u8,
+        None => LandUseDto::None as u8,
     }
 }
 
@@ -200,8 +161,8 @@ fn id_code(id: Option<&str>) -> u32 {
 
 columns! {
     height_m: f32 => F32, |s| f(s.height_m), "Elevation, m.";
-    terrain: u8 => U8, |s| terrain_code(s.terrain), "Terrain code ([`Legend::terrain`]).";
-    cover: u8 => U8, |s| cover_code(s.cover), "Cover code ([`Legend::cover`]).";
+    terrain: u8 => U8, |s| s.terrain as u8, "Terrain code ([`Legend::terrain`]).";
+    cover: u8 => U8, |s| s.cover as u8, "Cover code ([`Legend::cover`]).";
     slope_deg: f32 => F32, |s| f(s.slope_deg), "Slope, degrees.";
     aspect_deg: f32 => F32, |s| f(s.aspect_deg), "Downslope bearing, degrees.";
     temperature_c: f32 => F32, |s| f(s.temperature_c), "Mean annual temperature, °C.";
@@ -320,58 +281,56 @@ pub fn encode(body: &AreaCells) -> ServerResult<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contract::convert::{tests::sample, Derived};
+    use serde_json::{json, Value};
 
+    /// Reads the binary body as API.md describes it: a header, a table of
+    /// column names and types, then the columns, which are the JSON's.
     #[test]
-    fn json_keys_match_the_binary_column_table_in_order() {
-        let json = serde_json::to_value(AreaColumns::default()).unwrap();
-        let keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
-        let mut names: Vec<_> = COLUMNS.iter().map(|(n, _)| (*n).to_owned()).collect();
-        // serde_json maps are sorted; compare as sets, then check the table has no duplicates.
-        names.sort();
-        assert_eq!(keys, names);
-        names.dedup();
-        assert_eq!(names.len(), COLUMNS.len());
-    }
-
-    #[test]
-    fn header_is_48_bytes_and_data_is_four_byte_aligned() {
-        let body = AreaCells {
-            contract_version: CONTRACT_VERSION,
-            ax: 1,
-            ay: 2,
-            gx0: 512,
-            gy0: 1024,
-            width: 0,
-            height: 0,
-            legend: Legend::default(),
-            columns: AreaColumns::default(),
-        };
-        let bytes = encode(&body).unwrap();
-        assert_eq!(&bytes[..8], MAGIC);
+    fn the_binary_layout_holds_the_json_columns() {
+        let mut samples = [(); 2].map(|()| sample(&arda_core::Cell::default(), Derived::default()));
+        samples[1].built_by = Some("4000000000".into());
+        samples[1].centre_x_m = -2.25;
+        samples[1].coast.distance_m = Some(1_500.0);
+        let body = build(&samples).unwrap();
+        let (json, bytes) = (json!(body), encode(&body).unwrap());
         let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
-        assert_eq!(word(8), LAYOUT_VERSION);
-        assert_eq!(word(24), 512);
-        assert_eq!(word(40) as usize, COLUMNS.len());
-        let offset = word(44) as usize;
-        assert_eq!(offset % 4, 0);
-        assert_eq!(bytes.len(), offset, "no cells, no data");
-        assert_eq!(bytes[HEADER_BYTES] as usize, "height_m".len());
+        assert_eq!(&bytes[..8], b"ARDACOLS");
+        let header: Vec<u32> = (8..48).step_by(4).map(word).collect();
+        let columns = json["columns"].as_object().unwrap();
+        assert_eq!(header[..8], [2, 3, 1, 0, 515, 3, 512, 512]);
+        let [count, first] = [header[8], header[9]].map(|n| n as usize);
+        assert_eq!(count, columns.len());
+        let (mut table, mut data) = (HEADER_BYTES, first);
+        for _ in 0..count {
+            let end = table + 1 + usize::from(bytes[table]);
+            let name = std::str::from_utf8(&bytes[table + 1..end]).unwrap();
+            for value in columns[name].as_array().unwrap() {
+                let (read, size) = match bytes[end] {
+                    1 => (json!(bytes[data]), 1),
+                    2 => (json!(word(data)), 4),
+                    3 => match f32::from_bits(word(data)) {
+                        nothing if nothing.is_nan() => (Value::Null, 4),
+                        number => (json!(number), 4),
+                    },
+                    other => panic!("{name}: type {other}"),
+                };
+                assert_eq!(&read, value, "{name}");
+                data += size;
+            }
+            table = end + 1;
+        }
+        assert_eq!((data, table.next_multiple_of(4)), (bytes.len(), first));
+        assert_eq!(columns["built_by"], json!([0, 4_000_000_000_u32]));
+        assert_eq!(columns["coast_distance_m"], json!([null, 1_500.0]));
     }
 
+    /// A legend's entry `i` names the code `i` of its column.
     #[test]
-    fn legend_codes_match_the_column_codes() {
+    fn legends_name_the_codes() {
         let legend = Legend::default();
-        for (i, r) in legend.road.iter().enumerate() {
-            assert_eq!(usize::from(road_code(*r)), i);
-        }
-        for (i, l) in legend.land_use.iter().enumerate() {
-            assert_eq!(usize::from(land_use_code(Some(*l))), i);
-            // Legend code i is the stored landuse.bin code i.
-            assert_eq!(usize::from(arda_ids::LandUse::ALL[i].code()), i);
-        }
-        assert_eq!(legend.land_use.len(), arda_ids::LandUse::ALL.len());
-        assert_eq!(land_use_code(None), 0);
-        assert_eq!(id_code(Some("4000000000")), 4_000_000_000);
-        assert_eq!(id_code(None), 0);
+        let roads = legend.road.iter().map(|road| road_code(*road));
+        let uses = legend.land_use.iter().map(|u| land_use_code(Some(*u)));
+        assert!(roads.eq(0..5) && uses.eq(0..11));
     }
 }

@@ -18,11 +18,10 @@
 )]
 
 use crate::manifest::HoleMode;
-use crate::matte::{neighbours, Background};
+use crate::matte::Background;
 use crate::naming::Target;
-use crate::ops::{chan_dist, distance_to, luma};
+use crate::ops::{chan_dist, distance_to, luma, pixel, region as flood};
 use arda_tactical::Rgba;
-use std::collections::VecDeque;
 
 /// How pockets are treated for one asset.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -128,9 +127,7 @@ pub fn clear_pockets(
     let (w, h) = (img.width as usize, img.height as usize);
     let subject = removed.iter().filter(|&&r| !r).count();
     let dist: Vec<u8> = img
-        .data
-        .as_chunks::<4>()
-        .0
+        .pixels()
         .iter()
         .map(|p| chan_dist(*p, bg.colour))
         .collect();
@@ -172,22 +169,6 @@ enum Verdict {
     Object,
 }
 
-fn flood(start: usize, candidate: &[bool], seen: &mut [bool], w: usize, h: usize) -> Vec<usize> {
-    let mut region = Vec::new();
-    let mut queue = VecDeque::from([start]);
-    seen[start] = true;
-    while let Some(i) = queue.pop_front() {
-        region.push(i);
-        for j in neighbours(i, w, h) {
-            if candidate[j] && !seen[j] {
-                seen[j] = true;
-                queue.push_back(j);
-            }
-        }
-    }
-    region
-}
-
 fn centroid(region: &[usize], w: usize) -> Pocket {
     let n = region.len().max(1);
     let sx: usize = region.iter().map(|i| i % w).sum();
@@ -211,7 +192,7 @@ fn judge(
     let mean = region.iter().map(|&i| f64::from(dist[i])).sum::<f64>() / n;
     let lumas: Vec<f64> = region
         .iter()
-        .map(|&i| f64::from(luma(img.get((i % w) as u32, (i / w) as u32))))
+        .map(|&i| f64::from(luma(pixel(img, i))))
         .collect();
     let lm = lumas.iter().sum::<f64>() / n;
     let spread = (lumas.iter().map(|l| (l - lm) * (l - lm)).sum::<f64>() / n).sqrt();

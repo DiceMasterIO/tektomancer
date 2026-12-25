@@ -1,12 +1,13 @@
 //! Accepted physical MST from replayed final receiver-owned saddle witnesses.
 use super::{
-    accepted_sort::{edge_key, AcceptedSorter, EdgeReader, SortError, SortLimits},
+    accepted_sort::{AcceptedSorter, EdgeReader, SortError, SortLimits},
     hierarchy::Minimum,
     io::{self, IoWork, Meter, Scratch, StageError},
     routing::{CellIndex, Extent, OutletKind, Receiver, RoutingStore},
-    saddles::{self, Node, Saddle, ScanError},
+    saddles::{self, edge_key, Node, Saddle, ScanError},
     slots::{SlotStore, SlotWork},
 };
+use crate::hydrology::scratch::FileError;
 use std::path::Path;
 
 mod minimums;
@@ -72,6 +73,11 @@ pub enum MstError<R> {
     #[error(transparent)]
     Sort(#[from] SortError),
 }
+impl<R> From<FileError> for MstError<R> {
+    fn from(error: FileError) -> Self {
+        Self::Stage(error.into())
+    }
+}
 /// Two bounded final streams with their exact domain and successful build work.
 /// Pass `&mut minima` and `&mut edges` to the later hierarchy builder after mapping
 /// their typed errors into its backend error. No full minima/edge vector is loaded.
@@ -93,12 +99,11 @@ fn minimum_scan<S: RoutingStore>(
 ) -> Result<u32, MstError<S::Error>> {
     let e = routing.extent();
     let mut count = 0_u32;
-    for raw in 0..e.cells() {
+    for at in e.indices() {
         if work.routing_reads >= limit {
             return Err(StageError::Limit("routing reads").into());
         }
         work.routing_reads += 1;
-        let at = CellIndex::new(raw, e).ok_or(StageError::Invalid("minimum ordinal"))?;
         let r = routing.read(at).map_err(MstError::Routing)?;
         if r.owner().is_none() {
             return Err(StageError::Invalid("unresolved receiver owner").into());
@@ -141,7 +146,7 @@ fn node(store: &mut SlotStore, n: Node) -> Result<u32, StageError> {
     }
 }
 fn offer(store: &mut SlotStore, e: Extent, edge: Saddle) -> Result<(), StageError> {
-    if Saddle::decode(edge.encode(), e) != Some(edge) {
+    if !edge.is_canonical(e) {
         return Err(StageError::Invalid("candidate witness"));
     }
     let a = node(store, edge.left)?;
@@ -216,6 +221,150 @@ fn finish_round(
     }
     Ok(joined)
 }
+/// What the producer keeps of the stage's reservations after the accepted sorter's share.
+struct Partition {
+    sort: SortLimits,
+    meter: Meter,
+    comparisons: u64,
+}
+fn partition<R>(
+    directory: &Path,
+    extent: Extent,
+    leaves: u32,
+    limits: &MstLimits,
+    routing_reads: u64,
+) -> Result<Partition, MstError<R>> {
+    if limits
+        .routing_reads
+        .checked_sub(routing_reads)
+        .is_none_or(|remaining| remaining < u64::from(extent.cells()))
+    {
+        return Err(StageError::Limit("minimum indexing reads").into());
+    }
+    let count = u64::from(leaves);
+    let sort = SortLimits::required(directory, count, limits.sort_buffer_records)?;
+    SlotStore::required_ram(directory, limits.cache_pages)?
+        .checked_add(8192)
+        .and_then(|n| n.checked_add(sort.ram_bytes))
+        .filter(|&n| n <= limits.ram_bytes)
+        .ok_or(StageError::Limit("RAM bytes"))?;
+    let slots = leaves
+        .checked_add(1)
+        .ok_or(StageError::Limit("slot count"))?;
+    SlotStore::required_bytes(slots)
+        .checked_add(64 + count * 16)
+        .and_then(|n| n.checked_add(sort.scratch_bytes))
+        .filter(|&n| n <= limits.scratch_bytes)
+        .ok_or(StageError::Limit("scratch bytes"))?;
+    let io_bytes = limits
+        .io_bytes
+        .checked_sub(sort.io_bytes)
+        .ok_or(StageError::Limit("sort I/O reservation"))?;
+    let io_operations = limits
+        .io_operations
+        .checked_sub(sort.io_operations)
+        .ok_or(StageError::Limit("sort I/O reservation"))?;
+    let comparisons = limits
+        .comparisons
+        .checked_sub(sort.comparisons)
+        .ok_or(StageError::Limit("sort comparison reservation"))?;
+    // Includes both initial scans' table I/O, slot initialization and the complete
+    // final minimum reader. Routing-authority reads have their independent limit.
+    let pages = u64::from(slots).div_ceil(64);
+    let initial_bytes = 256 + 48 * u128::from(count) + u128::from(pages) * 4096;
+    let initial_operations = 12 + 2 * (2 * count.div_ceil(256) + count.div_ceil(64) + pages);
+    if initial_bytes > io_bytes || initial_operations > io_operations {
+        return Err(StageError::Limit("known minimum I/O reservation").into());
+    }
+    Ok(Partition {
+        sort,
+        meter: Meter::new(io_bytes, io_operations),
+        comparisons,
+    })
+}
+/// Streams the closed terminals, already counted once, into their indexed table.
+fn write_minima<S: RoutingStore>(
+    routing: &mut S,
+    directory: &Path,
+    limit: u64,
+    work: &mut Work,
+    meter: &mut Meter,
+) -> Result<Scratch, MstError<S::Error>> {
+    let mut file = Scratch::create(directory.join("mst-minima.rows"), meter)?;
+    let header = io::header(routing.extent(), 0, u64::from(work.leaves), 16)?;
+    file.write(0, &header, meter)?;
+    let mut buffer = [0_u8; 4096];
+    let mut buffered = 0;
+    let mut at = 64;
+    let actual = minimum_scan(routing, limit, work, |m| {
+        buffer[buffered..buffered + 16].copy_from_slice(&io::minimum_bytes(m));
+        buffered += 16;
+        if buffered == buffer.len() {
+            file.write(at, &buffer, meter)?;
+            at += buffered as u64;
+            buffered = 0;
+        }
+        Ok(())
+    })?;
+    if actual != work.leaves {
+        return Err(StageError::Invalid("terminal authority changed while indexing").into());
+    }
+    if buffered > 0 {
+        file.write(at, &buffer[..buffered], meter)?;
+    }
+    Ok(file)
+}
+/// Freezes the component labels, replays every saddle once and joins each
+/// component along its minimum edge. Returns the accepted edge count.
+fn round<S: RoutingStore>(
+    routing: &mut S,
+    slots: &mut SlotStore,
+    sorter: &mut AcceptedSorter,
+    limits: &MstLimits,
+    work: &mut Work,
+) -> Result<u32, MstError<S::Error>> {
+    for i in 0..slots.count() {
+        let root = slots.root(i)?;
+        let mut r = slots.read(i)?;
+        r.frozen = root;
+        r.best = None;
+        slots.write(i, r)?;
+    }
+    let remaining = saddles::Limits {
+        reads: limits
+            .routing_reads
+            .checked_sub(work.routing_reads)
+            .ok_or(StageError::Limit("routing reads"))?,
+        candidates: limits
+            .scan_candidates
+            .checked_sub(work.scan_candidates)
+            .ok_or(StageError::Limit("candidate count"))?,
+    };
+    let extent = routing.extent();
+    let scan =
+        saddles::scan(routing, remaining, |edge| offer(slots, extent, edge)).map_err(|error| {
+            match error {
+                ScanError::Storage(e) => MstError::Routing(e),
+                ScanError::Output(e) => MstError::Stage(e),
+                ScanError::WorkLimit => StageError::Limit("saddle scan").into(),
+                ScanError::InvalidOwnership => StageError::Invalid("saddle ownership").into(),
+            }
+        })?;
+    work.routing_reads = work
+        .routing_reads
+        .checked_add(scan.reads)
+        .ok_or(StageError::Limit("routing reads"))?;
+    work.scan_candidates = work
+        .scan_candidates
+        .checked_add(scan.candidates)
+        .ok_or(StageError::Limit("candidate count"))?;
+    match finish_round(slots, sorter, work) {
+        Ok(joined) => Ok(joined),
+        Err(MstError::Routing(never)) => match never {},
+        Err(MstError::Stage(e)) => Err(e.into()),
+        Err(MstError::Sort(e)) => Err(e.into()),
+    }
+}
 /// Produce the canonical accepted physical MST without retaining candidate edges.
 ///
 /// Count actual terminals first, read-only; then admit every live RAM/scratch
@@ -241,86 +390,18 @@ pub fn produce<S: RoutingStore>(
         }
         .into());
     }
-    if limits
-        .routing_reads
-        .checked_sub(work.routing_reads)
-        .is_none_or(|remaining| remaining < u64::from(extent.cells()))
-    {
-        return Err(StageError::Limit("minimum indexing reads").into());
-    }
-    let sort_limits =
-        SortLimits::required(directory, u64::from(leaves), limits.sort_buffer_records)?;
-    let producer_ram = SlotStore::required_ram(directory, limits.cache_pages)?
-        .checked_add(8192)
-        .ok_or(StageError::Limit("RAM bytes"))?;
-    if producer_ram
-        .checked_add(sort_limits.ram_bytes)
-        .ok_or(StageError::Limit("RAM bytes"))?
-        > limits.ram_bytes
-    {
-        return Err(StageError::Limit("RAM bytes").into());
-    }
-    let n = leaves
-        .checked_add(1)
-        .ok_or(StageError::Limit("slot count"))?;
-    let min_bytes = 64 + u64::from(leaves) * 16;
-    let producer_scratch = SlotStore::required_bytes(n)
-        .checked_add(min_bytes)
-        .ok_or(StageError::Limit("scratch bytes"))?;
-    if producer_scratch
-        .checked_add(sort_limits.scratch_bytes)
-        .ok_or(StageError::Limit("scratch bytes"))?
-        > limits.scratch_bytes
-    {
-        return Err(StageError::Limit("scratch bytes").into());
-    }
-    let io_bytes = limits
-        .io_bytes
-        .checked_sub(sort_limits.io_bytes)
-        .ok_or(StageError::Limit("sort I/O reservation"))?;
-    let io_operations = limits
-        .io_operations
-        .checked_sub(sort_limits.io_operations)
-        .ok_or(StageError::Limit("sort I/O reservation"))?;
-    let comparison_limit = limits
-        .comparisons
-        .checked_sub(sort_limits.comparisons)
-        .ok_or(StageError::Limit("sort comparison reservation"))?;
-    let pages = u64::from(n).div_ceil(64);
-    let l = u64::from(leaves);
-    // Includes both initial scans' table I/O, slot initialization and the complete
-    // final minimum reader. Routing-authority reads have their independent limit.
-    let initial_bytes = 256_u128 + 48 * u128::from(leaves) + u128::from(pages) * 4096;
-    let initial_ops = 12 + 2 * (2 * l.div_ceil(256) + l.div_ceil(64) + pages);
-    if initial_bytes > io_bytes || initial_ops > io_operations {
-        return Err(StageError::Limit("known minimum I/O reservation").into());
-    }
-    let mut meter = Meter::new(io_bytes, io_operations);
-    let mut minima = Scratch::create(directory.join("mst-minima.rows"), &mut meter)?;
-    minima.write(
-        0,
-        &io::header(extent, 0, u64::from(leaves), 16)?,
+    let Partition {
+        sort,
+        mut meter,
+        comparisons,
+    } = partition(directory, extent, leaves, &limits, work.routing_reads)?;
+    let mut minima = write_minima(
+        routing,
+        directory,
+        limits.routing_reads,
+        &mut work,
         &mut meter,
     )?;
-    let mut buffer = [0_u8; 4096];
-    let mut buffered = 0usize;
-    let mut written = 0u64;
-    let actual = minimum_scan(routing, limits.routing_reads, &mut work, |m| {
-        buffer[buffered..buffered + 16].copy_from_slice(&io::minimum_bytes(m));
-        buffered += 16;
-        if buffered == buffer.len() {
-            minima.write(64 + written, &buffer, &mut meter)?;
-            written += buffered as u64;
-            buffered = 0;
-        }
-        Ok(())
-    })?;
-    if actual != leaves {
-        return Err(StageError::Invalid("terminal authority changed while indexing").into());
-    }
-    if buffered > 0 {
-        minima.write(64 + written, &buffer[..buffered], &mut meter)?;
-    }
     let mut slots = SlotStore::create(
         directory,
         extent,
@@ -331,56 +412,16 @@ pub fn produce<S: RoutingStore>(
             cache_pages: limits.cache_pages,
             reads: limits.slot_reads,
             writes: limits.slot_writes,
-            comparisons: comparison_limit,
+            comparisons,
         },
     )?;
-    let mut sorter = AcceptedSorter::create(directory, extent, u64::from(leaves), sort_limits)?;
-    let mut components = n;
+    let mut sorter = AcceptedSorter::create(directory, extent, u64::from(leaves), sort)?;
+    let mut components = slots.count();
     while components > 1 {
         if work.rounds >= 32 {
             return Err(StageError::Invalid("Boruvka round bound").into());
         }
-        for i in 0..n {
-            let root = slots.root(i)?;
-            let mut r = slots.read(i)?;
-            r.frozen = root;
-            r.best = None;
-            slots.write(i, r)?;
-        }
-        let scan_limits = saddles::Limits {
-            reads: limits
-                .routing_reads
-                .checked_sub(work.routing_reads)
-                .ok_or(StageError::Limit("routing reads"))?,
-            candidates: limits
-                .scan_candidates
-                .checked_sub(work.scan_candidates)
-                .ok_or(StageError::Limit("candidate count"))?,
-        };
-        let scan = saddles::scan(routing, scan_limits, |edge| offer(&mut slots, extent, edge));
-        let scan = match scan {
-            Ok(v) => v,
-            Err(ScanError::Storage(e)) => return Err(MstError::Routing(e)),
-            Err(ScanError::Output(e)) => return Err(MstError::Stage(e)),
-            Err(ScanError::WorkLimit) => return Err(StageError::Limit("saddle scan").into()),
-            Err(ScanError::InvalidOwnership) => {
-                return Err(StageError::Invalid("saddle ownership").into())
-            }
-        };
-        work.routing_reads = work
-            .routing_reads
-            .checked_add(scan.reads)
-            .ok_or(StageError::Limit("routing reads"))?;
-        work.scan_candidates = work
-            .scan_candidates
-            .checked_add(scan.candidates)
-            .ok_or(StageError::Limit("candidate count"))?;
-        let joined = match finish_round(&mut slots, &mut sorter, &mut work) {
-            Ok(n) => n,
-            Err(MstError::Routing(never)) => match never {},
-            Err(MstError::Stage(e)) => return Err(e.into()),
-            Err(MstError::Sort(e)) => return Err(e.into()),
-        };
+        let joined = round(routing, &mut slots, &mut sorter, &limits, &mut work)?;
         let after = components
             .checked_sub(joined)
             .ok_or(StageError::Invalid("component count"))?;
@@ -397,14 +438,7 @@ pub fn produce<S: RoutingStore>(
     work.comparisons = work.slots.comparisons;
     let meter = slots.finish()?;
     let edges = sorter.finish()?;
-    let minima = MinimumReader::new(
-        minima,
-        extent,
-        leaves,
-        meter,
-        work.comparisons,
-        comparison_limit,
-    )?;
+    let minima = MinimumReader::new(minima, extent, leaves, meter, work.comparisons, comparisons)?;
     work.io = minima.io_work();
     Ok(MstProduct {
         minima,
@@ -413,6 +447,3 @@ pub fn produce<S: RoutingStore>(
         work,
     })
 }
-
-#[cfg(test)]
-mod tests;

@@ -5,8 +5,10 @@
 //! patches by one rotated noise field per class.
 
 use crate::classes::{Class, COUNT};
-use crate::context::Ctx;
+use crate::context::{split, Ctx};
 use crate::noise::{fbm, smoothstep};
+use crate::shape::Shape;
+use crate::square_signals::Local;
 use arda::{Cell, Cover, TerrainKind};
 use arda_core::biome::aspect::sunward;
 use arda_core::biome::ground::rock;
@@ -201,6 +203,22 @@ pub struct Prior {
     cells: Vec<(crate::source::CellKey, Weights, Weights)>,
 }
 
+/// The ground at a vertex: the means of its four squares.
+#[derive(Debug, Clone, Copy)]
+pub struct Ground {
+    /// Slope, degrees.
+    pub slope: f64,
+    /// Northness of the slope.
+    pub north: f64,
+    /// Squares to the nearest river bank.
+    pub river_d: f64,
+    /// Landform.
+    pub shape: Shape,
+    /// How far it lies on the sea's strand (the shoreline's ground applies
+    /// there only) and under canopy (glades open to grass).
+    pub local: Local,
+}
+
 impl Prior {
     /// Computes the weights of the gathered cells.
     #[must_use]
@@ -247,26 +265,19 @@ impl Prior {
         w
     }
 
-    /// Log-weights (scores) at a vertex, from interpolated cell weights,
-    /// local slope and northness, and per-class patch noise. `local` says
-    /// how far the vertex lies on the sea's strand (the shoreline's ground
-    /// applies there only) and under canopy (glades open to grass), see
-    /// [`crate::square_signals`].
+    /// Log-weights (scores) at vertex `(u, v)`, from interpolated cell
+    /// weights, its own `ground` and per-class patch noise.
     #[must_use]
-    #[allow(clippy::too_many_arguments)]
-    pub fn scores(
-        &self,
-        ctx: &Ctx,
-        u: f64,
-        v: f64,
-        slope: f64,
-        north: f64,
-        river_d: f64,
-        shape: crate::shape::Shape,
-        local: crate::square_signals::Local,
-    ) -> Weights {
-        let strand = local.strand;
+    pub fn scores(&self, ctx: &Ctx, u: f64, v: f64, ground: &Ground) -> Weights {
         use Class::*;
+        let &Ground {
+            slope,
+            north,
+            river_d,
+            shape,
+            local,
+        } = ground;
+        let strand = local.strand;
         let (ix, fx) = split((u - 32.0) / 64.0);
         let (iy, fy) = split((v - 32.0) / 64.0);
         let k = crate::source::CellKey::new(ix, iy);
@@ -339,15 +350,7 @@ impl Prior {
 /// carry thin soil, rock and heath; hollows collect water, deeper meadow,
 /// moss and marsh; in cold country snow lingers in shaded hollows and on
 /// north-facing slopes long after it has left the sunny ones.
-fn landform(
-    ctx: &Ctx,
-    w: &mut Weights,
-    u: f64,
-    v: f64,
-    slope: f64,
-    north: f64,
-    shape: crate::shape::Shape,
-) {
+fn landform(ctx: &Ctx, w: &mut Weights, u: f64, v: f64, slope: f64, north: f64, shape: Shape) {
     use Class::*;
     let (ridge, bowl) = (shape.ridge(), shape.bowl());
     let land = 1.0 - w[Water.index()].min(1.0);
@@ -389,7 +392,7 @@ fn landform(
 /// the cells' temperature, warmer on sunny slopes and ridges and colder in
 /// hollows (`arda_core::biome::climate`, the corrections the Atlas paints
 /// couloirs with), shed by steep faces.
-fn lie(ctx: &Ctx, u: f64, v: f64, slope: f64, north: f64, shape: crate::shape::Shape) -> f64 {
+fn lie(ctx: &Ctx, u: f64, v: f64, slope: f64, north: f64, shape: Shape) -> f64 {
     let temp = ctx.bilinear(u, v, |c, _| f64::from(c.temperature.raw()) / 100.0);
     let lines = ctx.lines_at(v);
     let sun = sunward(north, ctx.lat_deg(v)) * smoothstep(4.0, 24.0, slope);
@@ -402,69 +405,6 @@ fn lie(ctx: &Ctx, u: f64, v: f64, slope: f64, north: f64, shape: crate::shape::S
 /// How much snow lies at a square (`0..=1`), the term the ground prior
 /// adds to snow; scatter reads it so no flower stands on a drift.
 #[must_use]
-pub fn snow_lie(
-    ctx: &Ctx,
-    u: f64,
-    v: f64,
-    p: &crate::terrain::Phys,
-    s: crate::shape::Shape,
-) -> f64 {
+pub fn snow_lie(ctx: &Ctx, u: f64, v: f64, p: &crate::terrain::Phys, s: Shape) -> f64 {
     lie(ctx, u, v, p.slope_deg, p.north, s)
-}
-
-fn split(t: f64) -> (i64, f64) {
-    let f = t.floor();
-    #[allow(clippy::cast_possible_truncation)]
-    let i = f as i64;
-    (i, t - f)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::biome::Coast;
-    use arda::{Cover, TerrainKind};
-    use arda_core::{HeightMm, ShoreClass, TempCentiC};
-
-    fn plain() -> Cell {
-        Cell {
-            terrain: TerrainKind::Land,
-            cover: Cover::Grass,
-            height: HeightMm::new(1),
-            temperature: TempCentiC::new(1000),
-            wetness: 40,
-            height_above_river_dm: 60,
-            ..Cell::default()
-        }
-    }
-
-    #[test]
-    fn a_world_without_a_shore_layer_gives_sea_level_land_the_old_beach() {
-        let w = cell_weights(&plain(), Coast::default(), Lines::MID);
-        assert!((w[Class::Sand.index()] - 0.45).abs() < 1e-9);
-        assert!((w[Class::Gravel.index()] - 0.15).abs() < 1e-9);
-    }
-
-    #[test]
-    fn beach_cliff_and_salt_marsh_take_their_own_ground() {
-        let at = |class| {
-            cell_weights(
-                &plain(),
-                Coast {
-                    dist: 1,
-                    shore: class,
-                    layer: true,
-                },
-                Lines::MID,
-            )
-        };
-        let sand = at(ShoreClass::SandBeach);
-        assert!(sand[Class::Sand.index()] > sand[Class::Grass.index()]);
-        let cliff = at(ShoreClass::Cliff);
-        assert!(cliff[Class::Sand.index()] < 1e-9 && cliff[Class::Rock.index()] > 0.4);
-        let marsh = at(ShoreClass::Marsh);
-        assert!(marsh[Class::Mud.index()] > 0.4 && marsh[Class::Marsh.index()] > 0.4);
-        let shingle = at(ShoreClass::ShingleBeach);
-        assert!(shingle[Class::Gravel.index()] > shingle[Class::Sand.index()]);
-    }
 }

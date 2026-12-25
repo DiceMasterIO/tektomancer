@@ -2,6 +2,7 @@
 //! and site tags (deliverable 1; goal 39 land use).
 
 use crate::ctx::Ctx;
+use crate::tables::entries;
 use std::collections::BTreeMap;
 
 /// Site yields (salt pans, ore outcrops) stop growing with population here.
@@ -40,7 +41,7 @@ pub fn production(ctx: &Ctx<'_>, i: usize) -> Basket {
     let mut out = Basket::new();
     for &(func, w) in &land {
         let workers = land_workers * w / total_w.max(1);
-        for y in g.land.get(func).map_or(&[][..], Vec::as_slice) {
+        for y in entries(&g.land, func) {
             add(
                 &mut out,
                 &y.0,
@@ -55,15 +56,15 @@ pub fn production(ctx: &Ctx<'_>, i: usize) -> Basket {
     }
     for b in ctx.buildings_of(i) {
         let yields = match (b.craft(), b.function.as_str()) {
-            (Some(craft), "workshop") => g.crafts.get(craft),
-            (_, func) => g.buildings.get(func),
+            (Some(craft), "workshop") => entries(&g.crafts, craft),
+            (_, func) => entries(&g.buildings, func),
         };
-        for y in yields.map_or(&[][..], Vec::as_slice) {
+        for y in yields {
             add(&mut out, &y.0, u64::from(y.1));
         }
     }
     for tag in &s.site_tags {
-        for y in g.sites.get(tag).map_or(&[][..], Vec::as_slice) {
+        for y in entries(&g.sites, tag) {
             add(&mut out, &y.0, pop.min(SITE_CAP) * u64::from(y.1) / 100);
         }
     }

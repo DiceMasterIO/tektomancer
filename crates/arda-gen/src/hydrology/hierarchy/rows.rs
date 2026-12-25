@@ -60,6 +60,22 @@ pub struct UnionRow {
     /// Exclusive leaf's elder-family death, distinct from its containment join.
     pub elder_death: Option<ElderDeath>,
 }
+impl UnionRow {
+    /// A single terminal, or Exterior without a minimum, before any join.
+    pub(super) fn root(at: u64, minimum: Option<Minimum>) -> Self {
+        Self {
+            minimum,
+            parent: at,
+            rank: 0,
+            joined_at: None,
+            component: minimum.map(|_| at),
+            event: None,
+            event_base: None,
+            elder: at,
+            elder_death: None,
+        }
+    }
+}
 
 /// Private leaf-family row retained at that immutable leaf's union ordinal.
 #[derive(Debug, Clone, Copy)]
@@ -113,6 +129,21 @@ pub struct NodeRow {
     pub id: Option<BasinId>,
     /// Nearest retained parent, computed without recursive ancestry walks.
     pub retained_parent: Option<u64>,
+}
+impl NodeRow {
+    /// A component from its birth until an edge spills or joins it.
+    pub(super) fn new(anchor: GlobalCell, floor_mm: i32, birth_mm: i32, leaf: bool) -> Self {
+        Self {
+            anchor,
+            floor_mm,
+            birth_mm,
+            leaf,
+            parent: None,
+            spill: None,
+            id: None,
+            retained_parent: None,
+        }
+    }
 }
 
 /// Paged scratch and output interface; errors abandon the private transaction.

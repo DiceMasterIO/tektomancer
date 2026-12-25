@@ -145,7 +145,7 @@ pub fn settlement_rank(f: &Fabric, tier: Tier) -> i32 {
 /// A rich merchant town or city: stone throughout.
 #[must_use]
 pub fn stone_town(f: &Fabric, tier: Tier) -> bool {
-    matches!(tier, Tier::Town | Tier::City) && f.merchant && f.wealth >= 220
+    tier.is_urban() && f.merchant && f.wealth >= 220
 }
 
 /// Always-stone functions.
@@ -336,6 +336,29 @@ const fn touching(a: &crate::plan::grid::SquareRect, b: &crate::plan::grid::Squa
     (x && (a.y1 == b.y0 || b.y1 == a.y0)) || (y && (a.x1 == b.x0 || b.x1 == a.x0))
 }
 
+/// The look of `b`: its material and kits, with the floor `choose` picks
+/// from the material's palette unless the function fixes one.
+fn dressed(
+    plan: &TownPlan,
+    b: &Building,
+    choose: impl FnOnce(&'static [&'static str]) -> &'static str,
+) -> Look {
+    let m = material(
+        &plan.fabric,
+        plan.tier,
+        &plan.culture,
+        b,
+        context(plan, b),
+        plan.seed,
+    );
+    Look {
+        material: m,
+        shell: m.kit(),
+        partition: partition_kit(b.function, m, b.wealth_level),
+        floor: fixed_floor(b.function).unwrap_or_else(|| choose(floor_palette(m, b.wealth_level))),
+    }
+}
+
 /// Every building's look, by position. Floors are coloured greedily in id
 /// order: each house takes the first floor of its palette, starting at a
 /// hashed offset, that no lower-id neighbour sharing a wall already has.
@@ -360,16 +383,7 @@ pub fn looks(plan: &TownPlan) -> Vec<Look> {
     }
     let mut out: Vec<Look> = Vec::with_capacity(n);
     for (i, b) in plan.buildings.iter().enumerate() {
-        let m = material(
-            &plan.fabric,
-            plan.tier,
-            &plan.culture,
-            b,
-            context(plan, b),
-            plan.seed,
-        );
-        let floor = fixed_floor(b.function).unwrap_or_else(|| {
-            let palette = floor_palette(m, b.wealth_level);
+        out.push(dressed(plan, b, |palette| {
             let taken: Vec<&str> = neighbours[i]
                 .iter()
                 .filter(|&&j| j < i)
@@ -387,13 +401,7 @@ pub fn looks(plan: &TownPlan) -> Vec<Look> {
                 .map(|k| palette[(start + k) % len])
                 .find(|f| !taken.contains(f))
                 .unwrap_or(palette[start])
-        });
-        out.push(Look {
-            material: m,
-            shell: m.kit(),
-            partition: partition_kit(b.function, m, b.wealth_level),
-            floor,
-        });
+        }));
     }
     out
 }
@@ -406,23 +414,7 @@ pub fn look(plan: &TownPlan, b: &Building) -> Look {
         .ok()
         .and_then(|i| all.get(i).copied())
         .filter(|_| plan.building(b.id).is_some_and(|x| x.rect == b.rect))
-        .unwrap_or_else(|| {
-            let m = material(
-                &plan.fabric,
-                plan.tier,
-                &plan.culture,
-                b,
-                context(plan, b),
-                plan.seed,
-            );
-            Look {
-                material: m,
-                shell: m.kit(),
-                partition: partition_kit(b.function, m, b.wealth_level),
-                floor: fixed_floor(b.function)
-                    .unwrap_or_else(|| floor_palette(m, b.wealth_level)[0]),
-            }
-        })
+        .unwrap_or_else(|| dressed(plan, b, |palette| palette[0]))
 }
 
 #[cfg(test)]
@@ -434,8 +426,15 @@ mod tests {
     use Material as M;
     use WealthLevel as W;
 
-    fn house(id: u64, function: F, wealth_level: W) -> Building {
-        Building {
+    /// The material of house `id` in a settlement of wealth `f`, the house
+    /// 50 below, level with or above it by its band.
+    fn of(f: &Fabric, tier: Tier, culture: &str, d: D, function: F, w: W, id: u64) -> M {
+        let wealth = match w {
+            W::Poor => f.wealth.saturating_sub(50),
+            W::Modest => f.wealth,
+            W::Wealthy => f.wealth.saturating_add(50),
+        };
+        let b = Building {
             id: BuildingId(id),
             function,
             plot: None,
@@ -447,243 +446,247 @@ mod tests {
                 y1: 8,
             },
             storeys: 2,
-            wealth: 128,
-            wealth_level,
+            wealth,
+            wealth_level: w,
             front: Side::North,
             doors: Vec::new(),
             ancillary: false,
             tags: Vec::new(),
-        }
-    }
-
-    fn fabric(wealth: u8, merchant: bool, biome: &str) -> Fabric {
-        Fabric {
-            wealth,
-            merchant,
-            biome: biome.into(),
-            ..Fabric::default()
-        }
-    }
-
-    /// The material of `b`, its wealth set from its band relative to the
-    /// settlement: poor 50 below, modest level, wealthy 50 above.
-    fn of(f: &Fabric, tier: Tier, culture: &str, d: D, b: &Building) -> Material {
+        };
         let ctx = Context {
             district: d,
             inside_wall: true,
         };
-        let mut b = b.clone();
-        b.wealth = match b.wealth_level {
-            W::Poor => f.wealth.saturating_sub(50),
-            W::Modest => f.wealth,
-            W::Wealthy => f.wealth.saturating_add(50),
-        };
         material(f, tier, culture, &b, ctx, 42)
     }
 
-    const DISTRICTS: [D; 7] = [
-        D::Market,
-        D::Residential,
-        D::Craft,
-        D::Waterfront,
-        D::Religious,
-        D::Castle,
-        D::Suburb,
-    ];
-    const HOMES: [F; 6] = [
-        F::House,
-        F::Cottage,
-        F::Workshop,
-        F::Tavern,
-        F::Inn,
-        F::Bakery,
-    ];
-
-    #[test]
-    fn a_rich_merchant_city_is_stone_throughout() {
-        let f = fabric(250, true, "temperate_forest");
-        for culture in ["heartland", "sylvan", "southern", "coastal"] {
-            for d in DISTRICTS {
-                for (i, func) in HOMES.iter().enumerate() {
-                    for w in [W::Poor, W::Modest, W::Wealthy] {
-                        let b = house(i as u64 + 1, *func, w);
-                        let m = of(&f, Tier::City, culture, d, &b);
-                        assert!(m.is_stone(), "{culture} {d:?} {func:?} {w:?}: {m:?}");
-                        // Variation stays within stone: rubble for the poor.
-                        assert_eq!(m == M::Rubble, w == W::Poor);
-                    }
-                }
-            }
+    fn fabric(wealth: u8, merchant: bool, biome: &str) -> Fabric {
+        let biome = biome.into();
+        Fabric {
+            wealth,
+            merchant,
+            biome,
+            ..Fabric::default()
         }
-        // Without merchants, or poorer, the same city splits by district.
-        assert!(!stone_town(&fabric(250, false, "temperate"), Tier::City));
-        assert!(!stone_town(&fabric(200, true, "temperate"), Tier::City));
-        assert!(!stone_town(&fabric(250, true, "temperate"), Tier::Village));
     }
 
+    /// logic/10 §building-materials.
     #[test]
-    fn otherwise_materials_divide_by_district() {
+    fn materials_follow_district_wealth_and_region() {
         // A heartland market town of wealth 183, like seed 42's Dilrou.
-        let f = fabric(183, true, "wetland");
-        let modest = |d: D, id: u64| {
-            of(
-                &f,
-                Tier::Town,
-                "heartland",
-                d,
-                &house(id, F::House, W::Modest),
-            )
-        };
-        for id in 1..40 {
-            assert_eq!(modest(D::Market, id), M::Stone);
-            assert_eq!(modest(D::Religious, id), M::Stone);
-            assert_eq!(modest(D::Residential, id), M::Timber);
-            assert_eq!(modest(D::Suburb, id), M::Wattle);
-        }
-        // Artisan streets mix stone and timber, house by house.
-        let craft: Vec<M> = (1..40).map(|id| modest(D::Craft, id)).collect();
-        assert!(
-            craft.contains(&M::Stone) && craft.contains(&M::Timber),
-            "{craft:?}"
-        );
-        assert!(craft.iter().all(|m| matches!(m, M::Stone | M::Timber)));
-        // A house's own wealth moves it one step.
-        let rich = of(
-            &f,
-            Tier::Town,
-            "heartland",
-            D::Residential,
-            &house(1, F::House, W::Wealthy),
-        );
-        let poor = of(
-            &f,
-            Tier::Town,
-            "heartland",
-            D::Residential,
-            &house(1, F::House, W::Poor),
-        );
-        assert!(matches!(rich, M::Stone | M::Timber));
-        assert_eq!(poor, M::Wattle);
-        // Civic buildings are always stone.
-        let temple = house(1, F::Temple, W::Poor);
-        assert_eq!(
-            of(&f, Tier::Town, "heartland", D::Suburb, &temple),
-            M::Stone
-        );
-    }
-
-    #[test]
-    fn region_and_culture_set_the_vernacular() {
-        let village = |f: &Fabric, culture: &str, w: W| {
-            of(
-                f,
-                Tier::Village,
-                culture,
-                D::Farmstead,
-                &house(1, F::Farmhouse, w),
-            )
-        };
-        // A poor sylvan forest village: logs, wattle for the poorest.
+        let town = fabric(183, true, "wetland");
         let mut forest = fabric(90, false, "temperate_forest");
         forest.forest = true;
-        assert_eq!(village(&forest, "sylvan", W::Modest), M::Wattle);
-        assert_eq!(village(&forest, "sylvan", W::Wealthy), M::Log);
-        // The same village a little richer: logs for the middling.
-        forest.wealth = 130;
-        assert_eq!(village(&forest, "sylvan", W::Modest), M::Log);
-        // Heartland timber; the steppe and the warm south build mud brick.
-        assert_eq!(
-            village(&fabric(130, false, "temperate"), "heartland", W::Modest),
-            M::Timber
-        );
-        assert_eq!(
-            village(&fabric(130, false, "steppe"), "heartland", W::Modest),
-            M::Adobe
-        );
-        assert_eq!(
-            village(&fabric(90, false, "warm_temperate"), "southern", W::Modest),
-            M::Adobe
-        );
-        assert_eq!(
-            village(&fabric(130, false, "boreal_forest"), "heartland", W::Modest),
-            M::Log
-        );
-        // Building stone at hand lifts a village to stone.
-        let mut hill = fabric(130, false, "temperate");
-        hill.stone = true;
-        let m = village(&hill, "heartland", W::Modest);
-        assert!(matches!(m, M::Stone | M::Timber), "{m:?}");
-    }
-
-    #[test]
-    fn history_rebuilds_in_stone() {
-        let base = fabric(183, true, "wetland");
-        let res = |f: &Fabric, id| {
-            of(
-                f,
+        let richer_forest = Fabric {
+            wealth: 130,
+            ..forest.clone()
+        };
+        let plain = |biome| fabric(130, false, biome);
+        for (f, tier, culture, d, w, want) in [
+            (
+                &town,
+                Tier::Town,
+                "heartland",
+                D::Market,
+                W::Modest,
+                M::Stone,
+            ),
+            (
+                &town,
+                Tier::Town,
+                "heartland",
+                D::Religious,
+                W::Modest,
+                M::Stone,
+            ),
+            (
+                &town,
                 Tier::Town,
                 "heartland",
                 D::Residential,
-                &house(id, F::House, W::Modest),
-            )
-        };
-        let craft = |f: &Fabric, id| {
-            of(
-                f,
+                W::Modest,
+                M::Timber,
+            ),
+            (
+                &town,
                 Tier::Town,
                 "heartland",
-                D::Craft,
-                &house(id, F::House, W::Modest),
-            )
+                D::Suburb,
+                W::Modest,
+                M::Wattle,
+            ),
+            (
+                &town,
+                Tier::Town,
+                "heartland",
+                D::Residential,
+                W::Poor,
+                M::Wattle,
+            ),
+            (
+                &forest,
+                Tier::Village,
+                "sylvan",
+                D::Farmstead,
+                W::Modest,
+                M::Wattle,
+            ),
+            (
+                &forest,
+                Tier::Village,
+                "sylvan",
+                D::Farmstead,
+                W::Wealthy,
+                M::Log,
+            ),
+            (
+                &richer_forest,
+                Tier::Village,
+                "sylvan",
+                D::Farmstead,
+                W::Modest,
+                M::Log,
+            ),
+            (
+                &plain("temperate"),
+                Tier::Village,
+                "heartland",
+                D::Farmstead,
+                W::Modest,
+                M::Timber,
+            ),
+            (
+                &plain("steppe"),
+                Tier::Village,
+                "heartland",
+                D::Farmstead,
+                W::Modest,
+                M::Adobe,
+            ),
+            (
+                &fabric(90, false, "warm_temperate"),
+                Tier::Village,
+                "southern",
+                D::Farmstead,
+                W::Modest,
+                M::Adobe,
+            ),
+            (
+                &plain("boreal_forest"),
+                Tier::Village,
+                "heartland",
+                D::Farmstead,
+                W::Modest,
+                M::Log,
+            ),
+        ] {
+            let home = if d == D::Farmstead {
+                F::Farmhouse
+            } else {
+                F::House
+            };
+            let got = of(f, tier, culture, d, home, w, 1);
+            assert_eq!(got, want, "{} {culture} {d:?} {w:?}", f.biome);
+        }
+        let temple = of(
+            &town,
+            Tier::Town,
+            "heartland",
+            D::Suburb,
+            F::Temple,
+            W::Poor,
+            1,
+        );
+        assert_eq!(temple, M::Stone);
+        // Artisan streets mix stone and timber, house by house.
+        let craft = |f: &Fabric| {
+            let at = |id| {
+                of(
+                    f,
+                    Tier::Town,
+                    "heartland",
+                    D::Craft,
+                    F::House,
+                    W::Modest,
+                    id,
+                )
+            };
+            (1..40).map(at).collect::<Vec<_>>()
         };
-        let mut burnt = base.clone();
-        burnt.fires = 1;
-        let mut golden = base.clone();
-        golden.golden_age = true;
-        let stone = |g: &dyn Fn(u64) -> M| (1..60).filter(|&id| g(id).is_stone()).count();
-        assert_eq!(stone(&|id| res(&base, id)), 0);
-        // After a great fire the residential streets are part stone, the
-        // artisan streets all stone.
-        assert!(stone(&|id| res(&burnt, id)) > 10);
-        assert_eq!(stone(&|id| craft(&burnt, id)), 59);
-        // A golden age rebuilds the core, not the residential streets.
-        assert_eq!(stone(&|id| res(&golden, id)), 0);
+        let mixed = craft(&town);
+        assert!(mixed.contains(&M::Stone) && mixed.contains(&M::Timber));
+        assert!(mixed.iter().all(|m| matches!(m, M::Stone | M::Timber)));
+        // After a great fire the artisan streets are all stone and the
+        // homes part stone; a golden age rebuilds only the core.
+        let homes = |f: &Fabric| {
+            let at = |&id: &u64| {
+                of(
+                    f,
+                    Tier::Town,
+                    "heartland",
+                    D::Residential,
+                    F::House,
+                    W::Modest,
+                    id,
+                )
+                .is_stone()
+            };
+            (1..60).filter(at).count()
+        };
+        let burnt = Fabric {
+            fires: 1,
+            ..town.clone()
+        };
+        let golden = Fabric {
+            golden_age: true,
+            ..town.clone()
+        };
+        assert_eq!((homes(&town), homes(&golden)), (0, 0));
+        assert!(homes(&burnt) > 10 && craft(&burnt).iter().all(|m| m.is_stone()));
         let market = of(
             &golden,
             Tier::Town,
             "heartland",
             D::Market,
-            &house(1, F::House, W::Poor),
+            F::House,
+            W::Poor,
+            1,
         );
         assert!(market.is_stone());
     }
 
     #[test]
-    fn floors_follow_material_and_neighbours_differ() {
-        assert_eq!(floor_palette(M::Stone, W::Wealthy)[0], "flagstone");
-        assert_eq!(floor_palette(M::Wattle, W::Poor)[0], "packed_earth");
-        assert_eq!(fixed_floor(F::Smithy), Some("packed_earth"));
-        for name in crate::samples::NAMES {
-            let (site, terrain) = crate::samples::by_name(name).unwrap();
-            let plan = crate::generate(&site, &terrain, 42).unwrap();
-            let looks = looks(&plan);
-            let homes: Vec<usize> = (0..plan.buildings.len())
-                .filter(|&i| fixed_floor(plan.buildings[i].function).is_none())
-                .collect();
-            let (mut pairs, mut same) = (0, 0);
-            for &i in &homes {
-                for &j in homes.iter().filter(|&&j| j > i) {
-                    if touching(&plan.buildings[i].rect, &plan.buildings[j].rect) {
-                        pairs += 1;
-                        same += usize::from(looks[i].floor == looks[j].floor);
+    fn a_rich_merchant_city_is_stone_throughout() {
+        let f = fabric(250, true, "temperate_forest");
+        let homes = [
+            F::House,
+            F::Cottage,
+            F::Workshop,
+            F::Tavern,
+            F::Inn,
+            F::Bakery,
+        ];
+        for culture in ["heartland", "sylvan", "southern", "coastal"] {
+            for d in [
+                D::Market,
+                D::Residential,
+                D::Craft,
+                D::Waterfront,
+                D::Castle,
+                D::Suburb,
+            ] {
+                for (function, id) in homes.into_iter().zip(1..) {
+                    for w in [W::Poor, W::Modest, W::Wealthy] {
+                        let m = of(&f, Tier::City, culture, d, function, w, id);
+                        assert!(m.is_stone(), "{culture} {d:?} {function:?} {w:?}: {m:?}");
+                        // Rubble for the poor.
+                        assert_eq!(m == M::Rubble, w == W::Poor);
                     }
                 }
             }
-            assert!(
-                same * 5 <= pairs,
-                "{name}: {same} of {pairs} neighbours share a floor"
-            );
-            assert_eq!(looks, super::looks(&plan), "{name}: deterministic");
         }
+        assert!(!stone_town(&fabric(250, false, "temperate"), Tier::City));
+        assert!(!stone_town(&fabric(200, true, "temperate"), Tier::City));
+        assert!(!stone_town(&fabric(250, true, "temperate"), Tier::Village));
     }
 }

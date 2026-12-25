@@ -27,6 +27,7 @@
 use crate::market::Lattice;
 use crate::model::Settlement;
 use crate::num::dist_m;
+use crate::primacy::urban_by_size;
 
 /// People per realm: a capital city of 8,000 needs a realm three times its
 /// size (assumed, tunable; `logic/06` names 8,000 per seat for a seat
@@ -107,15 +108,7 @@ fn imbalance(lat: &Lattice, settlements: &[Settlement], owner: &[u16], n: usize)
 /// `settlements`), in no particular order.
 #[must_use]
 pub fn choose(lat: &Lattice, settlements: &[Settlement], n: usize) -> Vec<usize> {
-    let mut urban: Vec<usize> = (0..settlements.len())
-        .filter(|&k| settlements[k].tier.is_urban())
-        .collect();
-    urban.sort_by(|&a, &b| {
-        settlements[b]
-            .population
-            .cmp(&settlements[a].population)
-            .then(settlements[a].id.cmp(&settlements[b].id))
-    });
+    let urban = urban_by_size(settlements);
     if urban.is_empty() {
         // No towns: the largest settlement is the one seat (logic/08
         // Branches).
@@ -242,43 +235,21 @@ mod tests {
     }
 
     #[test]
-    fn realm_count_scales_with_people_land_and_towns() {
-        assert_eq!(seat_count(1_000_000, 10_000_000, 1), 1);
-        assert_eq!(seat_count(1000, 1000, 2), 2);
-        assert_eq!(seat_count(92_000, 400_000, 9), 3);
-        assert_eq!(seat_count(92_000, 130_000, 30), 2);
-        assert_eq!(seat_count(200_000, 1_000_000, 16), 5);
-        assert_eq!(seat_count(200_000, 1_000_000, 40), 8);
-    }
-
-    #[test]
-    fn seats_spread_instead_of_bunching_on_the_best_coast() {
-        // Four big towns in the north-west corner, two smaller ones far
-        // south and east, on a 200 × 400 strip of land.
-        let mut s = vec![
-            town(1, 10, 10, 9000),
-            town(2, 30, 10, 4500),
-            town(3, 10, 30, 3000),
-            town(4, 30, 30, 2250),
-            town(5, 150, 350, 1800),
-            town(6, 100, 200, 1500),
-        ];
-        // Villages spread evenly over the strip.
-        for y in (20..400).step_by(20) {
-            for x in (20..200).step_by(20) {
-                let id = u64::try_from(s.len() + 1).unwrap();
-                s.push(Settlement::bare(id, x, y, Tier::Village, 400));
-            }
+    fn realm_count_follows_people_land_and_towns() {
+        for (people, cells, towns, realms) in [
+            (1_000_000, 10_000_000, 1, 1),
+            (1000, 1000, 2, 2),
+            (92_000, 400_000, 9, 3),
+            (92_000, 130_000, 30, 2),
+            (200_000, 1_000_000, 16, 5),
+            (200_000, 1_000_000, 40, 8),
+        ] {
+            assert_eq!(
+                seat_count(people, cells, towns),
+                realms,
+                "{people} {cells} {towns}"
+            );
         }
-        let land = Lattice::new(200, 400, |_| true, |_| 0);
-        let mut seats = choose(&land, &s, 3);
-        seats.sort_unstable();
-        assert!(seats.contains(&4) && seats.contains(&5), "{seats:?}");
-        assert_eq!(
-            seats.iter().filter(|&&k| k < 4).count(),
-            1,
-            "one seat in the north-west: {seats:?}"
-        );
     }
 
     /// Recipe-9 MICRO seed 42: eight towns, the four largest all in the
@@ -311,12 +282,5 @@ mod tests {
         let seats = choose(&land, &s, 2);
         let south = seats.iter().filter(|&&k| s[k].cell_y >= 150).count();
         assert_eq!(south, 1, "one seat in the south: {seats:?}");
-    }
-
-    #[test]
-    fn choice_is_deterministic() {
-        let s = vec![town(1, 0, 0, 5000), town(2, 10, 0, 5000)];
-        let land = Lattice::new(20, 20, |_| true, |_| 0);
-        assert_eq!(choose(&land, &s, 2), choose(&land, &s, 2));
     }
 }

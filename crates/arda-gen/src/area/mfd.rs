@@ -10,21 +10,10 @@
     clippy::cast_possible_wrap,
     clippy::cast_sign_loss
 )]
-use super::fill::Filled;
+use crate::continent::erode::NEIGHBOURS;
 use crate::hydrology::HydrologyError;
-use arda_core::CellCoord;
 pub(crate) const ONE: u64 = 1_u64 << 32;
 const TABLE: &[u8] = include_bytes!("mfd-p11-q32.bin");
-const D: [(i32, i32); 8] = [
-    (0, -1),
-    (1, -1),
-    (1, 0),
-    (1, 1),
-    (0, 1),
-    (-1, 1),
-    (-1, 0),
-    (-1, -1),
-];
 pub(crate) fn weight(x: u64) -> u64 {
     if x >= ONE {
         return ONE;
@@ -48,85 +37,67 @@ pub(crate) fn weight(x: u64) -> u64 {
     a + (((b - a) * r) >> 18)
 }
 pub(crate) fn isqrt(x: u128) -> u128 {
-    if x < 2 {
-        return x;
-    }
-    let mut a = 1_u128 << (128 - x.leading_zeros()).div_ceil(2);
-    loop {
-        let b = (a + x / a) / 2;
-        if b >= a {
-            return a;
-        }
-        a = b;
-    }
+    x.isqrt()
 }
-pub(crate) fn incision(area_q32: u64, slope_permille: i64, time_den: i64) -> i64 {
-    assert!(time_den > 0);
-    let root = isqrt(u128::from(area_q32) << 32);
-    ((root * slope_permille.max(0) as u128) / (u128::from(ONE) * time_den as u128)) as i64
+/// The lower neighbours of one cell and the weight of its water each takes.
+struct Split {
+    to: [usize; 8],
+    weights: [u64; 8],
+    len: usize,
+    sum: u64,
 }
-pub(crate) fn accumulate_grid(h: &[i32], n: usize) -> Vec<u64> {
-    assert!((2..=512).contains(&n));
-    assert_eq!(h.len(), n * n);
-    let mut order: Vec<_> = (0..h.len()).collect();
-    order.sort_unstable_by(|&a, &b| h[b].cmp(&h[a]).then(a.cmp(&b)));
-    let mut area = vec![ONE; h.len()];
-    let mut terminal_total = 0_u128;
-    for i in order {
-        let (x, y) = ((i % n) as i32, (i / n) as i32);
-        let mut next = [0_usize; 8];
+
+impl Split {
+    /// Freeman weights by slope, drop over distance cross-multiplied, or
+    /// `None` where no neighbour of cell `i` is lower. `drop(j)` is the fall
+    /// to neighbour `j`.
+    fn of(i: usize, width: usize, height: usize, drop: impl Fn(usize) -> i64) -> Option<Self> {
+        let (x, y) = ((i % width) as i64, (i / width) as i64);
+        let mut to = [0_usize; 8];
         let mut scores = [0_u64; 8];
         let mut len = 0;
-        for (dx, dy) in D {
-            let (nx, ny) = (x + dx, y + dy);
-            if nx < 0 || ny < 0 || nx >= n as i32 || ny >= n as i32 {
+        for (dx, dy) in NEIGHBOURS {
+            let (nx, ny) = (x + i64::from(dx), y + i64::from(dy));
+            if nx < 0 || ny < 0 || nx >= width as i64 || ny >= height as i64 {
                 continue;
             }
-            let j = ny as usize * n + nx as usize;
-            let drop = i64::from(h[i]) - i64::from(h[j]);
-            if drop <= 0 {
-                continue;
+            let j = ny as usize * width + nx as usize;
+            let drop = drop(j);
+            if drop > 0 {
+                to[len] = j;
+                scores[len] = drop as u64 * if dx != 0 && dy != 0 { 1000 } else { 1414 };
+                len += 1;
             }
-            next[len] = j;
-            scores[len] = drop as u64 * if dx != 0 && dy != 0 { 1000 } else { 1414 };
-            len += 1;
         }
-        if len == 0 {
-            terminal_total += u128::from(area[i]);
-            continue;
-        }
-        let max = scores[..len].iter().copied().max().unwrap_or(0);
+        let steepest = scores[..len].iter().copied().max()?;
         let mut weights = [0_u64; 8];
-        let mut sum = 0_u64;
-        for k in 0..len {
-            weights[k] = weight(((u128::from(scores[k]) << 32) / u128::from(max)) as u64);
-            sum += weights[k];
+        let mut sum = 0;
+        for (w, &score) in weights.iter_mut().zip(&scores[..len]) {
+            *w = weight(((u128::from(score) << 32) / u128::from(steepest)) as u64);
+            sum += *w;
         }
-        assert!(sum > 0);
-        let mut remaining = area[i];
-        for k in 0..len {
-            let share = if k + 1 == len {
+        Some(Self {
+            to,
+            weights,
+            len,
+            sum,
+        })
+    }
+
+    /// Each receiver with its part of `area`. The last takes what the
+    /// others' floored parts leave, so nothing is lost.
+    fn shares(&self, area: u64) -> impl Iterator<Item = (usize, u64)> + '_ {
+        let mut remaining = area;
+        (0..self.len).map(move |k| {
+            let share = if k + 1 == self.len {
                 remaining
             } else {
-                (u128::from(area[i]) * u128::from(weights[k]) / u128::from(sum)) as u64
+                (u128::from(area) * u128::from(self.weights[k]) / u128::from(self.sum)) as u64
             };
             remaining -= share;
-            area[next[k]] += share;
-        }
-        assert_eq!(remaining, 0);
+            (self.to[k], share)
+        })
     }
-    assert_eq!(
-        terminal_total,
-        h.len() as u128 * u128::from(ONE),
-        "fractional catchment conservation"
-    );
-    area
-}
-pub(crate) fn accumulate(filled: &Filled) -> Vec<u64> {
-    let h: Vec<_> = (0..512 * 512)
-        .filter_map(|i| CellCoord::new((i % 512) as u16, (i / 512) as u16).map(|c| filled.get(c)))
-        .collect();
-    accumulate_grid(&h, 512)
 }
 
 /// Shared-domain variant (`logic/02`, shared terrain correction). The routing
@@ -162,43 +133,12 @@ pub(crate) fn accumulate_rectangular(
         if i >= count {
             return Err(HydrologyError::TerrainPreparation("MFD routing index"));
         }
-        let (x, y) = ((i % width) as i64, (i / width) as i64);
-        let mut next = [0_usize; 8];
-        let mut scores = [0_u64; 8];
-        let mut len = 0;
-        for (dx, dy) in D {
-            let (nx, ny) = (x + i64::from(dx), y + i64::from(dy));
-            if nx < 0 || ny < 0 || nx >= width as i64 || ny >= height as i64 {
-                continue;
-            }
-            let j = ny as usize * width + nx as usize;
-            let drop = h[i] - h[j];
-            if drop > 0 {
-                next[len] = j;
-                scores[len] = drop as u64 * if dx != 0 && dy != 0 { 1000 } else { 1414 };
-                len += 1;
-            }
-        }
-        if len == 0 {
+        let Some(split) = Split::of(i, width, height, |j| h[i] - h[j]) else {
             terminal_total += u128::from(area[i]);
             continue;
-        }
-        let max = scores[..len].iter().copied().max().unwrap_or(0);
-        let mut weights = [0_u64; 8];
-        let mut sum = 0_u64;
-        for k in 0..len {
-            weights[k] = weight(((u128::from(scores[k]) << 32) / u128::from(max)) as u64);
-            sum += weights[k];
-        }
-        let mut remaining = area[i];
-        for k in 0..len {
-            let share = if k + 1 == len {
-                remaining
-            } else {
-                (u128::from(area[i]) * u128::from(weights[k]) / u128::from(sum)) as u64
-            };
-            remaining -= share;
-            area[next[k]] = area[next[k]]
+        };
+        for (j, share) in split.shares(area[i]) {
+            area[j] = area[j]
                 .checked_add(share)
                 .ok_or(HydrologyError::Overflow("shared fractional catchment"))?;
         }

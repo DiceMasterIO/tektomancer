@@ -3,13 +3,13 @@
 //! Per good, each supplier splits its surplus over reachable settlements in
 //! deficit, in proportion to `deficit × attraction / (distance² + c)`. Every
 //! load is accounted for: produced = used at home + exported + stored, and
-//! exports = imports (tests/economy.rs).
+//! exports = imports (`tests/it/rules.rs`).
 
 use super::production::Basket;
 use crate::ctx::Ctx;
 use crate::graph::Reach;
 use crate::input::Function;
-use crate::num::{u64_of_u128, u64_of_usize};
+use crate::num::u64_of_usize;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -31,10 +31,10 @@ pub struct TradeFlow {
     /// Good key.
     pub good: String,
     /// Exporting settlement.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub from: u64,
     /// Importing settlement.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub to: u64,
     /// Loads per year.
     pub amount: u64,
@@ -43,10 +43,10 @@ pub struct TradeFlow {
     /// Road distance, metres.
     pub distance_m: u64,
     /// Settlements on the way, both ends included.
-    #[serde(with = "crate::ids::vec")]
+    #[serde(with = "arda_ids::u64_str::vec")]
     pub path: Vec<u64>,
     /// Road ids on the way, in travel order.
-    #[serde(with = "crate::ids::vec")]
+    #[serde(with = "arda_ids::u64_str::vec")]
     pub roads: Vec<u64>,
 }
 
@@ -146,7 +146,8 @@ pub fn trade(ctx: &Ctx<'_>, prod: &[Basket], dem: &[Basket]) -> (Vec<Ledger>, Ve
                 }
                 let budget = u128::from(supply[i]);
                 for &(w, j) in &cand {
-                    let share = u64_of_u128(budget * w / total)
+                    let share = u64::try_from(budget * w / total)
+                        .unwrap_or(u64::MAX)
                         .min(deficit[j])
                         .min(supply[i]);
                     if share > 0 {

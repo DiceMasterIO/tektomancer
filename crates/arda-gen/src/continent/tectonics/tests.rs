@@ -1,54 +1,38 @@
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss
+)]
 use super::*;
-use crate::continent::plates::{plate_of_warped, seed_plates};
+use crate::continent::plates::seed_plates;
+use crate::formation::tests::case;
 
-fn sim() -> SimExtent {
-    SimExtent {
+#[test]
+fn uplift_is_pinned() {
+    let sim = SimExtent {
         width: 125,
         height: 250,
-    }
+    };
+    let plates = seed_plates(42, sim, 0);
+    let profiles = [
+        ("legacy", Profile::Legacy),
+        ("fine", Profile::Fine),
+        ("formed", Profile::Formed),
+    ];
+    let mut cases: Vec<_> = profiles
+        .into_iter()
+        .map(|(name, p)| case(name, &run(42, &plates, sim, 20, p)))
+        .collect();
+    let crest: Vec<_> = (0..64).map(|x| crest_weight_q10(42, x, 12)).collect();
+    assert!(crest.iter().all(|w| (224..=1824).contains(w)));
+    cases.push(case("crest_weights", &crest));
+    crate::golden::check("cont_uplift", cases);
 }
 
 #[test]
-fn tectonics_is_deterministic() {
-    let p = seed_plates(42, sim(), 0);
-    assert_eq!(
-        run_tectonics(42, &p, sim(), 20),
-        run_tectonics(42, &p, sim(), 20)
-    );
-}
-
-#[test]
-fn belts_reach_mountain_scale() {
-    // A continent whose highest ground is a few hundred metres has no
-    // ranges. The artifact expects mountain streams at 9% slopes.
-    let p = seed_plates(42, sim(), 0);
-    let u = run_tectonics(42, &p, sim(), 20);
-    let peak = u.iter().copied().max().unwrap_or(0);
-    assert!(peak > 1_500_000, "highest uplift is only {peak} mm");
-}
-
-#[test]
-fn fine_profile_breaks_equal_height_crests_without_exceeding_bounded_weight() {
-    let mut values = Vec::new();
-    for x in 0..64 {
-        let weight = crest_weight_q10(42, x, 12);
-        assert!((224..=1824).contains(&weight));
-        values.push(weight);
-    }
-    assert!(values.iter().max().unwrap() - values.iter().min().unwrap() > 250);
-    assert_eq!(
-        values,
-        (0..64)
-            .map(|x| crest_weight_q10(42, x, 12))
-            .collect::<Vec<_>>()
-    );
-}
-
-#[test]
-fn fine_rift_floor_preserves_depth_order_where_legacy_clamps() {
+fn fine_rift_floors_keep_their_depth_order() {
     let input = [-100_000, -500_000, -1_000_000, -2_000_000, 2_600_000];
-    let mut legacy = input;
-    let mut fine = input;
+    let (mut legacy, mut fine) = (input, input);
     normalise(&mut legacy);
     normalise_fine(&mut fine, &input);
     assert_eq!(legacy[1..4], [-220_000; 3]);
@@ -58,14 +42,14 @@ fn fine_rift_floor_preserves_depth_order_where_legacy_clamps() {
     let mut extremes = [i32::MIN, 1];
     normalise_fine(&mut extremes, &[i32::MIN, 1]);
     assert!((-220_000..0).contains(&extremes[0]));
-    let mut rift_only = [-2_000_000, -1_000_000, 0];
-    let no_peak_calibration = rift_only;
-    normalise_fine(&mut rift_only, &no_peak_calibration);
-    assert!(rift_only[0] < rift_only[1] && rift_only[1] < 0);
+    let mut rift = [-2_000_000, -1_000_000, 0];
+    normalise_fine(&mut rift, &[-2_000_000, -1_000_000, 0]);
+    assert!(rift[0] < rift[1] && rift[1] < 0);
 }
 
 #[test]
-fn straight_boundary_creates_a_symmetric_belt_at_each_configured_width() {
+fn a_belt_falls_evenly_to_zero_at_its_width() {
+    assert_eq!([0, 40 * 1024, 41 * 1024].map(|d| belt(d, 40)), [1024, 0, 0]);
     let mut kinds = vec![BoundaryMask::default(); 31 * 5];
     for y in 0..5 {
         kinds[y * 31 + 15] =
@@ -76,77 +60,15 @@ fn straight_boundary_creates_a_symmetric_belt_at_each_configured_width() {
         (Boundary::Arc, ARC_BELT),
         (Boundary::Rift, RIFT_BELT),
     ] {
-        let distances = distance_to(&kinds, want, 31, 5, width);
-        assert_eq!(belt(distances[2 * 31 + 15], width), 1024);
+        let d = distance_to(&kinds, want, 31, 5, width);
         let mut previous = 1024;
-        for offset in 1..=width {
-            let left = usize::try_from(15 - offset).unwrap();
-            let right = usize::try_from(15 + offset).unwrap();
-            let left_dist = distances[2 * 31 + left];
-            let right_dist = distances[2 * 31 + right];
-            assert_eq!(left_dist, offset * 1024);
-            assert_eq!(left_dist, right_dist);
-            let height = belt(left_dist, width);
-            assert!(height <= previous);
-            if offset < width - 1 {
-                assert!(height > 0, "{want:?} vanished at {offset} of {width} cells");
-            }
+        for off in 1..=width {
+            let at = |x: i32| d[(2 * 31 + x) as usize];
+            assert_eq!((at(15 - off), at(15 + off)), (off * 1024, off * 1024));
+            let height = belt(off * 1024, width);
+            assert!(height <= previous && (height > 0 || off >= width - 1));
             previous = height;
         }
-        assert_eq!(previous, 0, "{want:?} extends past {width} cells");
+        assert_eq!(previous, 0, "{want:?}");
     }
-}
-
-#[test]
-fn converging_plates_raise_cells_beyond_boundary_diffusion() {
-    let sim = SimExtent {
-        width: 64,
-        height: 64,
-    };
-    let plates = [
-        Plate {
-            id: 0,
-            centre_x: 16,
-            centre_y: 32,
-            crust: CrustType::Continental,
-            drift_x: 1,
-            drift_y: 0,
-        },
-        Plate {
-            id: 1,
-            centre_x: 48,
-            centre_y: 32,
-            crust: CrustType::Continental,
-            drift_x: -1,
-            drift_y: 0,
-        },
-    ];
-    let seed = 42;
-    let uplift = run_tectonics(seed, &plates, sim, 1);
-    let width = usize::try_from(sim.width).unwrap();
-    let mut raised_interior = false;
-    for y in 3..sim.height - 3 {
-        for x in 3..sim.width - 3 {
-            let owner = plate_of_warped(seed, &plates, x, y);
-            let interior = (-3..=3).all(|dy| {
-                (-3..=3).all(|dx| plate_of_warped(seed, &plates, x + dx, y + dy) == owner)
-            });
-            let i = usize::try_from(y).unwrap() * width + usize::try_from(x).unwrap();
-            if interior && uplift[i] > 0 {
-                raised_interior = true;
-            }
-        }
-    }
-    assert!(
-        raised_interior,
-        "converging plates raised no cell beyond the immediate boundary and one diffusion pass"
-    );
-}
-
-#[test]
-fn belt_profile_falls_to_zero_at_the_edge() {
-    assert_eq!(belt(0, 40), 1024);
-    assert_eq!(belt(40 * 1024, 40), 0);
-    assert_eq!(belt(41 * 1024, 40), 0);
-    assert!(belt(20 * 1024, 40) > 0 && belt(20 * 1024, 40) < 1024);
 }

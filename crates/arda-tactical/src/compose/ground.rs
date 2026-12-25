@@ -21,23 +21,23 @@
     clippy::cast_precision_loss
 )]
 
-use super::field::{
-    byte, centred, corners_world, own_square, world_square, Field, Fields, Frame, WallGrid,
-    WIDE_STEP,
-};
+use super::field::{centred, own_square, Field, Fields, Frame, WallGrid, WIDE_STEP};
 pub use super::sample::TextureSet;
 use super::sample::{sample_finish, CellTable, KeyTextures};
 use super::snow::{Snow, SNOW};
 use super::terrain::Terrain;
 pub use super::water::paint_water;
-use super::weights::Weights;
 use crate::layout::{EdgeAxis, TacticalLayout};
 use crate::noise::{hash2, hash_str, mix};
-use crate::raster::Rgba;
+use crate::raster::{byte, Rgba};
 use rayon::prelude::*;
+use weights::Weights;
 
-/// Maximum warp in squares; typical displacements are about a third of it.
-const WARP: f32 = 0.6;
+mod keys;
+mod weights;
+
+pub use keys::{cover_class, crisp_edge, dry_share};
+
 /// Warp feature size in squares.
 const WARP_SCALE: f32 = 1.6;
 /// Largest side, squares, of a walled area that takes its own finish (a
@@ -50,47 +50,6 @@ const KEY_SALT: u64 = 0xF1_7106;
 /// Height-blend depth and band (weights are in `[0, 1]`).
 const HB_DEPTH: f32 = 0.42;
 const HB_BAND: f32 = 0.16;
-
-/// How much a ground key stands up over its neighbours at a border:
-/// 2 for vegetation, 1 for loose ground, 0 for hard or laid surfaces.
-#[must_use]
-pub fn cover_class(key: &str) -> u8 {
-    match key {
-        "grass" | "meadow" | "pasture" | "heath" | "scrub" | "moss" | "forest_floor"
-        | "leaf_litter" | "marsh" | "reed_bed" => 2,
-        "dirt" | "mud" | "sand" | "gravel" | "packed_earth" | "farmland" | "scree" | "snow"
-        | "mudflat" | "cave_floor" => 1,
-        // Laid surfaces hold their edges against loose ground.
-        "cobbles" | "flagstone" | "stone_floor" | "planks" | "rug" => 1,
-        _ => 0,
-    }
-}
-
-/// How much of the climate dryness tint a ground key takes: living turf
-/// all of it, wet or worked ground half, bare earth a little, stone,
-/// sand, water, snow and laid surfaces none.
-#[must_use]
-pub fn dry_share(key: &str) -> f32 {
-    match key {
-        "grass" | "meadow" | "pasture" | "heath" | "scrub" | "moss" | "forest_floor"
-        | "leaf_litter" => 1.0,
-        "marsh" | "reed_bed" | "farmland" | "stubble" | "fallow" => 0.5,
-        "dirt" | "packed_earth" | "trail" | "mud" => 0.25,
-        _ => 0.0,
-    }
-}
-
-/// Worked parcels whose edges are drawn crisp: a ploughed field, stubble
-/// or fallow ends in a clean line along its headland or hedge, while
-/// natural ground keeps its wandering, painted borders.
-#[must_use]
-pub fn crisp_edge(key: &str) -> bool {
-    matches!(key, "farmland" | "stubble" | "fallow")
-}
-
-/// Warp and roughening left on a crisp border, as a share of the natural.
-const CRISP_WARP: f32 = 0.12;
-const CRISP_ROUGH: f32 = 0.1;
 
 /// Pull of fully dry turf toward the dry-grass colour.
 const DRY_STRENGTH: f32 = 0.75;
@@ -267,86 +226,17 @@ impl<'a> Ground<'a> {
         std::array::from_fn(|k| c[k] + (luma * DRY_TONE[k] - c[k]) * t)
     }
 
-    fn key_at(&self, x: i64, y: i64) -> usize {
-        self.grid[usize::try_from(y * i64::from(self.layout.width) + x).unwrap_or(0)]
+    /// The square under the centre of pixel `(px, py)` and its index.
+    #[allow(clippy::cast_precision_loss)] // pixels of a bounded canvas
+    fn own(&self, px: u32, py: u32) -> ((i64, i64), usize) {
+        let s = self.frame.ppsq as f32;
+        let own = own_square(self.layout, (px as f32 + 0.5) / s, (py as f32 + 0.5) / s);
+        let oi = usize::try_from(own.1 * i64::from(self.layout.width) + own.0).unwrap_or(0);
+        (own, oi)
     }
 
-    /// Raw (pre height-blend) weights at a pixel.
-    #[allow(clippy::cast_precision_loss)]
-    fn weights(&self, px: u32, py: u32, f: &[f32; 6]) -> Weights {
-        let s = self.frame.ppsq as f32;
-        let (fx, fy) = (px as f32 + 0.5, py as f32 + 0.5);
-        let (u, v) = (fx / s, fy / s);
-        let own = own_square(self.layout, u, v);
-        let oi = usize::try_from(own.1 * i64::from(self.layout.width) + own.0).unwrap_or(0);
-        if self.uniform[oi] {
-            return Weights::one(self.grid[oi]);
-        }
-        let (dx, dy) = (f[0], f[1]);
-        let walled = self.walls.near(own.0, own.1);
-        // Warped positions are taken in world squares, so adjacent windows
-        // agree bit for bit.
-        let origin = self.frame.origin;
-        let (uw, vw) = self.frame.world_sq(fx, fy);
-        // Never warp through a wall: retry with less warp so borders near
-        // walls stay noise-shaped instead of snapping to the own square.
-        let (mut wx, mut wy) = (uw, vw);
-        let crisp = self.crisp[oi];
-        let warp = if crisp { WARP * CRISP_WARP } else { WARP };
-        for amp in [warp, warp * 0.5, warp * 0.25] {
-            let (x, y) = (uw + amp * dx, vw + amp * dy);
-            if !walled
-                || !self
-                    .walls
-                    .separated(own, world_square(self.layout, origin, x, y))
-            {
-                (wx, wy) = (x, y);
-                break;
-            }
-        }
-        let mut acc = Weights::default();
-        for (x, y, w) in corners_world(self.layout, origin, wx, wy) {
-            if walled && self.walls.separated(own, (x, y)) {
-                continue;
-            }
-            acc.add(self.key_at(x, y), w);
-        }
-        if acc.n <= 1 {
-            return Weights::one(if acc.n == 1 {
-                acc.k[0].0
-            } else {
-                self.grid[oi]
-            });
-        }
-        let mut total = 0.0;
-        for e in &mut acc.k[..acc.n] {
-            let rough = self.keys[e.0].rough.at(fx, fy);
-            let r = e.1 * (1.0 + 0.75 * rough * if crisp { CRISP_ROUGH } else { 1.0 });
-            // Sharpen: w^4 keeps the transition soft but narrow; a parcel
-            // edge takes w^12, a clean line a few pixels wide.
-            let r4 = r * r * r * r;
-            e.1 = if crisp { r4 * r4 * r4 } else { r4 };
-            total += e.1;
-        }
-        // Normalise and drop negligible keys (under 1 %): they could not
-        // win the height blend and would only cost texture fetches.
-        let mut kept = Weights::default();
-        let mut sum = 0.0;
-        for e in &acc.k[..acc.n] {
-            let w = e.1 / total.max(1e-12);
-            if w >= 0.01 {
-                kept.k[kept.n] = (e.0, w);
-                kept.n += 1;
-                sum += w;
-            }
-        }
-        if kept.n == 0 {
-            return Weights::one(self.grid[oi]);
-        }
-        for e in &mut kept.k[..kept.n] {
-            e.1 /= sum;
-        }
-        kept
+    fn key_at(&self, x: i64, y: i64) -> usize {
+        self.grid[usize::try_from(y * i64::from(self.layout.width) + x).unwrap_or(0)]
     }
 
     /// Height-blends the samples of a multi-key pixel. Returns the colour
@@ -398,33 +288,15 @@ impl<'a> Ground<'a> {
         (c, best)
     }
 
-    /// The raw weights governing pixel `(px, py)`. With an even ppsq they
-    /// are computed once per 2 × 2 block, at its top-left pixel: square
-    /// edges (and so walls) then fall on block edges, and the per-pixel
-    /// texture detail of the height blend hides the 2-pixel quantisation.
-    #[allow(clippy::cast_precision_loss)]
-    fn block_weights(&self, px: u32, py: u32) -> Weights {
-        let (bx, by) = if self.frame.ppsq.is_multiple_of(2) {
-            (px & !1, py & !1)
-        } else {
-            (px, py)
-        };
-        let f = self.fields.at(bx as f32 + 0.5, by as f32 + 0.5);
-        self.weights(bx, by, &f)
-    }
-
     /// The finish a key of distinct finishes shows at a pixel: its room's
     /// when the pixel's square lies in a walled room, else the key's own,
     /// so a floor or field never patches two finishes together.
-    #[allow(clippy::cast_precision_loss)]
     fn finish(&self, key: &Key<'_>, px: u32, py: u32) -> Option<usize> {
         if !key.tex.finishes {
             return None;
         }
         let n = key.tex.variants.len().max(1) as u64;
-        let s = self.frame.ppsq as f32;
-        let own = own_square(self.layout, (px as f32 + 0.5) / s, (py as f32 + 0.5) / s);
-        let oi = usize::try_from(own.1 * i64::from(self.layout.width) + own.0).unwrap_or(0);
+        let (_, oi) = self.own(px, py);
         let h = match self.rooms.get(oi).copied().flatten() {
             Some((rx, ry)) => hash2(key.salt ^ ROOM_SALT, rx, ry),
             None => mix(key.salt ^ KEY_SALT),
@@ -460,12 +332,9 @@ impl<'a> Ground<'a> {
 
     /// The soft snow cover governing a pixel, if its square is near a snow
     /// border away from walls: the cover and the ground under it.
-    #[allow(clippy::cast_precision_loss)]
     fn soft_snow(&self, px: u32, py: u32) -> Option<(&Snow, usize)> {
         let snow = self.snow.as_ref()?;
-        let s = self.frame.ppsq as f32;
-        let own = own_square(self.layout, (px as f32 + 0.5) / s, (py as f32 + 0.5) / s);
-        let oi = usize::try_from(own.1 * i64::from(self.layout.width) + own.0).unwrap_or(0);
+        let (own, oi) = self.own(px, py);
         let under = snow.soft_at(oi)?;
         (!self.walls.near(own.0, own.1)).then_some((snow, under))
     }
@@ -642,97 +511,4 @@ fn rooms(layout: &TacticalLayout, walls: &WallGrid, origin: (i64, i64)) -> Vec<O
         }
     }
     out
-}
-
-/// Paints the ground layer over the whole canvas.
-///
-/// Returns `false` if a ground type has no texture.
-#[must_use]
-pub fn paint_ground(
-    canvas: &mut Rgba,
-    layout: &TacticalLayout,
-    textures: &TextureSet,
-    seed: u64,
-    ppsq: u32,
-) -> bool {
-    let frame = Frame::of(layout, ppsq);
-    let terrain = Terrain::new(layout, &frame, seed);
-    let heights = terrain.heights(canvas.width, canvas.height);
-    match Ground::new(layout, textures, frame, seed, &terrain, &heights) {
-        Some(g) => {
-            g.paint(canvas);
-            true
-        }
-        None => false,
-    }
-}
-
-/// The dominant ground type per pixel, as an index into the layout's
-/// distinct ground names in order of first appearance. For tests of blend
-/// geometry; `None` if a ground type has no texture.
-#[must_use]
-pub fn dominant_ground(
-    layout: &TacticalLayout,
-    textures: &TextureSet,
-    seed: u64,
-    ppsq: u32,
-) -> Option<Vec<usize>> {
-    let frame = Frame::of(layout, ppsq);
-    let terrain = Terrain::new(layout, &frame, seed);
-    let (w, h) = (layout.width * ppsq, layout.height * ppsq);
-    let heights = terrain.heights(w, h);
-    let g = Ground::new(layout, textures, frame, seed, &terrain, &heights)?;
-    let mut out = Vec::with_capacity(w as usize * h as usize);
-    for py in 0..h {
-        for px in 0..w {
-            // Keys are registered in order of first appearance.
-            out.push(g.colour(px, py, &g.block_weights(px, py)).1);
-        }
-    }
-    Some(out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::catalog::WallRole;
-    use crate::layout::WallSegment;
-
-    fn wall(x: u32, y: u32, axis: EdgeAxis) -> WallSegment {
-        WallSegment {
-            x,
-            y,
-            axis,
-            kind: WallRole::Run,
-            kit: "timber".into(),
-            tags: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn a_walled_room_is_named_by_its_first_world_square() {
-        // A 2 x 2 room at (2, 2)..(4, 4) of a 6 x 6 layout, one door edge
-        // walled too (doors are wall segments).
-        let mut l = TacticalLayout::new("t", 6, 6, "planks");
-        for k in 2..4 {
-            l.walls.push(wall(k, 2, EdgeAxis::Horizontal));
-            l.walls.push(wall(k, 4, EdgeAxis::Horizontal));
-            l.walls.push(wall(2, k, EdgeAxis::Vertical));
-            l.walls.push(wall(4, k, EdgeAxis::Vertical));
-        }
-        let walls = WallGrid::new(&l);
-        let r = rooms(&l, &walls, (100, 200));
-        for y in 0..6 {
-            for x in 0..6 {
-                let inside = (2..4).contains(&x) && (2..4).contains(&y);
-                let want = inside.then_some((102, 202));
-                assert_eq!(r[y * 6 + x], want, "square {x},{y}");
-            }
-        }
-        // Opened on one side the area runs to the border: no room.
-        l.walls
-            .retain(|w| (w.x, w.y, w.axis) != (4, 3, EdgeAxis::Vertical));
-        let r = rooms(&l, &WallGrid::new(&l), (100, 200));
-        assert!(r.iter().all(Option::is_none));
-    }
 }

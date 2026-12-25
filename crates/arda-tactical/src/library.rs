@@ -98,9 +98,20 @@ impl Library {
     /// # Errors
     /// I/O and schema errors, or [`TacticalError::Invalid`] listing issues.
     pub fn load(dir: &Path) -> Result<Self, TacticalError> {
+        Self::load_checked(dir, |_| true)
+    }
+
+    /// Loads a library directory, refusing it for any issue `counts`.
+    pub(crate) fn load_checked(
+        dir: &Path,
+        counts: impl Fn(&Issue) -> bool,
+    ) -> Result<Self, TacticalError> {
         let catalog = read_catalog(dir)?;
         let images = read_images(dir, &catalog);
-        let issues = validate(&catalog, &images, &Thresholds::default());
+        let issues: Vec<_> = validate(&catalog, &images, &Thresholds::default())
+            .into_iter()
+            .filter(|i| counts(i))
+            .collect();
         if !issues.is_empty() {
             return Err(TacticalError::Invalid(issues));
         }
@@ -108,11 +119,7 @@ impl Library {
             .into_iter()
             .filter_map(|(id, img)| img.ok().map(|i| (id, i)))
             .collect();
-        Ok(Self {
-            catalog,
-            images,
-            derived: Derived::default(),
-        })
+        Ok(Self::from_validated(catalog, images))
     }
 
     /// Builds a library from in-memory parts after validating them.
@@ -131,15 +138,11 @@ impl Library {
         if !issues.is_empty() {
             return Err(TacticalError::Invalid(issues));
         }
-        Ok(Self {
-            catalog,
-            images,
-            derived: Derived::default(),
-        })
+        Ok(Self::from_validated(catalog, images))
     }
 
     /// Wraps parts the caller has already validated.
-    pub(crate) fn from_validated(catalog: Catalog, images: BTreeMap<String, Rgba>) -> Self {
+    fn from_validated(catalog: Catalog, images: BTreeMap<String, Rgba>) -> Self {
         Self {
             catalog,
             images,
@@ -303,48 +306,4 @@ fn has_tag(t: &crate::catalog::Tags, q: &str) -> bool {
     [&t.biome, &t.culture, &t.wealth, &t.function, &t.free]
         .iter()
         .any(|l| l.iter().any(|v| v == q))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::Path;
-
-    fn placeholder() -> Library {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tactical/placeholder");
-        Library::load(&dir).unwrap()
-    }
-
-    fn ids(lib: &Library, tags: &[&str]) -> Vec<String> {
-        let tags: Vec<String> = tags.iter().map(|t| (*t).to_string()).collect();
-        lib.query(Some(AssetClass::Prop), &tags)
-            .iter()
-            .map(|a| a.id.clone())
-            .collect()
-    }
-
-    #[test]
-    fn key_value_queries_match_one_tag_list() {
-        let lib = placeholder();
-        let inn = ids(&lib, &["function:inn"]);
-        for id in ["prop.barrel", "prop.table"] {
-            assert!(inn.contains(&id.to_string()), "{id} not in {inn:?}");
-        }
-        assert!(!inn.contains(&"prop.crate".to_string()));
-        // Namespaces are exact: `inn` is a function, never a biome.
-        assert!(ids(&lib, &["biome:inn"]).is_empty());
-        assert_eq!(ids(&lib, &["inn"]), inn, "bare tags still match");
-        for id in ["prop.bar_counter", "prop.cask_rack", "prop.hearth"] {
-            assert!(inn.contains(&id.to_string()), "{id} not in {inn:?}");
-        }
-        let smithy = ids(&lib, &["function:smithy"]);
-        for id in ["prop.anvil", "prop.forge", "prop.grindstone"] {
-            assert!(smithy.contains(&id.to_string()), "{id} not in {smithy:?}");
-        }
-        assert!(!inn.contains(&"prop.anvil".to_string()));
-        assert!(ids(&lib, &["craft:weaver"]).contains(&"prop.loom".to_string()));
-        let lit = ids(&lib, &["function:temple", "free:light"]);
-        assert!(lit.contains(&"prop.candle_stand".to_string()));
-        assert!(!lit.contains(&"prop.pew".to_string()));
-    }
 }

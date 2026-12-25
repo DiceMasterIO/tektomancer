@@ -176,19 +176,10 @@ fn choice<'a>(
 /// The squares `a` covers when placed by `p` at its own rotation and
 /// mirror: those whose centre lies inside the footprint, or the anchor's
 /// square when none does.
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+#[allow(clippy::cast_possible_truncation)]
 fn squares(a: &Asset, p: &Placement) -> Vec<(i64, i64)> {
-    let anchor = a.anchor_or_centre();
-    let (mut ax, mut ay) = (anchor.x, anchor.y);
-    let (mut w, mut h) = (a.footprint.w as f32, a.footprint.h as f32);
-    if p.mirror {
-        ax = w - ax;
-    }
-    for _ in 0..(p.rotation / 90) % 4 {
-        // Same clockwise turn as the compositor: (x, y) -> (h - y, x).
-        (ax, ay) = (h - ay, ax);
-        (w, h) = (h, w);
-    }
+    let turns = u8::try_from((p.rotation / 90) % 4).unwrap_or(0);
+    let (ax, ay, w, h) = a.posed_anchor(turns, p.mirror);
     let (x0, y0) = (p.x - ax, p.y - ay);
     // Centre i + 0.5 lies in [v0, v1) iff i in [ceil(v0 - 0.5), ceil(v1 - 0.5)).
     let lo = |v: f32| (v - 0.5).ceil() as i64;
@@ -276,7 +267,7 @@ fn structure_take<'a>(
 
 /// Resolves every placement of `layout`, in layout order. Floor-layer
 /// props of one family whose squares touch form a *structure* (a bridge,
-/// a boardwalk) and draw one take between them; see [`resolve`].
+/// a boardwalk) and draw one take between them.
 #[must_use]
 pub fn resolve_all<'a>(
     lib: &'a Library,
@@ -343,29 +334,6 @@ fn finish<'a>(
         scale_pct,
         transpose,
     })
-}
-
-/// Resolves placement `index` of `layout` to an asset, rotation and mirror.
-///
-/// A floor-layer prop with several takes draws its structure's take,
-/// which needs the whole layout: prefer [`resolve_all`] when resolving
-/// every placement.
-#[must_use]
-pub fn resolve<'a>(
-    lib: &'a Library,
-    layout: &TacticalLayout,
-    index: usize,
-    seed: u64,
-) -> Option<Resolved<'a>> {
-    let p = layout.placements.get(index)?;
-    let c = choice(lib, layout, p, index, seed)?;
-    if c.floor.is_some() {
-        return resolve_all(lib, layout, seed)
-            .into_iter()
-            .nth(index)
-            .flatten();
-    }
-    finish(layout, index, seed, &c, None)
 }
 
 /// The hashed scale and transpose of a vegetation placement left at

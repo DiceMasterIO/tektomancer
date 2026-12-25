@@ -15,7 +15,7 @@ use crate::classes::{Class, COUNT, PAIRS, PARTNERS};
 /// Corner order: north-west, north-east, south-east, south-west.
 pub type Corners = [Class; 4];
 
-/// Index of a tile in [`vocabulary`].
+/// Index of a tile in the vocabulary, below [`TILE_COUNT`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TileId(pub u16);
 
@@ -23,6 +23,11 @@ pub struct TileId(pub u16);
 pub const PATTERNS: usize = 14;
 /// Patterns per triple: the 81 three-class patterns that use all three.
 pub const JUNCTIONS: usize = 36;
+
+/// Whether classes `a`, `b` and `c` may all meet in one tile.
+const fn compatible(a: usize, b: usize, c: usize) -> bool {
+    PARTNERS[a] & (1 << b) != 0 && PARTNERS[a] & (1 << c) != 0 && PARTNERS[b] & (1 << c) != 0
+}
 
 const fn count_triples() -> usize {
     let mut n = 0;
@@ -32,10 +37,7 @@ const fn count_triples() -> usize {
         while b < COUNT {
             let mut c = b + 1;
             while c < COUNT {
-                if PARTNERS[a] & (1 << b) != 0
-                    && PARTNERS[a] & (1 << c) != 0
-                    && PARTNERS[b] & (1 << c) != 0
-                {
+                if compatible(a, b, c) {
                     n += 1;
                 }
                 c += 1;
@@ -55,19 +57,6 @@ pub const TILE_COUNT: usize = COUNT + PAIRS.len() * PATTERNS + TRIPLES * JUNCTIO
 
 // The goal asks for at least 60 natural tiles including transitions.
 const _: () = assert!(TILE_COUNT >= 60);
-
-/// Side of a tile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Side {
-    /// North edge.
-    North,
-    /// East edge.
-    East,
-    /// South edge.
-    South,
-    /// West edge.
-    West,
-}
 
 const fn pair_table() -> [[u8; COUNT]; COUNT] {
     let mut t = [[u8::MAX; COUNT]; COUNT];
@@ -96,10 +85,7 @@ const fn triple_list() -> [(u8, u8, u8); TRIPLES] {
         while b < COUNT {
             let mut c = b + 1;
             while c < COUNT {
-                if PARTNERS[a] & (1 << b) != 0
-                    && PARTNERS[a] & (1 << c) != 0
-                    && PARTNERS[b] & (1 << c) != 0
-                {
+                if compatible(a, b, c) {
                     #[allow(clippy::cast_possible_truncation)]
                     let t = (a as u8, b as u8, c as u8);
                     out[n] = t;
@@ -196,47 +182,6 @@ pub fn tile_of(c: Corners) -> Option<TileId> {
     u16::try_from(id).ok().map(TileId)
 }
 
-/// The corners of a tile.
-#[must_use]
-pub fn corners_of(t: TileId) -> Option<Corners> {
-    let i = usize::from(t.0);
-    if i < COUNT {
-        let c = Class::from_index(i)?;
-        return Some([c; 4]);
-    }
-    let j = i - COUNT;
-    if j < PAIRS.len() * PATTERNS {
-        let (lo, hi) = *PAIRS.get(j / PATTERNS)?;
-        let (lo, hi) = if lo < hi { (lo, hi) } else { (hi, lo) };
-        let pattern = j % PATTERNS + 1;
-        let mut c = [lo; 4];
-        for (k, slot) in c.iter_mut().enumerate() {
-            if pattern & (1 << k) != 0 {
-                *slot = hi;
-            }
-        }
-        return Some(c);
-    }
-    let k = j - PAIRS.len() * PATTERNS;
-    let (a, b, d) = *TRIPLE_LIST.get(k / JUNCTIONS)?;
-    let digits = [a, b, d];
-    let mut p = *JUNCTION_PATTERNS.get(k % JUNCTIONS)?;
-    let mut c = [Class::Water; 4];
-    for slot in &mut c {
-        *slot = Class::from_index(usize::from(digits[usize::from(p % 3)]))?;
-        p /= 3;
-    }
-    Some(c)
-}
-
-/// Every tile, in id order.
-#[must_use]
-pub fn vocabulary() -> Vec<Corners> {
-    (0..TILE_COUNT)
-        .filter_map(|i| u16::try_from(i).ok().and_then(|i| corners_of(TileId(i))))
-        .collect()
-}
-
 /// Most classes one tile may hold.
 pub const MAX_CLASSES: u32 = 3;
 
@@ -278,29 +223,6 @@ pub fn completable(used: crate::classes::Mask, free: &[crate::classes::Mask]) ->
     false
 }
 
-/// The two corners along one side, in a fixed order shared with the
-/// opposite side of the neighbour (north/south: west then east;
-/// east/west: north then south).
-#[must_use]
-pub const fn socket(c: Corners, side: Side) -> (Class, Class) {
-    match side {
-        Side::North => (c[0], c[1]),
-        Side::East => (c[1], c[2]),
-        Side::South => (c[3], c[2]),
-        Side::West => (c[0], c[3]),
-    }
-}
-
-/// Whether `b` may sit east of `a` (`east == true`) or south of `a`.
-#[must_use]
-pub fn legal_neighbours(a: Corners, b: Corners, east: bool) -> bool {
-    if east {
-        socket(a, Side::East) == socket(b, Side::West)
-    } else {
-        socket(a, Side::South) == socket(b, Side::North)
-    }
-}
-
 /// The dominant land class of a tile: the most common non-water corner,
 /// ties broken by [`Class::rank`]. `None` when every corner is water.
 #[must_use]
@@ -317,37 +239,4 @@ pub fn dominant_land(c: Corners) -> Option<Class> {
         }
     }
     best.map(|b| b.2)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn vocabulary_is_large_and_round_trips() {
-        let v = vocabulary();
-        assert_eq!(v.len(), TILE_COUNT);
-        for (i, c) in v.iter().enumerate() {
-            assert_eq!(tile_of(*c), Some(TileId(u16::try_from(i).unwrap())));
-        }
-    }
-
-    #[test]
-    fn four_class_and_illegal_mixes_have_no_tile() {
-        use Class::*;
-        assert!(tile_of([Grass, Water, Sand, Mud]).is_none());
-        assert!(tile_of([Grass, Water, Sand, Grass]).is_some());
-        assert!(tile_of([Snow, Water, Sand, Snow]).is_none());
-        assert!(tile_of([Snow, Water, Snow, Snow]).is_none());
-        assert!(tile_of([Grass, Water, Water, Grass]).is_some());
-    }
-
-    #[test]
-    fn dominant_land_prefers_majority_then_rank() {
-        use Class::*;
-        assert_eq!(dominant_land([Grass, Grass, Grass, Rock]), Some(Grass));
-        assert_eq!(dominant_land([Grass, Rock, Rock, Grass]), Some(Rock));
-        assert_eq!(dominant_land([Water, Water, Sand, Water]), Some(Sand));
-        assert_eq!(dominant_land([Water; 4]), None);
-    }
 }

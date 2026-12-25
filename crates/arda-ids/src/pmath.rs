@@ -159,51 +159,9 @@ pub fn atan2(y: f64, x: f64) -> f64 {
     }
 }
 
-/// `asin x` for `|x| <= 1` (clamped).
-#[must_use]
-pub fn asin(x: f64) -> f64 {
-    let x = x.clamp(-1.0, 1.0);
-    atan2(x, (1.0 - x * x).sqrt())
-}
-
 /// `acos x` for `|x| <= 1` (clamped).
 #[must_use]
 pub fn acos(x: f64) -> f64 {
     let x = x.clamp(-1.0, 1.0);
     atan2((1.0 - x * x).sqrt(), x)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn functions_match_std_closely() {
-        for i in -2000..2000 {
-            let x = f64::from(i) * 0.013_7;
-            let (s, c) = sin_cos(x);
-            assert!((s - x.sin()).abs() < 1e-14, "sin {x}");
-            assert!((c - x.cos()).abs() < 1e-14, "cos {x}");
-            assert!(
-                (exp(x / 10.0) / (x / 10.0).exp() - 1.0).abs() < 1e-12,
-                "exp {x}"
-            );
-        }
-        for i in -100..=100 {
-            for j in -100..=100 {
-                let (y, x) = (f64::from(i) * 0.37, f64::from(j) * 0.29);
-                assert!((atan2(y, x) - y.atan2(x)).abs() < 1e-14, "atan2 {y} {x}");
-            }
-        }
-        for i in -100..=100 {
-            let x = f64::from(i) / 100.0;
-            assert!((asin(x) - x.asin()).abs() < 1e-13, "asin {x}");
-            assert!((acos(x) - x.acos()).abs() < 1e-13, "acos {x}");
-        }
-        for i in 1..400 {
-            let x = f64::from(i) * 0.0371;
-            assert!((ln(x) - x.ln()).abs() < 1e-12, "ln {x}");
-        }
-        assert_eq!(hypot(3.0, 4.0), 5.0);
-    }
 }

@@ -56,8 +56,6 @@ pub struct Placement {
     pub settlements: Vec<Settlement>,
     /// The population the land supports.
     pub target_population: u64,
-    /// People the site list could not house.
-    pub unplaced: u64,
     /// The rank-size head `P_urban / H_n`: a town's standing as a seat is
     /// `head / rank` in site-score order (`seats::choose_by`), whatever
     /// its hinterland makes of its size.
@@ -118,53 +116,38 @@ impl Buckets {
             .push((x, y, tier));
     }
 
+    /// Settlements in the buckets that reach `reach_m` around `(x, y)`.
+    fn near(&self, x: i64, y: i64, reach_m: u32) -> impl Iterator<Item = &(i64, i64, Tier)> {
+        let r = i64::from(reach_m) / 1000 + 1;
+        let (bx, by) = (x / 10, y / 10);
+        ((by - r).max(0)..=(by + r))
+            .flat_map(move |v| ((bx - r).max(0)..=(bx + r)).map(move |u| (u, v)))
+            .filter(|&(u, _)| u < self.wide)
+            .filter_map(|(u, v)| self.cells.get(&(v * self.wide + u)))
+            .flatten()
+    }
+
     /// Settlements within `reach_m` whose tier index (0 urban, 1 village,
     /// 2 hamlet) is at most `tier_ix`.
     fn count(&self, x: i64, y: i64, reach_m: u32, tier_ix: usize) -> u32 {
-        let r = i64::from(reach_m) / 1000 + 1;
-        let mut n = 0;
-        for by in (y / 10 - r)..=(y / 10 + r) {
-            for bx in (x / 10 - r)..=(x / 10 + r) {
-                if bx < 0 || by < 0 || bx >= self.wide {
-                    continue;
-                }
-                if let Some(list) = self.cells.get(&(by * self.wide + bx)) {
-                    n += list
-                        .iter()
-                        .filter(|&&(px, py, t)| {
-                            let ix = match t {
-                                Tier::City | Tier::Town => 0,
-                                Tier::Village => 1,
-                                Tier::Hamlet => 2,
-                            };
-                            ix <= tier_ix && dist_m(px - x, py - y) < reach_m
-                        })
-                        .count();
-                }
-            }
-        }
+        let n = self
+            .near(x, y, reach_m)
+            .filter(|&&(px, py, t)| {
+                let ix = match t {
+                    Tier::City | Tier::Town => 0,
+                    Tier::Village => 1,
+                    Tier::Hamlet => 2,
+                };
+                ix <= tier_ix && dist_m(px - x, py - y) < reach_m
+            })
+            .count();
         u32::try_from(n).unwrap_or(u32::MAX)
     }
 
     /// Whether any settlement closer than `limit(tier)` metres exists.
     fn crowded(&self, x: i64, y: i64, reach_m: u32, limit: impl Fn(Tier) -> u32) -> bool {
-        let r = i64::from(reach_m) / 1000 + 1;
-        for by in (y / 10 - r)..=(y / 10 + r) {
-            for bx in (x / 10 - r)..=(x / 10 + r) {
-                if bx < 0 || by < 0 || bx >= self.wide {
-                    continue;
-                }
-                if let Some(list) = self.cells.get(&(by * self.wide + bx)) {
-                    if list
-                        .iter()
-                        .any(|&(px, py, t)| dist_m(px - x, py - y) < limit(t))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
+        self.near(x, y, reach_m)
+            .any(|&(px, py, t)| dist_m(px - x, py - y) < limit(t))
     }
 }
 
@@ -219,7 +202,6 @@ pub fn place(
 
     let mut out: Vec<Settlement> = Vec::new();
     let mut buckets = Buckets::new(g.width);
-    let mut placed_people = 0_u64;
     // Towns by central-place logic (`central.rs`), best site first. The
     // rank-size rule gives only how many towns the urban people fill; their
     // sizes come from their hinterlands and sites once the villages and
@@ -228,7 +210,7 @@ pub fn place(
         .into_iter()
         .enumerate()
     {
-        let rank = u64::try_from(k + 1).unwrap_or(u64::MAX);
+        let rank = u32::try_from(k + 1).unwrap_or(0);
         let (x, y) = g.xy(t.cell);
         buckets.add(x, y, Tier::Town);
         out.push(new_settlement(
@@ -239,7 +221,6 @@ pub fn place(
             TOWN_MIN,
             t.score,
             rank,
-            0,
         ));
     }
     for (tier_ix, budget) in [(1_usize, villages), (2, hamlets)] {
@@ -307,28 +288,22 @@ pub fn place(
             used += u64::from(pop);
             placed_here += 1;
             buckets.add(x, y, tier);
-            out.push(new_settlement(g, sites, i, tier, pop, score, 0, tier_ix));
+            out.push(new_settlement(g, sites, i, tier, pop, score, 0));
         }
-        placed_people += used;
     }
     crate::townsize::size(&mut out, urban);
-    placed_people += out
-        .iter()
-        .filter(|s| s.tier.is_urban())
-        .map(|s| u64::from(s.population))
-        .sum::<u64>();
     for (n, s) in out.iter_mut().enumerate() {
         s.id = arda_ids::SettlementId(u64::try_from(n + 1).unwrap_or(0));
     }
     Ok(Placement {
         settlements: out,
         target_population: target,
-        unplaced: target.saturating_sub(placed_people),
         head,
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+/// A bare record of cell `i`; `rank` is its place among the towns, 0 below
+/// them.
 fn new_settlement(
     g: &Grid,
     sites: &Sites,
@@ -336,8 +311,7 @@ fn new_settlement(
     tier: Tier,
     population: u32,
     score: u32,
-    rank: u64,
-    tier_ix: usize,
+    rank: u32,
 ) -> Settlement {
     let (x, y) = g.xy(i);
     Settlement {
@@ -358,31 +332,12 @@ fn new_settlement(
         cell_x: sat_u32(x),
         cell_y: sat_u32(y),
         height_m: g.height_mm[i] / 1000,
-        rank: if tier_ix == 0 {
-            u32::try_from(rank).unwrap_or(0)
-        } else {
-            0
-        },
+        rank,
         site_tags: tags::names(sites.tags[i]),
         history: String::new(),
         buildings: BTreeMap::new(),
         tongue: None,
         tag_bits: sites.tags[i],
         score,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rank_size_keeps_the_smallest_a_town() {
-        let (n, p1) = rank_size(27_000);
-        assert!(n >= 5);
-        assert!(p1 / n >= u64::from(TOWN_MIN));
-        let (n2, p2) = rank_size(27_000);
-        assert_eq!((n, p1), (n2, p2));
-        assert_eq!(rank_size(500), (0, 0));
     }
 }

@@ -7,7 +7,8 @@
 //! overlaps no placed label, no symbol and no page furniture; a label with
 //! no free position is left out, unless it is forced (cities).
 
-use super::font::{Fonts, Placed, Style};
+use super::curve::{glyph_box, Curve, Room};
+use super::font::{Fonts, Style};
 use super::mask::Mask;
 use crate::canvas::{Canvas, Rgb};
 
@@ -42,7 +43,8 @@ impl Rect {
         Self::at(c.0 - r, c.1 - r, 2.0 * r, 2.0 * r)
     }
 
-    fn hits(&self, o: &Self) -> bool {
+    /// Whether two boxes overlap.
+    pub(super) fn hits(&self, o: &Self) -> bool {
         self.x0 < o.x1 && o.x0 < self.x1 && self.y0 < o.y1 && o.y0 < self.y1
     }
 }
@@ -68,6 +70,14 @@ pub struct Ink {
     /// Text opacity.
     pub opacity: f32,
 }
+
+/// Where a curved label may stand: on a curve well longer than itself.
+const ROOM: Room = Room {
+    slack: 1.3,
+    from: 0.15,
+    span: 0.7,
+    max_bend: 0.9,
+};
 
 /// Placed labels, symbols and furniture that later labels must avoid.
 pub struct Placer<'f> {
@@ -184,14 +194,6 @@ impl<'f> Placer<'f> {
         Some(self.ink(lines, &m, x, y, w, Align::Centre))
     }
 
-    /// Box a centred label would take.
-    #[must_use]
-    pub fn centred_box(&self, lines: &[Line], c: (f32, f32)) -> Rect {
-        let (m, w) = self.metrics(lines);
-        let h: f32 = m.iter().map(|l| l.0).sum();
-        Rect::at(c.0 - w / 2.0, c.1 - h / 2.0, w, h)
-    }
-
     fn ink(&self, lines: &[Line], m: &[(f32, f32)], x: f32, y: f32, w: f32, a: Align) -> Ink {
         let h: f32 = m.iter().map(|l| l.0).sum();
         let pad = 4;
@@ -229,30 +231,9 @@ impl<'f> Placer<'f> {
     /// middle. Returns `None` when no stretch is long, straight and free.
     pub fn along(&mut self, line: &Line, path: &[(f32, f32)], lift: f32) -> Option<Ink> {
         let (glyphs, len) = self.fonts.layout(&line.style, &line.text);
-        let (cum, total) = cumulative(path);
-        if total < len * 1.3 || glyphs.is_empty() {
-            return None;
-        }
-        let steps = 24;
-        let mut best: Option<(f32, f32, bool)> = None;
-        for k in 0..=steps {
-            let t = k as f32 / steps as f32;
-            let start = (total - len) * (0.15 + 0.7 * t);
-            let bend = bend(path, &cum, start, start + len);
-            let off_mid = (t - 0.5).abs() * 0.4;
-            let score = bend + off_mid;
-            if bend > 0.9 || best.is_some_and(|b| b.0 <= score) {
-                continue;
-            }
-            let a = at(path, &cum, start);
-            let b = at(path, &cum, start + len);
-            let flip = b.0 < a.0;
-            if self.along_free(&glyphs, path, &cum, start, len, flip, lift, line.style.size) {
-                best = Some((score, start, flip));
-            }
-        }
-        let (_, start, flip) = best?;
         let size = line.style.size;
+        let curve = Curve::new(path);
+        let on = curve.straightest((&glyphs, len), (size, lift), &ROOM, |r| self.free(r))?;
         let mut boxes = Vec::new();
         let (xs, ys): (Vec<f32>, Vec<f32>) = path.iter().copied().unzip();
         let x0 = xs.iter().copied().fold(f32::INFINITY, f32::min).floor() as i64 - 40;
@@ -266,10 +247,10 @@ impl<'f> Placer<'f> {
             usize::try_from(y1 - y0).unwrap_or(0),
         );
         for g in &glyphs {
-            let (c, ang) = glyph_frame(path, &cum, start, len, g, flip, lift);
-            boxes.push(Rect::around(c, size * 0.45));
+            let (c, ang) = curve.frame(on, g);
+            boxes.push(glyph_box(c, size));
             self.fonts
-                .glyph_rotated(&mut mask, line.style.face, g, c.0, c.1, ang, size * 0.3);
+                .glyph_rotated(&mut mask, line.style.face, g, c, ang, size * 0.3);
         }
         for b in boxes {
             self.reserve(b);
@@ -278,24 +259,6 @@ impl<'f> Placer<'f> {
             halo: mask.dilate(self.halo_r * 0.8),
             text: vec![(mask, line.color)],
             opacity: 1.0,
-        })
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn along_free(
-        &self,
-        glyphs: &[Placed],
-        path: &[(f32, f32)],
-        cum: &[f32],
-        start: f32,
-        len: f32,
-        flip: bool,
-        lift: f32,
-        size: f32,
-    ) -> bool {
-        glyphs.iter().all(|g| {
-            let (c, _) = glyph_frame(path, cum, start, len, g, flip, lift);
-            self.free(&Rect::around(c, size * 0.45))
         })
     }
 }
@@ -309,130 +272,5 @@ pub fn paint(c: &mut Canvas, inks: &[Ink], halo: Rgb, halo_opacity: f32) {
         for (m, col) in &i.text {
             c.paint(m, *col, i.opacity);
         }
-    }
-}
-
-pub(super) fn cumulative(path: &[(f32, f32)]) -> (Vec<f32>, f32) {
-    let mut cum = vec![0.0];
-    let mut t = 0.0;
-    for s in path.windows(2) {
-        t += ((s[1].0 - s[0].0).powi(2) + (s[1].1 - s[0].1).powi(2)).sqrt();
-        cum.push(t);
-    }
-    (cum, t)
-}
-
-/// Point and tangent angle at arc length `s`.
-pub(super) fn at(path: &[(f32, f32)], cum: &[f32], s: f32) -> (f32, f32) {
-    let k = cum
-        .partition_point(|&c| c <= s)
-        .clamp(1, path.len().max(2) - 1);
-    let (a, b) = (path[k - 1], path[k]);
-    let seg = (cum[k] - cum[k - 1]).max(1e-6);
-    let t = ((s - cum[k - 1]) / seg).clamp(0.0, 1.0);
-    (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
-}
-
-/// Total turning between arc lengths `s0` and `s1`, radians.
-pub(super) fn bend(path: &[(f32, f32)], cum: &[f32], s0: f32, s1: f32) -> f32 {
-    let n = 8;
-    let mut total = 0.0;
-    let mut last: Option<f32> = None;
-    for k in 0..=n {
-        let s = s0 + (s1 - s0) * k as f32 / n as f32;
-        let p = at(path, cum, (s - 3.0).max(0.0));
-        let q = at(path, cum, s + 3.0);
-        let ang = (q.1 - p.1).atan2(q.0 - p.0);
-        if let Some(l) = last {
-            let mut d = ang - l;
-            while d > std::f32::consts::PI {
-                d -= std::f32::consts::TAU;
-            }
-            while d < -std::f32::consts::PI {
-                d += std::f32::consts::TAU;
-            }
-            total += d.abs();
-        }
-        last = Some(ang);
-    }
-    total
-}
-
-/// Centre and baseline angle of a glyph set along the path.
-pub(super) fn glyph_frame(
-    path: &[(f32, f32)],
-    cum: &[f32],
-    start: f32,
-    len: f32,
-    g: &Placed,
-    flip: bool,
-    lift: f32,
-) -> ((f32, f32), f32) {
-    let mid = g.x + g.advance / 2.0;
-    let s = if flip { start + len - mid } else { start + mid };
-    let half = (g.advance / 2.0).max(2.0);
-    let p = at(path, cum, (s - half).max(0.0));
-    let q = at(path, cum, s + half);
-    let (mut dx, mut dy) = (q.0 - p.0, q.1 - p.1);
-    if flip {
-        (dx, dy) = (-dx, -dy);
-    }
-    let ang = dy.atan2(dx);
-    let c = at(path, cum, s);
-    // Lift the glyph off the line, to its left-hand normal (above the
-    // text's baseline).
-    let n = (ang.sin(), -ang.cos());
-    ((c.0 + n.0 * lift, c.1 + n.1 * lift), ang)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::render::font::Face;
-
-    #[test]
-    fn point_labels_never_overlap_and_curved_labels_follow_the_line() {
-        let fonts = Fonts::new().unwrap();
-        let mut pl = Placer::new(&fonts, 800.0, 600.0, 2.0);
-        let style = Style::new(Face::Regular, 14.0);
-        let mut placed = 0;
-        for k in 0..120_u32 {
-            let x = 40.0 + ((k * 97) % 720) as f32;
-            let y = 40.0 + ((k * 61) % 520) as f32;
-            pl.reserve(Rect::around((x, y), 3.0));
-            let lines = [Line {
-                text: format!("Place{k}"),
-                style,
-                color: [0, 0, 0],
-            }];
-            placed += usize::from(pl.point(&lines, (x, y), 3.0, false).is_some());
-        }
-        assert!(placed > 30, "only {placed} labels fit");
-        for (i, a) in pl.taken.iter().enumerate() {
-            for b in &pl.taken[i + 1..] {
-                // Symbols may touch each other; labels never touch anything.
-                let symbol = |r: &Rect| (r.x1 - r.x0 - 6.0).abs() < 1e-3;
-                if !(symbol(a) && symbol(b)) {
-                    assert!(!a.hits(b), "{a:?} overlaps {b:?}");
-                }
-            }
-        }
-        let mut pl = Placer::new(&fonts, 800.0, 600.0, 2.0);
-        let path: Vec<(f32, f32)> = (0..=80).map(|k| (k as f32 * 10.0, 300.0)).collect();
-        let line = Line {
-            text: "Teyn".to_string(),
-            style: Style::new(Face::Italic, 16.0),
-            color: [0, 0, 255],
-        };
-        let ink = pl.along(&line, &path, 5.0).unwrap();
-        let (m, _) = &ink.text[0];
-        // The glyphs sit just above the line.
-        let above: f32 = (280..300)
-            .map(|y| (0..800).map(|x| m.get(x, y)).sum::<f32>())
-            .sum();
-        let below: f32 = (301..320)
-            .map(|y| (0..800).map(|x| m.get(x, y)).sum::<f32>())
-            .sum();
-        assert!(above > 20.0 && below < above / 4.0, "{above} vs {below}");
     }
 }

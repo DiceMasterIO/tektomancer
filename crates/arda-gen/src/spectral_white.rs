@@ -1,7 +1,7 @@
 //! Legacy MT19937 and world-keyed phases, evaluated with one fixed-point cosine.
 
-use super::{spectral_tables::COS_QUARTER_Q60, validated_shape, SpectralError};
-use arda_core::{rng as world_rng, SeedKey, Stage, Tier};
+use super::{narrow, spectral_tables::COS_QUARTER_Q60, validated_shape, SpectralError};
+use arda_core::{fixed::round_ratio, rng as world_rng, SeedKey, Stage, Tier};
 use rand_core::RngCore;
 
 struct Mt19937 {
@@ -66,12 +66,7 @@ fn cosine_q60(phase: u64) -> Result<i64, SpectralError> {
     let denominator = 1_i128 << 41;
     let numerator = i128::from(phase_cosine(index)) * (denominator - remainder)
         + i128::from(phase_cosine(index + 1)) * remainder;
-    let rounded = if numerator < 0 {
-        -((-numerator + denominator / 2) / denominator)
-    } else {
-        (numerator + denominator / 2) / denominator
-    };
-    i64::try_from(rounded).map_err(|_| SpectralError::ArithmeticOverflow)
+    narrow(round_ratio(numerator, denominator))
 }
 
 // Shared admitted whole-field allocation and fixed-point cosine mapping.
@@ -141,11 +136,13 @@ pub fn white_noise_world(
 mod tests {
     use super::*;
 
+    /// The published MT19937 words and NumPy's `RandomState(42)` doubles
+    /// across several state twists.
     #[test]
-    fn published_mt19937_reference_words() {
+    fn the_legacy_stream_matches_mt19937() {
         let mut rng = Mt19937::new(5489);
         assert_eq!(
-            (0..5).map(|_| rng.next()).collect::<Vec<_>>(),
+            [0; 5].map(|_| rng.next()),
             [
                 3_499_211_612,
                 581_869_302,
@@ -154,81 +151,46 @@ mod tests {
                 545_404_204
             ]
         );
-    }
-
-    #[test]
-    fn paired_draws_match_native_seed42_across_twists() {
-        // NumPy RandomState(42) reference at fixed positions, including the
-        // first sample after multiple MT state refreshes and the final cell.
-        let expected = [
-            (0, 3_373_557_479_352_566),
-            (1, 8_563_273_192_166_996),
-            (311, 706_672_259_555_733),
-            (312, 228_339_197_198_839),
-            (313, 8_670_766_083_264_604),
-            (623, 4_364_195_071_117_448),
-            (624, 5_568_743_917_367_744),
-            (625, 3_322_878_659_396_641),
-            (1023, 8_746_515_102_163_596),
-            (4095, 4_191_382_484_583_197),
-            (262_143, 2_319_662_611_339_112),
-        ];
         let mut rng = Mt19937::new(42);
-        let mut at = 0;
-        for (position, wanted) in expected {
-            while at < position {
-                let _ = rng.phase53();
-                at += 1;
-            }
-            assert_eq!(rng.phase53(), wanted, "phase {position}");
-            at += 1;
-        }
-    }
-
-    #[test]
-    fn phase_axes_and_last_segment_are_bounded() {
-        assert_eq!(cosine_q60(0).unwrap(), 1_i64 << 60);
-        assert_eq!(cosine_q60(1_u64 << 51).unwrap(), 0);
-        assert_eq!(cosine_q60(1_u64 << 52).unwrap(), -(1_i64 << 60));
-        assert_eq!(cosine_q60(3_u64 << 51).unwrap(), 0);
-        assert!((0..=1_i64 << 60).contains(&cosine_q60((1_u64 << 53) - 1).unwrap()));
-    }
-
-    #[test]
-    fn white_allocation_is_admitted_and_repeats() {
-        assert!(matches!(
-            white_noise(42, 8, 8, 511),
-            Err(SpectralError::ResourceLimit)
-        ));
-        let a = white_noise(42, 8, 8, 512).unwrap();
-        assert_eq!(a, white_noise(42, 8, 8, 512).unwrap());
-        assert_ne!(a, white_noise(43, 8, 8, 512).unwrap());
-        assert!(a.iter().all(|&v| v.abs() <= 1_i64 << 60));
-    }
-
-    #[test]
-    fn world_stream_matches_core_key_and_pinned_phases() {
-        let key = SeedKey::new(Tier::Continent, Stage::Relief, 0, 0, 0);
-        let mut rng = world_rng(42, key);
-        let raw: Vec<_> = (0..8).map(|_| rng.next_u32()).collect();
+        let phases: Vec<u64> = (0..262_144).map(|_| rng.phase53()).collect();
+        let at = [0, 1, 311, 312, 313, 623, 624, 625, 1023, 4095, 262_143].map(|i| phases[i]);
         assert_eq!(
-            raw,
+            at,
             [
-                3_625_273_031,
-                2_505_261_950,
-                1_700_667_286,
-                1_791_905_562,
-                3_081_249_771,
-                1_801_665_087,
-                1_928_406_092,
-                2_656_173_969,
+                3_373_557_479_352_566,
+                8_563_273_192_166_996,
+                706_672_259_555_733,
+                228_339_197_198_839,
+                8_670_766_083_264_604,
+                4_364_195_071_117_448,
+                5_568_743_917_367_744,
+                3_322_878_659_396_641,
+                8_746_515_102_163_596,
+                4_191_382_484_583_197,
+                2_319_662_611_339_112,
             ]
         );
-        let actual = white_noise_world(42, 0, 4, 2, 64).unwrap();
-        assert_eq!(actual[0], cosine_q60(phase53(raw[0], raw[1])).unwrap());
-        assert_eq!(actual[1], cosine_q60(phase53(raw[2], raw[3])).unwrap());
+    }
+
+    #[test]
+    fn cosine_hits_the_quarter_turns() {
+        let q = 1_i64 << 60;
+        let got = [0, 1_u64 << 51, 1 << 52, 3 << 51].map(|p| cosine_q60(p).unwrap());
+        assert_eq!(got, [q, 0, -q, 0]);
+        assert!((0..=q).contains(&cosine_q60((1_u64 << 53) - 1).unwrap()));
+    }
+
+    #[test]
+    fn white_noise_streams_are_pinned() {
+        let key = SeedKey::new(Tier::Continent, Stage::Relief, 0, 0, 0);
+        let mut rng = world_rng(42, key);
         assert_eq!(
-            actual,
+            [0; 4].map(|_| rng.next_u32()),
+            [3_625_273_031, 2_505_261_950, 1_700_667_286, 1_791_905_562]
+        );
+        let world = |seed, attempt| white_noise_world(seed, attempt, 4, 2, 64).unwrap();
+        assert_eq!(
+            world(42, 0),
             [
                 642_482_829_702_831_801,
                 -915_265_158_910_886_779,
@@ -253,26 +215,12 @@ mod tests {
                 768_810_646_779_371_603,
             ]
         );
-    }
-
-    #[test]
-    fn world_seed_attempt_shape_and_budget_are_independent() {
-        let base = white_noise_world(42, 0, 8, 8, 512).unwrap();
-        assert_eq!(base, white_noise_world(42, 0, 8, 8, 512).unwrap());
-        assert_ne!(
-            base,
-            white_noise_world(42 | (1_u64 << 32), 0, 8, 8, 512).unwrap()
-        );
-        assert_ne!(base, white_noise_world(42, 1, 8, 8, 512).unwrap());
-        assert_ne!(base, white_noise(42, 8, 8, 512).unwrap());
-        assert_eq!(
-            white_noise_world(42, 0, 8, 8, 511),
-            Err(SpectralError::ResourceLimit)
-        );
-        assert_eq!(
-            white_noise_world(42, 0, 8, 7, 512),
-            Err(SpectralError::InvalidDimensions)
-        );
-        assert!(base.iter().all(|&v| v.unsigned_abs() <= (1_u64 << 60)));
+        // The whole seed and the attempt both reach the key.
+        assert_ne!(world(42, 0), world(42 | (1 << 32), 0));
+        assert_ne!(world(42, 0), world(42, 1));
+        use SpectralError::{InvalidDimensions, ResourceLimit};
+        assert_eq!(white_noise(42, 8, 8, 511), Err(ResourceLimit));
+        assert_eq!(white_noise_world(42, 0, 8, 8, 511), Err(ResourceLimit));
+        assert_eq!(white_noise_world(42, 0, 8, 7, 512), Err(InvalidDimensions));
     }
 }

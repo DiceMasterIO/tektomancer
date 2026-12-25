@@ -4,7 +4,7 @@
 //!
 //! The crate is a pure library driven by [`SettlementProfile`] and
 //! [`BuildingSpec`] descriptions. Notables are stored in the returned
-//! [`Population`]; everyone else is regenerated on demand by [`npc`] and is
+//! [`Population`]; everyone else is regenerated on demand by [`fn@npc`] and is
 //! byte-for-byte the same person every time. See the crate README for the
 //! regeneration scheme and `docs/capstone/logic/06-society-generation.md`
 //! (steps 5–6) for the design.
@@ -29,7 +29,6 @@ pub mod rules;
 pub mod sample;
 pub mod sheet;
 pub mod skeleton;
-pub mod text;
 
 pub use error::NpcError;
 pub use input::{
@@ -249,7 +248,7 @@ pub fn npc(
 /// Regenerates the `index`-th resident of `building`.
 ///
 /// # Errors
-/// See [`npc`].
+/// See [`fn@npc`].
 pub fn commoner(
     world_seed: u64,
     settlement: &SettlementProfile,

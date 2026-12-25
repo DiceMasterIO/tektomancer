@@ -1,10 +1,15 @@
 //! Drainage on one level lattice: depression filling, receivers, upstream
 //! order and contributing area (logic/02 §fine-formation drainage).
 
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, VecDeque};
+
 use rayon::prelude::*;
 
 use crate::noise::hash_2d;
 
+use super::buckets::Buckets;
+use super::lattice::alloc;
 use super::FormationError;
 
 /// Receiver code for "drains to itself" (base level or local sink).
@@ -38,32 +43,18 @@ pub(crate) fn neighbour(i: usize, width: usize, height: usize, k: usize) -> Opti
     usize::try_from(ny * width as i64 + nx).ok()
 }
 
+/// The neighbours of cell `i` that lie on the lattice, in code order.
+#[inline]
+pub(crate) fn neighbours(i: usize, width: usize, height: usize) -> impl Iterator<Item = usize> {
+    (0..8).filter_map(move |k| neighbour(i, width, height, k))
+}
+
 /// Marks `FIXED` exactly the open sea: cells at or below sea level that are
 /// connected to the domain rim through such cells, plus the rim itself.
 /// Enclosed below-sea pockets stay unfixed so a fill lifts them to their
 /// spill level instead of publishing them as lakes.
 pub fn open_sea_flags(z: &[i32], width: usize, height: usize, flags: &mut [u8]) {
-    flags.fill(0);
-    let mut stack = Vec::new();
-    for i in 0..z.len() {
-        let (x, y) = (i % width, i / width);
-        if x == 0 || y == 0 || x == width - 1 || y == height - 1 {
-            flags[i] = FIXED;
-            if z[i] <= 0 {
-                stack.push(i);
-            }
-        }
-    }
-    while let Some(c) = stack.pop() {
-        for k in 0..4 {
-            if let Some(n) = neighbour(c, width, height, k) {
-                if flags[n] == 0 && z[n] <= 0 {
-                    flags[n] = FIXED;
-                    stack.push(n);
-                }
-            }
-        }
-    }
+    flag_open_sea(z, width, height, flags, 4);
 }
 
 /// [`open_sea_flags`] with eight-neighbour connectivity: the sea exactly as
@@ -72,6 +63,11 @@ pub fn open_sea_flags(z: &[i32], width: usize, height: usize, flags: &mut [u8]) 
 /// only across a diagonal is sea there; the point-sampled drainage and the
 /// shore survey must agree, or they fill or skip what hydrology calls sea.
 pub fn open_sea_flags_d8(z: &[i32], width: usize, height: usize, flags: &mut [u8]) {
+    flag_open_sea(z, width, height, flags, 8);
+}
+
+/// Flags the sea connected over the first `codes` neighbours of [`NB`].
+fn flag_open_sea(z: &[i32], width: usize, height: usize, flags: &mut [u8], codes: usize) {
     flags.fill(0);
     let mut stack = Vec::new();
     for i in 0..z.len() {
@@ -84,12 +80,10 @@ pub fn open_sea_flags_d8(z: &[i32], width: usize, height: usize, flags: &mut [u8
         }
     }
     while let Some(c) = stack.pop() {
-        for k in 0..8 {
-            if let Some(n) = neighbour(c, width, height, k) {
-                if flags[n] == 0 && z[n] <= 0 {
-                    flags[n] = FIXED;
-                    stack.push(n);
-                }
+        for n in (0..codes).filter_map(|k| neighbour(c, width, height, k)) {
+            if flags[n] == 0 && z[n] <= 0 {
+                flags[n] = FIXED;
+                stack.push(n);
             }
         }
     }
@@ -110,93 +104,61 @@ pub fn fill(
     next: &mut [u32],
     closed: &mut [u8],
 ) -> Result<(), FormationError> {
-    let n = z.len();
-    let (lo, hi) = z
-        .par_iter()
-        .fold(|| (i32::MAX, i32::MIN), |(a, b), &v| (a.min(v), b.max(v)))
-        .reduce(
-            || (i32::MAX, i32::MIN),
-            |(a, b), (c, d)| (a.min(c), b.max(d)),
-        );
-    if n == 0 {
+    let Some(mut queue) = Buckets::of_fixed(z, flags, next, closed)? else {
         return Ok(());
-    }
-    // Raised cells never exceed hi + n * eps; they are served from the FIFO
-    // pit queue, so buckets only need the original range.
-    let range = usize::try_from(i64::from(hi) - i64::from(lo) + 1)
-        .map_err(|_| FormationError::ArithmeticOverflow)?;
-    let mut head: Vec<u32> = super::lattice::alloc(range)?;
-    let mut tail: Vec<u32> = super::lattice::alloc(range)?;
-    head.fill(u32::MAX);
-    const NONE: u32 = u32::MAX;
-    closed.fill(0);
-    let push_bucket = |head: &mut [u32], tail: &mut [u32], next: &mut [u32], b: usize, i: u32| {
-        next[i as usize] = NONE;
-        if head[b] == NONE {
-            head[b] = i;
-        } else {
-            next[tail[b] as usize] = i;
-        }
-        tail[b] = i;
     };
-    let bucket = |v: i32| usize::try_from(i64::from(v) - i64::from(lo)).unwrap_or(0);
-    for i in 0..n {
-        if flags[i] & FIXED != 0 {
-            closed[i] = 1;
-            push_bucket(&mut head, &mut tail, next, bucket(z[i]), i as u32);
-        }
-    }
-    // Pit FIFO stored as a separate intrusive list through `next` would
-    // collide with bucket links, so it uses its own ring vector.
-    let mut pit: std::collections::VecDeque<u32> = std::collections::VecDeque::new();
-    let mut b = 0_usize;
-    loop {
-        let c = if let Some(c) = pit.pop_front() {
-            c as usize
-        } else {
-            while b < range && head[b] == NONE {
-                b += 1;
-            }
-            if b >= range {
-                break;
-            }
-            let c = head[b] as usize;
-            head[b] = next[c];
-            c
-        };
+    // Raised cells are served first, in the order they were raised.
+    let mut pit: VecDeque<u32> = VecDeque::new();
+    while let Some(c) = pit.pop_front().map(|c| c as usize).or_else(|| queue.pop()) {
         let zc = z[c];
-        for k in 0..8 {
-            let Some(ni) = neighbour(c, width, height, k) else {
-                continue;
-            };
-            if closed[ni] != 0 {
+        for n in neighbours(c, width, height) {
+            if closed[n] != 0 {
                 continue;
             }
-            closed[ni] = 1;
-            if z[ni] <= zc {
-                z[ni] = zc.saturating_add(eps_mm);
-                pit.push_back(ni as u32);
+            closed[n] = 1;
+            if z[n] <= zc {
+                z[n] = zc.saturating_add(eps_mm);
+                pit.push_back(n as u32);
             } else {
-                let nb = bucket(z[ni]);
-                // A neighbour above the current bucket always sorts later.
-                push_bucket(&mut head, &mut tail, next, nb, ni as u32);
-                if nb < b {
-                    b = nb;
-                }
+                queue.push(z[n], n);
             }
         }
     }
     Ok(())
 }
 
+/// A copy of `z` with every closed depression filled (see [`fill`]).
+///
+/// # Errors
+/// Allocation failure.
+pub(super) fn filled(
+    z: &[i32],
+    width: usize,
+    height: usize,
+    flags: &[u8],
+    eps_mm: i32,
+) -> Result<Vec<i32>, FormationError> {
+    let mut out: Vec<i32> = alloc(z.len())?;
+    out.copy_from_slice(z);
+    let mut next: Vec<u32> = alloc(z.len())?;
+    let mut closed: Vec<u8> = alloc(z.len())?;
+    fill(
+        &mut out,
+        width,
+        height,
+        flags,
+        eps_mm,
+        &mut next,
+        &mut closed,
+    )?;
+    Ok(out)
+}
+
 /// Closed pits: non-fixed cells with no strictly lower neighbour, ascending.
 fn pits(z: &[i32], width: usize, height: usize, flags: &[u8]) -> Vec<u32> {
     (0..z.len())
         .into_par_iter()
-        .filter(|&i| {
-            flags[i] & FIXED == 0
-                && !(0..8).any(|k| neighbour(i, width, height, k).is_some_and(|n| z[n] < z[i]))
-        })
+        .filter(|&i| flags[i] & FIXED == 0 && !neighbours(i, width, height).any(|n| z[n] < z[i]))
         .map(|i| i as u32)
         .collect()
 }
@@ -225,9 +187,7 @@ pub fn fill_local(
     exact: bool,
     grade: Option<u64>,
 ) -> Result<(), FormationError> {
-    use std::cmp::Reverse;
     let (stamp, closed) = scratch;
-    use std::collections::{BinaryHeap, VecDeque};
     for _round in 0..2 {
         let pit_list = pits(z, width, height, flags);
         if pit_list.is_empty() {
@@ -235,24 +195,24 @@ pub fn fill_local(
         }
         // Region stamps: 0 = unvisited; region ids start at 1 each round.
         stamp.par_iter_mut().for_each(|s| *s = 0);
-        let mut heap: BinaryHeap<Reverse<(i32, u32, u32)>> = BinaryHeap::new();
+        let mut heap: BinaryHeap<Reverse<(i32, u32)>> = BinaryHeap::new();
         let mut region: Vec<u32> = Vec::new();
         let mut queue: VecDeque<(u32, u32)> = VecDeque::new();
         for (id, &p) in pit_list.iter().enumerate() {
             let p = p as usize;
             // An earlier region may already have drained this pit.
-            if (0..8).any(|k| neighbour(p, width, height, k).is_some_and(|n| z[n] < z[p])) {
+            if neighbours(p, width, height).any(|n| z[n] < z[p]) {
                 continue;
             }
             let rid = u32::try_from(id + 1).map_err(|_| FormationError::ArithmeticOverflow)?;
             heap.clear();
             region.clear();
-            heap.push(Reverse((z[p], p as u32, p as u32)));
+            heap.push(Reverse((z[p], p as u32)));
             stamp[p] = rid;
             let mut level = z[p];
             let mut outlet: Option<usize> = None;
             let popped = rid | 0x4000_0000;
-            while let Some(Reverse((zc, c, _from))) = heap.pop() {
+            while let Some(Reverse((zc, c))) = heap.pop() {
                 let c = c as usize;
                 if zc < level || flags[c] & FIXED != 0 {
                     // A fixed outlet above the water level still drains the
@@ -264,15 +224,12 @@ pub fn fill_local(
                 level = level.max(zc);
                 stamp[c] = popped;
                 region.push(c as u32);
-                for k in 0..8 {
-                    let Some(n) = neighbour(c, width, height, k) else {
-                        continue;
-                    };
+                for n in neighbours(c, width, height) {
                     if stamp[n] == rid || stamp[n] == popped {
                         continue;
                     }
                     stamp[n] = rid;
-                    heap.push(Reverse((z[n], n as u32, c as u32)));
+                    heap.push(Reverse((z[n], n as u32)));
                 }
                 if region.len() > 1 << 20 {
                     break; // pathological basin: leave it to the global fill
@@ -307,10 +264,7 @@ pub fn fill_local(
                         z[c] = target;
                     }
                 }
-                for k in 0..8 {
-                    let Some(n) = neighbour(c, width, height, k) else {
-                        continue;
-                    };
+                for n in neighbours(c, width, height) {
                     if stamp[n] == popped {
                         stamp[n] = done;
                         queue.push_back((n as u32, dist + 1));
@@ -438,6 +392,74 @@ pub fn upstream_order(
         }
     }
     debug_assert_eq!(len, rcv.len(), "receiver graph must be acyclic");
+}
+
+/// Steepest-descent receivers of `z` and their upstream-first order.
+///
+/// # Errors
+/// Allocation failure.
+pub(super) fn steepest(
+    z: &[i32],
+    width: usize,
+    height: usize,
+    flags: &[u8],
+) -> Result<(Vec<u8>, Vec<u32>), FormationError> {
+    let mut rcv: Vec<u8> = alloc(z.len())?;
+    receivers(z, width, height, flags, 0, 0, &mut rcv);
+    let mut order: Vec<u32> = alloc(z.len())?;
+    let mut indeg: Vec<u8> = alloc(z.len())?;
+    upstream_order(&rcv, width, height, &mut indeg, &mut order);
+    Ok((rcv, order))
+}
+
+/// The sum of `own(i)` over the cells draining through each cell, itself
+/// included, saturating: with one per cell, the contributing area in cells.
+///
+/// # Errors
+/// Allocation failure.
+pub(super) fn upstream_sum(
+    rcv: &[u8],
+    width: usize,
+    height: usize,
+    order: &[u32],
+    own: impl Fn(usize) -> u32,
+) -> Result<Vec<u32>, FormationError> {
+    let mut sum: Vec<u32> = alloc(rcv.len())?;
+    for (i, s) in sum.iter_mut().enumerate() {
+        *s = own(i);
+    }
+    for &i in order {
+        let i = i as usize;
+        let r = receiver_index(i, width, height, rcv[i]);
+        if r != i {
+            sum[r] = sum[r].saturating_add(sum[i]);
+        }
+    }
+    Ok(sum)
+}
+
+/// The donor of cell `i` with the most contributing area, the first in code
+/// order on a tie, and its direction code from `i`.
+pub(super) fn largest_donor(
+    i: usize,
+    width: usize,
+    height: usize,
+    rcv: &[u8],
+    area: &[u32],
+) -> Option<(usize, u8)> {
+    let mut best: Option<(usize, u8)> = None;
+    for k in 0..8 {
+        let Some(n) = neighbour(i, width, height, k) else {
+            continue;
+        };
+        if rcv[n] != SELF
+            && receiver_index(n, width, height, rcv[n]) == i
+            && best.is_none_or(|(b, _)| area[n] > area[b])
+        {
+            best = Some((n, k as u8));
+        }
+    }
+    best
 }
 
 /// Contributing area in weighted finest-cell units: each cell contributes

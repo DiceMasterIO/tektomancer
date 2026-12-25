@@ -169,7 +169,7 @@ fn surface(inputs: &FieldInputs<'_>, b: Sq, down: [i64; 2], along: [i64; 2]) -> 
             }
         }
     }
-    (n > 0.0).then(|| sum / n)
+    (n > 0.0).then_some(sum / n)
 }
 
 /// Builds the watermill of a cell, or `None` without a river bank.
@@ -245,9 +245,7 @@ fn plan(l: &mut Local, wealth: u8) {
     let kit = if wealth >= 40 { "stone" } else { "timber" };
     l.ground(-10, -14, 4, -3, "packed_earth");
     let (x0, y0, x1, y1) = (-6, -10, 2, -3);
-    l.ground(x0, y0, x1, y1, "planks");
-    l.rect_walls(x0, y0, x1, y1, kit);
-    l.building(x0, y0, x1, y1, "mill");
+    l.building((x0, y0, x1, y1), "planks", kit, "mill");
     l.opening(H, -2, y0, WallRole::Door, kit);
     l.opening(V, x0, -6, WallRole::Window, kit);
     l.opening(V, x1, -7, WallRole::Window, kit);

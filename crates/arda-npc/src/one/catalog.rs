@@ -10,7 +10,6 @@ use crate::input::Tier;
 use crate::npc::{JobCategory, SocialRank};
 
 use super::layout::reachable;
-use super::TIERS;
 
 /// Whether a key is a `job` or an `office` of [`super::OneRequest`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -67,7 +66,7 @@ pub fn occupations() -> Result<Vec<Occupation>, NpcError> {
             label: job.title.clone(),
             label_female: job.title_female.clone(),
             category: Some(category),
-            tiers: TIERS
+            tiers: Tier::ALL
                 .into_iter()
                 .filter(|&t| reachable(data, key, t))
                 .map(|tier| OccupationTier {
@@ -84,7 +83,7 @@ pub fn occupations() -> Result<Vec<Occupation>, NpcError> {
             label: office.label.clone(),
             label_female: None,
             category: None,
-            tiers: TIERS
+            tiers: Tier::ALL
                 .into_iter()
                 .map(|tier: Tier| OccupationTier {
                     tier,

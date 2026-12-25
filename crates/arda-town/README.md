@@ -107,7 +107,7 @@ If the plots cannot hold the mix, the core radius grows by 20 % and the plan is 
 - `buildings`: `id`, `function`, `plot`, `footprint` polygon in metres, `rect` in global squares, `storeys`, `wealth`, `wealth_level`, `front`, `doors`, `ancillary`, `tags` (`craft:*` on workshops);
 - `base_height_m`, `water_level_m`, `seed` (a string) and `notes`.
 
-Building ids are 1-based u64 values serialised as strings, like `arda-npc`'s `BuildingId`. `plan::spec::specs` emits one `BuildingSpec` per building: `id`, `settlement_id`, `function`, `capacity`, `workplace_slots`, `wealth` and `tags`. Capacity and slots mirror the `arda-npc` tables.
+Building ids are 1-based u64 values serialised as strings, like `arda-npc`'s `BuildingId`. `plan::spec::specs` emits one `BuildingSpec` per building: `id`, `settlement_id`, `function`, `capacity`, `workplace_slots`, `wealth` and `tags`. Capacity and slots come from `arda_ids::BuildingFunction::{residents, workplaces}`, as in `arda-npc`.
 
 `plan::check` holds the invariants the tests use:
 

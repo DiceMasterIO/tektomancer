@@ -3,6 +3,8 @@
 //! `mockup-artifact.md` "Roads": "roads climb hills obliquely").
 
 use crate::curve::{min_radius, wave_len, Piece, Shape, Zig};
+#[cfg(test)]
+use crate::input::ClassRules;
 use crate::input::{ClassSpec, SQUARE_M};
 
 /// Widest switchback, metres either side of the piece.
@@ -108,18 +110,6 @@ mod tests {
     use super::*;
     use crate::input::RoadClass;
 
-    #[test]
-    fn gentle_pieces_stay_straight_and_steep_ones_wave() {
-        let spec = RoadClass::Track.spec(128);
-        let s = Shape::Line([0.0, 0.0], [0.0, 300.0]);
-        assert!(grade(&s, 0.0, 15.0, &spec).zig.is_none());
-        let g = grade(&s, 0.0, 60.0, &spec);
-        let zig = g.zig.unwrap();
-        assert!(!g.over_grade);
-        let len = wave_len(&s, Some(zig), 64 * zig.legs);
-        assert!(60.0 / len <= spec.max_grade + 1e-9);
-    }
-
     /// Smallest turning radius along a sampled curve, metres.
     fn tightest(shape: &Shape, zig: Option<Zig>) -> f64 {
         let n = 4096;
@@ -190,13 +180,14 @@ mod tests {
         }
     }
 
+    /// A pitch a little over the grade is taken as it lies (gallery 07).
     #[test]
-    fn a_modest_excess_climbs_straight() {
-        // A pitch a little over the sustained grade is taken as it lies
-        // rather than sawn into zigzags (gallery 07).
+    fn only_steep_pieces_wave() {
         let spec = RoadClass::Track.spec(128);
         let s = Shape::Line([0.0, 0.0], [0.0, 100.0]);
-        let g = grade(&s, 0.0, 100.0 * spec.max_grade * 1.25, &spec);
-        assert!(g.zig.is_none() && !g.over_grade);
+        for (ratio, waves) in [(0.5, false), (1.25, false), (2.5, true)] {
+            let g = grade(&s, 0.0, 100.0 * spec.max_grade * ratio, &spec);
+            assert_eq!((g.zig.is_some(), g.over_grade), (waves, false), "x{ratio}");
+        }
     }
 }

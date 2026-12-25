@@ -323,8 +323,7 @@ impl Parcels {
     }
 
     /// Orchard trees in rows along the parcel (Q12 coverage) at `q`.
-    #[must_use]
-    pub fn orchard_tree(&self, site: usize, q: [f64; 2], pixel_m: f64) -> i64 {
+    fn orchard_tree(&self, site: usize, q: [f64; 2], pixel_m: f64) -> i64 {
         #[allow(clippy::cast_possible_truncation)] // pixel sizes are small
         let keep = ONE - smooth(3_000, 8_000, (pixel_m * 1_000.0) as i64);
         if keep == 0
@@ -346,6 +345,15 @@ impl Parcels {
         let r = du.hypot(dv);
         let cover = ((2.4 - r) / pixel_m.max(0.5) + 0.5).clamp(0.0, 1.0);
         q12(cover) * keep / ONE
+    }
+
+    /// `rgb` under the orchard trees of `site`, if any stands at `at`.
+    #[must_use]
+    pub fn paint_orchard(&self, rgb: [u8; 3], site: usize, at: [f64; 2], pixel_m: f64) -> [u8; 3] {
+        match self.orchard_tree(site, at, pixel_m) {
+            tree if tree > 0 => tone::mix(rgb, [62, 84, 40], tree * 85 / 100),
+            _ => rgb,
+        }
     }
 }
 

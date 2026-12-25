@@ -282,15 +282,8 @@ struct Hit {
 fn rasterise(pieces: &[Piece], grid: &mut Grid<Option<Hit>>) {
     for p in pieces {
         for i in 1..p.pts.len() {
-            let (a, b) = (p.pts[i - 1], p.pts[i]);
             let reach = p.half[i].max(p.half[i - 1]) + CARVE_REACH;
-            #[allow(clippy::cast_possible_truncation)]
-            let (x0, x1, y0, y1) = (
-                (a.0.min(b.0) - reach).floor() as i64,
-                (a.0.max(b.0) + reach).ceil() as i64,
-                (a.1.min(b.1) - reach).floor() as i64,
-                (a.1.max(b.1) + reach).ceil() as i64,
-            );
+            let (x0, x1, y0, y1) = crate::rivers::segment_box(p, i, reach);
             for y in y0.max(grid.y0)..=y1.min(grid.y0 + crate::grid::span(grid.h) - 1) {
                 for x in x0.max(grid.x0)..=x1.min(grid.x0 + crate::grid::span(grid.w) - 1) {
                     let (d, t) =
@@ -343,8 +336,7 @@ fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
 pub fn physical(ctx: &Ctx, pieces: &[Piece], x0: i64, y0: i64, side: usize) -> Grid<Phys> {
     let mut hits: Grid<Option<Hit>> = Grid::new(x0, y0, side, side, None);
     rasterise(pieces, &mut hits);
-    let mut out = Grid::new(x0, y0, side, side, Phys::default());
-    for (i, (x, y)) in hits.coords().collect::<Vec<_>>().into_iter().enumerate() {
+    Grid::from_fn(x0, y0, side, side, |x, y| {
         let (u, v) = (x as f64 + 0.5, y as f64 + 0.5);
         let land = land_height(ctx, u, v);
         let mut p = Phys {
@@ -365,7 +357,7 @@ pub fn physical(ctx: &Ctx, pieces: &[Piece], x0: i64, y0: i64, side: usize) -> G
                 p.elev_m = land + (level + 0.3 - land) * t;
             }
         }
-        if let Some(h) = hits.data[i] {
+        if let Some(h) = *hits.clamped(x, y) {
             p.river_d = h.d;
             if p.water == Water::Dry {
                 let bank = 2.0 + h.half;
@@ -402,9 +394,8 @@ pub fn physical(ctx: &Ctx, pieces: &[Piece], x0: i64, y0: i64, side: usize) -> G
             p.water = Water::Pool;
             p.depth_m = 0.3;
         }
-        out.data[i] = p;
-    }
-    out
+        p
+    })
 }
 
 /// Fills slope and northness from central differences of the final

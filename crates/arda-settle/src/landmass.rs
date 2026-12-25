@@ -18,7 +18,7 @@
 //!    joins a neighbour too.
 
 use crate::error::SettleError;
-use crate::grid::{filled, Grid};
+use crate::grid::{beside, filled, Grid};
 use crate::model::Settlement;
 use std::collections::BTreeMap;
 
@@ -49,25 +49,12 @@ fn component(
     seen[start] = true;
     while let Some(i) = stack.pop() {
         each(i);
-        let (x, y) = (i % width, i / width);
-        let mut push = |j: usize| {
+        beside(i, width, height).for_each(|j| {
             if !seen[j] && inside(j) {
                 seen[j] = true;
                 stack.push(j);
             }
-        };
-        if x > 0 {
-            push(i - 1);
-        }
-        if x + 1 < width {
-            push(i + 1);
-        }
-        if y > 0 {
-            push(i - width);
-        }
-        if y + 1 < height {
-            push(i + width);
-        }
+        });
     }
 }
 
@@ -214,28 +201,4 @@ pub fn broken(width: usize, height: usize, map: &[u16], n: usize) -> Vec<usize> 
         })
         .map(|(r, _)| r + 1)
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pieces_are_four_connected_and_sorted() {
-        // Realm 1: a 2-cell piece and a diagonal single; realm 2: one cell.
-        #[rustfmt::skip]
-        let map = [
-            1, 1, 0,
-            0, 0, 1,
-            2, 0, 0,
-        ];
-        let p = pieces(3, 3, &map, 2);
-        assert_eq!(p, vec![vec![2, 1], vec![1]]);
-    }
-
-    #[test]
-    fn islets_are_a_tenth_of_a_fair_realm() {
-        assert_eq!(islet_cells(10_000, 2), 500);
-        assert_eq!(islet_cells(5, 10), 1);
-    }
 }

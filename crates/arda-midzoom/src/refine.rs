@@ -16,6 +16,7 @@ use crate::height::HeightTile;
 use crate::masks::CellMasks;
 use crate::source::{Terrain, FINE_UM};
 use crate::MidzoomError;
+use arda_core::fixed::round_ratio;
 use rayon::prelude::*;
 
 /// Largest refined window side, in nodes.
@@ -234,7 +235,7 @@ fn correct_means(coarse: &Coarse, r: &mut [i64], win: (i64, i64, usize, usize), 
                 }
             }
             if inside {
-                let mean = crate::fixed::round_div(i128::from(sum), i128::from(total));
+                let mean = round_ratio(i128::from(sum), i128::from(total));
                 residual[cy * coarse.w + cx] =
                     coarse.stored[cy * coarse.w + cx] - i64::try_from(mean).unwrap_or(0);
             }

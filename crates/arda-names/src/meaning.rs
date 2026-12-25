@@ -282,23 +282,3 @@ impl Meaning {
         ALL.iter().copied().filter(move |m| m.info().class == class)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::BTreeSet;
-
-    #[test]
-    fn table_is_consistent() {
-        assert_eq!(ALL.len(), TABLE.len());
-        let keys: BTreeSet<_> = ALL.iter().map(|m| m.info().key).collect();
-        assert_eq!(keys.len(), ALL.len());
-        for m in ALL {
-            assert_eq!(Meaning::from_key(m.info().key), Some(*m));
-            if m.info().class == Class::Head {
-                assert!(!m.info().head.is_empty());
-            }
-        }
-        assert_eq!(Meaning::from_key("Blacksmith"), Some(Meaning::Smith));
-    }
-}

@@ -29,6 +29,23 @@ fn gap_max(race: &RaceData) -> u16 {
     gap_min(race) + (race.max_age - race.adult_age) / 3
 }
 
+/// A household being composed.
+struct Home {
+    building: usize,
+    /// Position in [`Plan::houses`].
+    house: usize,
+    members: Vec<usize>,
+    relations: Vec<(usize, RelationKind, usize)>,
+}
+
+impl Home {
+    /// Records that `b` is `a`'s `kind`, and the inverse.
+    fn tie(&mut self, a: usize, kind: RelationKind, b: usize) {
+        self.relations.push((a, kind, b));
+        self.relations.push((b, kind.inverse(), a));
+    }
+}
+
 fn age_between(rng: &mut Rng, lo: u16, hi: u16) -> u16 {
     u16::try_from(rng.range(u32::from(lo), u32::from(hi.max(lo)))).unwrap_or(lo)
 }
@@ -162,21 +179,14 @@ impl Plan<'_> {
         sizes
     }
 
-    fn push_person(
-        &mut self,
-        building: usize,
-        household: usize,
-        role: Role,
-        race: usize,
-        sex: Sex,
-        age: u16,
-    ) -> usize {
+    /// Adds a person to the skeleton and to `home`.
+    fn join(&mut self, home: &mut Home, role: Role, race: usize, sex: Sex, age: u16) -> usize {
         let start = self.offsets.last().copied().unwrap_or(0);
         let index = u32::try_from(self.people.len() - start).unwrap_or(u32::MAX);
         self.people.push(Person {
-            building,
+            building: home.building,
             index,
-            household,
+            household: home.house,
             role,
             race,
             sex,
@@ -186,7 +196,9 @@ impl Plan<'_> {
             slot: None,
             notable: false,
         });
-        self.people.len() - 1
+        let person = self.people.len() - 1;
+        home.members.push(person);
+        person
     }
 
     fn random_sex(rng: &mut Rng) -> Sex {
@@ -207,16 +219,14 @@ impl Plan<'_> {
         lodger: bool,
         rng: &mut Rng,
     ) {
-        let house = self.houses.len();
-        let mut members = Vec::new();
-        let mut rel = Vec::new();
+        let mut home = Home {
+            building,
+            house: self.houses.len(),
+            members: Vec::new(),
+            relations: Vec::new(),
+        };
         let head_race = self.pick_race(rng);
-        let race = self
-            .data
-            .srd
-            .races
-            .get(head_race)
-            .unwrap_or(&self.data.srd.races[0]);
+        let race = self.race_data(head_race);
         if single || size == 1 {
             let hi = if single {
                 race.elder_age - 1
@@ -225,69 +235,31 @@ impl Plan<'_> {
             };
             let age = age_middle(rng, race.working_age.max(16), hi);
             let role = if single { Role::Single } else { Role::Head };
-            members.push(self.push_person(
-                building,
-                house,
-                role,
-                head_race,
-                Self::random_sex(rng),
-                age,
-            ));
+            self.join(&mut home, role, head_race, Self::random_sex(rng), age);
         } else {
-            self.compose_family(
-                building,
-                house,
-                size,
-                head_race,
-                rng,
-                &mut members,
-                &mut rel,
-            );
+            self.compose_family(&mut home, size, head_race, rng);
         }
         if lodger {
             let lr = self.pick_race(rng);
-            let lrace = self
-                .data
-                .srd
-                .races
-                .get(lr)
-                .unwrap_or(&self.data.srd.races[0]);
+            let lrace = self.race_data(lr);
             let age = age_between(rng, lrace.working_age.max(16), lrace.elder_age - 1);
-            let l = self.push_person(
-                building,
-                house,
-                Role::Lodger,
-                lr,
-                Self::random_sex(rng),
-                age,
-            );
-            if let Some(&head) = members.first() {
-                rel.push((l, RelationKind::Landlord, head));
-                rel.push((head, RelationKind::Lodger, l));
+            let head = home.members.first().copied();
+            let l = self.join(&mut home, Role::Lodger, lr, Self::random_sex(rng), age);
+            if let Some(head) = head {
+                home.tie(l, RelationKind::Landlord, head);
             }
-            members.push(l);
         }
         self.houses.push(House {
             building,
             index,
-            members,
-            relations: rel,
+            members: home.members,
+            relations: home.relations,
         });
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn compose_family(
-        &mut self,
-        building: usize,
-        house: usize,
-        size: u32,
-        head_race: usize,
-        rng: &mut Rng,
-        members: &mut Vec<usize>,
-        rel: &mut Vec<(usize, RelationKind, usize)>,
-    ) {
+    fn compose_family(&mut self, home: &mut Home, size: u32, head_race: usize, rng: &mut Rng) {
         let races = &self.data.srd.races;
-        let race = races.get(head_race).unwrap_or(&races[0]);
+        let race = self.race_data(head_race);
         let (gmin, gmax) = (gap_min(race), gap_max(race));
         let has_spouse = rng.chance(SPOUSE_PER_MILLE);
         let mut roles = vec![if has_spouse {
@@ -332,8 +304,7 @@ impl Plan<'_> {
         let parent_max = races.get(parent_race).map_or(race.max_age, |r| r.max_age);
         let parent_ok = head_age + gmin < parent_max;
         let head_sex = Self::random_sex(rng);
-        let head = self.push_person(building, house, Role::Head, head_race, head_sex, head_age);
-        members.push(head);
+        let head = self.join(home, Role::Head, head_race, head_sex, head_age);
         let spread = (race.max_age - race.adult_age) / 12 + 2;
         let mut spouse = None;
         let mut elder = None;
@@ -356,7 +327,7 @@ impl Plan<'_> {
                 } else {
                     self.pick_race(rng)
                 };
-                let (mut lo, mut hi) = bounds(races.get(sr).unwrap_or(&races[0]));
+                let (mut lo, mut hi) = bounds(self.race_data(sr));
                 if lo > hi {
                     sr = head_race;
                     (lo, hi) = bounds(race);
@@ -372,24 +343,13 @@ impl Plan<'_> {
                 } else {
                     head_sex
                 };
-                let s = self.push_person(building, house, Role::Spouse, sr, sex, age);
-                rel.push((head, RelationKind::Spouse, s));
-                rel.push((s, RelationKind::Spouse, head));
-                members.push(s);
+                let s = self.join(home, Role::Spouse, sr, sex, age);
+                home.tie(head, RelationKind::Spouse, s);
                 spouse = Some((s, sr));
             } else if parent_ok {
                 let age = age_between(rng, head_age + gmin, (head_age + gmax).min(parent_max - 1));
-                let p = self.push_person(
-                    building,
-                    house,
-                    Role::Parent,
-                    parent_race,
-                    Self::random_sex(rng),
-                    age,
-                );
-                rel.push((head, RelationKind::Parent, p));
-                rel.push((p, RelationKind::Child, head));
-                members.push(p);
+                let p = self.join(home, Role::Parent, parent_race, Self::random_sex(rng), age);
+                home.tie(head, RelationKind::Parent, p);
                 elder = Some((p, age));
             }
         }
@@ -409,18 +369,14 @@ impl Plan<'_> {
                 let lo = youngest_parent.saturating_sub(gmax).min(hi);
                 let age = age_young(rng, lo, hi);
                 let cr = spouse.map_or(head_race, |(_, sr)| self.child_race(head_race, sr, rng));
-                let c =
-                    self.push_person(building, house, Role::Child, cr, Self::random_sex(rng), age);
+                let c = self.join(home, Role::Child, cr, Self::random_sex(rng), age);
                 for parent_idx in std::iter::once(head).chain(spouse.map(|(s, _)| s)) {
-                    rel.push((c, RelationKind::Parent, parent_idx));
-                    rel.push((parent_idx, RelationKind::Child, c));
+                    home.tie(c, RelationKind::Parent, parent_idx);
                 }
                 for &other in &children {
-                    rel.push((c, RelationKind::Sibling, other));
-                    rel.push((other, RelationKind::Sibling, c));
+                    home.tie(c, RelationKind::Sibling, other);
                 }
                 children.push(c);
-                members.push(c);
             } else {
                 let cap = elder.map_or(race.max_age - 1, |(_, pa)| pa.saturating_sub(gmin));
                 let lo = head_age
@@ -428,24 +384,14 @@ impl Plan<'_> {
                     .max(race.working_age.max(16))
                     .min(cap);
                 let age = age_between(rng, lo, (head_age + spread).min(cap).max(lo));
-                let s = self.push_person(
-                    building,
-                    house,
-                    Role::Sibling,
-                    head_race,
-                    Self::random_sex(rng),
-                    age,
-                );
+                let s = self.join(home, Role::Sibling, head_race, Self::random_sex(rng), age);
                 if let Some((p, _)) = elder {
-                    rel.push((s, RelationKind::Parent, p));
-                    rel.push((p, RelationKind::Child, s));
+                    home.tie(s, RelationKind::Parent, p);
                 }
                 for &other in &siblings {
-                    rel.push((s, RelationKind::Sibling, other));
-                    rel.push((other, RelationKind::Sibling, s));
+                    home.tie(s, RelationKind::Sibling, other);
                 }
                 siblings.push(s);
-                members.push(s);
             }
         }
     }

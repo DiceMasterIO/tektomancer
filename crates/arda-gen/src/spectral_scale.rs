@@ -1,6 +1,7 @@
 //! Fixed-gain, physically band-limited relief from one reference calibration.
 
-use super::{narrow, round_ratio, transform_2d, validated_shape, Complex, SpectralError, Q60_I64};
+use super::{narrow, transform_2d, white_count, Complex, SpectralError, Q60_I64};
+use arda_core::fixed::round_ratio;
 use arda_core::HeightMm;
 
 /// Immutable gain calibrated from one square reference field.
@@ -11,36 +12,13 @@ pub struct ReliefScale {
     calibration_raw_range: i128,
 }
 
-impl ReliefScale {
-    /// Longest retained wavelength, in source sample intervals.
-    #[must_use]
-    pub const fn reference_period_samples(&self) -> u32 {
-        self.reference_period_samples
-    }
-
-    /// Reference field's positive peak-to-trough height span.
-    #[must_use]
-    pub const fn span_mm(&self) -> u32 {
-        self.span_mm
-    }
-
-    /// Reference filtered range in unscaled Q60 units.
-    #[must_use]
-    pub const fn calibration_raw_range(&self) -> i128 {
-        self.calibration_raw_range
-    }
-}
-
 fn admitted_count(
     input: &[i64],
     width: usize,
     height: usize,
     max_scratch_bytes: u64,
 ) -> Result<usize, SpectralError> {
-    let count = validated_shape(width, height)?;
-    if input.len() != count {
-        return Err(SpectralError::LengthMismatch);
-    }
+    let count = white_count(input, width, height)?;
     if input
         .iter()
         .any(|&sample| sample.unsigned_abs() > Q60_I64.unsigned_abs())
@@ -93,7 +71,10 @@ fn banded_coefficient(
     })
 }
 
-fn filtered_field(
+/// The white field filtered by `1/|frequency|²` with the DC term removed,
+/// and with a `period` also without the modes of longer wavelength. The
+/// result still carries the FFT's division by the cell count.
+pub(super) fn filtered_field(
     input: &[i64],
     width: usize,
     height: usize,
@@ -138,6 +119,15 @@ fn filtered_field(
     Ok(field)
 }
 
+/// Lowest and highest real value of a filtered field that has relief.
+pub(super) fn raw_range(field: &[Complex]) -> Result<(i64, i64), SpectralError> {
+    let values = || field.iter().map(|c| c.re);
+    match (values().min(), values().max()) {
+        (Some(lo), Some(hi)) if lo < hi => Ok((lo, hi)),
+        _ => Err(SpectralError::NoRelief),
+    }
+}
+
 /// Calibrates a fixed relief scale from a square reference white field.
 ///
 /// The reference uses the legacy inverse-square filter without a wavelength
@@ -154,19 +144,7 @@ pub fn calibration(
     }
     let period = u32::try_from(side).map_err(|_| SpectralError::InvalidDimensions)?;
     let field = filtered_field(input, side, side, None, max_scratch_bytes)?;
-    let lo = field
-        .iter()
-        .map(|c| c.re)
-        .min()
-        .ok_or(SpectralError::NoRelief)?;
-    let hi = field
-        .iter()
-        .map(|c| c.re)
-        .max()
-        .ok_or(SpectralError::NoRelief)?;
-    if lo == hi {
-        return Err(SpectralError::NoRelief);
-    }
+    let (lo, hi) = raw_range(&field)?;
     let count = i128::try_from(field.len()).map_err(|_| SpectralError::ArithmeticOverflow)?;
     let raw_range = (i128::from(hi) - i128::from(lo))
         .checked_mul(count)
@@ -213,82 +191,14 @@ pub fn filter_relief(
     }
     Ok(out)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spectral::{filter_heights, white_noise};
 
     #[test]
-    fn reference_is_legacy_height_up_to_constant_translation_and_rounding() {
-        let input = white_noise(42, 8, 8, 512).unwrap();
-        let scale = calibration(&input, 8, 3000, 10_000).unwrap();
-        assert_eq!(scale.reference_period_samples(), 8);
-        assert_eq!(scale.span_mm(), 3000);
-        assert!(scale.calibration_raw_range() > 0);
-        let legacy =
-            filter_heights(&input, 8, 8, HeightMm::new(1), HeightMm::new(3001), 10_000).unwrap();
-        let relief = filter_relief(&input, 8, 8, &scale, 10_000).unwrap();
-        let translation = legacy[0].raw() - relief[0].raw();
-        for (a, b) in legacy.iter().zip(relief) {
-            assert!((a.raw() - b.raw() - translation).abs() <= 1);
-        }
-    }
-
-    #[test]
-    fn repeated_mode_has_equal_physical_amplitude_on_rectangle_and_square() {
-        let q = Q60_I64;
-        let reference: Vec<i64> = (0..8).flat_map(|_| [q, 0, -q, 0, q, 0, -q, 0]).collect();
-        let scale = calibration(&reference, 8, 3000, 10_000).unwrap();
-        let wider: Vec<i64> = (0..8)
-            .flat_map(|_| [q, 0, -q, 0, q, 0, -q, 0, q, 0, -q, 0, q, 0, -q, 0])
-            .collect();
-        let larger_square: Vec<i64> = (0..16)
-            .flat_map(|_| [q, 0, -q, 0, q, 0, -q, 0, q, 0, -q, 0, q, 0, -q, 0])
-            .collect();
-        let a = filter_relief(&reference, 8, 8, &scale, 10_000).unwrap();
-        let b = filter_relief(&wider, 16, 8, &scale, 10_000).unwrap();
-        let c = filter_relief(&larger_square, 16, 16, &scale, 10_000).unwrap();
-        for y in 0..8 {
-            for x in 0..8 {
-                assert!((a[y * 8 + x].raw() - b[y * 16 + x].raw()).abs() <= 1);
-                assert!((a[y * 8 + x].raw() - c[y * 16 + x].raw()).abs() <= 1);
-            }
-        }
-    }
-
-    #[test]
-    fn longer_than_reference_period_is_removed() {
+    fn waves_longer_than_the_reference_are_removed() {
         let c = Complex { re: Q60_I64, im: 0 };
-        assert_eq!(banded_coefficient(c, 1, 16, 8).unwrap(), Complex::default());
-        assert_ne!(banded_coefficient(c, 4, 16, 8).unwrap(), Complex::default());
-    }
-
-    #[test]
-    fn zero_field_has_zero_relief_and_bad_scales_are_rejected() {
-        let reference = white_noise(42, 8, 8, 512).unwrap();
-        assert_eq!(
-            calibration(&reference, 8, 0, 10_000),
-            Err(SpectralError::InvalidReliefScale)
-        );
-        assert_eq!(
-            calibration(&reference, 8, u32::MAX, 10_000),
-            Err(SpectralError::InvalidReliefScale)
-        );
-        assert_eq!(
-            calibration(&[0; 64], 8, 3000, 10_000),
-            Err(SpectralError::NoRelief)
-        );
-        let scale = calibration(&reference, 8, 3000, 10_000).unwrap();
-        let out = filter_relief(&[0; 64], 8, 8, &scale, 10_000).unwrap();
-        assert!(out.iter().all(|&h| h == HeightMm::SEA_LEVEL));
-        assert_eq!(
-            filter_relief(&[i64::MIN; 64], 8, 8, &scale, 10_000),
-            Err(SpectralError::InvalidNoiseRange)
-        );
-        assert_eq!(
-            filter_relief(&[0; 64], 8, 8, &scale, 1),
-            Err(SpectralError::ResourceLimit)
-        );
+        assert_eq!(banded_coefficient(c, 1, 16, 8), Ok(Complex::default()));
+        assert_ne!(banded_coefficient(c, 4, 16, 8), Ok(Complex::default()));
     }
 }

@@ -1,55 +1,11 @@
-//! Plausible sample settlements, standing in for the building stage until it
-//! exists. Used by the example and the tests; deterministic in the seed.
+//! Plausible sample settlements for the example and the tests, which run
+//! without the building stage; deterministic in the seed.
 
 use crate::input::{
     Biome, BuildingFunction as F, BuildingId, BuildingSpec, Craft, RealmId,
     SettlementFunction as S, SettlementId, SettlementProfile, Tier,
 };
 use crate::rng::{Rng, SeedKey};
-
-/// Resident capacity of each building function in the samples.
-pub(crate) fn capacity(function: F) -> u16 {
-    match function {
-        F::House => 6,
-        F::Farmhouse => 7,
-        F::Cottage => 4,
-        F::Inn | F::Manor => 8,
-        F::Keep => 14,
-        F::Barracks => 20,
-        F::Tavern
-        | F::Temple
-        | F::Guardhouse
-        | F::Workshop
-        | F::Bakery
-        | F::Brewery
-        | F::Tannery
-        | F::Apothecary
-        | F::School => 4,
-        F::Smithy | F::Mill => 5,
-        F::Shrine | F::Stable | F::Boathouse | F::Library => 3,
-        F::Mine | F::LumberCamp => 6,
-        F::MarketHall | F::Stall | F::Warehouse | F::Dock => 0,
-        F::Market | F::Barn | F::Street | F::Farm => 0,
-    }
-}
-
-/// Workplace slots: the master plus one per listed worker in the
-/// occupation table (see `data/content/occupations.json`).
-fn slots(function: F) -> u16 {
-    match function {
-        F::House | F::Farmhouse | F::Cottage => 0,
-        F::Smithy | F::Workshop | F::Stable => 3,
-        F::Inn | F::Warehouse | F::Dock => 5,
-        F::Tavern | F::Temple | F::MarketHall | F::Guardhouse | F::Library => 4,
-        F::Shrine | F::Boathouse | F::Brewery => 3,
-        F::Keep => 7,
-        F::Barracks => 12,
-        F::Manor | F::LumberCamp => 5,
-        F::Mine => 8,
-        F::Mill | F::Stall | F::Bakery | F::Tannery | F::Apothecary | F::School => 2,
-        F::Market | F::Barn | F::Street | F::Farm => 0,
-    }
-}
 
 const CRAFTS: [Craft; 12] = [
     Craft::Carpentry,
@@ -264,7 +220,7 @@ pub fn buildings(seed: u64, profile: &SettlementProfile) -> Vec<BuildingSpec> {
         } else {
             F::House
         };
-        room += u32::from(capacity(f));
+        room += u32::from(f.residents());
         push(&mut buildings, sid, wealth, f, Vec::new(), &mut rng);
     }
     buildings
@@ -287,8 +243,8 @@ fn push(
         settlement_id,
         function,
         tags,
-        capacity: capacity(function),
-        workplace_slots: slots(function),
+        capacity: function.residents(),
+        workplace_slots: function.workplaces(),
         wealth,
     });
 }
@@ -296,7 +252,7 @@ fn push(
 /// World seed of the market-town example.
 pub const MARKET_TOWN_SEED: u64 = 0x00A2_DA5E;
 
-/// The market-town example (`examples/town.rs`, `GET /v1/npc/demo`):
+/// The market-town example (`examples/town/`, `GET /v1/npc/demo`):
 /// Wendlebrook, a heartland port and market town of 1,500 people, with its
 /// sample buildings. Returns the world seed, profile and buildings.
 #[must_use]

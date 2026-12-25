@@ -144,51 +144,16 @@ pub fn parse_cursor(text: &str) -> ServerResult<Cursor> {
 mod tests {
     use super::*;
 
+    /// logic/13 §npc-id. The integration tests ask for malformed ones.
     #[test]
-    fn refs_round_trip_and_hash_to_the_npc_id() {
-        let r = NpcRef {
-            settlement: 118,
-            building: 5,
-            index: 2,
+    fn references_are_written_as_they_are_read() {
+        let NpcKey::Ref(r) = parse_npc("118.5.2").unwrap() else {
+            panic!("an id")
         };
-        assert_eq!(r.to_string(), "118.5.2");
-        assert_eq!(parse_npc("118.5.2").unwrap(), NpcKey::Ref(r));
-        assert_eq!(
-            r.id(),
-            NpcId::from_parts(SettlementId(118), BuildingId(5), 2)
-        );
-        assert_eq!(parse_npc("42").unwrap(), NpcKey::Id(NpcId(42)));
-        for bad in [
-            "",
-            "x",
-            "1.2",
-            "1.2.3.4",
-            "1..3",
-            "-1",
-            "+1",
-            "1.2.99999999999",
-        ] {
-            assert!(parse_npc(bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn buildings_need_their_settlement() {
-        assert_eq!(parse_building("118.5", None).unwrap(), (118, 5));
-        assert_eq!(parse_building("5", Some(118)).unwrap(), (118, 5));
-        assert_eq!(parse_building("118.5", Some(118)).unwrap(), (118, 5));
-        assert!(parse_building("5", None).is_err());
-        assert!(parse_building("118.5", Some(7)).is_err());
-        assert!(parse_building("118.x", None).is_err());
-    }
-
-    #[test]
-    fn cursors_round_trip() {
-        let c = Cursor {
-            settlement: 7,
-            position: 250,
-        };
-        assert_eq!(parse_cursor(&c.to_string()).unwrap(), c);
-        assert!(parse_cursor("7").is_err() && parse_cursor("a.1").is_err());
+        let id = NpcId::from_parts(SettlementId(118), BuildingId(5), 2);
+        assert_eq!((r.to_string(), r.id()), ("118.5.2".into(), id));
+        let cursor = parse_cursor("7.250").unwrap();
+        assert_eq!((cursor.settlement, cursor.position), (7, 250));
+        assert_eq!(cursor.to_string(), "7.250");
     }
 }

@@ -178,39 +178,3 @@ pub fn nearest(
         },
     ))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use arda::{Cover, TerrainKind};
-
-    /// Open grass rising at a 25 % grade to the south.
-    fn slope() -> (Grid, CostSurface) {
-        let (w, h) = (80, 80);
-        let mut g = Grid::sea(w, h, crate::grid::MEMORY_BUDGET).unwrap();
-        for i in 0..g.len() {
-            let (_, y) = g.xy(i);
-            g.terrain[i] = TerrainKind::Land;
-            g.cover[i] = Cover::Grass;
-            g.height_mm[i] = i32::try_from(y * 25_000).unwrap();
-        }
-        let cs = CostSurface {
-            base: vec![100; w * h],
-        };
-        (g, cs)
-    }
-
-    #[test]
-    fn highways_switch_back_up_a_slope_that_footpaths_climb_straight() {
-        let (g, cs) = slope();
-        let none = |_: usize| false;
-        let (a, b) = (g.at(40, 10).unwrap(), g.at(40, 50).unwrap());
-        let s = |c: RoadClass| {
-            let p = find(&g, &cs, &none, a, b, c).unwrap();
-            length_m(&g, &p.cells) as f64 / 4000.0
-        };
-        let (hw, fp) = (s(RoadClass::Highway), s(RoadClass::Footpath));
-        assert!(fp < 1.1, "footpath {fp}");
-        assert!((1.3..=2.0).contains(&hw), "highway {hw}");
-    }
-}

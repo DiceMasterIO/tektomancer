@@ -13,16 +13,17 @@
 use crate::contract::FineHeights;
 use crate::error::{ServerError, ServerResult};
 use arda_core::{
-    AreaCoord, HeightMm, TerrainField, TerrainFileReader, TerrainPoint, FINE_FRAME_OFFSET_UM,
+    AreaCoord, HeightMm, TerrainField, TerrainFileReader, TerrainPoint, AREA_CELLS, CELL_SIZE_M,
+    FINE_FRAME_OFFSET_UM,
 };
 use std::io::{Read, Seek};
 
 /// Transient reader budget: verification chunk plus two decoded rows.
 pub const FINE_READER_BYTES: u64 = 1 << 20;
 /// One area edge in micrometres (512 × 100 m).
-pub const AREA_SPAN_UM: i64 = 51_200_000_000;
+pub const AREA_SPAN_UM: i64 = AREA_CELLS as i64 * CELL_UM;
 /// One cell in micrometres.
-pub const CELL_UM: i64 = 100_000_000;
+pub const CELL_UM: i64 = CELL_SIZE_M as i64 * 1_000_000;
 /// Half a cell: the offset of a cell's centre from its north-west corner.
 pub const HALF_CELL_UM: i64 = CELL_UM / 2;
 /// Largest window accepted, in samples (a full area is about 1,318²).
@@ -31,7 +32,7 @@ pub const MAX_WINDOW_SAMPLES: usize = 1_500 * 1_500;
 fn index_range(area: i32, origin: i64, step: i64, count: u32) -> ServerResult<(u32, u32)> {
     let start = i64::from(area) * AREA_SPAN_UM - FINE_FRAME_OFFSET_UM;
     let lo = (start - step - origin).div_euclid(step).max(0);
-    let end = start + 512 * CELL_UM + step - origin;
+    let end = start + AREA_SPAN_UM + step - origin;
     let hi = (end + step - 1).div_euclid(step).min(i64::from(count) - 1);
     if hi <= lo {
         return Err(ServerError::NotFound(
@@ -165,12 +166,6 @@ pub fn footprint(field: &TerrainField, gx: u32, gy: u32) -> Option<FineHeights> 
     })
 }
 
-/// Bilinear fine height at a world point, `None` outside the window.
-#[must_use]
-pub fn point(field: &TerrainField, x_um: i64, y_um: i64) -> Option<HeightMm> {
-    field.sample(TerrainPoint { x_um, y_um }.fine_of_world())
-}
-
 /// Bilinear fine height at a world point clamped to the window, so a point
 /// in the outer half cells of the world, which the lattice does not cover,
 /// still reads the nearest covered surface.
@@ -197,84 +192,52 @@ mod tests {
     use arda_core::TerrainFileWriter;
     use std::io::Cursor;
 
-    const STEP: u32 = 39_062_500;
-
-    /// A plane rising 1 m per metre east plus one lattice node raised by 100 m.
-    fn reader(w: u32, h: u32) -> TerrainFileReader<Cursor<Vec<u8>>> {
-        let mut writer = TerrainFileWriter::new(
-            Cursor::new(Vec::new()),
-            TerrainPoint { x_um: 0, y_um: 0 },
-            STEP,
-            w,
-            h,
-        )
-        .unwrap();
-        for y in 0..h {
-            let row: Vec<_> = (0..w)
-                .map(|x| {
-                    let bump = if (x, y) == (3, 3) { 100_000 } else { 0 };
-                    HeightMm::new(
-                        i32::try_from(u64::from(x) * u64::from(STEP) / 1000).unwrap() + bump,
-                    )
-                })
-                .collect();
-            writer.write_row(&row).unwrap();
+    /// A window of 40 x 40 nodes 39.0625 m apart on a plane that rises 1 m a
+    /// metre eastward, but for node (3, 3), which stands 100 m above it.
+    fn window() -> TerrainField {
+        let (step, file) = (39_062_500, Cursor::new(Vec::new()));
+        let origin = TerrainPoint { x_um: 0, y_um: 0 };
+        let mut writer = TerrainFileWriter::new(file, origin, step, 40, 40).unwrap();
+        for y in 0..40 {
+            let height = |x: i32| {
+                let bump = if (x, y) == (3, 3) { 100_000 } else { 0 };
+                HeightMm::new(x * 78_125 / 2 + bump)
+            };
+            writer
+                .write_row(&(0..40).map(height).collect::<Vec<_>>())
+                .unwrap();
         }
-        TerrainFileReader::open(writer.finish().unwrap(), FINE_READER_BYTES).unwrap()
+        let file = writer.finish().unwrap();
+        let mut reader = TerrainFileReader::open(file, FINE_READER_BYTES).unwrap();
+        let away = read_window(&mut reader, AreaCoord::new(1, 0));
+        assert!(matches!(away, Err(ServerError::NotFound(_))));
+        read_window(&mut reader, AreaCoord::new(0, 0)).unwrap()
     }
 
+    /// Cell `n` covers lattice `100 n - 50` to `100 n + 50` metres (I1), so
+    /// the lattice holds half of cell 0, and cell 15's centre but not all of
+    /// it. The peak lies in cell (1, 1), off its centre.
     #[test]
-    fn window_values_equal_the_file_reader_bit_for_bit() {
-        let mut r = reader(40, 40);
-        let field = read_window(&mut r, AreaCoord::new(0, 0)).unwrap();
-        for (x_um, y_um) in [(0, 0), (123_456_789, 98_765_432), (1_000_000_000, 7)] {
-            let p = TerrainPoint { x_um, y_um };
-            assert_eq!(field.sample(p), r.sample(p).unwrap());
+    fn a_footprint_spans_the_heights_of_its_cell() {
+        let field = window();
+        for (gx, gy, centre, min, max) in [
+            (0, 0, 0.0, 0.0, 50.0),
+            (2, 1, 200.0, 150.0, 250.0),
+            (1, 1, 131.36, 50.0, 217.187),
+            (15, 0, 1500.0, 1450.0, 1523.437),
+        ] {
+            let f = footprint(&field, gx, gy).unwrap();
+            let rounded = [f.centre_m, f.min_m, f.max_m].map(|m| (m * 1000.0).round() / 1000.0);
+            assert_eq!(rounded, [centre, min, max], "{gx},{gy}");
         }
+        assert!(footprint(&field, 16, 0).is_none() && footprint(&field, 0, 16).is_none());
     }
 
     #[test]
-    fn point_interpolates_bilinearly_between_lattice_nodes() {
-        let mut r = reader(40, 40);
-        let field = read_window(&mut r, AreaCoord::new(0, 0)).unwrap();
-        // On the plane, height in mm equals the lattice x in metres, and
-        // the lattice starts at the centre of cell (0, 0): world 50 m (I1).
-        let (w, y) = (FINE_FRAME_OFFSET_UM, FINE_FRAME_OFFSET_UM);
-        assert_eq!(
-            point(&field, w + 20_000_000, y),
-            Some(HeightMm::new(20_000))
-        );
-        assert_eq!(
-            point(&field, w + 19_531_250, y),
-            Some(HeightMm::new(19_531))
-        );
-        assert_eq!(point(&field, w - 1, y), None);
-    }
-
-    #[test]
-    fn footprint_extremes_catch_an_interior_lattice_peak() {
-        let mut r = reader(40, 40);
-        let field = read_window(&mut r, AreaCoord::new(0, 0)).unwrap();
-        // Cell (1,1) covers world [100, 200] m, lattice [50, 150] m, with
-        // its centre on lattice 100 m (its stored sample point); lattice
-        // node (3,3) at 117.1875 m, raised by 100 m, is inside it and lifts
-        // the centre above the plane.
-        let f = footprint(&field, 1, 1).unwrap();
-        assert!(f.centre_m > 100.0 && f.centre_m < f.max_m, "{}", f.centre_m);
-        assert!(
-            (f.max_m - 217.187).abs() < 1e-9,
-            "raised node beats the east edge"
-        );
-        assert!((f.min_m - 50.0).abs() < 1e-9, "west edge on lattice 50 m");
-        // Cell (0,0): its centre is the lattice origin; the west half cell
-        // lies outside the lattice and is clipped.
-        let corner = footprint(&field, 0, 0).unwrap();
-        assert!(corner.min_m.abs() < 1e-9);
-        assert!(corner.centre_m.abs() < 1e-9);
-        // Coverage ends on lattice 39 × 39.0625 m = 1523.4375 m: cell 15's
-        // centre (lattice 1500 m) is covered, cell 16 starts beyond it.
-        let edge = footprint(&field, 15, 0).unwrap();
-        assert!((edge.centre_m - 1500.0).abs() < 1e-9, "{}", edge.centre_m);
-        assert!(footprint(&field, 16, 0).is_none());
+    fn a_point_past_the_lattice_reads_its_edge() {
+        let field = window();
+        let height = |x_m: i64| point_clamped(&field, x_m * 1_000_000, 50_000_000).raw();
+        let read = [0, 50, 70, 1_573, 9_999].map(height);
+        assert_eq!(read, [0, 0, 20_000, 1_523_000, 1_523_437]);
     }
 }

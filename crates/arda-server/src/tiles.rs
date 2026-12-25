@@ -20,14 +20,6 @@ pub struct Rgb {
     pub pixels: Vec<u8>,
 }
 
-impl Rgb {
-    /// Heap bytes.
-    #[must_use]
-    pub fn bytes(&self) -> usize {
-        self.pixels.len()
-    }
-}
-
 /// Deepest zoom for a square base of `base_px`, which must be `TILE_PX · 2^k` with k ≥ 1.
 ///
 /// # Errors
@@ -86,45 +78,13 @@ pub fn decode_rgb(png_bytes: &[u8]) -> ServerResult<Rgb> {
 /// # Errors
 /// [`ServerError::Image`] on encoder failure.
 pub fn encode_rgba(width: u32, height: u32, rgba: &[u8]) -> ServerResult<Vec<u8>> {
-    encode_rgba_with(
-        width,
-        height,
-        rgba,
-        png::Compression::Default,
-        png::FilterType::NoFilter,
-    )
-}
-
-/// As [`encode_rgba`], fast: `fdeflate` with the Paeth filter. Painted
-/// tactical maps of 4096² px take about 2 s at the default settings; the
-/// fast path is several times quicker and smaller (deterministic either way).
-///
-/// # Errors
-/// [`ServerError::Image`] on encoder failure.
-pub fn encode_rgba_fast(width: u32, height: u32, rgba: &[u8]) -> ServerResult<Vec<u8>> {
-    encode_rgba_with(
-        width,
-        height,
-        rgba,
-        png::Compression::Fast,
-        png::FilterType::Paeth,
-    )
-}
-
-fn encode_rgba_with(
-    width: u32,
-    height: u32,
-    rgba: &[u8],
-    compression: png::Compression,
-    filter: png::FilterType,
-) -> ServerResult<Vec<u8>> {
     let mut out = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut out, width, height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(compression);
-        encoder.set_filter(filter);
+        encoder.set_compression(png::Compression::Default);
+        encoder.set_filter(png::FilterType::NoFilter);
         let mut writer = encoder
             .write_header()
             .map_err(|e| ServerError::Image(e.to_string()))?;
@@ -135,6 +95,19 @@ fn encode_rgba_with(
     Ok(out)
 }
 
+/// Refuses a tile outside a pyramid of depth `max_zoom`.
+///
+/// # Errors
+/// [`ServerError::NotFound`].
+pub fn check(max_zoom: u32, z: u32, x: u32, y: u32) -> ServerResult<()> {
+    if z > max_zoom || x >= (1 << z) || y >= (1 << z) {
+        return Err(ServerError::NotFound(format!(
+            "tile {z}/{x}/{y} is outside the pyramid (zoom 0..={max_zoom})"
+        )));
+    }
+    Ok(())
+}
+
 /// Cuts tile `(z, x, y)` from `base` in a pyramid of depth `max_zoom`, as RGBA.
 ///
 /// Each output pixel averages the image pixels of its `f × f` source block
@@ -143,11 +116,7 @@ fn encode_rgba_with(
 /// # Errors
 /// [`ServerError::NotFound`] for tiles outside the pyramid.
 pub fn cut(base: &Rgb, max_zoom: u32, z: u32, x: u32, y: u32) -> ServerResult<Vec<u8>> {
-    if z > max_zoom || x >= (1 << z) || y >= (1 << z) {
-        return Err(ServerError::NotFound(format!(
-            "tile {z}/{x}/{y} is outside the pyramid (zoom 0..={max_zoom})"
-        )));
-    }
+    check(max_zoom, z, x, y)?;
     let f = 1_u64 << (max_zoom - z);
     let block = f * f;
     let tile = u64::from(TILE_PX);
@@ -186,66 +155,47 @@ pub fn cut(base: &Rgb, max_zoom: u32, z: u32, x: u32, y: u32) -> ServerResult<Ve
 mod tests {
     use super::*;
 
-    fn gradient(width: u32, height: u32) -> Rgb {
-        let pixels = (0..width * height)
-            .flat_map(|i| [u8::try_from(i % 256).unwrap(), 100, 200])
-            .collect();
-        Rgb {
-            width,
-            height,
+    #[test]
+    fn a_pyramid_doubles_from_one_tile() {
+        let depth = |px| max_zoom(px).ok();
+        assert_eq!([512, 1_024, 4_096].map(depth), [Some(1), Some(2), Some(4)]);
+        assert_eq!([0, 256, 768, 1_000].map(depth), [None; 4]);
+    }
+
+    /// A 3 x 1 image in a 512 px pyramid: the deepest level copies it, the
+    /// one above averages blocks of 2 x 2, whose alpha is the part covered.
+    #[test]
+    fn a_tile_averages_what_the_image_covers() {
+        let pixels = vec![10, 0, 0, 21, 100, 1, 200, 0, 0];
+        let base = Rgb {
+            width: 3,
+            height: 1,
             pixels,
-        }
+        };
+        let row = |z| cut(&base, 1, z, 0, 0).unwrap()[..16].to_vec();
+        let copied = [10, 0, 0, 255, 21, 100, 1, 255, 200, 0, 0, 255, 0, 0, 0, 0];
+        assert_eq!(row(1), copied);
+        assert_eq!(row(0)[..12], [16, 50, 1, 128, 200, 0, 0, 64, 0, 0, 0, 0]);
     }
 
     #[test]
-    fn zoom_depth_requires_power_of_two_multiples_of_256() {
-        assert_eq!(max_zoom(512).unwrap(), 1);
-        assert_eq!(max_zoom(4096).unwrap(), 4);
-        assert!(max_zoom(256).is_err() && max_zoom(768).is_err());
-    }
-
-    #[test]
-    fn pyramid_bounds_are_enforced_per_zoom() {
-        let base = gradient(512, 256);
-        assert!(cut(&base, 1, 0, 0, 0).is_ok());
-        assert!(cut(&base, 1, 1, 1, 1).is_ok());
-        for (z, x, y) in [(2, 0, 0), (0, 1, 0), (1, 2, 0), (1, 0, 2)] {
-            assert!(
-                matches!(cut(&base, 1, z, x, y), Err(ServerError::NotFound(_))),
-                "{z}/{x}/{y}"
-            );
-        }
-    }
-
-    #[test]
-    fn deepest_zoom_is_a_pixel_copy_and_padding_is_transparent() {
-        let base = gradient(512, 256);
-        let t = cut(&base, 1, 1, 0, 0).unwrap();
-        assert_eq!(&t[..8], &[0, 100, 200, 255, 1, 100, 200, 255]);
-        let below = cut(&base, 1, 1, 0, 1).unwrap();
-        assert!(
-            below.iter().all(|&v| v == 0),
-            "rows past the image are padding"
-        );
-    }
-
-    #[test]
-    fn zoom_zero_averages_blocks_and_marks_half_covered_alpha() {
-        let base = gradient(512, 256);
-        let t = cut(&base, 1, 0, 0, 0).unwrap();
-        // Pixel (0,0) averages columns 0,1 of rows 0,1: red (0+1+0+1)/4 rounds to 1.
-        assert_eq!(&t[..4], &[1, 100, 200, 255]);
-        // Row 128 of zoom 0 samples base rows 256–257: outside the image.
-        assert_eq!(t[128 * 256 * 4 + 3], 0);
-    }
-
-    #[test]
-    fn encoding_round_trips_and_is_deterministic() {
-        let rgba: Vec<u8> = (0..4_u8 * 4 * 4).collect();
-        let a = encode_rgba(4, 4, &rgba).unwrap();
-        assert_eq!(a, encode_rgba(4, 4, &rgba).unwrap());
-        let back = decode_rgb(&a).unwrap();
-        assert_eq!((back.width, back.height), (4, 4));
-        assert_eq!(&back.pixels[..3], &[0, 1, 2]);
+    fn only_eight_bit_colour_decodes() {
+        let encode = |colour, depth, data: &[u8]| {
+            let mut out = Vec::new();
+            let mut encoder = png::Encoder::new(&mut out, 1, 1);
+            encoder.set_color(colour);
+            encoder.set_depth(depth);
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(data)
+                .unwrap();
+            decode_rgb(&out).map(|image| image.pixels)
+        };
+        use png::{BitDepth::Eight, BitDepth::Sixteen, ColorType::*};
+        assert_eq!(encode(Rgb, Eight, &[1, 2, 3]).unwrap(), [1, 2, 3]);
+        assert_eq!(encode(Rgba, Eight, &[1, 2, 3, 4]).unwrap(), [1, 2, 3]);
+        assert!(encode(Grayscale, Eight, &[1]).is_err());
+        assert!(encode(Rgb, Sixteen, &[0; 6]).is_err() && decode_rgb(b"no png").is_err());
     }
 }

@@ -13,8 +13,9 @@ use crate::compose::{borrowed, compound, derived, part, Modifier};
 use crate::language::Language;
 use crate::meaning::{Class, Meaning as M};
 use crate::person::founder;
-use crate::rng::{hash_str, Rng};
+use crate::rng::Rng;
 use crate::types::{Name, PlaceKind as K, PlaceSpec, SiteTag as T};
+use arda_ids::tag;
 
 /// Draws before giving up on a non-blocked name for one salt range.
 const TRIES: u64 = 24;
@@ -365,7 +366,7 @@ fn choose_modifier(
         pool.extend_from_slice(tag_pool(t));
         pool.extend_from_slice(tag_pool(t));
     }
-    pool.retain(|&m| m != head && !(head == M::Mill && m == M::Mill));
+    pool.retain(|&m| m != head);
     Modifier::Meaning(rng.pick(&pool).copied().unwrap_or(M::Old))
 }
 
@@ -394,7 +395,7 @@ fn draw(lang: &Language, spec: &PlaceSpec, salt: u64) -> Option<Name> {
     let mut rng = Rng::new(
         lang.seed,
         &[
-            hash_str("place"),
+            tag("place"),
             lang.preset as u64,
             spec.key,
             spec.kind as u64,

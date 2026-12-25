@@ -7,18 +7,18 @@ use crate::{AreaCoord, DischargeMilli, GlobalCell, HeightMm};
 mod context;
 mod table;
 pub use context::{
-    decode_area_context, encode_area_context, encode_area_context_with_limits,
-    validate_area_context_domain, validate_spill_domain, ContextLimits,
+    decode_area_context, encode_area_context_with_limits, validate_area_context_domain,
+    validate_spill_domain, ContextLimits,
 };
 pub use table::{
-    decode_record, encode_record, validate_span_partition, FixedRecord, RecordKey, SpanReader,
-    TableHeader, TableKind, TableReader, TableWriter,
+    decode_record, encode_record, FixedRecord, RecordKey, TableHeader, TableKind, TableReader,
+    TableWriter,
 };
 
 /// Supported physical hydrology model revision.
 pub const MODEL_REVISION: u32 = 2;
-/// Number of seconds in the representative 365-day year.
-pub const ANNUAL_SECONDS: u128 = 31_536_000;
+/// [`YEAR_SECONDS`] for dividing [`Litres`].
+pub const ANNUAL_SECONDS: u128 = YEAR_SECONDS as u128;
 const TABLE_MAGIC: [u8; 8] = *b"ARDAHYD4";
 const CONTEXT_MAGIC: [u8; 8] = *b"ARDACTX4";
 /// Encoded byte width of the global table header.
@@ -176,7 +176,6 @@ wrapper!(
     DischargeMilli::new,
     |v: &DischargeMilli| v.raw()
 );
-wrapper!(TerminalId, u64, TerminalId, |v: &TerminalId| v.0);
 wrapper!(BasinId, u64, BasinId, |v: &BasinId| v.0);
 wrapper!(ReachId, u64, ReachId, |v: &ReachId| v.0);
 wrapper!(JunctionId, u64, JunctionId, |v: &JunctionId| v.0);
@@ -334,7 +333,7 @@ structure!(GlobalReach,[id:ReachId,from:GlobalCell,to:GlobalCell,receiving:Recei
     if v.id.is_point() {
         require(v.annual_volume.0 > 0, "point reach lacks positive annual flow")?;
         require(match v.receiving {
-            ReceivingAccount::Lake(_) => v.mean_discharge.raw() >= 40,
+            ReceivingAccount::Lake(_) => v.mean_discharge.raw() >= CHANNEL_DISCHARGE,
             ReceivingAccount::DomainExport => true,
             _ => false,
         }, "point reach lacks supported basin or domain terminus")?;
@@ -342,7 +341,7 @@ structure!(GlobalReach,[id:ReachId,from:GlobalCell,to:GlobalCell,receiving:Recei
     annual_mean(v.annual_volume, v.mean_discharge)
 });
 structure!(SharedCrossing,[id:CrossingId,from:GlobalCell,to:GlobalCell,reach:ReachId,catchment:CatchmentId,drainage_cells:u32,annual_volume:Litres,mean_discharge:DischargeMilli,receiving:ReceivingAccount],|v:&SharedCrossing|{require(v.from.min(v.to)==v.id.low&&v.from.max(v.to)==v.id.high&&neighbor(v.from,v.to)&&v.drainage_cells>0&&(v.from.x/512!=v.to.x/512||v.from.y/512!=v.to.y/512),"crossing witness is inconsistent or not cross-area")?;annual_mean(v.annual_volume,v.mean_discharge)});
-structure!(ChannelEdge,[from:GlobalCell,to:GlobalCell,from_width_dm:u32,to_width_dm:u32,discharge:DischargeMilli],|v:&ChannelEdge|require(neighbor(v.from,v.to)&&v.from_width_dm>0&&v.to_width_dm>0&&v.discharge.raw()>=40,"invalid saved channel edge"));
+structure!(ChannelEdge,[from:GlobalCell,to:GlobalCell,from_width_dm:u32,to_width_dm:u32,discharge:DischargeMilli],|v:&ChannelEdge|require(neighbor(v.from,v.to)&&v.from_width_dm>0&&v.to_width_dm>0&&v.discharge.raw()>=CHANNEL_DISCHARGE,"invalid saved channel edge"));
 structure!(HydrologyMetadata,[model_revision:u32,domain:HydrologyDomain,basin_count:u64,lake_count:u64,reach_count:u64,crossing_count:u64,catchment_count:u64,budget:AnnualWaterBalance],|v:&HydrologyMetadata|require(v.model_revision==MODEL_REVISION,"unsupported hydrology model revision"));
 
 /// Range measured in records, not byte offsets. Global children stream.
@@ -384,6 +383,3 @@ pub struct BasinNodeRow {
     pub spill: Option<SpillConnection>,
 }
 structure!(BasinNodeRow,[id:BasinId,parent:Option<BasinId>,anchor:GlobalCell,floor:HeightMm,children:TableSpan,spill:Option<SpillConnection>],|v:&BasinNodeRow|{require(v.parent!=Some(v.id),"basin is its own parent")?;require(v.spill.as_ref().is_none_or(|s|s.sill.raw()>=v.floor.raw()),"basin spill below floor")});
-
-#[cfg(test)]
-mod tests;

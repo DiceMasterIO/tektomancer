@@ -6,6 +6,7 @@
 //! pure function of global coordinates and the seed, which is what makes
 //! windows agree exactly along their shared edges.
 
+use arda_ids::plane::{dot, foot, lerp, sub};
 use arda_tactical::layout::EdgeAxis;
 use arda_tactical::noise::{hash2, mix};
 
@@ -214,15 +215,9 @@ pub fn s11(h: u64) -> f64 {
 /// closest point.
 #[must_use]
 pub fn seg_dist2(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, f64) {
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 {
-        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let (cx, cy) = (a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
-    (cx * cx + cy * cy, t)
+    let t = foot(p, a, b);
+    let gap = sub(lerp(a, b, t), p);
+    (dot(gap, gap), t)
 }
 
 /// A dense grid over a rectangle of global squares.
@@ -254,10 +249,23 @@ impl<T: Clone> Grid<T> {
         }
     }
 
+    /// Its first column and row and one past its last: `(x0, y0, x1, y1)`.
+    #[must_use]
+    pub fn rect(&self) -> (i64, i64, i64, i64) {
+        (self.x0, self.y0, self.x0 + self.w, self.y0 + self.h)
+    }
+
     /// Whether the square lies on the grid.
     #[must_use]
     pub fn contains(&self, s: Sq) -> bool {
         s.x >= self.x0 && s.y >= self.y0 && s.x < self.x0 + self.w && s.y < self.y0 + self.h
+    }
+
+    /// The square of value `i` of [`Grid::data`].
+    #[must_use]
+    pub fn square_at(&self, i: usize) -> Sq {
+        let i = i64::try_from(i).unwrap_or(0);
+        Sq::new(self.x0 + i % self.w, self.y0 + i / self.w)
     }
 
     fn index(&self, s: Sq) -> Option<usize> {
@@ -295,7 +303,6 @@ impl<T: Clone> Grid<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn edges_between_neighbours_match_the_layout_convention() {
         let e = Edge::between(Sq::new(3, 4), Sq::new(2, 4));

@@ -346,17 +346,13 @@ fn diffuse(
                 continue;
             }
             let mut lap = -4 * zi;
-            for &(dx, dy) in &NB[..4] {
-                let nx = (x as i64 + dx).clamp(0, w as i64 - 1);
-                let ny = (y as i64 + dy).clamp(0, h as i64 - 1);
-                lap += i64::from(z[usize::try_from(ny * w as i64 + nx).unwrap_or(i)]);
-            }
             let mut drop = 0_i64;
             for &(dx, dy) in &NB[..4] {
                 let nx = (x as i64 + dx).clamp(0, w as i64 - 1);
                 let ny = (y as i64 + dy).clamp(0, h as i64 - 1);
-                drop =
-                    drop.max(zi - i64::from(z[usize::try_from(ny * w as i64 + nx).unwrap_or(i)]));
+                let zn = i64::from(z[usize::try_from(ny * w as i64 + nx).unwrap_or(i)]);
+                lap += zn;
+                drop = drop.max(zi - zn);
             }
             let threshold = initiation_q8(params, fields, i, drop, g.spacing_um);
             // Creep rounds divides into convex, arched crests; its rate
@@ -435,48 +431,12 @@ fn initiation_q8(
     base * f_q12 / 4_096
 }
 
-/// Integer square root (floor), Newton iteration from above.
+/// Integer square root (floor).
 #[must_use]
 pub fn isqrt(v: u64) -> u64 {
-    if v < 2 {
-        return v;
-    }
-    let bits = 64 - v.leading_zeros();
-    let mut x = 1_u64 << bits.div_ceil(2);
-    loop {
-        let y = (x + v / x) / 2;
-        if y >= x {
-            return x;
-        }
-        x = y;
-    }
+    v.isqrt()
 }
 
 #[cfg(test)]
 #[path = "incision_tests.rs"]
 mod level_tests;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn isqrt_is_exact_floor() {
-        for v in [
-            0_u64,
-            1,
-            2,
-            3,
-            4,
-            15,
-            16,
-            17,
-            1 << 40,
-            (1 << 62) + 12_345,
-            u64::MAX >> 2,
-        ] {
-            let r = isqrt(v);
-            assert!(r * r <= v && (r + 1).checked_mul(r + 1).is_none_or(|s| s > v));
-        }
-    }
-}

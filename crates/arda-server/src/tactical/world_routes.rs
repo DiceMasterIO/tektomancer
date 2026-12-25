@@ -19,10 +19,10 @@
 
 use super::block::BlockRequest;
 use super::cells::MAX_WINDOW_CELLS;
-use super::routes::{image, log, revalidated, TACTICAL_CACHE_CONTROL};
-use super::{Encoded, Hit, DEFAULT_PPSQ, PPSQ_OPTIONS};
+use super::routes::{self, log, Reply};
+use super::{Hit, DEFAULT_PPSQ};
 use crate::error::{ServerError, ServerResult};
-use crate::routes::{blocking, params, parse, segments, Params, Segments};
+use crate::routes::{blocking, flag, params, parse, segments, value, webp_tile, Params, Segments};
 use crate::AppState;
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -50,37 +50,20 @@ pub(super) struct Opts {
     world_grade: bool,
 }
 
-/// A `0`/`1` query flag; absent is `false`.
-///
-/// # Errors
-/// [`ServerError::BadRequest`] for any other value.
-pub(crate) fn flag(q: &BTreeMap<String, String>, name: &str) -> ServerResult<bool> {
-    match q.get(name).map(String::as_str) {
-        None | Some("0") => Ok(false),
-        Some("1") => Ok(true),
-        Some(other) => Err(ServerError::BadRequest(format!(
-            "{name} must be 0 or 1, not {other:?}"
-        ))),
+impl Opts {
+    /// `r` with the demo overlays when they are asked for, anchored at
+    /// `demo_at` or else at the window's first cell.
+    fn overlaid(&self, mut r: BlockRequest) -> BlockRequest {
+        if self.demo {
+            let first = [r.gsx0.div_euclid(64), r.gsy0.div_euclid(64)];
+            r.demo_at = Some(self.demo_at.unwrap_or(first));
+        }
+        r
     }
 }
 
-pub(super) fn opts(
-    q: &BTreeMap<String, String>,
-    extra: &[u32],
-    default: u32,
-) -> ServerResult<Opts> {
-    let ppsq = match q.get("ppsq") {
-        None => default,
-        Some(t) => {
-            let v = parse::<u32>("ppsq", t)?;
-            if !PPSQ_OPTIONS.contains(&v) && !extra.contains(&v) {
-                return Err(ServerError::BadRequest(format!(
-                    "ppsq must be one of {PPSQ_OPTIONS:?} {extra:?}, not {v}"
-                )));
-            }
-            v
-        }
-    };
+pub(super) fn opts(q: &BTreeMap<String, String>, default_ppsq: u32) -> ServerResult<Opts> {
+    let ppsq = routes::ppsq(q, &WINDOW_PPSQ, default_ppsq)?;
     let demo_at = q
         .get("demo_at")
         .map(|t| {
@@ -92,10 +75,10 @@ pub(super) fn opts(
         .transpose()?;
     Ok(Opts {
         ppsq,
-        grid: flag(q, "grid")?,
-        demo: flag(q, "demo_overlays")?,
+        grid: flag(q, "grid", false)?,
+        demo: flag(q, "demo_overlays", false)?,
         demo_at,
-        world_grade: flag(q, "world_grade")?,
+        world_grade: flag(q, "world_grade", false)?,
     })
 }
 
@@ -105,59 +88,53 @@ pub(super) fn extent(state: &AppState) -> ((u32, u32), (i64, i64)) {
     ((w, h), (i64::from(w) * 64, i64::from(h) * 64))
 }
 
+/// The global cell of two path segments.
 pub(super) fn cell_of(state: &AppState, gx: &str, gy: &str) -> ServerResult<(u32, u32)> {
-    let (gx, gy) = (parse::<u32>("gx", gx)?, parse::<u32>("gy", gy)?);
-    let ((w, h), _) = extent(state);
-    if gx >= w || gy >= h {
-        return Err(ServerError::OutOfRange(format!(
-            "cell {gx},{gy} is outside the world ({},{} is the last)",
-            w - 1,
-            h - 1
-        )));
-    }
-    Ok((gx, gy))
+    let at = state.query.place(parse("gx", gx)?, parse("gy", gy)?)?;
+    Ok((at.gx, at.gy))
 }
 
+/// The window of cell `(gx, gy)`.
 pub(super) fn request(gx: u32, gy: u32, o: &Opts) -> BlockRequest {
-    let mut r = BlockRequest::cell(gx, gy);
-    if o.demo {
-        r.demo_at = Some(o.demo_at.unwrap_or([i64::from(gx), i64::from(gy)]));
-    }
-    r
+    o.overlaid(BlockRequest::cell(gx, gy))
 }
 
-/// The request-keyed `ETag` of a world route (review 3.6-11), and the
-/// `304` answer when the client already holds it.
-fn tag(
-    state: &AppState,
-    headers: &HeaderMap,
-    route: &str,
-    path: &[String],
-    q: &BTreeMap<String, String>,
-) -> (String, Option<Response>) {
-    let etag = state.tactical.etags().of_request(route, path, q);
-    let early = revalidated(headers, &etag, TACTICAL_CACHE_CONTROL);
-    (etag, early)
+/// What a world route sends of its window.
+enum Part {
+    /// The JSON body.
+    Body,
+    /// The whole image.
+    Png,
+    /// Tile `(z, x, y)` of the image's pyramid.
+    Tile((u32, u32, u32)),
 }
 
-fn send(
-    headers: &HeaderMap,
-    (route, etag): (&str, &str),
-    detail: &str,
-    (encoded, hit): (Arc<Encoded>, Hit),
-    content_type: &'static str,
-    start: Instant,
-) -> Response {
-    let ms = log(route, detail, hit, encoded.bytes.len(), start);
-    image(
-        headers,
-        &encoded,
-        etag,
-        content_type,
-        TACTICAL_CACHE_CONTROL,
-        hit,
-        ms,
-    )
+/// Composes or draws `part` of `req` on the blocking pool and replies with
+/// it; `route` and `detail` go to the log line.
+async fn send(
+    state: Arc<AppState>,
+    reply: Reply,
+    (route, detail): (&str, String),
+    (req, o): (BlockRequest, Opts),
+    part: Part,
+) -> ServerResult<Response> {
+    let (_, world) = extent(&state);
+    let (out, content_type) = blocking(state, move |s| {
+        let t = &s.tactical;
+        Ok(match part {
+            Part::Body => (t.world_body(&req, world, o.ppsq)?, "application/json"),
+            Part::Png => {
+                let look = (o.grid, o.world_grade);
+                (t.world_png_look(&req, world, o.ppsq, look)?, "image/png")
+            }
+            Part::Tile(zxy) => {
+                let look = (o.ppsq, o.grid, o.world_grade);
+                (t.world_tile_look(&req, world, look, zxy)?, "image/webp")
+            }
+        })
+    })
+    .await?;
+    Ok(reply.encoded(route, &detail, out, content_type))
 }
 
 /// `GET /cell/{gx}/{gy}` (JSON) and `GET /cell/{gx}/{gy}.png`.
@@ -169,48 +146,24 @@ pub(super) async fn cell(
 ) -> ServerResult<Response> {
     let start = Instant::now();
     let p = segments(path, 2)?;
-    let (gy_text, png) = match p[1].strip_suffix(".png") {
-        Some(t) => (t.to_owned(), true),
-        None => (p[1].clone(), false),
+    let (gy, route, part) = match p[1].strip_suffix(".png") {
+        Some(gy) => (gy, "cell.png", Part::Png),
+        None => (p[1].as_str(), "cell", Part::Body),
     };
-    let (gx, gy) = cell_of(&state, &p[0], &gy_text)?;
+    let (gx, gy) = cell_of(&state, &p[0], gy)?;
     let q = params(query)?;
-    let o = opts(&q, &WINDOW_PPSQ, DEFAULT_PPSQ)?;
-    let (etag, early) = tag(&state, &headers, "cell", &p, &q);
-    if let Some(r) = early {
+    let o = opts(&q, DEFAULT_PPSQ)?;
+    let reply = Reply::of_request(&state, start, "cell", &p, &q);
+    if let Some(r) = reply.not_modified(&headers) {
         return Ok(r);
     }
     let req = request(gx, gy, &o);
-    let (_, world) = extent(&state);
     let detail = format!(
         "cell {gx},{gy} ppsq={} demo={}",
         o.ppsq,
         u8::from(req.demo_at.is_some())
     );
-    let (ppsq, look) = (o.ppsq, (o.grid, o.world_grade));
-    if png {
-        let out = blocking(state, move |s| {
-            s.tactical.world_png_look(&req, world, ppsq, look)
-        })
-        .await?;
-        return Ok(send(
-            &headers,
-            ("cell.png", &etag),
-            &detail,
-            out,
-            "image/png",
-            start,
-        ));
-    }
-    let out = blocking(state, move |s| s.tactical.world_body(&req, world, ppsq)).await?;
-    Ok(send(
-        &headers,
-        ("cell", &etag),
-        &detail,
-        out,
-        "application/json",
-        start,
-    ))
+    send(state, reply, (route, detail), (req, o), part).await
 }
 
 /// `GET /cell/{gx}/{gy}/tiles/{z}/{x}/{y}.webp`.
@@ -223,39 +176,19 @@ pub(super) async fn cell_tile(
     let start = Instant::now();
     let p = segments(path, 5)?;
     let (gx, gy) = cell_of(&state, &p[0], &p[1])?;
-    let y_text = p[4]
-        .strip_suffix(".webp")
-        .ok_or_else(|| ServerError::NotFound("tactical tiles are served as {y}.webp".into()))?;
-    let zxy = (
-        parse::<u32>("z", &p[2])?,
-        parse::<u32>("x", &p[3])?,
-        parse::<u32>("y", y_text)?,
-    );
+    let zxy = webp_tile("tactical", &p[2], &p[3], &p[4])?;
     let q = params(query)?;
-    let o = opts(&q, &WINDOW_PPSQ, DEFAULT_PPSQ)?;
-    let (etag, early) = tag(&state, &headers, "cell.tile", &p, &q);
-    if let Some(r) = early {
+    let o = opts(&q, DEFAULT_PPSQ)?;
+    let reply = Reply::of_request(&state, start, "cell.tile", &p, &q);
+    if let Some(r) = reply.not_modified(&headers) {
         return Ok(r);
     }
-    let req = request(gx, gy, &o);
-    let (_, world) = extent(&state);
     let detail = format!(
         "cell {gx},{gy} tile {}/{}/{} ppsq={}",
         zxy.0, zxy.1, zxy.2, o.ppsq
     );
-    let pg = (o.ppsq, o.grid, o.world_grade);
-    let out = blocking(state, move |s| {
-        s.tactical.world_tile_look(&req, world, pg, zxy)
-    })
-    .await?;
-    Ok(send(
-        &headers,
-        ("cell.tile", &etag),
-        &detail,
-        out,
-        "image/webp",
-        start,
-    ))
+    let window = (request(gx, gy, &o), o);
+    send(state, reply, ("cell.tile", detail), window, Part::Tile(zxy)).await
 }
 
 /// The window of `?gx0&gy0&w&h` (cells; `w`, `h` in `1..=3`), or of
@@ -266,10 +199,8 @@ fn window_request(
     q: &BTreeMap<String, String>,
     o: &Opts,
 ) -> ServerResult<BlockRequest> {
-    let get = |k: &str| {
-        q.get(k)
-            .ok_or_else(|| ServerError::BadRequest(format!("missing ?{k}=")))
-            .and_then(|t| parse::<u32>(k, t))
+    let get = |k: &str| -> ServerResult<u32> {
+        value(q, k)?.ok_or_else(|| ServerError::BadRequest(format!("missing ?{k}=")))
     };
     let squares = q.contains_key("gsx") || q.contains_key("gsy");
     let (x0, y0, w, h) = if squares {
@@ -296,13 +227,39 @@ fn window_request(
             "window {x0},{y0} {w}x{h} (squares) leaves the {sw}x{sh}-square world"
         )));
     }
-    let mut r = BlockRequest::cell(0, 0);
-    (r.gsx0, r.gsy0, r.w, r.h) = (i64::from(x0), i64::from(y0), w, h);
-    if o.demo {
-        let at = [r.gsx0.div_euclid(64), r.gsy0.div_euclid(64)];
-        r.demo_at = Some(o.demo_at.unwrap_or(at));
+    Ok(o.overlaid(BlockRequest {
+        gsx0: i64::from(x0),
+        gsy0: i64::from(y0),
+        w,
+        h,
+        demo_at: None,
+    }))
+}
+
+/// Replies with `part` of the window the query names. `route` keys the
+/// `ETag`, with the path segments `p`, and names the log line.
+async fn window_part(
+    state: Arc<AppState>,
+    headers: &HeaderMap,
+    (route, p): (&str, &[String]),
+    query: Params,
+    part: Part,
+) -> ServerResult<Response> {
+    let start = Instant::now();
+    let q = params(query)?;
+    let o = opts(&q, WINDOW_DEFAULT_PPSQ)?;
+    let req = window_request(&state, &q, &o)?;
+    let reply = Reply::of_request(&state, start, route, p, &q);
+    if let Some(r) = reply.not_modified(headers) {
+        return Ok(r);
     }
-    Ok(r)
+    let window = format!("window {},{} {}x{}", req.gsx0, req.gsy0, req.w, req.h);
+    let detail = match part {
+        Part::Body => window,
+        Part::Png => format!("{window} ppsq={}", o.ppsq),
+        Part::Tile((z, x, y)) => format!("{window} tile {z}/{x}/{y} ppsq={}", o.ppsq),
+    };
+    send(state, reply, (route, detail), (req, o), part).await
 }
 
 /// `GET /window` (JSON).
@@ -311,26 +268,7 @@ pub(super) async fn window(
     headers: HeaderMap,
     query: Params,
 ) -> ServerResult<Response> {
-    let start = Instant::now();
-    let q = params(query)?;
-    let o = opts(&q, &WINDOW_PPSQ, WINDOW_DEFAULT_PPSQ)?;
-    let req = window_request(&state, &q, &o)?;
-    let (etag, early) = tag(&state, &headers, "window", &[], &q);
-    if let Some(r) = early {
-        return Ok(r);
-    }
-    let detail = format!("window {},{} {}x{}", req.gsx0, req.gsy0, req.w, req.h);
-    let ppsq = o.ppsq;
-    let (_, world) = extent(&state);
-    let out = blocking(state, move |s| s.tactical.world_body(&req, world, ppsq)).await?;
-    Ok(send(
-        &headers,
-        ("window", &etag),
-        &detail,
-        out,
-        "application/json",
-        start,
-    ))
+    window_part(state, &headers, ("window", &[]), query, Part::Body).await
 }
 
 /// `GET /window/tiles/{z}/{x}/{y}.webp`: the pyramid that `/window`'s
@@ -341,41 +279,9 @@ pub(super) async fn window_tile(
     path: Segments,
     query: Params,
 ) -> ServerResult<Response> {
-    let start = Instant::now();
     let p = segments(path, 3)?;
-    let y_text = p[2]
-        .strip_suffix(".webp")
-        .ok_or_else(|| ServerError::NotFound("tactical tiles are served as {y}.webp".into()))?;
-    let zxy = (
-        parse::<u32>("z", &p[0])?,
-        parse::<u32>("x", &p[1])?,
-        parse::<u32>("y", y_text)?,
-    );
-    let q = params(query)?;
-    let o = opts(&q, &WINDOW_PPSQ, WINDOW_DEFAULT_PPSQ)?;
-    let req = window_request(&state, &q, &o)?;
-    let (etag, early) = tag(&state, &headers, "window.tile", &p, &q);
-    if let Some(r) = early {
-        return Ok(r);
-    }
-    let (_, world) = extent(&state);
-    let detail = format!(
-        "window {},{} {}x{} tile {}/{}/{} ppsq={}",
-        req.gsx0, req.gsy0, req.w, req.h, zxy.0, zxy.1, zxy.2, o.ppsq
-    );
-    let pg = (o.ppsq, o.grid, o.world_grade);
-    let out = blocking(state, move |s| {
-        s.tactical.world_tile_look(&req, world, pg, zxy)
-    })
-    .await?;
-    Ok(send(
-        &headers,
-        ("window.tile", &etag),
-        &detail,
-        out,
-        "image/webp",
-        start,
-    ))
+    let tile = Part::Tile(webp_tile("tactical", &p[0], &p[1], &p[2])?);
+    window_part(state, &headers, ("window.tile", &p), query, tile).await
 }
 
 /// `GET /window.png`.
@@ -384,32 +290,7 @@ pub(super) async fn window_png(
     headers: HeaderMap,
     query: Params,
 ) -> ServerResult<Response> {
-    let start = Instant::now();
-    let q = params(query)?;
-    let o = opts(&q, &WINDOW_PPSQ, WINDOW_DEFAULT_PPSQ)?;
-    let req = window_request(&state, &q, &o)?;
-    let (etag, early) = tag(&state, &headers, "window.png", &[], &q);
-    if let Some(r) = early {
-        return Ok(r);
-    }
-    let (_, world) = extent(&state);
-    let detail = format!(
-        "window {},{} {}x{} ppsq={}",
-        req.gsx0, req.gsy0, req.w, req.h, o.ppsq
-    );
-    let (ppsq, look) = (o.ppsq, (o.grid, o.world_grade));
-    let out = blocking(state, move |s| {
-        s.tactical.world_png_look(&req, world, ppsq, look)
-    })
-    .await?;
-    Ok(send(
-        &headers,
-        ("window.png", &etag),
-        &detail,
-        out,
-        "image/png",
-        start,
-    ))
+    window_part(state, &headers, ("window.png", &[]), query, Part::Png).await
 }
 
 /// `GET /library`.

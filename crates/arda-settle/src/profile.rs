@@ -17,7 +17,7 @@ const ORE_REACH: i64 = 15;
 
 /// The settlements that mine: for each mineral district, the
 /// [`ore::MINERS_PER_DISTRICT`] non-city settlements nearest its ore
-/// within [`ORE_REACH`] cells (ties by id).
+/// within `ORE_REACH` cells (ties by id).
 #[must_use]
 pub fn miners(g: &Grid, sites: &Sites, seed: u64, settlements: &[Settlement]) -> BTreeSet<u64> {
     let mut by_district: BTreeMap<(i64, i64), Vec<(i64, u64)>> = BTreeMap::new();

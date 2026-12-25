@@ -5,8 +5,8 @@ use crate::ctx::Ctx;
 use crate::hooks::{cite_role, Candidate, HookWorld};
 use crate::input::RoadClass;
 use crate::num::i64_of;
-use crate::politics::factions::FactionStance;
-use crate::politics::relations::Stance;
+use crate::politics::factions::{Faction, FactionStance};
+use crate::politics::relations::{blockader, Stance};
 use crate::refs::EntityRef;
 use crate::text::Slots;
 
@@ -46,25 +46,16 @@ pub(super) fn feuds(
             me.clone(),
             EntityRef::faction(&a.id),
             EntityRef::faction(&b.id),
+            EntityRef::role(&a.leader_role),
+            EntityRef::role(&b.leader_role),
         ];
-        refs.push(EntityRef::role(&a.leader_role));
-        refs.push(EntityRef::role(&b.leader_role));
+        let leader = |f: &Faction| w.roles[i].iter().find(|x| x.id == f.leader_role);
         let toil = TOILERS.contains(&other.kind.as_str());
         if let (Some(court), true) = (court, toil || GUILDS.contains(&other.kind.as_str())) {
             sl.set("guild", other.name.clone());
             sl.set("court", court.name.clone());
-            cite_role(
-                &mut refs,
-                &mut sl,
-                "lord",
-                w.roles[i].iter().find(|x| x.id == court.leader_role),
-            );
-            cite_role(
-                &mut refs,
-                &mut sl,
-                "master",
-                w.roles[i].iter().find(|x| x.id == other.leader_role),
-            );
+            cite_role(&mut refs, &mut sl, "lord", leader(court));
+            cite_role(&mut refs, &mut sl, "master", leader(other));
             let kind = if toil {
                 "dues_dispute"
             } else {
@@ -84,18 +75,8 @@ pub(super) fn feuds(
             };
             sl.set("a", x.name.clone());
             sl.set("b", y.name.clone());
-            cite_role(
-                &mut refs,
-                &mut sl,
-                "a_leader",
-                w.roles[i].iter().find(|r| r.id == x.leader_role),
-            );
-            cite_role(
-                &mut refs,
-                &mut sl,
-                "b_leader",
-                w.roles[i].iter().find(|r| r.id == y.leader_role),
-            );
+            cite_role(&mut refs, &mut sl, "a_leader", leader(x));
+            cite_role(&mut refs, &mut sl, "b_leader", leader(y));
             let kind = if [x.kind.as_str(), y.kind.as_str()].contains(&"criminals") {
                 "underworld"
             } else {
@@ -120,9 +101,7 @@ pub(super) fn borders(
         let st = w
             .relation(b.from_realm, b.to_realm)
             .map_or(Stance::Neutral, |r| r.stance);
-        let former = ctx
-            .realm_ix(b.from_realm)
-            .map_or(String::new(), |x| ctx.realms[x].name.clone());
+        let former = ctx.realm_name(b.from_realm);
         let mut sl = base
             .clone()
             .with("former", former)
@@ -149,15 +128,14 @@ pub(super) fn borders(
         if other.realm_id == mine {
             continue;
         }
-        let st = w
-            .relation(mine, other.realm_id)
-            .map_or(Stance::Neutral, |r| r.stance);
+        let rel = w.relation(mine, other.realm_id);
+        let st = rel.map_or(Stance::Neutral, |r| r.stance);
         let foe = ctx.realms[ctx.realm_of(e.to)].name.clone();
         let mut sl = base
             .clone()
             .with("foe", foe)
             .with("other", other.name.clone())
-            .with("road_class", e.class.label());
+            .with("road_class", road_word(e.class));
         let mut refs = vec![
             me.clone(),
             EntityRef::settlement(other.id),
@@ -168,7 +146,7 @@ pub(super) fn borders(
             &mut refs,
             &mut sl,
             "captain",
-            w.role(i, "captain").or_else(|| w.head(ctx, i)),
+            w.role_or_head(ctx, i, "captain"),
         );
         match st {
             Stance::War => c.push(Candidate::new(88, "front_line", sl, refs)),
@@ -176,11 +154,9 @@ pub(super) fn borders(
                 if let Some(m) = w.factions[i].iter().find(|f| f.kind == "merchants") {
                     refs.push(EntityRef::faction(&m.id));
                 }
-                let rel = w.relation(mine, other.realm_id);
-                let ours =
-                    rel.is_some_and(|r| crate::politics::relations::blockader(ctx.seed, r) == mine);
+                let ours = rel.is_some_and(|r| blockader(ctx.seed, r) == mine);
                 let own = &w.realms[ctx.realm_of(i)];
-                sl.set("ruler", format!("{} {}", own.ruler.title, own.ruler.regnal));
+                sl.set("ruler", own.ruler.styled());
                 c.push(Candidate::new(
                     74,
                     if ours { "embargo" } else { "blockade" },
@@ -225,7 +201,7 @@ pub(super) fn roads(
         .clone()
         .with("other", other.name.clone())
         .with("km", km.to_string())
-        .with("road_class", e.class.label());
+        .with("road_class", road_word(e.class));
     let mut refs = vec![
         me.clone(),
         EntityRef::settlement(other.id),
@@ -246,7 +222,7 @@ pub(super) fn roads(
         &mut refs,
         &mut sl,
         "captain",
-        w.role(i, "captain").or_else(|| w.head(ctx, i)),
+        w.role_or_head(ctx, i, "captain"),
     );
     let score = 14
         + i64_of(km).min(25)
@@ -254,4 +230,12 @@ pub(super) fn roads(
         + if ruin.is_some() { 8 } else { 0 }
         - if e.class == RoadClass::Highway { 10 } else { 0 };
     c.push(Candidate::new(score, "bandit_road", sl, refs));
+}
+
+/// A road class as the hooks' prose names it.
+const fn road_word(class: RoadClass) -> &'static str {
+    match class {
+        RoadClass::None => "way",
+        _ => class.key(),
+    }
 }

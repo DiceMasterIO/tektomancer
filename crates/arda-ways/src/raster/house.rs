@@ -1,7 +1,7 @@
 //! Toll houses and waystations: floor, walls with a door facing the road,
 //! windows, and furniture (desk, bench, bed, chest, hearth, stores).
 
-use super::Grid;
+use super::{Cell, Grid};
 use crate::plan::house::{House, Side};
 use crate::plan::Plan;
 use crate::sidecar::{EdgeRole, Feature};
@@ -44,17 +44,13 @@ impl Frame {
         }
     }
 
-    /// Rotation for a piece whose rotation 0 runs along global x, laid along `u`.
-    fn along_u(&self) -> u16 {
+    /// Rotation that turns a piece with the frame: one laid along global x
+    /// at rotation 0 lies along `u`, one laid along y along `v`.
+    fn rotation(&self) -> u16 {
         match self.side {
             Side::North | Side::South => 0,
             Side::East | Side::West => 90,
         }
-    }
-
-    /// Rotation for a piece whose rotation 0 runs along global y, laid along `v`.
-    fn along_v(&self) -> u16 {
-        self.along_u()
     }
 
     /// The global edge of wall square `u` on the door wall (`far` = opposite).
@@ -93,7 +89,7 @@ fn one(g: &mut Grid, h: &House) {
     };
     let floor_ft = g
         .get((x0 + x1) / 2, (y0 + y1) / 2)
-        .map_or(0, super::Cell::elevation);
+        .map_or(0, Cell::elevation);
     // Goal 45: a building others can name (review 3.5-12).
     let id = arda_ids::BuildingId::rural(x0, y0).0;
     for gy in y0..=y1 {
@@ -104,74 +100,44 @@ fn one(g: &mut Grid, h: &House) {
                 c.elev_ft = Some(floor_ft);
                 c.water_ft = Some(0);
                 c.difficult = false;
-                c.rank = (10, 0);
                 c.class = None;
                 c.building = Some((id, h.function));
             }
         }
     }
-    // Perimeter runs.
+    // Later pushes win when the window emits (keyed by edge), so the door
+    // and the windows go on top of the perimeter's runs.
+    let mut wall = |(gx, gy, axis), role| g.wall(gx, gy, axis, role, h.kit, EdgeRole::Building);
     for gx in x0..=x1 {
-        g.wall(
-            gx,
-            y0,
-            EdgeAxis::Horizontal,
-            WallRole::Run,
-            h.kit,
-            EdgeRole::Building,
-        );
-        g.wall(
-            gx,
-            y1 + 1,
-            EdgeAxis::Horizontal,
-            WallRole::Run,
-            h.kit,
-            EdgeRole::Building,
-        );
+        wall((gx, y0, EdgeAxis::Horizontal), WallRole::Run);
+        wall((gx, y1 + 1, EdgeAxis::Horizontal), WallRole::Run);
     }
     for gy in y0..=y1 {
-        g.wall(
-            x0,
-            gy,
-            EdgeAxis::Vertical,
-            WallRole::Run,
-            h.kit,
-            EdgeRole::Building,
-        );
-        g.wall(
-            x1 + 1,
-            gy,
-            EdgeAxis::Vertical,
-            WallRole::Run,
-            h.kit,
-            EdgeRole::Building,
-        );
+        wall((x0, gy, EdgeAxis::Vertical), WallRole::Run);
+        wall((x1 + 1, gy, EdgeAxis::Vertical), WallRole::Run);
     }
     let (u_len, v_len) = f.size();
     let door_u = u_len / 2;
-    // Later pushes win when the window emits (keyed by edge).
-    let (dx, dy, da) = f.wall_edge(door_u, false);
-    g.wall(dx, dy, da, WallRole::Door, h.kit, EdgeRole::Building);
+    wall(f.wall_edge(door_u, false), WallRole::Door);
     for u in [1, u_len - 2] {
-        let (wx, wy, wa) = f.wall_edge(u, true);
-        g.wall(wx, wy, wa, WallRole::Window, h.kit, EdgeRole::Building);
+        wall(f.wall_edge(u, true), WallRole::Window);
     }
-    let (wx, wy, wa) = f.wall_edge(0, false);
     if door_u > 1 {
-        g.wall(wx, wy, wa, WallRole::Window, h.kit, EdgeRole::Building);
+        wall(f.wall_edge(0, false), WallRole::Window);
     }
     let (u, v) = (u_len as f64, v_len as f64);
     let du = door_u as f64 + 0.5;
+    let turned = f.rotation();
     let items: [(f64, f64, &'static str, u16); 9] = [
-        (du, 2.0, "prop.table", f.along_u()),
-        (du, 3.0, "prop.bench", f.along_u()),
-        (0.5, v - 1.0, "prop.bed", f.along_v()),
-        (1.5, v - 0.5, "prop.chest", f.along_u()),
+        (du, 2.0, "prop.table", turned),
+        (du, 3.0, "prop.bench", turned),
+        (0.5, v - 1.0, "prop.bed", turned),
+        (1.5, v - 0.5, "prop.chest", turned),
         (u - 0.5, v - 0.5, "prop.hearth", 0),
         (u - 0.5, 0.5, "prop.barrel", 0),
         (u - 1.5, 0.5, "prop.crate", 0),
         (0.5, 0.5, "prop.sacks", 0),
-        (u - 0.5, v - 1.5, "prop.cupboard", f.along_v()),
+        (u - 0.5, v - 1.5, "prop.cupboard", turned),
     ];
     for (iu, iv, id, rot) in items {
         let (x, y) = f.point(iu, iv);

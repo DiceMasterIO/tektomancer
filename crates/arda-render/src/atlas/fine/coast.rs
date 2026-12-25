@@ -101,19 +101,7 @@ impl FineAtlas {
             depth
         };
         let broad = if wants_relief(depth) && relief_weight(depth) > 0 {
-            let r = KM_UM;
-            (
-                Self::slope_q12(
-                    sky.context_height_mm(qx + r, qy)?,
-                    sky.context_height_mm(qx - r, qy)?,
-                    r,
-                )?,
-                Self::slope_q12(
-                    sky.context_height_mm(qx, qy + r)?,
-                    sky.context_height_mm(qx, qy - r)?,
-                    r,
-                )?,
-            )
+            sky.gradient_q12(qx, qy, KM_UM)?
         } else {
             (0, 0)
         };
@@ -165,39 +153,25 @@ impl FineAtlas {
 mod tests {
     use super::*;
 
-    const PX: i128 = 12_500_000;
-
+    /// On a slope of a fifth, 2.5 m of height are a pixel of 12.5 m. Flat
+    /// ground counts by its sign. Three pixels and 2 m of height are near.
     #[test]
-    fn share_is_half_on_the_contour_and_saturates_a_pixel_away() {
-        // A 0.2 slope shore: 1 m of height is 5 m of distance.
-        let g = (819, 0);
-        assert_eq!(land_share(0, g, PX), ONE / 2);
-        assert!(land_share(1_000, g, PX) > ONE / 2);
-        assert_eq!(land_share(10_000, g, PX), ONE);
-        assert_eq!(land_share(-10_000, g, PX), 0);
+    fn pixels_on_the_coast_are_shared() {
+        let pixel = 12_500_000;
+        let share = |h_mm, slope| land_share(h_mm, (slope, 0), pixel);
+        let slope = [-1_250, -625, 0, 625, 1_250].map(|h_mm| share(h_mm, 819));
+        assert_eq!(slope, [0, 1_024, 2_048, 3_072, 4_096]);
+        assert_eq!([-1, 0, 1].map(|h_mm| share(h_mm, 7)), [0, 0, 4_096]);
+        let near = [-39_500, 39_500, 39_501].map(|h_mm| near_waterline(h_mm, pixel));
+        assert_eq!(near, [true, true, false]);
     }
 
+    /// Smoothing matters between 0.3 and 150 m of water, and relief light
+    /// above 130 m.
     #[test]
-    fn share_ramps_monotonically_through_the_shore() {
-        let mut last = 0;
-        for h in (-4_000..=4_000).step_by(250) {
-            let s = land_share(h, (700, 300), PX);
-            assert!(s >= last && (0..=ONE).contains(&s));
-            last = s;
-        }
-    }
-
-    #[test]
-    fn flat_ground_falls_back_to_the_sign() {
-        assert_eq!(land_share(5, (0, 3), PX), ONE);
-        assert_eq!(land_share(-5, (0, 3), PX), 0);
-        assert_eq!(land_share(0, (0, 0), PX), 0);
-    }
-
-    #[test]
-    fn the_waterline_band_scales_with_the_pixel() {
-        assert!(near_waterline(30_000, PX));
-        assert!(!near_waterline(60_000, PX));
-        assert!(!near_waterline(30_000, 1_000_000));
+    fn work_that_cannot_show_is_skipped() {
+        let smoothed = [300, 301, 149_999, 150_000].map(wants_smoothing);
+        assert_eq!(smoothed, [false, true, true, false]);
+        assert_eq!([129_999, 130_000].map(wants_relief), [true, false]);
     }
 }

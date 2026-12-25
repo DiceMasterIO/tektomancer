@@ -2,20 +2,21 @@
 //! §api-tactical, logic/12): the `arda-scene` scene of the same composed
 //! block the images are drawn from (goal 48), with NPC tokens (A13).
 
+use super::routes::Reply;
 use super::scene_dto::SceneDto;
 use super::tokens::{self, Token};
-use super::world_routes::{cell_of, opts, request, WINDOW_PPSQ};
+use super::world_routes::{cell_of, opts, request};
 use super::DEFAULT_PPSQ;
 use crate::error::{ServerError, ServerResult};
 use crate::routes::{blocking, params, segments, Params, Segments};
 use crate::AppState;
 use axum::extract::State;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::Json;
 use schemars::JsonSchema;
 use serde::Serialize;
-use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Instant;
 use ts_rs::TS;
 
 /// Envelope version of the scene body: the `tactical_format` family, shared
@@ -172,12 +173,12 @@ pub(super) async fn cell_scene(
     path: Segments,
     query: Params,
 ) -> ServerResult<Response> {
+    let start = Instant::now();
     let p = segments(path, 2)?;
     let (gx, gy) = cell_of(&state, &p[0], &p[1])?;
-    let q: BTreeMap<String, String> = params(query)?;
-    let cache = super::routes::TACTICAL_CACHE_CONTROL;
-    let etag = state.tactical.etags().of_request("cell.scene", &p, &q);
-    if let Some(r) = super::routes::revalidated(&headers, &etag, cache) {
+    let q = params(query)?;
+    let reply = Reply::of_request(&state, start, "cell.scene", &p, &q);
+    if let Some(r) = reply.not_modified(&headers) {
         return Ok(r);
     }
     let night = match q.get("time").map(String::as_str) {
@@ -189,12 +190,8 @@ pub(super) async fn cell_scene(
             )))
         }
     };
-    let o = opts(&q, &WINDOW_PPSQ, DEFAULT_PPSQ)?;
+    let o = opts(&q, DEFAULT_PPSQ)?;
     let req = request(gx, gy, &o);
     let body = blocking(state, move |s| build(s, &req, night)).await?;
-    Ok(crate::etag::tagged(
-        Json(body).into_response(),
-        &etag,
-        cache,
-    ))
+    Ok(reply.body(Json(body)))
 }

@@ -19,6 +19,14 @@ pub struct Arm {
     pub to_castle: bool,
 }
 
+impl Arm {
+    /// The direction from the start to the point `reach` metres along.
+    pub(super) fn heading(&self, reach: f64) -> Vec2 {
+        let l = geom::length(&self.points);
+        (geom::at(&self.points, l.min(reach)).0 - self.points[0]).norm()
+    }
+}
+
 /// Roads smoothed from coarse cell-centre polylines.
 #[must_use]
 pub fn smooth_roads(terrain: &TerrainInput) -> Vec<(RoadClass, Vec<Vec2>)> {
@@ -301,11 +309,6 @@ pub fn arms(
         .collect()
 }
 
-fn heading(a: &Arm) -> Vec2 {
-    let l = geom::length(&a.points);
-    (geom::at(&a.points, l.min(60.0)).0 - a.points[0]).norm()
-}
-
 fn dedupe(arms: &mut Vec<Arm>) {
     let mut keep: Vec<Arm> = Vec::new();
     let mut sorted = arms.clone();
@@ -316,11 +319,11 @@ fn dedupe(arms: &mut Vec<Arm>) {
             .then(geom::length(&b.points).total_cmp(&geom::length(&a.points)))
     });
     for a in sorted {
-        let h = heading(&a);
+        let h = a.heading(60.0);
         let same_start = |k: &Arm| k.points[0].dist(a.points[0]) < 10.0;
         if keep
             .iter()
-            .any(|k| same_start(k) && heading(k).dot(h) > 0.9)
+            .any(|k| same_start(k) && k.heading(60.0).dot(h) > 0.9)
         {
             continue;
         }
@@ -352,34 +355,23 @@ mod tests {
         (site, t, params)
     }
 
+    /// The reach to a bridge does not grow with the core on later attempts.
     #[test]
-    fn a_bridge_beyond_the_core_does_not_pull_the_village_off_its_site() {
-        let (site, t, params) = thornby_with_river(320.0);
-        assert!(320.0 > params.r_core, "core {}", params.r_core);
-        let f = find(&site, &t, &params);
-        assert_ne!(f.kind, FocalKind::Crossing, "{f:?}");
-        let off = f.market.dist(site.position());
-        assert!(
-            off <= params.r_core,
-            "market {off:.0} m from the site: {f:?}"
-        );
-    }
-
-    #[test]
-    fn a_bridge_within_the_core_is_the_focal() {
-        let (site, t, params) = thornby_with_river(90.0);
-        let f = find(&site, &t, &params);
-        assert_eq!(f.kind, FocalKind::Crossing, "{f:?}");
-        assert!(f.market.dist(site.position()) <= params.r_core, "{f:?}");
-    }
-
-    #[test]
-    fn the_reach_does_not_grow_with_the_core() {
-        let (site, t, _) = thornby_with_river(320.0);
-        for attempt in 0..6 {
-            let params = Params::for_site(&site, 1.0 + 0.2 * f64::from(attempt));
-            let f = find(&site, &t, &params);
-            assert_ne!(f.kind, FocalKind::Crossing, "attempt {attempt}: {f:?}");
+    fn only_a_bridge_within_the_core_is_focal() {
+        for (dy, crossing) in [(90.0, true), (320.0, false)] {
+            let (site, t, _) = thornby_with_river(dy);
+            for attempt in 0..6 {
+                let params = Params::for_site(&site, 1.0 + 0.2 * f64::from(attempt));
+                let f = find(&site, &t, &params);
+                if attempt == 0 {
+                    assert!(f.market.dist(site.position()) <= params.r_core, "{f:?}");
+                }
+                assert_eq!(
+                    f.kind == FocalKind::Crossing,
+                    crossing,
+                    "{dy} {attempt}: {f:?}"
+                );
+            }
         }
     }
 }

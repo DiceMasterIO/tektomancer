@@ -24,8 +24,9 @@
 use crate::noise::value_noise;
 
 use super::super::lattice::Lattice;
+use super::super::level_noise::turned;
 use super::super::FormationError;
-use super::geom::{hash3, m_to_q8, pick, q8_to_um, CELL_Q8, ONE_Q14};
+use super::geom::{hash3, length, m_to_q8, nodes_around, pick, q8_to_um, CELL_Q8, ONE_Q14};
 use super::network::Stream;
 use super::{DolineSite, Sink, SinkKind, WaterFeatures};
 
@@ -46,8 +47,8 @@ pub const KARST_KM2_PER_POLJE: u64 = 150;
 /// Whether the carbonate proxy holds at an absolute position (metres).
 #[must_use]
 pub fn is_karst(seed: u64, x_m: i64, y_m: i64) -> bool {
-    let rx = i32::try_from((x_m * 3_600 - y_m * 1_950) / 4_096).unwrap_or(0);
-    let ry = i32::try_from((x_m * 1_950 + y_m * 3_600) / 4_096).unwrap_or(0);
+    // Turned by 28°.
+    let (rx, ry) = turned(x_m, y_m, (3_600, 1_950));
     let v = 2 * i64::from(value_noise(seed ^ 0xCA2B, rx, ry, 48_000))
         + i64::from(value_noise(seed ^ 0xCA2C, rx, ry, 17_000));
     v > KARST_THRESHOLD
@@ -73,7 +74,6 @@ pub fn apply(
     seed: u64,
     features: &mut WaterFeatures,
 ) -> Result<(), FormationError> {
-    let cell_m2 = super::cell_m2(g);
     // Karst land share, sampled every 8th node in each axis.
     let (mut land, mut karst) = (0_u64, 0_u64);
     for y in (0..g.height).step_by(8) {
@@ -87,7 +87,7 @@ pub fn apply(
         }
     }
     features.stats.karst_permille = karst * 1000 / land.max(1);
-    let karst_km2 = karst * 64 * cell_m2 / 1_000_000;
+    let karst_km2 = karst * 64 * g.cell_m2() / 1_000_000;
     let budget = karst_km2 / KARST_KM2_PER_POLJE;
     // Candidates about every kilometre along karst valley floors.
     let step = usize::try_from(m_to_q8(g, 1_000) / CELL_Q8)
@@ -102,7 +102,7 @@ pub fn apply(
         let mut k = step;
         while k + step < m {
             let c = s.cells[k];
-            let km2 = u64::from(area[c]) * cell_m2 / 1_000_000;
+            let km2 = g.km2(area[c]);
             let (xm, ym) = node_m(g, c);
             if (3..=400).contains(&km2)
                 && !claimed[si][k.saturating_sub(step)..(k + step).min(m)]
@@ -131,7 +131,7 @@ pub fn apply(
         }) {
             continue;
         }
-        let km2 = u64::from(area[s.cells[k]]) * cell_m2 / 1_000_000;
+        let km2 = g.km2(area[s.cells[k]]);
         if polje(g, s, k, km2, h, features) {
             placed.push((xm, ym));
         }
@@ -157,7 +157,7 @@ fn polje(
     h: u64,
     features: &mut WaterFeatures,
 ) -> bool {
-    let root = i64::try_from(super::super::incision::isqrt(km2)).unwrap_or(0);
+    let root = i64::try_from(km2.isqrt()).unwrap_or(0);
     let jitter = 800 + pick(h, 400) as i64;
     let a_m = ((600 + 100 * root).clamp(600, 2_500)) * jitter / 1000;
     let b_m = a_m * (400 + pick(h >> 8, 150) as i64) / 1000;
@@ -171,42 +171,35 @@ fn polje(
     let (t, c) = (s.dir[k], s.centre[k]);
     let centre_z = s.bed(g, k);
     let r = a.max(b) * 5 / 4;
-    let (w, hh) = (g.width as i64, g.height as i64);
-    let (x0, x1) = ((c.0 - r) / CELL_Q8, (c.0 + r) / CELL_Q8 + 1);
-    let (y0, y1) = ((c.1 - r) / CELL_Q8, (c.1 + r) / CELL_Q8 + 1);
     let d_m = g.spacing_um / 1_000_000;
     let spill = s.bed(g, down);
     let mut undo: Vec<(usize, i32)> = Vec::new();
-    for y in y0.max(1)..=y1.min(hh - 2) {
-        for x in x0.max(1)..=x1.min(w - 2) {
-            let (dx, dy) = (x * CELL_Q8 - c.0, y * CELL_Q8 - c.1);
-            let u = (dx * t.0 + dy * t.1) / ONE_Q14;
-            let v = (-dx * t.1 + dy * t.0) / ONE_Q14;
-            // Irregular outline: the ellipse radius varies ±25% with 600 m
-            // value noise, so the basin has lobes and bays.
-            let wob = i64::from(value_noise(
-                h ^ 0x9011,
-                i32::try_from(x * d_m).unwrap_or(0),
-                i32::try_from(y * d_m).unwrap_or(0),
-                600,
-            ));
-            let scale = 1000 + wob * 250 / 32_768;
-            let q = (u * u * 1000 / (a * a).max(1) + v * v * 1000 / (b * b).max(1)) * 1_000_000
-                / (scale * scale);
-            if q >= 1000 {
-                continue;
-            }
-            // The valley is pulled down smoothly, most at the centre and not
-            // at all at the rim, and levelled at the floor: the lake that
-            // fills it to the downstream spill keeps the valley's contours.
-            let pull = (centre_z - floor + 2_000) * (1000 - q) / 1000;
-            let j = (y as usize) * g.width + x as usize;
-            let z = i64::from(g.z[j]);
-            let target = (z - pull).max(floor);
-            if g.z[j] > 0 && z > target {
-                undo.push((j, g.z[j]));
-                g.z[j] = i32::try_from(target.max(1)).unwrap_or(g.z[j]);
-            }
+    for (j, dx, dy) in nodes_around((g.width, g.height), c, r) {
+        let u = (dx * t.0 + dy * t.1) / ONE_Q14;
+        let v = (-dx * t.1 + dy * t.0) / ONE_Q14;
+        // Irregular outline: the ellipse radius varies ±25% with 600 m
+        // value noise, so the basin has lobes and bays.
+        let wob = i64::from(value_noise(
+            h ^ 0x9011,
+            i32::try_from((j % g.width) as i64 * d_m).unwrap_or(0),
+            i32::try_from((j / g.width) as i64 * d_m).unwrap_or(0),
+            600,
+        ));
+        let scale = 1000 + wob * 250 / 32_768;
+        let q = (u * u * 1000 / (a * a).max(1) + v * v * 1000 / (b * b).max(1)) * 1_000_000
+            / (scale * scale);
+        if q >= 1000 {
+            continue;
+        }
+        // The valley is pulled down smoothly, most at the centre and not
+        // at all at the rim, and levelled at the floor: the lake that
+        // fills it to the downstream spill keeps the valley's contours.
+        let pull = (centre_z - floor + 2_000) * (1000 - q) / 1000;
+        let z = i64::from(g.z[j]);
+        let target = (z - pull).max(floor);
+        if g.z[j] > 0 && z > target {
+            undo.push((j, g.z[j]));
+            g.z[j] = i32::try_from(target.max(1)).unwrap_or(g.z[j]);
         }
     }
     // Too small a flooded floor would publish a speckle lake: undo.
@@ -236,7 +229,7 @@ fn dolines(g: &Lattice, area: &[u32], seed: u64, features: &mut WaterFeatures) {
     let d_m = g.spacing_um / 1_000_000;
     let (wm, hm) = (g.width as i64 * d_m, g.height as i64 * d_m);
     // 0.05 km² in lattice cells: no dolines in channels.
-    let channel = 50_000 / super::cell_m2(g).max(1);
+    let channel = 50_000 / g.cell_m2();
     for gy in 0..hm / GRID_M {
         for gx in 0..wm / GRID_M {
             let h = hash3(seed ^ 0xD011, gx, gy);
@@ -255,7 +248,7 @@ fn dolines(g: &Lattice, area: &[u32], seed: u64, features: &mut WaterFeatures) {
             }
             let gxz = i64::from(g.z[i + 1]) - i64::from(g.z[i - 1]);
             let gyz = i64::from(g.z[i + g.width]) - i64::from(g.z[i - g.width]);
-            let rise = super::geom::isqrt_i(i128::from(gxz * gxz + gyz * gyz));
+            let rise = length(gxz, gyz);
             // Slope below 25%: rise over two cells < 0.5 cell.
             if rise * 2 >= d_m * 1000 {
                 continue;

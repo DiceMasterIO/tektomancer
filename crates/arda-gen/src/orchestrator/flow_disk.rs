@@ -3,10 +3,12 @@
 
 use crate::hydrology::fine_flow::{FlowMetrics, FlowRecord, FlowStore};
 use crate::hydrology::routing::{CellIndex, Extent};
+use crate::hydrology::scratch::{
+    checksum, evict, read_at, write_at, FileError, IoMeter, IoWork, Page, Scratch, PAGE,
+};
 use arda_core::hydrology::BasinId;
 use std::collections::{BTreeMap, VecDeque};
-use std::fs::{File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 mod codec;
@@ -14,7 +16,6 @@ use codec::header;
 pub use codec::{decode_record, encode_record};
 
 const HEADER: usize = 64;
-const PAGE: usize = 4096;
 const ROW: usize = 80;
 const PER_PAGE: u64 = 51;
 
@@ -31,15 +32,6 @@ pub struct FlowLimits {
     pub io_bytes: u128,
     /// Attempted opens, metadata, seeks and payload operations.
     pub io_operations: u64,
-}
-
-/// Actual attempted private I/O; cache hits do not incur file I/O.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct FlowWork {
-    /// Charged payload bytes.
-    pub bytes: u128,
-    /// Charged filesystem operations.
-    pub operations: u64,
 }
 
 /// A checked private-record, admission or filesystem failure.
@@ -62,6 +54,14 @@ pub enum FlowDiskError {
     },
 }
 type Result<T> = std::result::Result<T, FlowDiskError>;
+impl From<FileError> for FlowDiskError {
+    fn from(error: FileError) -> Self {
+        match error {
+            FileError::Limit(_) => Self::Limit("I/O"),
+            FileError::Io { path, source } => Self::Io { path, source },
+        }
+    }
+}
 
 /// A source error remains distinct from failure to persist its generated record.
 #[derive(Debug, thiserror::Error)]
@@ -73,12 +73,12 @@ pub enum CreateError<E> {
     #[error(transparent)]
     Storage(#[from] FlowDiskError),
 }
-
-fn checksum(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf29ce484222325, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
-    })
+impl<E> From<FileError> for CreateError<E> {
+    fn from(error: FileError) -> Self {
+        Self::Storage(error.into())
+    }
 }
+
 fn invalid(reason: &'static str) -> FlowDiskError {
     FlowDiskError::Invalid(reason)
 }
@@ -118,33 +118,13 @@ fn admit(path: &Path, extent: Extent, limits: FlowLimits) -> Result<()> {
 
 struct Meter {
     limits: FlowLimits,
-    work: FlowWork,
+    work: IoWork,
 }
-impl Meter {
-    fn charge(&mut self, bytes: u128) -> Result<()> {
-        let n = self
-            .work
-            .operations
-            .checked_add(1)
-            .ok_or(FlowDiskError::Limit("I/O operations"))?;
-        let b = self
-            .work
-            .bytes
-            .checked_add(bytes)
-            .ok_or(FlowDiskError::Limit("I/O bytes"))?;
-        if n > self.limits.io_operations || b > self.limits.io_bytes {
-            return Err(FlowDiskError::Limit("I/O"));
-        }
-        self.work = FlowWork {
-            bytes: b,
-            operations: n,
-        };
-        Ok(())
+impl IoMeter for Meter {
+    fn account(&mut self) -> (u128, u64, &mut IoWork) {
+        let limits = self.limits;
+        (limits.io_bytes, limits.io_operations, &mut self.work)
     }
-}
-struct CachedPage {
-    bytes: Box<[u8; PAGE]>,
-    dirty: bool,
 }
 
 /// A single private fixed-record file with bounded FIFO pages and explicit fallible flush.
@@ -153,17 +133,11 @@ pub struct DiskFlowStore {
     path: PathBuf,
     extent: Extent,
     file: File,
-    cache: BTreeMap<u64, CachedPage>,
+    cache: BTreeMap<u64, Page>,
     fifo: VecDeque<u64>,
     meter: Meter,
 }
 impl DiskFlowStore {
-    fn io_error(&self, source: std::io::Error) -> FlowDiskError {
-        FlowDiskError::Io {
-            path: self.path.clone(),
-            source,
-        }
-    }
     /// Fresh exclusive creation from a canonical fallible source, one record per ordinal.
     /// An interrupted file remains private and cannot be used as completed solved input.
     pub fn create<E>(
@@ -180,24 +154,10 @@ impl DiskFlowStore {
         }
         let mut meter = Meter {
             limits,
-            work: FlowWork::default(),
+            work: IoWork::default(),
         };
-        meter.charge(0)?;
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .map_err(|source| FlowDiskError::Io {
-                path: path.to_path_buf(),
-                source,
-            })?;
-        meter.charge(64)?;
-        file.write_all(&header(extent)?)
-            .map_err(|source| FlowDiskError::Io {
-                path: path.to_path_buf(),
-                source,
-            })?;
+        let mut file = Scratch::create(path.to_path_buf(), &mut meter)?;
+        file.append(&header(extent), &mut meter)?;
         let mut input = input.into_iter();
         for page in 0..page_count {
             let mut bytes = [0; PAGE];
@@ -226,11 +186,7 @@ impl DiskFlowStore {
                     usize::try_from(slot).map_err(|_| FlowDiskError::Limit("page slot"))? * ROW;
                 bytes[start..start + ROW].copy_from_slice(&encode_record(record, extent)?);
             }
-            meter.charge(PAGE as u128)?;
-            file.write_all(&bytes).map_err(|source| FlowDiskError::Io {
-                path: path.to_path_buf(),
-                source,
-            })?;
+            file.append(&bytes, &mut meter)?;
         }
         if input
             .next()
@@ -240,154 +196,97 @@ impl DiskFlowStore {
         {
             return Err(invalid("long source").into());
         }
-        Self::from_file(path, extent, file, meter).map_err(CreateError::Storage)
+        Self::from_file(file, extent, meter).map_err(CreateError::Storage)
     }
 
-    fn from_file(path: &Path, extent: Extent, file: File, meter: Meter) -> Result<Self> {
+    fn from_file(file: Scratch, extent: Extent, meter: Meter) -> Result<Self> {
         let mut fifo = VecDeque::new();
         fifo.try_reserve_exact(
             usize::try_from(meter.limits.cache_pages).map_err(|_| FlowDiskError::Limit("cache"))?,
         )
         .map_err(|_| FlowDiskError::Limit("cache allocation"))?;
         Ok(Self {
-            path: path.to_path_buf(),
+            path: file.path,
             extent,
-            file,
+            file: file.file,
             cache: BTreeMap::new(),
             fifo,
             meter,
         })
     }
 
-    /// Reopen an explicitly completed/flushed private source with a separately charged budget.
-    // Retained for storage validation and optional stage diagnostics.
-    #[allow(dead_code)]
-    pub fn open(path: &Path, extent: Extent, limits: FlowLimits) -> Result<Self> {
-        admit(path, extent, limits)?;
-        let mut meter = Meter {
-            limits,
-            work: FlowWork::default(),
-        };
-        meter.charge(0)?;
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(path)
-            .map_err(|source| FlowDiskError::Io {
-                path: path.to_path_buf(),
-                source,
-            })?;
-        meter.charge(0)?;
-        if file
-            .metadata()
-            .map_err(|source| FlowDiskError::Io {
-                path: path.to_path_buf(),
-                source,
-            })?
-            .len()
-            != scratch_required(extent)
-        {
-            return Err(invalid("file length"));
-        }
-        let mut h = [0; HEADER];
-        meter.charge(HEADER as u128)?;
-        file.read_exact(&mut h)
-            .map_err(|source| FlowDiskError::Io {
-                path: path.to_path_buf(),
-                source,
-            })?;
-        if h != header(extent)? {
-            return Err(invalid("header"));
-        }
-        Self::from_file(path, extent, file, meter)
-    }
-    /// Actual attempted I/O for the transaction's global ledger.
-    #[must_use]
-    // Retained for storage validation and optional stage diagnostics.
-    #[allow(dead_code)]
-    pub fn work(&self) -> FlowWork {
-        self.meter.work
-    }
-
-    fn save(&mut self, page: u64) -> Result<()> {
-        let cached = self
-            .cache
-            .get(&page)
-            .ok_or_else(|| invalid("cache queue"))?;
-        if !cached.dirty {
-            return Ok(());
-        }
-        // Retain both the dirty page and its FIFO slot until the write succeeds.
-        self.meter.charge(0)?;
-        self.file
-            .seek(SeekFrom::Start(64 + page * 4096))
-            .map_err(|e| self.io_error(e))?;
-        self.meter.charge(PAGE as u128)?;
-        let cached = self
-            .cache
-            .get(&page)
-            .ok_or_else(|| invalid("cache queue"))?;
-        self.file
-            .write_all(cached.bytes.as_ref())
-            .map_err(|e| self.io_error(e))?;
-        self.cache
-            .get_mut(&page)
-            .ok_or_else(|| invalid("cache queue"))?
-            .dirty = false;
+    fn evict(&mut self) -> Result<()> {
+        let (file, path, meter) = (&self.file, &self.path, &mut self.meter);
+        evict(&mut self.cache, &mut self.fifo, |page, bytes| {
+            write_at(file, path, page_offset(page), bytes, meter)
+        })?;
         Ok(())
     }
-    fn load(&mut self, page: u64) -> Result<()> {
-        if self.cache.contains_key(&page) {
-            return Ok(());
-        }
-        if self.cache.len()
-            >= usize::try_from(self.meter.limits.cache_pages)
-                .map_err(|_| FlowDiskError::Limit("cache count"))?
-        {
-            let oldest = *self.fifo.front().ok_or_else(|| invalid("cache FIFO"))?;
-            self.save(oldest)?;
-            self.fifo.pop_front();
-            self.cache.remove(&oldest);
-        }
+    /// Reads one page and validates each of its records and its padding.
+    fn load(&mut self, page: u64) -> Result<Box<[u8; PAGE]>> {
         let mut bytes = Box::new([0; PAGE]);
-        self.meter.charge(0)?;
-        self.file
-            .seek(SeekFrom::Start(64 + page * 4096))
-            .map_err(|e| self.io_error(e))?;
-        self.meter.charge(PAGE as u128)?;
-        self.file
-            .read_exact(bytes.as_mut())
-            .map_err(|e| self.io_error(e))?;
-        for slot in 0..PER_PAGE {
-            let start = usize::try_from(slot).map_err(|_| FlowDiskError::Limit("page slot"))? * ROW;
-            if page * PER_PAGE + slot < u64::from(self.extent.cells()) {
-                decode_record(&bytes[start..start + ROW], self.extent)?;
-            } else if bytes[start..start + ROW].iter().any(|&b| b != 0) {
+        read_at(
+            &self.file,
+            &self.path,
+            page_offset(page),
+            &mut bytes[..],
+            &mut self.meter,
+        )?;
+        let (rows, padding) = bytes.as_chunks::<ROW>();
+        for (raw, row) in (page * PER_PAGE..).zip(rows) {
+            if raw < u64::from(self.extent.cells()) {
+                decode_record(row, self.extent)?;
+            } else if row.iter().any(|&b| b != 0) {
                 return Err(invalid("unused record padding"));
             }
         }
-        if bytes[4080..].iter().any(|&b| b != 0) {
+        if padding.iter().any(|&b| b != 0) {
             return Err(invalid("page padding"));
         }
-        self.cache.insert(
-            page,
-            CachedPage {
-                bytes,
-                dirty: false,
-            },
-        );
-        self.fifo.push_back(page);
-        Ok(())
+        Ok(bytes)
+    }
+    /// The page and row offset of a modeled cell.
+    fn location(&self, at: CellIndex) -> Result<(u64, usize)> {
+        if !self.extent.holds(at) {
+            return Err(invalid("cell ordinal"));
+        }
+        let raw = u64::from(at.raw());
+        let slot =
+            usize::try_from(raw % PER_PAGE).map_err(|_| FlowDiskError::Limit("page slot"))?;
+        Ok((raw / PER_PAGE, slot * ROW))
+    }
+    fn page(&mut self, page: u64) -> Result<&mut Page> {
+        if !self.cache.contains_key(&page) {
+            if self.cache.len()
+                >= usize::try_from(self.meter.limits.cache_pages)
+                    .map_err(|_| FlowDiskError::Limit("cache count"))?
+            {
+                self.evict()?;
+            }
+            let bytes = self.load(page)?;
+            self.cache.insert(
+                page,
+                Page {
+                    bytes,
+                    dirty: false,
+                },
+            );
+            self.fifo.push_back(page);
+        }
+        self.cache
+            .get_mut(&page)
+            .ok_or_else(|| invalid("loaded page"))
     }
     /// Persist every dirty page in canonical FIFO order; failures retain unflushed state.
     pub fn flush(&mut self) -> Result<()> {
-        while let Some(&page) = self.fifo.front() {
-            self.save(page)?;
-            self.fifo.pop_front();
-            self.cache.remove(&page);
+        while !self.fifo.is_empty() {
+            self.evict()?;
         }
         Ok(())
     }
+}
+fn page_offset(page: u64) -> u64 {
+    HEADER as u64 + page * PAGE as u64
 }
 
 impl FlowStore for DiskFlowStore {
@@ -396,39 +295,19 @@ impl FlowStore for DiskFlowStore {
         self.extent
     }
     fn read(&mut self, at: CellIndex) -> Result<FlowRecord> {
-        if CellIndex::new(at.raw(), self.extent).is_none() {
-            return Err(invalid("cell ordinal"));
-        }
-        let page = u64::from(at.raw()) / PER_PAGE;
-        let slot = usize::try_from(u64::from(at.raw()) % PER_PAGE)
-            .map_err(|_| FlowDiskError::Limit("page slot"))?;
-        self.load(page)?;
-        let b = &self
-            .cache
-            .get(&page)
-            .ok_or_else(|| invalid("loaded page"))?
-            .bytes;
-        decode_record(&b[slot * ROW..(slot + 1) * ROW], self.extent)
+        let extent = self.extent;
+        let (page, start) = self.location(at)?;
+        decode_record(&self.page(page)?.bytes[start..start + ROW], extent)
     }
     fn write(&mut self, at: CellIndex, record: FlowRecord) -> Result<()> {
-        if CellIndex::new(at.raw(), self.extent).is_none() {
-            return Err(invalid("cell ordinal"));
-        }
+        let (page, start) = self.location(at)?;
         let encoded = encode_record(record, self.extent)?;
-        let page = u64::from(at.raw()) / PER_PAGE;
-        let slot = usize::try_from(u64::from(at.raw()) % PER_PAGE)
-            .map_err(|_| FlowDiskError::Limit("page slot"))?;
-        self.load(page)?;
-        let cached = self
-            .cache
-            .get_mut(&page)
-            .ok_or_else(|| invalid("loaded page"))?;
-        cached.bytes[slot * ROW..(slot + 1) * ROW].copy_from_slice(&encoded);
-        cached.dirty = true;
+        let page = self.page(page)?;
+        page.bytes[start..start + ROW].copy_from_slice(&encoded);
+        page.dirty = true;
         Ok(())
     }
 }
 
 #[cfg(test)]
-#[path = "flow_disk_tests.rs"]
-mod flow_disk_tests;
+mod tests;

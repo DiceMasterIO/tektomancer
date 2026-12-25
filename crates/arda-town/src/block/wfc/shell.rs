@@ -76,16 +76,10 @@ pub fn choose(
     }
     let weight = |_: usize, t: usize| if t == 1 { window_weight } else { 5 };
     let p = Problem {
-        rules: &r,
-        w,
-        h,
-        domains,
-        edges: vec![[0; 4]; w * h],
         weight: &weight,
-        anchors: Vec::new(),
-        limits: Vec::new(),
         seed,
         key,
+        ..Problem::new(&r, w, h, domains, vec![[0; 4]; w * h])
     };
     match solve(&p, arda_wfc::MAX_ATTEMPTS, &|_| true) {
         Ok(sol) => (

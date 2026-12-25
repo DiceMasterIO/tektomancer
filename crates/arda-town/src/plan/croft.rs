@@ -147,14 +147,19 @@ pub fn fill(g: &mut PlanGrid, tier: Tier, seed: u64) {
     }
 }
 
-/// The parcel of a global square: bands of [`BAND`] rows, each cut into
-/// runs of [`RUN`] columns at its own offset, so parcels are oblong closes
+/// `gx` moved by its band's offset, so parcels of neighbouring bands do not
+/// line up.
+fn shifted(seed: u64, gx: i64, band: i64) -> i64 {
+    gx + i64::try_from(hash_i(seed ^ 0xC20F_7A11, band, 0) % 1024).unwrap_or(0)
+}
+
+/// The parcel of a global square: bands of `BAND` rows, each cut into
+/// runs of `RUN` columns at its own offset, so parcels are oblong closes
 /// with straight hedges, laid like bricks.
 #[must_use]
 pub fn parcel(seed: u64, gx: i64, gy: i64) -> u64 {
     let band = gy.div_euclid(BAND);
-    let shift = i64::try_from(hash_i(seed ^ 0xC20F_7A11, band, 0) % 1024).unwrap_or(0);
-    let run = (gx + shift).div_euclid(RUN);
+    let run = shifted(seed, gx, band).div_euclid(RUN);
     hash_i(seed ^ 0xC20F_7A12, run, band)
 }
 
@@ -162,9 +167,8 @@ pub fn parcel(seed: u64, gx: i64, gy: i64) -> u64 {
 /// west and north edges (columns `0..17`, rows `0..12`).
 #[must_use]
 pub fn local(seed: u64, gx: i64, gy: i64) -> (i64, i64) {
-    let band = gy.div_euclid(BAND);
-    let shift = i64::try_from(hash_i(seed ^ 0xC20F_7A11, band, 0) % 1024).unwrap_or(0);
-    ((gx + shift).rem_euclid(RUN), gy.rem_euclid(BAND))
+    let along = shifted(seed, gx, gy.div_euclid(BAND));
+    (along.rem_euclid(RUN), gy.rem_euclid(BAND))
 }
 
 /// The use of a parcel.

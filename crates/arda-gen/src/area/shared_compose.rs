@@ -4,7 +4,8 @@
 use super::temperature::temperature_from_base;
 use super::{channel_width_dm, fields, fields9};
 use crate::hydrology::types::PreparedTerrain;
-use arda_core::hydrology::{BasinId, GlobalLake};
+use arda_core::formats::hydrology::ANNUAL_SECONDS;
+use arda_core::hydrology::{BasinId, GlobalLake, CHANNEL_DISCHARGE};
 use arda_core::{
     AreaCells, Cell, CellCoord, Cover, DischargeMilli, Lake, RainfallMm, TerrainKind, AREA_CELLS,
 };
@@ -76,18 +77,10 @@ fn lake_index(global: &[GlobalLake], id: BasinId) -> Result<usize, ComposeError>
 /// Composes a full exported area without local lake inference or coarse-water injection.
 /// The shared stage supplies river fragments/edges separately; this function owns cell fields
 /// and positive-depth local lake membership. Inputs remain immutable on success and failure.
-pub fn compose_shared(
-    prepared: &PreparedTerrain,
-    water: &[SolvedCell],
-    global: &[GlobalLake],
-    ram_bytes: u64,
-) -> Result<(AreaCells, Vec<Lake>), ComposeError> {
-    compose_shared_with(prepared, water, global, ram_bytes, None)
-}
-
-/// [`compose_shared`] with an optional neighbour halo: recipe 9 reads slope,
-/// aspect and wetness across the area's edges from it ([`fields9`]); without
-/// one the tile's own cells decide, as recipes up to 8 published them.
+///
+/// Recipe 9 reads slope, aspect and wetness across the area's edges from the
+/// neighbour `halo` ([`fields9`]); without one the tile's own cells decide, as
+/// recipes up to 8 published them.
 pub fn compose_shared_with(
     prepared: &PreparedTerrain,
     water: &[SolvedCell],
@@ -116,7 +109,7 @@ pub fn compose_shared_with(
     if global.iter().any(|l| {
         l.deepest_bed >= l.surface
             || l.submerged_cells == 0
-            || u64::try_from(l.annual_outflow.0 / 31_536_000).ok() != Some(l.mean_outflow.raw())
+            || u64::try_from(l.annual_outflow.0 / ANNUAL_SECONDS).ok() != Some(l.mean_outflow.raw())
             || (l.annual_outflow.0 > 0 && l.outlet.is_none_or(|s| s.sill > l.surface))
     }) {
         return Err(ComposeError::Invalid(
@@ -162,7 +155,7 @@ pub fn compose_shared_with(
                 (false, None) => TerrainKind::Land,
             };
             let land = terrain == TerrainKind::Land;
-            if land && (solved.order > 0) != (solved.discharge.raw() >= 40) {
+            if land && (solved.order > 0) != (solved.discharge.raw() >= CHANNEL_DISCHARGE) {
                 return Err(ComposeError::Invalid(
                     "channel initiation disagrees with discharge",
                 ));
@@ -192,7 +185,7 @@ pub fn compose_shared_with(
                 Cover::Bare
             } else if order == 0
                 && fields::floodplain(hand_mm) == fields::Floodplain::Marsh
-                && solved.hand_discharge.raw() >= 200
+                && solved.hand_discharge.raw() >= fields::MARSH_MIN_DISCHARGE_MILLI
             {
                 Cover::Marsh
             } else {
@@ -291,5 +284,4 @@ pub fn compose_shared_with(
 }
 
 #[cfg(test)]
-#[path = "shared_compose_tests.rs"]
-mod shared_compose_tests;
+mod tests;

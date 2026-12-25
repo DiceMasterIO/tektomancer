@@ -15,12 +15,9 @@ rayon.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+blake3.workspace = true
 serde_json.workspace = true
 criterion.workspace = true
-
-[[bench]]
-name = "area_erosion"
-harness = false
 
 [[bench]]
 name = "continent_stage"

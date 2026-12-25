@@ -11,8 +11,6 @@
 //! switch rewrites the TypeScript bindings).
 
 mod bodies;
-#[cfg(test)]
-pub(crate) mod compat;
 pub mod routes;
 
 pub use bodies::{
@@ -25,26 +23,14 @@ use crate::versions::Stability;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::PathBuf;
 use std::sync::OnceLock;
 use ts_rs::TS;
-
-/// Workspace-relative directory of the committed schemas.
-pub const SCHEMA_DIR: &str = "bindings/schema";
 
 /// The JSON Schema dialect every file declares.
 pub const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 /// Version of the `index.json` body.
 pub const INDEX_FORMAT: u32 = 1;
-
-/// The committed directory, resolved from this crate's manifest.
-#[must_use]
-pub fn schema_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(SCHEMA_DIR)
-}
 
 /// One published schema.
 #[derive(Debug, Clone)]
@@ -287,4 +273,4 @@ pub fn files() -> ServerResult<&'static [(String, String)]> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

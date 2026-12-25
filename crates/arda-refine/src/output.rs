@@ -1,7 +1,7 @@
 //! Converting refined blocks into the `TacticalLayout` schema and the rules
 //! sidecar, for one block or a window across blocks.
 
-use crate::block::{difficult_ground, item_rules, Block, SIDE};
+use crate::block::{difficult_ground, item_rules, snap64, Block, SIDE};
 use crate::grid::span;
 use crate::layout::{AssetRef, Placement, Square, TacticalLayout};
 use crate::rules::{
@@ -276,12 +276,6 @@ pub fn assemble<B: std::borrow::Borrow<Block>>(
     }
 }
 
-/// Snaps a world coordinate, in squares, to 1/64 square in `f64`.
-#[must_use]
-pub fn snap64(v: f64) -> f64 {
-    (v * 64.0).round() / 64.0
-}
-
 /// Snaps a coordinate to 1/64 square, a fixed-point value that `f32` and
 /// JSON represent exactly.
 #[must_use]
@@ -296,82 +290,49 @@ pub fn fixed64(v: f64) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::sight;
-    use crate::scatter::{Item, Kind};
+    use super::*;
 
-    fn item(x: f64, y: f64, kind: Kind, tag: &'static str) -> Item {
-        Item {
-            x,
-            y,
-            kind,
-            asset: "veg.test",
-            tag,
-            rotation: 0,
-            mirror: false,
+    /// Whether a creature is heavily or lightly obscured by `n` items `r`
+    /// squares around it (logic/09 §rules-sidecar): a thicket at eye level
+    /// hides it, a canopy overhead, however closed, only dims it.
+    #[test]
+    fn thickets_hide_and_canopies_dim() {
+        use Kind::{TreeLarge, TreeSmall, Undergrowth};
+        let (bush, fern) = ("undergrowth:bush", "undergrowth:fern");
+        let (clear, light, heavy) = ((false, false), (false, true), (true, false));
+        for (n, r, kind, tag, depth, ground, expected) in [
+            (6, 1.5, TreeLarge, "", 0, "forest_floor", light),
+            (2, 2.3, TreeLarge, "", 0, "grass", light),
+            (1, 1.0, TreeLarge, "", 0, "grass", clear),
+            (6, 2.5, TreeLarge, "", 0, "grass", clear),
+            (4, 1.9, TreeSmall, "", 0, "grass", heavy),
+            (6, 2.1, TreeSmall, "", 0, "grass", clear),
+            (6, 1.5, TreeSmall, "", 2, "water_shallow", clear),
+            (4, 1.5, Undergrowth, bush, 0, "scrub", heavy),
+            (3, 1.5, Undergrowth, bush, 0, "scrub", clear),
+            (6, 1.5, Undergrowth, fern, 0, "forest_floor", clear),
+            (0, 0.0, Undergrowth, fern, 1, "reed_bed", light),
+        ] {
+            let ring = [
+                (1.0, 0.0),
+                (0.0, 1.0),
+                (-1.0, 0.0),
+                (0.0, -1.0),
+                (0.8, 0.6),
+                (-0.6, 0.8),
+            ];
+            let item = |(dx, dy): (f64, f64)| Item {
+                x: 10.5 + dx * r,
+                y: 10.5 + dy * r,
+                kind,
+                asset: "",
+                tag,
+                rotation: 0,
+                mirror: false,
+            };
+            let items: Vec<_> = ring.into_iter().take(n).map(item).collect();
+            let found = sight(&items, (10.5, 10.5), depth, ground);
+            assert_eq!(found, expected, "{n} {kind:?} {tag} at {r}");
         }
-    }
-
-    /// Items at `n` points on a ring of radius `r` around (10.5, 10.5).
-    fn ring(n: usize, r: f64, kind: Kind, tag: &'static str) -> Vec<Item> {
-        let pts = [
-            (1.0, 0.0),
-            (0.0, 1.0),
-            (-1.0, 0.0),
-            (0.0, -1.0),
-            (0.7, 0.7),
-            (-0.7, -0.7),
-        ];
-        pts.iter()
-            .take(n)
-            .map(|(dx, dy)| item(10.5 + dx * r, 10.5 + dy * r, kind, tag))
-            .collect()
-    }
-
-    const AT: (f64, f64) = (10.5, 10.5);
-
-    // logic/09 §rules-sidecar: a closed canopy is foliage overhead, not a
-    // thicket; a creature under it is lightly obscured, never blind.
-    #[test]
-    fn a_closed_canopy_lightly_obscures() {
-        let trunks = ring(6, 1.5, Kind::TreeLarge, "tree:broadleaf:large");
-        assert_eq!(sight(&trunks, AT, 0, "forest_floor"), (false, true));
-    }
-
-    #[test]
-    fn a_thicket_of_woody_understory_heavily_obscures() {
-        let mut items = ring(2, 1.5, Kind::TreeSmall, "tree:broadleaf:small");
-        items.extend(
-            ring(4, 1.8, Kind::Undergrowth, "undergrowth:bush")
-                .into_iter()
-                .skip(2),
-        );
-        assert_eq!(sight(&items, AT, 0, "forest_floor"), (true, false));
-    }
-
-    #[test]
-    fn three_shrubs_or_ferns_are_no_thicket() {
-        let shrubs = ring(3, 1.5, Kind::Undergrowth, "undergrowth:bush");
-        assert_eq!(sight(&shrubs, AT, 0, "scrub"), (false, false));
-        let ferns = ring(6, 1.5, Kind::Undergrowth, "undergrowth:fern");
-        assert_eq!(sight(&ferns, AT, 0, "forest_floor"), (false, false));
-    }
-
-    #[test]
-    fn understory_beyond_two_squares_does_not_count() {
-        let far = ring(6, 2.1, Kind::TreeSmall, "tree:conifer:small");
-        assert_eq!(sight(&far, AT, 0, "forest_floor"), (false, false));
-    }
-
-    #[test]
-    fn water_is_never_a_thicket_and_reeds_lightly_obscure() {
-        let items = ring(6, 1.5, Kind::TreeSmall, "tree:broadleaf:small");
-        assert_eq!(sight(&items, AT, 2, "forest_floor"), (false, false));
-        assert_eq!(sight(&[], AT, 1, "reed_bed"), (false, true));
-    }
-
-    #[test]
-    fn open_ground_is_clear() {
-        let lone = ring(1, 1.0, Kind::TreeLarge, "tree:broadleaf:large");
-        assert_eq!(sight(&lone, AT, 0, "grass"), (false, false));
     }
 }

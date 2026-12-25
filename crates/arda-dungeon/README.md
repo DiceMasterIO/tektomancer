@@ -108,13 +108,6 @@ town or field tag query uses, so no query picks them. Town blocks resolved
 against the placeholder library alone now draw `prop.stairs` instead of its
 ladder fallback.
 
-## Checks
-
-`arda_dungeon::check` holds the invariants the tests assert, for callers
-that want to verify a level: `unreachable(scene, start)` (squares that are
-walkable yet unreachable with every door opened) and `floating_doors(layout)`
-(doors not between two floors, or with an end no wall touches).
-
 ## World tie-in
 
 `site_seed(world_seed, gx, gy, salt)` gives a stable seed per world cell;

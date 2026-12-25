@@ -160,15 +160,7 @@ pub fn export_area_with_scale(
         return Err(ExportError::InvalidImageScale);
     }
     let area = world.read_area(ax, ay)?;
-    let coordinate = |v| {
-        u32::try_from(v).map_err(|_| arda_render::RenderError::ChannelGeometry {
-            reason: "area origin has a negative global coordinate",
-        })
-    };
-    let origin = arda_core::GlobalCell {
-        x: coordinate(ax)? * 512,
-        y: coordinate(ay)? * 512,
-    };
+    let origin = area_origin(ax, ay)?;
     let name = format!("area_{ax:02}_{ay:02}");
     let (path, bytes) = match format {
         ExportFormat::Png => (
@@ -185,15 +177,32 @@ pub fn export_area_with_scale(
                 .into_bytes(),
         ),
     };
+    write_export(path, &bytes)
+}
+
+/// The global cell at the north-west corner of area `(ax, ay)`.
+pub(crate) fn area_origin(
+    ax: i32,
+    ay: i32,
+) -> Result<arda_core::GlobalCell, arda_render::RenderError> {
+    let coordinate = |v| {
+        u32::try_from(v).map_err(|_| arda_render::RenderError::ChannelGeometry {
+            reason: "area origin has a negative global coordinate",
+        })
+    };
+    Ok(arda_core::GlobalCell {
+        x: coordinate(ax)? * 512,
+        y: coordinate(ay)? * 512,
+    })
+}
+
+fn write_export(path: PathBuf, bytes: &[u8]) -> Result<PathBuf, ExportError> {
     std::fs::write(&path, bytes).map_err(|e| ExportError::Write {
         path: path.display().to_string(),
         source: e,
     })?;
     Ok(path)
 }
-
-/// Default pixels per area tile in an overview render.
-pub const OVERVIEW_PX_PER_AREA: u32 = 48;
 
 /// Renders every loaded area into one overview image at `<out>/overview.png`.
 ///
@@ -209,11 +218,5 @@ pub fn export_overview(world: &World, out: &Path, px: u32) -> Result<PathBuf, Ex
         let area = world.read_area(x, y)?;
         raster.push(arda_core::AreaCoord::new(x, y), area.cells())?;
     }
-    let bytes = raster.finish()?;
-    let path = out.join("overview.png");
-    std::fs::write(&path, bytes).map_err(|e| ExportError::Write {
-        path: path.display().to_string(),
-        source: e,
-    })?;
-    Ok(path)
+    write_export(out.join("overview.png"), &raster.finish()?)
 }

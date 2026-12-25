@@ -102,32 +102,3 @@ fn catmull(t: i64) -> ([i128; 4], [i128; 4]) {
         ],
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn plane_is_reproduced_with_its_slope() {
-        let n = 4;
-        let s = FINE_UM / n;
-        let (w, h) = (8, 8);
-        // z = 0.25·x (Q12 slope 1024).
-        let heights_mm = (0..h)
-            .flat_map(|_| (0..w).map(move |i: i64| i32::try_from(i * s / 4_000).unwrap()))
-            .collect();
-        let t = HeightTile {
-            i0: 0,
-            j0: 0,
-            width: 8,
-            height: 8,
-            n,
-            heights_mm,
-        };
-        let p = t.sample(3 * s + s / 3, 4 * s).unwrap();
-        assert!((p.height_mm - (3 * s + s / 3) / 4_000).abs() <= 2, "{p:?}");
-        assert!((p.gradient_q12.0 - 1_024).abs() <= 2, "{p:?}");
-        assert_eq!(p.gradient_q12.1, 0);
-        assert!(t.sample(0, 0).is_none(), "support leaves the tile");
-    }
-}

@@ -17,7 +17,7 @@
 )]
 
 use crate::layout::{EdgeAxis, TacticalLayout};
-use crate::noise::fbm;
+use crate::noise::{fbm, smooth};
 use rayon::prelude::*;
 
 /// Coarse-field spacing in output pixels.
@@ -244,40 +244,11 @@ impl WallGrid {
     }
 }
 
-/// Smoothstep on `[0, 1]`.
-#[must_use]
-pub fn smooth(t: f32) -> f32 {
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// Bilinear weights of the four squares around a position in squares:
 /// `[(x, y, weight); 4]` with coordinates clamped to the map.
 #[must_use]
-// Floors of bounded map positions.
-#[allow(clippy::cast_possible_truncation)]
 pub fn corners(layout: &TacticalLayout, wx: f32, wy: f32) -> [(i64, i64, f32); 4] {
-    let (gx, gy) = (wx - 0.5, wy - 0.5);
-    let (fx, fy) = (gx.floor(), gy.floor());
-    let (tx, ty) = (smooth(gx - fx), smooth(gy - fy));
-    let (x0, y0) = (fx as i64, fy as i64);
-    let clamp = |x: i64, y: i64| {
-        (
-            x.clamp(0, i64::from(layout.width) - 1),
-            y.clamp(0, i64::from(layout.height) - 1),
-        )
-    };
-    let c = [
-        clamp(x0, y0),
-        clamp(x0 + 1, y0),
-        clamp(x0, y0 + 1),
-        clamp(x0 + 1, y0 + 1),
-    ];
-    [
-        (c[0].0, c[0].1, (1.0 - tx) * (1.0 - ty)),
-        (c[1].0, c[1].1, tx * (1.0 - ty)),
-        (c[2].0, c[2].1, (1.0 - tx) * ty),
-        (c[3].0, c[3].1, tx * ty),
-    ]
+    corners_world(layout, (0, 0), wx, wy)
 }
 
 /// [`corners`] for a position in *world* squares: the fractional weights
@@ -325,18 +296,6 @@ pub fn world_square(layout: &TacticalLayout, origin: (i64, i64), wx: f32, wy: f3
 
 /// The unwarped square containing `(u, v)` (local squares), clamped.
 #[must_use]
-// Floors of bounded map positions.
-#[allow(clippy::cast_possible_truncation)]
 pub fn own_square(layout: &TacticalLayout, u: f32, v: f32) -> (i64, i64) {
-    (
-        (u.floor() as i64).clamp(0, i64::from(layout.width) - 1),
-        (v.floor() as i64).clamp(0, i64::from(layout.height) - 1),
-    )
-}
-
-/// Rounds and clamps to a byte.
-#[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped first
-pub fn byte(v: f32) -> u8 {
-    (v + 0.5).clamp(0.0, 255.0) as u8
+    world_square(layout, (0, 0), u, v)
 }

@@ -23,7 +23,6 @@ pub mod gazetteer;
 pub mod graph;
 pub mod history;
 pub mod hooks;
-pub mod ids;
 pub mod input;
 pub mod names;
 pub mod num;
@@ -61,19 +60,19 @@ pub const FORMAT_VERSION: u32 = 1;
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SettlementSociety {
     /// Settlement id.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub id: u64,
     /// Name.
     pub name: String,
     /// Realm today.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub realm_id: u64,
     /// Year founded.
     pub founded: i32,
     /// Settlement whose settlers founded it.
-    #[serde(default, with = "crate::ids::opt")]
+    #[serde(default, with = "arda_ids::u64_str::opt")]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
     pub founded_from: Option<u64>,
     /// Founding event id.
@@ -113,7 +112,7 @@ pub struct Society {
     /// Output format version.
     pub format_version: u32,
     /// World seed.
-    #[serde(with = "crate::ids::str")]
+    #[serde(with = "arda_ids::u64_str")]
     pub seed: u64,
     /// Realms, by id.
     pub realms: Vec<RealmSociety>,
@@ -215,34 +214,28 @@ pub fn simulate_society(seed: u64, world: &WorldSettlements) -> Result<Society, 
             state: states[ri].clone(),
         })
         .collect();
-    let mut settlements = Vec::with_capacity(ctx.n());
-    let parts = factions
-        .into_iter()
-        .zip(faction_rel)
-        .zip(roles)
+    let settlements = (0..ctx.n())
         .zip(settlement_hooks)
-        .zip(econ.per_node.iter().cloned())
-        .zip(hist.prosperity.iter().cloned())
-        .zip(hist.lore.iter().cloned());
-    for (i, ((((((f, fr), r), hk), ec), pr), lore)) in parts.enumerate() {
-        let s = ctx.s(i);
-        settlements.push(SettlementSociety {
-            id: s.id,
-            name: s.name.clone(),
-            realm_id: s.realm_id,
-            founded: hist.founding.year[i],
-            founded_from: hist.founding.parent[i].map(|p| ctx.s(p).id),
-            founding_event: hist.founding.event[i],
-            buildings: ctx.buildings_of(i).to_vec(),
-            economy: ec,
-            prosperity: pr,
-            factions: f,
-            faction_relations: fr,
-            roles: r,
-            history_hooks: lore,
-            hooks: hk,
-        });
-    }
+        .map(|(i, hooks)| {
+            let s = ctx.s(i);
+            SettlementSociety {
+                id: s.id,
+                name: s.name.clone(),
+                realm_id: s.realm_id,
+                founded: hist.founding.year[i],
+                founded_from: hist.founding.parent[i].map(|p| ctx.s(p).id),
+                founding_event: hist.founding.event[i],
+                buildings: ctx.buildings_of(i).to_vec(),
+                economy: econ.per_node[i].clone(),
+                prosperity: hist.prosperity[i].clone(),
+                factions: std::mem::take(&mut factions[i]),
+                faction_relations: std::mem::take(&mut faction_rel[i]),
+                roles: std::mem::take(&mut roles[i]),
+                history_hooks: hist.lore[i].clone(),
+                hooks,
+            }
+        })
+        .collect();
     Ok(Society {
         format_version: FORMAT_VERSION,
         seed,
@@ -253,23 +246,4 @@ pub fn simulate_society(seed: u64, world: &WorldSettlements) -> Result<Society, 
         history: hist.history,
         settle_stamp: None,
     })
-}
-
-#[cfg(all(test, feature = "schema"))]
-mod schema_tests {
-    #![allow(clippy::unwrap_used)]
-    use super::SettlementSociety;
-
-    #[test]
-    fn settlement_society_schema_is_draft_2020_12_with_known_fields() {
-        let schema = serde_json::to_value(schemars::schema_for!(SettlementSociety)).unwrap();
-        assert_eq!(
-            schema["$schema"],
-            "https://json-schema.org/draft/2020-12/schema"
-        );
-        for key in ["id", "economy", "factions", "hooks"] {
-            assert!(schema["properties"][key].is_object(), "{key}");
-        }
-        assert_eq!(schema["properties"]["id"]["type"], "string");
-    }
 }

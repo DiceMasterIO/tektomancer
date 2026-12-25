@@ -3,6 +3,7 @@
 //! with `gate` pieces across passages and water gates) and bridge parapets.
 //! Every value is a pure function of the global square, so blocks join.
 
+use crate::block::interior::Edge;
 use crate::plan::grid::Kind;
 use crate::plan::TownPlan;
 use crate::rng::{hash_i, noise2, unit};
@@ -83,7 +84,7 @@ pub fn at(plan: &TownPlan, poor: bool, gx: i64, gy: i64) -> Ground {
     let (fx, fy) = (gx as f64, gy as f64);
     let n = noise2(seed ^ 0x6d, fx / 9.0, fy / 9.0);
     let h = unit(hash_i(seed ^ 0x61, gx, gy));
-    let urban = matches!(plan.tier, Tier::Town | Tier::City);
+    let urban = plan.tier.is_urban();
     let elevation_ft = elevation(plan, gx, gy);
     let mut g = Ground {
         key: "grass",
@@ -239,29 +240,10 @@ fn between(a: Kind, b: Kind) -> Option<(WallRole, &'static str)> {
 /// `((x, y, axis), (role, kit))` in global squares. Horizontal edges run
 /// for rows `y0..=y1`, vertical ones for columns `x0..=x1`.
 #[must_use]
-pub fn edges(
-    plan: &TownPlan,
-    x0: i64,
-    y0: i64,
-    x1: i64,
-    y1: i64,
-) -> Vec<crate::block::interior::Edge> {
-    let mut out = Vec::new();
-    for y in y0..=y1 {
-        for x in x0..x1 {
-            if let Some(v) = between(kind(plan, x, y - 1), kind(plan, x, y)) {
-                out.push(((x, y, EdgeAxis::Horizontal), v));
-            }
-        }
-    }
-    for y in y0..y1 {
-        for x in x0..=x1 {
-            if let Some(v) = between(kind(plan, x - 1, y), kind(plan, x, y)) {
-                out.push(((x, y, EdgeAxis::Vertical), v));
-            }
-        }
-    }
-    out
+pub fn edges(plan: &TownPlan, x0: i64, y0: i64, x1: i64, y1: i64) -> Vec<Edge> {
+    scan((x0, y0, x1, y1), |a, b| {
+        between(kind(plan, a.0, a.1), kind(plan, b.0, b.1))
+    })
 }
 
 /// The fence or hedge between two squares of the built-up footprint:
@@ -275,7 +257,7 @@ fn fence(plan: &TownPlan, a: (i64, i64), b: (i64, i64)) -> Option<(WallRole, &'s
     let open = |x: i64, y: i64| kind(plan, x, y) == Kind::Open;
     let plot = |p: (i64, i64)| plan.grid.gidx(p.0, p.1).map_or(0, |k| plan.grid.plot[k]);
     let seed = plan.seed;
-    let urban = matches!(plan.tier, Tier::Town | Tier::City);
+    let urban = plan.tier.is_urban();
     let kit = match (ka, kb) {
         (Kind::Croft, Kind::Croft) => {
             let (pa, pb) = (parcel(seed, a.0, a.1), parcel(seed, b.0, b.1));
@@ -294,24 +276,27 @@ fn fence(plan: &TownPlan, a: (i64, i64), b: (i64, i64)) -> Option<(WallRole, &'s
 /// Fences and hedges of the footprint inside a window, in global squares,
 /// on the same edge lattice as [`edges`].
 #[must_use]
-pub fn fences(
-    plan: &TownPlan,
-    x0: i64,
-    y0: i64,
-    x1: i64,
-    y1: i64,
-) -> Vec<crate::block::interior::Edge> {
+pub fn fences(plan: &TownPlan, x0: i64, y0: i64, x1: i64, y1: i64) -> Vec<Edge> {
+    scan((x0, y0, x1, y1), |a, b| fence(plan, a, b))
+}
+
+/// Every edge of the window `x0..x1 × y0..y1` that `piece` builds on, given
+/// the squares either side of it: horizontal edges first, then vertical.
+fn scan(
+    (x0, y0, x1, y1): (i64, i64, i64, i64),
+    piece: impl Fn((i64, i64), (i64, i64)) -> Option<(WallRole, &'static str)>,
+) -> Vec<Edge> {
     let mut out = Vec::new();
     for y in y0..=y1 {
         for x in x0..x1 {
-            if let Some(v) = fence(plan, (x, y - 1), (x, y)) {
+            if let Some(v) = piece((x, y - 1), (x, y)) {
                 out.push(((x, y, EdgeAxis::Horizontal), v));
             }
         }
     }
     for y in y0..y1 {
         for x in x0..=x1 {
-            if let Some(v) = fence(plan, (x - 1, y), (x, y)) {
+            if let Some(v) = piece((x - 1, y), (x, y)) {
                 out.push(((x, y, EdgeAxis::Vertical), v));
             }
         }

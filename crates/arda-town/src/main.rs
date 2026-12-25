@@ -98,13 +98,18 @@ fn plan_for(site: &str, seed: u64) -> Result<TownPlan, TownError> {
     arda_town::generate(&s, &t, seed)
 }
 
+fn create_parent(path: &Path) -> Result<(), TownError> {
+    let Some(dir) = path.parent() else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(dir).map_err(|source| TownError::Io {
+        path: dir.to_path_buf(),
+        source,
+    })
+}
+
 fn write(path: &Path, text: &str) -> Result<(), TownError> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|source| TownError::Io {
-            path: dir.to_path_buf(),
-            source,
-        })?;
-    }
+    create_parent(path)?;
     std::fs::write(path, text).map_err(|source| TownError::Io {
         path: path.to_path_buf(),
         source,
@@ -168,12 +173,7 @@ fn run(cli: Cli) -> Result<(), TownError> {
         } => {
             let plan = plan_for(&site, seed)?;
             println!("{}", check::summary(&plan));
-            if let Some(dir) = out.parent() {
-                std::fs::create_dir_all(dir).map_err(|source| TownError::Io {
-                    path: dir.to_path_buf(),
-                    source,
-                })?;
-            }
+            create_parent(&out)?;
             let px = if px == 0 {
                 arda_town::render::auto_px(&plan, 1600)
             } else {
@@ -209,12 +209,7 @@ fn run(cli: Cli) -> Result<(), TownError> {
                 lighting: true,
             };
             let img = render(&res.layout, &lib, plan.seed, &opts)?;
-            if let Some(dir) = out.parent() {
-                std::fs::create_dir_all(dir).map_err(|source| TownError::Io {
-                    path: dir.to_path_buf(),
-                    source,
-                })?;
-            }
+            create_parent(&out)?;
             img.write_png(&out)?;
             let (ox, oy) = plan.origin();
             println!(

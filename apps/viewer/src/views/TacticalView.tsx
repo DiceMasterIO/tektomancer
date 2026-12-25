@@ -2,15 +2,19 @@ import { useEffect, useMemo, useState } from "react";
 import { describeError, isNotAvailable, type ArdaClient } from "../api/client.ts";
 import type { TacticalLayoutDto, TacticalLayouts, TacticalLayoutSummary } from "../api/tactical.ts";
 import { CacheCorner } from "../components/CacheCorner.tsx";
+import { Checkbox } from "../components/Checkbox.tsx";
+import { PpsqSelect } from "../components/PpsqSelect.tsx";
 import { useImageLog } from "../imageLog.ts";
 import { SquareInfo, SquareReadout } from "../components/SquareInfo.tsx";
 import { TacticalMap, type MapSource, type SquareRef, type TileLoader } from "../components/TacticalMap.tsx";
 import { SQUARE_FT } from "../geo/coords.ts";
 import { pxPerSquare, tacticalPyramid, tileGrid } from "../geo/tacticalTiles.ts";
-import { useAsync, whileLive } from "../hooks.ts";
+import { loadImageUrl, useAsync } from "../hooks.ts";
 import { pointerMarks } from "../render/tacticalOverlay.ts";
 
-export function NotAvailable({ what, error }: { what: string; error: unknown }) {
+/** Why a tactical request failed; a server without the route gets an explanation. */
+function LoadError({ what, error }: { what: string; error: unknown }) {
+  if (!isNotAvailable(error)) return <p className="notice error">{describeError(error)}</p>;
   return (
     <div className="notice unavailable" data-testid="tactical-unavailable">
       <h2>Not available on this server</h2>
@@ -30,13 +34,7 @@ export function TacticalView({ client }: { client: ArdaClient }) {
   const [chosen, setChosen] = useState<string | null>(null);
 
   if (list.state === "loading") return <p className="notice">Loading /v1/tactical/layouts…</p>;
-  if (list.state === "error") {
-    return isNotAvailable(list.error) ? (
-      <NotAvailable what="The tactical layout listing" error={list.error} />
-    ) : (
-      <p className="notice error">{describeError(list.error)}</p>
-    );
-  }
+  if (list.state === "error") return <LoadError what="The tactical layout listing" error={list.error} />;
   const listing = list.value;
   const summary = listing.layouts.find((l) => l.name === chosen) ?? listing.layouts[0];
   if (!summary) return <p className="notice">The server lists no tactical layouts.</p>;
@@ -77,13 +75,7 @@ export function TacticalView({ client }: { client: ArdaClient }) {
 function LayoutViewer({ client, listing, summary }: { client: ArdaClient; listing: TacticalLayouts; summary: TacticalLayoutSummary }) {
   const layout = useAsync((signal) => client.tacticalLayout(summary.name, { signal }), [client, summary.name]);
   if (layout.state === "loading") return <p className="notice">Loading layout {summary.name}…</p>;
-  if (layout.state === "error") {
-    return isNotAvailable(layout.error) ? (
-      <NotAvailable what={`Layout “${summary.name}”`} error={layout.error} />
-    ) : (
-      <p className="notice error">{describeError(layout.error)}</p>
-    );
-  }
+  if (layout.state === "error") return <LoadError what={`Layout “${summary.name}”`} error={layout.error} />;
   return <LayoutMap client={client} listing={listing} summary={summary} layout={layout.value} />;
 }
 
@@ -95,22 +87,14 @@ function usePngUrl(client: ArdaClient, name: string, ppsq: number, enabled: bool
   const key = `${name}@${ppsq}`;
   useEffect(() => {
     if (!enabled) return;
-    const ctl = new AbortController();
-    let url: string | null = null;
-    whileLive(
-      ctl.signal,
-      client.tacticalPng(name, { ppsq }, { signal: ctl.signal }),
-      (img) => {
+    return loadImageUrl(
+      (signal) => client.tacticalPng(name, { ppsq }, { signal }),
+      (url, img) => {
         record(img);
-        url = URL.createObjectURL(img.blob);
         setState({ key, url });
       },
       (e) => { setState({ key, error: describeError(e) }); },
     );
-    return () => {
-      ctl.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
   }, [client, name, ppsq, enabled, key, record]);
   return enabled && state && state.key === key ? state : null;
 }
@@ -174,16 +158,9 @@ function LayoutMap({
         <SquareReadout hover={hover} hint="hover for square coordinates · click to pin a square" />
         <CacheCorner log={log} source={usePng ? "PNG" : "WebP tiles"} />
         <div className="map-tools">
-          <label>
-            <input
-              type="checkbox"
-              checked={grid}
-              onChange={(e) => {
-                setGrid(e.target.checked);
-              }}
-            />{" "}
+          <Checkbox checked={grid} onChange={setGrid}>
             5-ft grid
-          </label>
+          </Checkbox>
           <label>
             source{" "}
             <select
@@ -198,23 +175,15 @@ function LayoutMap({
               <option value="png">PNG</option>
             </select>
           </label>
-          <label>
-            px/square{" "}
-            <select
-              value={ppsq}
-              onChange={(e) => {
-                setPpsq(Number(e.target.value));
-                setFallback(null);
-                reset();
-              }}
-            >
-              {listing.ppsq_options.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </label>
+          <PpsqSelect
+            value={ppsq}
+            options={listing.ppsq_options}
+            onChange={(p) => {
+              setPpsq(p);
+              setFallback(null);
+              reset();
+            }}
+          />
           <span className="muted">
             {layout.width}×{layout.height} squares ({layout.width * SQUARE_FT}×{layout.height * SQUARE_FT} ft) · {geometry.image_width_px}×
             {geometry.image_height_px} px · zoom 0–{geometry.max_zoom}, {topGrid.cols}×{topGrid.rows} tiles at z{geometry.max_zoom},{" "}

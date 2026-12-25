@@ -11,10 +11,6 @@ use arda_people::World;
 use arda_ways::Feature;
 use std::path::Path;
 
-fn err(layer: &'static str) -> impl Fn(String) -> BlocksError {
-    move |message| BlocksError::Overlay { layer, message }
-}
-
 /// Sampling step of the fields' road centrelines, metres (under a square).
 const FIELD_ROAD_STEP_M: f64 = 1.25;
 
@@ -26,44 +22,50 @@ type Converted = (
 
 /// Settle's roads and crossings as `arda-ways` and `arda-fields` records.
 /// A road's surface wealth is that of the settlement it starts from.
-pub fn roads(world: &World) -> Result<Converted, BlocksError> {
-    let e = err("ways");
+pub fn roads(world: &World) -> Converted {
     let wealth = |id: u64| world.files.settlement(id).map_or(128, |(s, _)| s.wealth);
     let mut ways = Vec::new();
     let mut fields = Vec::new();
     for r in &world.files.roads.roads {
-        let json = serde_json::to_value(r).map_err(|x| e(x.to_string()))?;
-        let mut road: arda_ways::Road =
-            serde_json::from_value(json).map_err(|x| e(format!("road {}: {x}", r.id)))?;
-        road.wealth = wealth(r.from);
         #[allow(clippy::cast_precision_loss)] // world metres are far below 2^52
         let pts = |seg: &Vec<[i64; 2]>| -> Vec<[f64; 2]> {
             seg.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()
         };
         let bbox = Bbox::of(r.segments.iter().flat_map(&pts));
+        let road = arda_ways::Road {
+            id: r.id,
+            class: r.class,
+            segments: r.segments.clone(),
+            wealth: wealth(r.from),
+        };
         ways.push((bbox, road));
-        let class = arda_fields::RoadClass::from_code(r.class.code());
         for seg in &r.segments {
             // The ways' smooth centreline, not settle's straight one, so
             // a field stops where the road is laid (review 3.5-10).
             let points = arda_ways::curve::centreline(&pts(seg), FIELD_ROAD_STEP_M);
+            let class = r.class;
             fields.push((
                 Bbox::of(points.iter().copied()),
                 arda_fields::Road { class, points },
             ));
         }
     }
-    let crossings = world
-        .files
-        .roads
-        .crossings
-        .iter()
-        .map(|c| {
-            let json = serde_json::to_value(c).map_err(|x| e(x.to_string()))?;
-            serde_json::from_value(json).map_err(|x| e(format!("crossing {}: {x}", c.id)))
-        })
-        .collect::<Result<_, _>>()?;
-    Ok((ways, crossings, fields))
+    let crossings = world.files.roads.crossings.iter().map(crossing).collect();
+    (ways, crossings, fields)
+}
+
+fn crossing(c: &arda_settle::crossings::Crossing) -> arda_ways::Crossing {
+    arda_ways::Crossing {
+        id: c.id,
+        kind: c.kind,
+        water: c.water.clone(),
+        x_m: c.x_m,
+        y_m: c.y_m,
+        width_m: c.width_m,
+        order: c.order,
+        road_class: c.road_class,
+        river: c.river.clone(),
+    }
 }
 
 /// `landuse.bin` codes as `arda-fields` classes (adapter A17): built
@@ -102,8 +104,8 @@ impl LandUseRaster {
     /// # Errors
     /// [`BlocksError::Overlay`] for an unreadable or malformed raster.
     pub fn read(path: &Path, rural: impl Fn(u64) -> bool) -> Result<Self, BlocksError> {
-        let (width, height, codes, owners) =
-            arda_settle::output::read_landuse(path).map_err(|e| err("fields")(e.to_string()))?;
+        let (width, height, codes, owners) = arda_settle::output::read_landuse(path)
+            .map_err(|e| BlocksError::overlay("fields", e))?;
         let built = LandUse::Built.code();
         let crofts = codes
             .iter()
@@ -148,7 +150,7 @@ fn surroundings(ctx: &OverlayCtx<'_>, world: &World) -> Result<Surroundings, Blo
     let b = Bbox::of_window(ctx);
     let centre = ((b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0);
     let radius = (b.x1 - b.x0).hypot(b.y1 - b.y0) / 2.0 + WAYS_MARGIN_M + 300.0;
-    Surroundings::around(&world.src, centre, radius).map_err(|e| err("ways")(e.to_string()))
+    Surroundings::around(&world.src, centre, radius).map_err(|e| BlocksError::overlay("ways", e))
 }
 
 #[allow(clippy::cast_precision_loss)] // squares are far below 2^52
@@ -176,7 +178,7 @@ pub fn ways(
         &terrain,
         ctx.seed,
     )
-    .map_err(|e| err("ways")(e.to_string()))?;
+    .map_err(|e| BlocksError::overlay("ways", e))?;
     let _ = arda_ways::fallback::degrade(&mut layout, ctx.library);
     layout.origin = ctx.base.origin;
     let streets = Streets::of(&plans_near(ctx, world, WAYS_MARGIN_M)?);
@@ -274,19 +276,21 @@ pub fn fields_rivers(s: &Surroundings) -> Vec<arda_fields::RiverLine> {
         .collect()
 }
 
+/// A settlement as the fields partition reads it.
+#[must_use]
+#[allow(clippy::cast_precision_loss)] // world metres are far below 2^52
+pub fn fields_settlement(s: &arda_settle::model::Settlement) -> arda_fields::Settlement {
+    arda_fields::Settlement {
+        x_m: s.x_m as f64,
+        y_m: s.y_m as f64,
+        tier: s.tier,
+        population: s.population,
+    }
+}
+
 /// Natural ground under trees.
 fn wooded(ground: &str) -> bool {
     matches!(ground, "forest_floor" | "leaf_litter" | "moss")
-}
-
-fn fields_tier(t: arda_settle::model::Tier) -> arda_fields::Tier {
-    use arda_settle::model::Tier as T;
-    match t {
-        T::Hamlet => arda_fields::Tier::Hamlet,
-        T::Village => arda_fields::Tier::Village,
-        T::Town => arda_fields::Tier::Town,
-        T::City => arda_fields::Tier::City,
-    }
 }
 
 /// Numbers each [`fields`] call, so a thread's remembered river water
@@ -325,22 +329,16 @@ pub fn fields(
         + arda_fields::partition::PARTITION_REACH_M
         + 250.0;
     let s = Surroundings::around(&world.src, centre, radius)
-        .map_err(|e| err("fields")(e.to_string()))?;
+        .map_err(|e| BlocksError::overlay("fields", e))?;
     let rivers = fields_rivers(&s);
     let win = Bbox::of_window(ctx);
-    #[allow(clippy::cast_precision_loss)]
     let settlements: Vec<arda_fields::Settlement> = world
         .files
         .settlements
         .settlements
         .iter()
-        .filter(|x| Bbox::of([[x.x_m as f64, x.y_m as f64]]).near(&win, super::FIELDS_MARGIN_M))
-        .map(|x| arda_fields::Settlement {
-            x_m: x.x_m as f64,
-            y_m: x.y_m as f64,
-            tier: fields_tier(x.tier),
-            population: x.population,
-        })
+        .map(fields_settlement)
+        .filter(|s| Bbox::of([[s.x_m, s.y_m]]).near(&win, super::FIELDS_MARGIN_M))
         .collect();
     // The rivers the map draws (refine's channels), not settle's straight
     // lines: mills stand on the real bank, farms and mines keep off the
@@ -406,7 +404,7 @@ pub fn fields(
         barrier_water: Some(&barrier),
     };
     let win = arda_fields::generate(&inputs, origin_m(ctx), ctx.width, ctx.height, ctx.seed)
-        .map_err(|e| err("fields")(e.to_string()))?;
+        .map_err(|e| BlocksError::overlay("fields", e))?;
     let (mut layout, _) = arda_fields::degrade::adapt(&win.layout, ctx.library);
     layout.origin = ctx.base.origin;
     // The fringe thins the forest back from worked ground; over open

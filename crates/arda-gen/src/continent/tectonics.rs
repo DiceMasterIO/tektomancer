@@ -6,7 +6,8 @@
 //! are 100-300 km wide, and raising a single 4 km cell and then diffusing it
 //! produces a plateau rather than a range.
 
-use super::plates::{plate_of_warped, plate_of_warped_round, CrustType, Plate, SimExtent};
+use super::plates::{owners, CrustType, Plate, SimExtent};
+use super::Profile;
 use crate::noise::value_noise;
 
 /// Peak uplift per step at a continent-continent collision axis, millimetres.
@@ -84,33 +85,21 @@ fn boundary_kinds<'a>(a: &Plate, neighbours: impl IntoIterator<Item = &'a Plate>
 
 /// Accumulated uplift in millimetres per 4 km cell.
 #[must_use]
+#[cfg(test)]
 pub fn run_tectonics(seed: u64, plates: &[Plate], sim: SimExtent, steps: u16) -> Vec<i32> {
-    run_tectonics_with_profile(seed, plates, sim, steps, false, false)
+    run(seed, plates, sim, steps, Profile::Legacy)
 }
 
-/// Fine-terrain macro uplift. The legacy profile remains byte-identical;
-/// only the opt-in canonical source uses segmented mountain crests and a
-/// continuous rift floor.
-#[must_use]
-pub fn run_tectonics_fine(seed: u64, plates: &[Plate], sim: SimExtent, steps: u16) -> Vec<i32> {
-    run_tectonics_with_profile(seed, plates, sim, steps, true, false)
-}
-
-/// Recipe-5 macro uplift: the fine profile over curved plate margins
-/// ([`plate_of_warped_round`]).
-#[must_use]
-pub fn run_tectonics_formed(seed: u64, plates: &[Plate], sim: SimExtent, steps: u16) -> Vec<i32> {
-    run_tectonics_with_profile(seed, plates, sim, steps, true, true)
-}
-
-fn run_tectonics_with_profile(
+/// Macro uplift with the crests, rifts and plate margins of `profile`.
+pub(super) fn run(
     seed: u64,
     plates: &[Plate],
     sim: SimExtent,
     steps: u16,
-    fine: bool,
-    round: bool,
+    profile: Profile,
 ) -> Vec<i32> {
+    let fine = profile != Profile::Legacy;
+    let round = profile == Profile::Formed;
     let w = sim.width;
     let h = sim.height;
     let count = usize::try_from(w * h).unwrap_or(0);
@@ -142,43 +131,20 @@ fn run_tectonics_with_profile(
         //
         // Drift accumulates as `centre + drift * step`, which is the
         // kinematic-lite reading of `logic/01` §Q5.
-        let moved: Vec<Plate> = plates
-            .iter()
-            .map(|p| {
-                if round {
-                    // logic/02 §fine-formation continent: continuous drift
-                    // direction (same speed as the shared integer drift), in
-                    // 1/16-cell units. Integer axis/diagonal drift swept belts
-                    // into parallelograms with axis-aligned sides.
-                    let (vx, vy) = round_drift_q4(seed, p);
-                    Plate {
-                        centre_x: p.centre_x + (vx * i32::from(step) + 8).div_euclid(16),
-                        centre_y: p.centre_y + (vy * i32::from(step) + 8).div_euclid(16),
-                        // Classification needs only the sign of a dot product,
-                        // so scaled drift classifies identically in kind.
-                        drift_x: vx,
-                        drift_y: vy,
-                        ..*p
-                    }
-                } else {
-                    Plate {
-                        centre_x: p.centre_x + p.drift_x * i32::from(step),
-                        centre_y: p.centre_y + p.drift_y * i32::from(step),
-                        ..*p
-                    }
-                }
-            })
-            .collect();
-        let owner: Vec<u8> = (0..h)
-            .flat_map(|y| (0..w).map(move |x| (x, y)))
-            .map(|(x, y)| {
-                if round {
-                    plate_of_warped_round(seed, &moved, x, y)
-                } else {
-                    plate_of_warped(seed, &moved, x, y)
-                }
-            })
-            .collect();
+        let moved = if round {
+            drifted_round(seed, plates, step)
+        } else {
+            let at = i32::from(step);
+            plates
+                .iter()
+                .map(|p| Plate {
+                    centre_x: p.centre_x + p.drift_x * at,
+                    centre_y: p.centre_y + p.drift_y * at,
+                    ..*p
+                })
+                .collect()
+        };
+        let owner = owners(seed, &moved, sim, round);
         let plates = &moved;
 
         // Classify boundaries at the plates' current positions. Each plate
@@ -248,16 +214,39 @@ fn run_tectonics_with_profile(
     uplift
 }
 
+/// The plates after `step` steps of recipe-5 drift (logic/02 §fine-formation
+/// continent): the direction is continuous, at the speed of the shared
+/// integer drift, in 1/16-cell units. Integer axis and diagonal drift swept
+/// belts into parallelograms with axis-aligned sides. The drift itself stays
+/// in those units: boundary classification needs only the sign of a dot
+/// product, so it classifies identically in kind.
+pub(super) fn drifted_round(seed: u64, plates: &[Plate], step: u16) -> Vec<Plate> {
+    let at = i32::from(step);
+    plates
+        .iter()
+        .map(|p| {
+            let (drift_x, drift_y) = round_drift_q4(seed, p);
+            Plate {
+                centre_x: p.centre_x + (drift_x * at + 8).div_euclid(16),
+                centre_y: p.centre_y + (drift_y * at + 8).div_euclid(16),
+                drift_x,
+                drift_y,
+                ..*p
+            }
+        })
+        .collect()
+}
+
 /// Recipe-5 plate drift in 1/16 cell per step: the shared drift's speed in
 /// a hash-chosen direction (64 headings, Q12 cosine table built from a
 /// quarter-wave of integer values).
-pub(super) fn round_drift_q4(seed: u64, p: &Plate) -> (i32, i32) {
+fn round_drift_q4(seed: u64, p: &Plate) -> (i32, i32) {
     const COS_Q12: [i64; 17] = [
         4096, 4076, 4017, 3920, 3784, 3612, 3406, 3166, 2896, 2598, 2276, 1931, 1567, 1189, 799,
         401, 0,
     ];
     let speed_sq = i64::from(p.drift_x * p.drift_x + p.drift_y * p.drift_y) * 256;
-    let speed = i64::try_from(speed_sq.unsigned_abs().isqrt()).unwrap_or(0);
+    let speed = speed_sq.isqrt();
     let k = (crate::noise::hash_2d(seed ^ 0xD21F, i32::from(p.id), 3) % 64) as usize;
     let quarter = |k: usize| -> i64 {
         // cos(k * 2pi / 64) for k in 0..64

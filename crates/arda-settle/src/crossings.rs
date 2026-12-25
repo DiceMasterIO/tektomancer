@@ -16,23 +16,13 @@ use crate::roads::{Network, RoadClass};
 use crate::tags::{self, Sites};
 use serde::{Deserialize, Serialize};
 
-/// How a road gets over water.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CrossingKind {
-    /// A bridge.
-    Bridge,
-    /// A ford.
-    Ford,
-    /// A ferry.
-    Ferry,
-}
+pub use arda_ids::CrossingKind;
 
 /// One crossing object.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Crossing {
     /// 1-based id.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     pub id: u64,
     /// Bridge, ford or ferry.
     pub kind: CrossingKind,
@@ -56,7 +46,7 @@ pub struct Crossing {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pass {
     /// 1-based id.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     pub id: u64,
     /// Position, metres.
     pub x_m: i64,
@@ -69,7 +59,7 @@ pub struct Pass {
     /// Climb from the lowest point on the route's end side, metres.
     pub rise_to_m: i32,
     /// Road whose profile peaks here.
-    #[serde(with = "crate::ids::string")]
+    #[serde(with = "arda_ids::u64_str")]
     pub road_id: u64,
     /// Name, filled by the naming stage.
     pub name: String,
@@ -236,12 +226,7 @@ pub fn passes(g: &Grid, sites: &Sites, net: &Network) -> Vec<Pass> {
         let h = g.height_mm[peak];
         let (ra, rb) = ((h - a) / 1000, (h - b) / 1000);
         let (x, y) = g.xy(peak);
-        let saddle = (-3..=3_i64).any(|oy| {
-            (-3..=3_i64).any(|ox| {
-                g.at(x + ox, y + oy)
-                    .is_some_and(|j| sites.tags[j] & tags::PASS != 0)
-            })
-        });
+        let saddle = g.any_within(peak, 3, |j| sites.tags[j] & tags::PASS != 0);
         let dup = found.iter().any(|p| {
             let (px, py) = g.xy(p.cell);
             (px - x).abs() <= 10 && (py - y).abs() <= 10

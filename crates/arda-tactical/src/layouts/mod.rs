@@ -8,7 +8,9 @@ mod riverside;
 mod wild;
 
 use crate::catalog::{AssetClass, WallRole};
-use crate::layout::{AssetRef, EdgeAxis, LightSource, Placement, TacticalLayout, WallSegment};
+use crate::layout::{
+    AssetRef, EdgeAxis, LightSource, Placement, Square, TacticalLayout, WallSegment,
+};
 
 /// Names of the built-in layouts.
 pub const NAMES: [&str; 8] = [
@@ -61,67 +63,51 @@ impl Builder {
         self.ground_where(g, |x, y| x >= x0 && x < x1 && y >= y0 && y < y1)
     }
 
-    fn ground_where(&mut self, g: &str, f: impl Fn(u32, u32) -> bool) -> &mut Self {
+    /// Applies `set` to every square.
+    fn each(&mut self, set: impl Fn(u32, u32, &mut Square)) -> &mut Self {
         for y in 0..self.0.height {
             for x in 0..self.0.width {
-                if f(x, y) {
-                    if let Some(sq) = self.0.square_mut(x, y) {
-                        sq.ground = g.to_string();
-                    }
+                if let Some(sq) = self.0.square_mut(x, y) {
+                    set(x, y, sq);
                 }
             }
         }
         self
     }
 
-    fn water(&mut self, x0: u32, y0: u32, x1: u32, y1: u32, depth: u8) -> &mut Self {
-        for y in y0..y1 {
-            for x in x0..x1 {
-                if let Some(sq) = self.0.square_mut(x, y) {
-                    sq.water_depth_ft = depth;
-                    sq.ground = "mud".into();
-                }
+    fn ground_where(&mut self, g: &str, f: impl Fn(u32, u32) -> bool) -> &mut Self {
+        self.each(|x, y, sq| {
+            if f(x, y) {
+                sq.ground = g.to_string();
             }
-        }
-        self
+        })
+    }
+
+    fn water(&mut self, x0: u32, y0: u32, x1: u32, y1: u32, depth: u8) -> &mut Self {
+        self.water_where(depth, "mud", |x, y| x >= x0 && x < x1 && y >= y0 && y < y1)
     }
 
     /// Water of `depth` over `ground` wherever `f(x, y)` holds.
     fn water_where(&mut self, depth: u8, ground: &str, f: impl Fn(u32, u32) -> bool) -> &mut Self {
-        for y in 0..self.0.height {
-            for x in 0..self.0.width {
-                if f(x, y) {
-                    if let Some(sq) = self.0.square_mut(x, y) {
-                        sq.water_depth_ft = depth;
-                        sq.ground = ground.to_string();
-                    }
-                }
+        self.each(|x, y, sq| {
+            if f(x, y) {
+                sq.water_depth_ft = depth;
+                sq.ground = ground.to_string();
             }
-        }
-        self
+        })
     }
 
     /// Sets every square's elevation from `f(x, y)`.
     fn elevation_by(&mut self, f: impl Fn(u32, u32) -> i16) -> &mut Self {
-        for y in 0..self.0.height {
-            for x in 0..self.0.width {
-                if let Some(sq) = self.0.square_mut(x, y) {
-                    sq.elevation_ft = f(x, y);
-                }
-            }
-        }
-        self
+        self.each(|x, y, sq| sq.elevation_ft = f(x, y))
     }
 
     fn elevation(&mut self, x0: u32, y0: u32, x1: u32, y1: u32, ft: i16) -> &mut Self {
-        for y in y0..y1 {
-            for x in x0..x1 {
-                if let Some(sq) = self.0.square_mut(x, y) {
-                    sq.elevation_ft = ft;
-                }
+        self.each(|x, y, sq| {
+            if x >= x0 && x < x1 && y >= y0 && y < y1 {
+                sq.elevation_ft = ft;
             }
-        }
-        self
+        })
     }
 
     fn edge(&mut self, x: u32, y: u32, axis: EdgeAxis, kind: WallRole, kit: &str) -> &mut Self {
@@ -172,23 +158,26 @@ impl Builder {
     }
 
     fn put(&mut self, id: &str, x: f32, y: f32, rotation: u16) -> &mut Self {
-        self.0.placements.push(Placement {
-            asset: AssetRef::Id(id.to_string()),
-            x,
-            y,
-            rotation,
-            mirror: false,
-        });
-        self
+        self.place(AssetRef::Id(id.to_string()), (x, y), rotation, false)
     }
 
     fn put_mirrored(&mut self, id: &str, x: f32, y: f32, rotation: u16) -> &mut Self {
+        self.place(AssetRef::Id(id.to_string()), (x, y), rotation, true)
+    }
+
+    fn place(
+        &mut self,
+        asset: AssetRef,
+        (x, y): (f32, f32),
+        rotation: u16,
+        mirror: bool,
+    ) -> &mut Self {
         self.0.placements.push(Placement {
-            asset: AssetRef::Id(id.to_string()),
+            asset,
             x,
             y,
             rotation,
-            mirror: true,
+            mirror,
         });
         self
     }
@@ -198,14 +187,7 @@ impl Builder {
             class: Some(class),
             tags: vec![tag.to_string()],
         };
-        self.0.placements.push(Placement {
-            asset,
-            x,
-            y,
-            rotation: 0,
-            mirror: false,
-        });
-        self
+        self.place(asset, (x, y), 0, false)
     }
 
     fn light(&mut self, x: f32, y: f32, radius_ft: u16) -> &mut Self {
@@ -220,35 +202,5 @@ impl Builder {
 
     fn done(&mut self) -> TacticalLayout {
         std::mem::replace(&mut self.0, TacticalLayout::new("", 1, 1, "grass"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::library::Library;
-    use std::path::Path;
-
-    fn placeholder() -> Library {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tactical/placeholder");
-        Library::load(&dir).unwrap()
-    }
-
-    #[test]
-    fn every_layout_is_consistent_with_the_placeholders() {
-        let lib = placeholder();
-        assert!(all().len() >= 3);
-        for l in all() {
-            if let Err(e) = l.check(&lib) {
-                panic!("{e}");
-            }
-        }
-    }
-
-    #[test]
-    fn layouts_round_trip_through_json() {
-        for l in all() {
-            assert_eq!(TacticalLayout::from_json(&l.to_json().unwrap()).unwrap(), l);
-        }
     }
 }

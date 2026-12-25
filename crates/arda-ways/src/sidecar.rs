@@ -10,6 +10,9 @@
 
 use crate::input::RoadClass;
 use arda_tactical::layout::EdgeAxis;
+
+pub use arda_ids::Cover;
+pub use arda_scene::EdgeRole;
 use serde::{Deserialize, Serialize};
 
 /// Sidecar schema version.
@@ -52,22 +55,6 @@ pub enum Feature {
     FerryRope,
     /// Inside a toll house or waystation.
     Building,
-}
-
-/// SRD cover a square grants (vocabulary I16).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Cover {
-    /// No cover.
-    #[default]
-    None,
-    /// Half cover.
-    Half,
-    /// Three-quarters cover.
-    ThreeQuarters,
-    /// Total cover (`full` is accepted as an alias).
-    #[serde(alias = "full")]
-    Total,
 }
 
 /// Per-square rules. The first six fields mirror `arda-scene`'s
@@ -113,18 +100,6 @@ pub struct SquareRules {
 #[allow(clippy::trivially_copy_pass_by_ref)]
 fn is_none_feature(f: &Feature) -> bool {
     *f == Feature::None
-}
-
-/// Why an edge exists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EdgeRole {
-    /// Bridge parapet: blocks movement, not sight.
-    Parapet,
-    /// Low retaining wall at a bench's outer edge: blocks movement, not sight.
-    Retaining,
-    /// Building wall, door or window.
-    Building,
 }
 
 /// Movement and sight rules for one wall segment of the layout.
@@ -181,26 +156,34 @@ impl Sidecar {
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self).map(|s| s + "\n")
     }
-}
 
-impl From<Cover> for arda_scene::CoverLevel {
-    fn from(c: Cover) -> Self {
-        match c {
-            Cover::None => Self::None,
-            Cover::Half => Self::Half,
-            Cover::ThreeQuarters => Self::ThreeQuarters,
-            Cover::Total => Self::Total,
-        }
-    }
-}
-
-impl From<EdgeRole> for arda_scene::EdgeRole {
-    fn from(r: EdgeRole) -> Self {
-        match r {
-            EdgeRole::Parapet => Self::Parapet,
-            EdgeRole::Retaining => Self::Retaining,
-            EdgeRole::Building => Self::Building,
-        }
+    /// The `arda-scene` `RulesSidecar` format 2 of this sidecar (adapter
+    /// A8). Parapets and retaining walls block movement, not sight, and give
+    /// half cover (logic/12 §scene-sidecar, "low wall").
+    #[must_use]
+    pub fn to_rules(&self) -> arda_scene::RulesSidecar {
+        let mut r = arda_scene::RulesSidecar::empty(self.width, self.height);
+        r.squares = self.squares.iter().map(SquareRules::to_cell).collect();
+        r.edges = self
+            .edges
+            .iter()
+            .map(|e| arda_scene::EdgeRule {
+                x: e.x,
+                y: e.y,
+                axis: e.axis,
+                role: e.role,
+                blocks_movement: e.blocks_movement,
+                blocks_sight: e.blocks_sight,
+                cover: match e.role {
+                    EdgeRole::Building => Cover::Total,
+                    EdgeRole::Parapet
+                    | EdgeRole::Retaining
+                    | EdgeRole::Boundary
+                    | EdgeRole::Gate => Cover::Half,
+                },
+            })
+            .collect();
+        r
     }
 }
 
@@ -219,7 +202,7 @@ impl SquareRules {
         // keeps, and props keep their catalogue blocking.
         c.difficult = arda_scene::RulesCell::flag(self.difficult);
         c.water_depth_ft = Some(self.water_depth_ft);
-        c.cover = arda_scene::RulesCell::stated_cover(self.cover.into());
+        c.cover = arda_scene::RulesCell::stated_cover(self.cover);
         c.blocks_sight = arda_scene::RulesCell::flag(self.blocks_sight);
         c.blocks_movement = arda_scene::RulesCell::flag(self.blocks_movement);
         c.deck = Some(self.deck);
@@ -239,33 +222,5 @@ impl SquareRules {
             c.set_ext("building_function", serde_json::Value::from(f.clone()));
         }
         c
-    }
-}
-
-impl Sidecar {
-    /// The `arda-scene` `RulesSidecar` format 2 of this sidecar (adapter
-    /// A8). Parapets and retaining walls block movement, not sight, and give
-    /// half cover (logic/12 §scene-sidecar, "low wall").
-    #[must_use]
-    pub fn to_rules(&self) -> arda_scene::RulesSidecar {
-        let mut r = arda_scene::RulesSidecar::empty(self.width, self.height);
-        r.squares = self.squares.iter().map(SquareRules::to_cell).collect();
-        r.edges = self
-            .edges
-            .iter()
-            .map(|e| arda_scene::EdgeRule {
-                x: e.x,
-                y: e.y,
-                axis: e.axis,
-                role: e.role.into(),
-                blocks_movement: e.blocks_movement,
-                blocks_sight: e.blocks_sight,
-                cover: match e.role {
-                    EdgeRole::Building => arda_scene::CoverLevel::Total,
-                    EdgeRole::Parapet | EdgeRole::Retaining => arda_scene::CoverLevel::Half,
-                },
-            })
-            .collect();
-        r
     }
 }

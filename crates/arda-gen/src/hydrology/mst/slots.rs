@@ -4,11 +4,11 @@ use super::{
     routing::{CellIndex, Extent},
     saddles::Saddle,
 };
+use crate::hydrology::scratch::{checksum, evict, Page, CACHE_CHARGE, PAGE};
 use std::{
     collections::{BTreeMap, VecDeque},
     path::Path,
 };
-const PAGE: usize = 4096;
 const PER: u64 = 64;
 const WIDTH: usize = 64;
 const HEADER: u64 = 64;
@@ -28,9 +28,6 @@ pub struct Slot {
     /// Canonical outgoing edge for this frozen component, when present.
     pub best: Option<Saddle>,
 }
-#[cfg(test)]
-#[path = "slot_tests.rs"]
-mod tests;
 fn encode(v: Slot, e: Extent, at: u32, n: u32) -> Result<[u8; 64]> {
     let mut b = [0; 64];
     b[..4].copy_from_slice(&v.minimum.map_or(u32::MAX, CellIndex::raw).to_le_bytes());
@@ -43,7 +40,7 @@ fn encode(v: Slot, e: Extent, at: u32, n: u32) -> Result<[u8; 64]> {
     if let Some(edge) = v.best {
         b[24..48].copy_from_slice(&edge.encode());
     }
-    let h = io::checksum(&b[..56]);
+    let h = checksum(&b[..56]);
     b[56..].copy_from_slice(&h.to_le_bytes());
     decode(&b, e, at, n)?;
     Ok(b)
@@ -58,9 +55,7 @@ fn decode(b: &[u8], e: Extent, at: u32, n: u32) -> Result<Slot> {
             .try_into()
             .map_err(|_| StageError::Invalid("slot checksum"))?,
     );
-    if h != io::checksum(&b[..56])
-        || b[18..20].iter().chain(&b[48..56]).any(|&v| v != 0)
-        || u(20) != at
+    if h != checksum(&b[..56]) || b[18..20].iter().chain(&b[48..56]).any(|&v| v != 0) || u(20) != at
     {
         return Err(StageError::Invalid("slot checksum/padding"));
     }
@@ -114,10 +109,6 @@ fn decode(b: &[u8], e: Extent, at: u32, n: u32) -> Result<Slot> {
         best,
     })
 }
-struct Page {
-    bytes: Box<[u8; PAGE]>,
-    dirty: bool,
-}
 /// Counted fixed-slot operations, independent of file I/O counters.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct SlotWork {
@@ -166,7 +157,7 @@ impl SlotStore {
             .ok_or(StageError::Limit("path bytes"))?;
         cache_pages
             .checked_add(1)
-            .and_then(|n| n.checked_mul(8192))
+            .and_then(|n| n.checked_mul(CACHE_CHARGE))
             .and_then(|n| n.checked_add(paths))
             .ok_or(StageError::Limit("cache bytes"))
     }
@@ -189,13 +180,7 @@ impl SlotStore {
         if capacity == 0 {
             return Err(StageError::Limit("cache pages"));
         }
-        let mut header = [0; 64];
-        minima.read(0, &mut header, &mut meter)?;
-        if header != io::header(e, 0, u64::from(leaves), 16)?
-            || minima.length(&mut meter)? != 64 + u64::from(leaves) * 16
-        {
-            return Err(StageError::Invalid("minimum header/length"));
-        }
+        io::check_minima(minima, e, leaves, &mut meter)?;
         let mut file = Scratch::create(directory.join("mst-slots.pages"), &mut meter)?;
         file.write(0, &io::header(e, 1, u64::from(count), 64)?, &mut meter)?;
         let mut previous = None;
@@ -276,61 +261,55 @@ impl SlotStore {
     pub fn work(&self) -> SlotWork {
         self.work
     }
-    fn save(&mut self, p: u64) -> Result<()> {
-        let page = self
-            .cache
-            .get(&p)
-            .ok_or(StageError::Invalid("cache entry"))?;
-        if page.dirty {
-            self.file
-                .write(HEADER + p * PAGE as u64, &page.bytes[..], &mut self.meter)?;
-        }
+    fn evict(&mut self) -> Result<()> {
+        let (file, meter) = (&mut self.file, &mut self.meter);
+        evict(&mut self.cache, &mut self.fifo, |page, bytes| {
+            file.write(HEADER + page * PAGE as u64, bytes, meter)
+        })?;
         Ok(())
     }
-    fn ensure(&mut self, p: u64) -> Result<()> {
-        if self.cache.contains_key(&p) {
-            return Ok(());
-        }
-        if self.cache.len() == self.capacity {
-            let old = *self.fifo.front().ok_or(StageError::Invalid("cache FIFO"))?;
-            self.save(old)?;
-            self.cache.remove(&old);
-            self.fifo.pop_front();
-        }
-        let mut h = [0; 64];
-        self.file.read(0, &mut h, &mut self.meter)?;
-        if h != io::header(self.extent, 1, u64::from(self.count), 64)?
-            || self.file.length(&mut self.meter)? != Self::required_bytes(self.count)
-        {
+    /// Reads one page and validates the table and every slot on it.
+    fn load(&mut self, page: u64) -> Result<Box<[u8; PAGE]>> {
+        let header = io::header(self.extent, 1, u64::from(self.count), 64)?;
+        let length = Self::required_bytes(self.count);
+        if !io::matches(&mut self.file, &header, length, &mut self.meter)? {
             return Err(StageError::Invalid("slot header/length"));
         }
         let mut bytes = Box::new([0; PAGE]);
         self.file
-            .read(HEADER + p * PAGE as u64, &mut bytes[..], &mut self.meter)?;
-        for i in 0..PER {
-            let at = p * PER + i;
-            let j = usize::try_from(i).map_err(|_| StageError::Invalid("slot position"))?;
-            let row = &bytes[j * WIDTH..j * WIDTH + WIDTH];
+            .read(HEADER + page * PAGE as u64, &mut bytes[..], &mut self.meter)?;
+        for (at, row) in (page * PER..).zip(bytes.as_chunks::<WIDTH>().0) {
             if at < u64::from(self.count) {
-                decode(
-                    row,
-                    self.extent,
-                    u32::try_from(at).map_err(|_| StageError::Invalid("slot ordinal"))?,
-                    self.count,
-                )?;
+                let at = u32::try_from(at).map_err(|_| StageError::Invalid("slot ordinal"))?;
+                decode(row, self.extent, at, self.count)?;
             } else if row.iter().any(|&v| v != 0) {
                 return Err(StageError::Invalid("page padding"));
             }
         }
-        self.cache.insert(
-            p,
-            Page {
-                bytes,
-                dirty: false,
-            },
-        );
-        self.fifo.push_back(p);
-        Ok(())
+        Ok(bytes)
+    }
+    /// The resident page holding a slot, and the slot's offset.
+    fn slot(&mut self, at: u32) -> Result<(&mut Page, usize)> {
+        let key = u64::from(at) / PER;
+        let offset = usize::try_from(u64::from(at) % PER)
+            .map_err(|_| StageError::Invalid("slot position"))?
+            * WIDTH;
+        if !self.cache.contains_key(&key) {
+            if self.cache.len() == self.capacity {
+                self.evict()?;
+            }
+            let bytes = self.load(key)?;
+            self.cache.insert(
+                key,
+                Page {
+                    bytes,
+                    dirty: false,
+                },
+            );
+            self.fifo.push_back(key);
+        }
+        let page = self.cache.get_mut(&key);
+        Ok((page.ok_or(StageError::Invalid("cache entry"))?, offset))
     }
     /// Read an initialized slot, charging before any access.
     pub fn read(&mut self, at: u32) -> Result<Slot> {
@@ -341,21 +320,9 @@ impl SlotStore {
             return Err(StageError::Limit("slot reads"));
         }
         self.work.reads += 1;
-        let page = u64::from(at) / PER;
-        self.ensure(page)?;
-        let j = usize::try_from(u64::from(at) % PER)
-            .map_err(|_| StageError::Invalid("slot position"))?
-            * WIDTH;
-        decode(
-            &self
-                .cache
-                .get(&page)
-                .ok_or(StageError::Invalid("cache entry"))?
-                .bytes[j..j + WIDTH],
-            self.extent,
-            at,
-            self.count,
-        )
+        let (extent, count) = (self.extent, self.count);
+        let (page, j) = self.slot(at)?;
+        decode(&page.bytes[j..j + WIDTH], extent, at, count)
     }
     /// Write a valid indexed slot, preserving its immutable physical minimum.
     pub fn write(&mut self, at: u32, row: Slot) -> Result<()> {
@@ -366,22 +333,15 @@ impl SlotStore {
             return Err(StageError::Limit("slot writes"));
         }
         self.work.writes += 1;
-        let b = encode(row, self.extent, at, self.count)?;
-        let page = u64::from(at) / PER;
-        self.ensure(page)?;
-        let j = usize::try_from(u64::from(at) % PER)
-            .map_err(|_| StageError::Invalid("slot position"))?
-            * WIDTH;
-        let p = self
-            .cache
-            .get_mut(&page)
-            .ok_or(StageError::Invalid("cache entry"))?;
-        let old = decode(&p.bytes[j..j + WIDTH], self.extent, at, self.count)?;
+        let (extent, count) = (self.extent, self.count);
+        let b = encode(row, extent, at, count)?;
+        let (page, j) = self.slot(at)?;
+        let old = decode(&page.bytes[j..j + WIDTH], extent, at, count)?;
         if (old.minimum, old.floor_mm) != (row.minimum, row.floor_mm) {
             return Err(StageError::Invalid("changed immutable minimum"));
         }
-        p.bytes[j..j + WIDTH].copy_from_slice(&b);
-        p.dirty = true;
+        page.bytes[j..j + WIDTH].copy_from_slice(&b);
+        page.dirty = true;
         Ok(())
     }
     /// Charge one explicit algorithmic ordering/equality comparison before execution.
@@ -460,10 +420,8 @@ impl SlotStore {
     }
     /// Explicitly flush dirty pages; failed pages remain coherent and readable.
     pub fn flush(&mut self) -> Result<()> {
-        while let Some(&p) = self.fifo.front() {
-            self.save(p)?;
-            self.cache.remove(&p);
-            self.fifo.pop_front();
+        while !self.fifo.is_empty() {
+            self.evict()?;
         }
         Ok(())
     }

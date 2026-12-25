@@ -48,7 +48,7 @@ pub(crate) fn arid_cells(
                 continue;
             }
             let objects = world.read_area_objects(x, y)?;
-            let Some(water) = world.read_area_water(x, y)? else {
+            let Some(water) = world.read_area_water(x, y, &objects)? else {
                 continue;
             };
             let (ox, oy) = (i64::from(x) * 512, i64::from(y) * 512);
@@ -164,11 +164,7 @@ pub(crate) fn atlas_terrain(
                 } else {
                     terrain
                 })
-            } else if world
-                .manifest()
-                .fine_terrain
-                .is_some_and(|descriptor| descriptor.recipe_version >= 4)
-            {
+            } else if recipe >= 4 {
                 let sky = sky_context(reader, at).map_err(source_error)?;
                 Ok(AtlasTerrain::new_with_fine_sky(
                     cells, lakes, halo, at, bounds, window, sky,

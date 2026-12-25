@@ -334,12 +334,7 @@ pub fn symbol_list(v: &View, st: &SettlementsFile, seats: &[u64], hamlets: bool)
 /// placer is involved: labels, when drawn, reserve boxes on their own.
 pub fn paint_symbols(c: &mut Canvas, list: &[Sym], s: f32, origin: (i64, i64)) {
     let mut sym = Symbols::new(origin.0, origin.1, c.width, c.height);
-    let rect = [
-        origin.0 as f32,
-        origin.1 as f32,
-        (origin.0 + c.width as i64) as f32,
-        (origin.1 + c.height as i64) as f32,
-    ];
+    let rect = c.window(origin);
     for x in list {
         // Halo and seat ring reach at most 7 px past the radius.
         let reach = (symbol_r(x.tier) + 7.0) * s;

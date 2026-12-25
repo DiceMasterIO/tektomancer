@@ -163,7 +163,7 @@ impl Towns {
         pixel_m: f64,
         road: &dyn Fn(i64, i64) -> bool,
     ) -> [u8; 3] {
-        let sq = super::square_of;
+        let sq = arda_ways::plan::square_of;
         let half = pixel_m / 2.0;
         if !self.touches(
             sq(c[0] - half),
@@ -247,7 +247,7 @@ impl Towns {
     fn shadowed(&self, p: [f64; 2]) -> bool {
         for f in [1.2, 2.4, 3.6] {
             let q = [p[0] - f, p[1] - f];
-            let sq = super::square_of;
+            let sq = arda_ways::plan::square_of;
             if let Some(cl) = self.claim(sq(q[0]), sq(q[1])) {
                 if cl.kind == Kind::Building {
                     let storeys = self
@@ -310,7 +310,7 @@ impl Towns {
 
 /// Street surface: cobbles where paved, packed earth otherwise.
 fn street(plan: &TownPlan, p: [f64; 2]) -> [i64; 3] {
-    let sq = super::square_of;
+    let sq = arda_ways::plan::square_of;
     let paved = plan
         .grid
         .gidx(sq(p[0]), sq(p[1]))
@@ -342,42 +342,26 @@ pub fn is_building(c: Option<Claim>) -> bool {
 }
 
 #[cfg(test)]
-mod dock_tests {
+mod tests {
     use super::*;
 
-    /// The relief draws a harbour town's docks as decks over the water,
-    /// where the tactical town layer claims them.
+    /// A harbour town's docks, and only they, are decks over the water, as
+    /// the battle map lays them.
     #[test]
-    fn docks_are_claimed_and_painted_as_decks() {
+    fn docks_are_painted_over_the_water() {
         let (site, terrain) = arda_town::samples::saltwick();
         let plan = arda_town::generate(&site, &terrain, 7).unwrap();
-        let docks: Vec<(usize, &arda_town::plan::Building)> = plan
-            .buildings
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| b.function == arda_town::BuildingFunction::Dock)
-            .collect();
-        assert!(!docks.is_empty(), "saltwick has docks");
         let towns = Towns::from_plans(vec![(1, Arc::new(Some(plan.clone())))]);
+        let (grid, water) = (&plan.grid, [40, 70, 110]);
         let mut decks = 0;
-        for (i, b) in docks {
-            for gy in b.rect.y0..b.rect.y1 {
-                for gx in b.rect.x0..b.rect.x1 {
-                    let Some(k) = plan.grid.gidx(gx, gy) else {
-                        continue;
-                    };
-                    if plan.grid.kind[k] != Kind::Water {
-                        continue;
-                    }
-                    let c = towns.claim(gx, gy).expect("a dock square is claimed");
-                    assert_eq!(c.building, u32::try_from(i + 1).unwrap());
-                    let water = [40, 70, 110];
-                    let at = [(gx as f64 + 0.5) * SQUARE_M, (gy as f64 + 0.5) * SQUARE_M];
-                    assert_ne!(towns.paint(water, at, SQUARE_M, &|_, _| false), water);
-                    decks += 1;
-                }
-            }
+        for k in (0..grid.kind.len()).filter(|&k| grid.kind[k] == Kind::Water) {
+            let (i, j) = grid.ij(k);
+            let at = [grid.gx0 + i, grid.gy0 + j].map(|s| (s as f64 + 0.5) * SQUARE_M);
+            let painted = towns.paint(water, at, SQUARE_M, &|_, _| false) != water;
+            let dock = is_dock(&plan, grid.building[k]);
+            assert_eq!(painted, dock, "{i},{j}");
+            decks += usize::from(dock);
         }
-        assert!(decks > 0, "no dock square over water");
+        assert!(decks > 0);
     }
 }

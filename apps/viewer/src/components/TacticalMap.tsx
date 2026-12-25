@@ -1,22 +1,21 @@
 import L from "leaflet";
 import { useEffect, useRef } from "react";
-import type { ImageFetch, ImageMeta } from "../api/client.ts";
+import type { ImageMeta } from "../api/client.ts";
 import { unitsToSquare } from "../geo/coords.ts";
 import { fitOnResize } from "../geo/fitOnResize.ts";
-import { squareCrs, unitsToLatLng } from "../geo/leafletCrs.ts";
+import { squareCrs, unitBounds } from "../geo/leafletCrs.ts";
 import { squareCrsScale, type TileGeometry } from "../geo/tacticalTiles.ts";
+import { gridSvg, shapesSvg } from "../render/overlaySvg.ts";
 import type { OverlayShape, SquareRef } from "../render/tacticalOverlay.ts";
+import { FetchTileLayer, type TileLoader } from "./FetchTileLayer.ts";
 
 export type { SquareRef } from "../render/tacticalOverlay.ts";
-
-export type TileLoader = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageFetch>;
+export type { TileLoader } from "./FetchTileLayer.ts";
 
 export type MapSource =
   | { kind: "tiles"; key: string; load: TileLoader }
   | { kind: "image"; key: string; url: string }
   | { kind: "none" };
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Fixed stacking above the base image (overlayPane is 400). */
 const PANES = [
@@ -24,106 +23,6 @@ const PANES = [
   ["arda-data", 420],
   ["arda-marks", 430],
 ] as const;
-
-/**
- * A Leaflet tile layer that loads each tile with `fetch`, so the viewer can
- * read `ETag` and `X-Arda-Cache` per tile, and shows it from a blob URL.
- */
-class FetchTileLayer extends L.TileLayer {
-  private readonly loader: TileLoader;
-  private readonly onMeta: (m: ImageMeta) => void;
-  private readonly pending = new WeakMap<HTMLElement, AbortController>();
-
-  constructor(loader: TileLoader, onMeta: (m: ImageMeta) => void, options: L.TileLayerOptions) {
-    super("", options);
-    this.loader = loader;
-    this.onMeta = onMeta;
-    this.on("tileunload", (e: L.TileEvent) => {
-      this.pending.get(e.tile)?.abort();
-      if (e.tile.src.startsWith("blob:")) URL.revokeObjectURL(e.tile.src);
-    });
-  }
-
-  override createTile(coords: L.Coords, done: L.DoneCallback): HTMLElement {
-    const img = document.createElement("img");
-    img.alt = "";
-    img.setAttribute("role", "presentation");
-    const ctl = new AbortController();
-    this.pending.set(img, ctl);
-    this.loader(coords.z, coords.x, coords.y, ctl.signal).then(
-      (f) => {
-        this.onMeta(f);
-        img.onload = () => {
-          done(undefined, img);
-        };
-        img.onerror = () => {
-          done(new Error("tile decode failed"), img);
-        };
-        img.src = URL.createObjectURL(f.blob);
-      },
-      (e: unknown) => {
-        if (!ctl.signal.aborted) done(e instanceof Error ? e : new Error(String(e)), img);
-      },
-    );
-    return img;
-  }
-}
-
-function svgEl<K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
-  const el = document.createElementNS(SVG_NS, name);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-  return el;
-}
-
-function squareSvg(width: number, height: number): SVGSVGElement {
-  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none" });
-  return svg;
-}
-
-function gridSvg(width: number, height: number): SVGSVGElement {
-  const svg = squareSvg(width, height);
-  let d = "";
-  for (let x = 0; x <= width; x++) d += `M${x} 0V${height}`;
-  for (let y = 0; y <= height; y++) d += `M0 ${y}H${width}`;
-  svg.appendChild(svgEl("path", { d, stroke: "rgba(0,0,0,0.5)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", fill: "none" }));
-  return svg;
-}
-
-let patternSeq = 0;
-
-function shapesSvg(width: number, height: number, shapes: readonly OverlayShape[]): SVGSVGElement {
-  const svg = squareSvg(width, height);
-  const id = `hatch-${++patternSeq}`;
-  if (shapes.some((s) => s.kind === "rect" && s.hatch)) {
-    const defs = svgEl("defs", {});
-    const pat = svgEl("pattern", { id, patternUnits: "userSpaceOnUse", width: 0.25, height: 0.25, patternTransform: "rotate(45)" });
-    pat.appendChild(svgEl("rect", { width: 0.25, height: 0.25, fill: "rgba(120, 72, 20, 0.18)" }));
-    pat.appendChild(svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 0.25, stroke: "rgba(92, 52, 8, 0.85)", "stroke-width": 0.06 }));
-    defs.appendChild(pat);
-    svg.appendChild(defs);
-  }
-  for (const s of shapes) {
-    if (s.kind === "rect") {
-      svg.appendChild(
-        svgEl("rect", {
-          x: s.x,
-          y: s.y,
-          width: s.w,
-          height: s.h,
-          fill: s.hatch ? `url(#${id})` : (s.fill ?? "none"),
-          stroke: s.stroke ?? "none",
-          "stroke-width": s.strokeWidth ?? 0,
-          "vector-effect": "non-scaling-stroke",
-        }),
-      );
-    } else {
-      svg.appendChild(
-        svgEl("line", { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, stroke: s.stroke, "stroke-width": s.strokeWidth, "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }),
-      );
-    }
-  }
-  return svg;
-}
 
 export interface TacticalMapProps {
   /** Layout size in squares. */
@@ -161,7 +60,7 @@ export function TacticalMap(props: TacticalMapProps) {
   useEffect(() => {
     const node = el.current;
     if (!node) return;
-    const bounds = L.latLngBounds(unitsToLatLng(0, 0), unitsToLatLng(width, height));
+    const bounds = unitBounds(0, 0, width, height);
     const map = L.map(node, {
       crs: squareCrs(scale),
       minZoom: -1,
@@ -202,7 +101,7 @@ export function TacticalMap(props: TacticalMapProps) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || source.kind === "none") return;
-    const bounds = L.latLngBounds(unitsToLatLng(0, 0), unitsToLatLng(width, height));
+    const bounds = unitBounds(0, 0, width, height);
     let layer: L.Layer;
     if (source.kind === "tiles") {
       let failed = false;
@@ -244,7 +143,7 @@ export function TacticalMap(props: TacticalMapProps) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !grid) return;
-    const layer = L.svgOverlay(gridSvg(width, height), L.latLngBounds(unitsToLatLng(0, 0), unitsToLatLng(width, height)), {
+    const layer = L.svgOverlay(gridSvg(width, height), unitBounds(0, 0, width, height), {
       interactive: false,
       pane: "arda-grid",
     });
@@ -258,7 +157,7 @@ export function TacticalMap(props: TacticalMapProps) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const bounds = L.latLngBounds(unitsToLatLng(0, 0), unitsToLatLng(width, height));
+    const bounds = unitBounds(0, 0, width, height);
     const layers: L.Layer[] = [];
     for (const [shapes, pane] of [
       [overlay, "arda-data"],

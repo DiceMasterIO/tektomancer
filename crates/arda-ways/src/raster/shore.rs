@@ -3,8 +3,8 @@
 
 use super::Grid;
 use crate::input::Terrain;
+use crate::plan::axis::orient;
 use crate::plan::crossing::LANDING_SQ;
-use crate::plan::shore::Landing;
 use crate::plan::Plan;
 use crate::sidecar::Feature;
 
@@ -33,25 +33,16 @@ pub fn paint(g: &mut Grid, plan: &Plan, terrain: &dyn Terrain) {
                 cell.feature = Feature::Landing;
                 cell.class = class;
                 cell.deck_ft = Some(shore_ft);
-                let (x, y) = at(l, a as f64 + 0.5, r as f64 + 0.5);
+                let (x, y) = orient(l.east_west, a as f64 + 0.5, r as f64 + 0.5);
                 g.prop(x, y, "prop.dock_planks", rot);
             }
         }
         // A post where the stage leaves the shore, and the boat at its end.
         let edge = l.shore as f64 + 0.5 + 0.5 * l.towards as f64;
-        let (x, y) = at(l, edge, l.rows.0 as f64 - 0.2);
+        let (x, y) = orient(l.east_west, edge, l.rows.0 as f64 - 0.2);
         g.prop(x, y, "prop.marker_post", 0);
         let end = (l.shore + l.towards * (LANDING_SQ + 1)) as f64 + 0.5;
-        let (x, y) = at(l, end, (l.rows.0 + l.rows.1 + 1) as f64 / 2.0);
+        let (x, y) = orient(l.east_west, end, (l.rows.0 + l.rows.1 + 1) as f64 / 2.0);
         g.prop(x, y, "prop.ferry_boat", rot);
-    }
-}
-
-/// Global anchor (in squares) of along coordinate `a` and across `r`.
-const fn at(l: &Landing, a: f64, r: f64) -> (f64, f64) {
-    if l.east_west {
-        (a, r)
-    } else {
-        (r, a)
     }
 }

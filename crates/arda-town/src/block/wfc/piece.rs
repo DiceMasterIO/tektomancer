@@ -38,8 +38,6 @@ pub enum What {
     Plain,
     /// A vocabulary prop or vegetation id.
     Prop(&'static str),
-    /// A tag query placement.
-    Query(&'static [&'static str]),
     /// A ground accent (e.g. `rug`).
     Ground(&'static str),
     /// A doorway on the piece's `Door` side.
@@ -156,6 +154,16 @@ impl Piece {
         self.weight = weight;
         self
     }
+
+    /// The footprint `(w, h)` at orientation `o`.
+    #[must_use]
+    pub const fn dims(&self, o: u8) -> (i64, i64) {
+        if o.is_multiple_of(2) {
+            (self.w, self.h)
+        } else {
+            (self.h, self.w)
+        }
+    }
 }
 
 /// One tile: a square of an oriented piece.
@@ -231,7 +239,7 @@ impl Vocab {
         let mut tiles = Vec::new();
         for (k, p) in pieces.iter().enumerate() {
             for &o in p.orients {
-                let (rw, rh) = if o % 2 == 0 { (p.w, p.h) } else { (p.h, p.w) };
+                let (rw, rh) = p.dims(o);
                 for py in 0..rh {
                     for px in 0..rw {
                         tiles.push(Tile {
@@ -322,25 +330,24 @@ impl Vocab {
     /// Every tile of a piece.
     #[must_use]
     pub fn tiles_of(&self, piece: usize) -> TileSet {
-        let mut s = TileSet::empty();
-        for (i, t) in self.tiles.iter().enumerate() {
-            if t.piece == piece {
-                s.insert(i);
-            }
-        }
-        s
+        self.tiles_where(|_, t| t.piece == piece)
     }
 
     /// The anchor tiles of a piece (one per orientation).
     #[must_use]
     pub fn anchors_of(&self, piece: usize) -> TileSet {
-        let mut s = TileSet::empty();
-        for (i, t) in self.tiles.iter().enumerate() {
-            if t.piece == piece && t.anchor() {
-                s.insert(i);
-            }
-        }
-        s
+        self.tiles_where(|_, t| t.piece == piece && t.anchor())
+    }
+
+    /// The tiles `keep` accepts, given each tile's index.
+    #[must_use]
+    pub fn tiles_where(&self, keep: impl Fn(usize, &Tile) -> bool) -> TileSet {
+        self.tiles
+            .iter()
+            .enumerate()
+            .filter(|(i, t)| keep(*i, t))
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// Whether a tile can be walked on.
@@ -395,63 +402,5 @@ fn need_ok(n: Need, other: (bool, bool, bool), k: usize, m: &EdgeModel) -> bool 
         Need::Table => k == m.open && table,
         Need::Door => m.partition == Some(k) && walk,
         Need::Plain => k == m.open && plain,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use Need::{Any, Table, Wall};
-
-    const M: EdgeModel = EdgeModel {
-        kinds: 3,
-        open: 0,
-        walls: &[1],
-        partition: None,
-        walk_only: &[2],
-        seam: None,
-    };
-
-    #[test]
-    fn pieces_hold_together_and_meet_their_needs() {
-        let v = Vocab::build(
-            vec![
-                Piece::plain("floor", 10),
-                Piece::prop("prop.table", 2, 1, [Any; 4], 1)
-                    .orients(TWO)
-                    .table(),
-                Piece::prop("prop.chair", 1, 1, [Any, Any, Table, Any], 1),
-                Piece::prop("prop.bed", 1, 2, [Wall, Any, Any, Any], 1),
-            ],
-            &M,
-        )
-        .unwrap();
-        // floor 1 + table 2×2 + chair 4 + bed 4×2.
-        assert_eq!(v.tiles.len(), 1 + 4 + 4 + 8);
-        let t = v.piece("prop.table").unwrap();
-        let left = v
-            .tiles
-            .iter()
-            .position(|x| x.piece == t && x.o == 0 && x.px == 0)
-            .unwrap();
-        let right = v
-            .tiles
-            .iter()
-            .position(|x| x.piece == t && x.o == 0 && x.px == 1)
-            .unwrap();
-        assert!(v.rules.legal(left, Dir::E, right, 0));
-        assert!(!v.rules.legal(left, Dir::E, 0, 0));
-        assert!(!v.rules.legal(left, Dir::E, right, 1));
-        // A chair at orientation 0 sits north of a table.
-        let chair = v.anchors_of(v.piece("prop.chair").unwrap());
-        let c0 = chair.first().unwrap();
-        assert!(v.rules.legal(c0, Dir::S, left, 0));
-        assert!(!v.rules.legal(c0, Dir::S, 0, 0));
-        // A bed's head needs a wall; nothing blocking touches a door edge.
-        let bed = v.anchors_of(v.piece("prop.bed").unwrap()).first().unwrap();
-        assert!(v.rules.edge_ok(bed, Dir::N, 1));
-        assert!(!v.rules.edge_ok(bed, Dir::N, 0));
-        assert!(!v.rules.edge_ok(bed, Dir::E, 2));
-        assert!(v.rules.edge_ok(0, Dir::E, 2));
     }
 }

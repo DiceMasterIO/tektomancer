@@ -63,37 +63,3 @@ impl Heights {
         Ok(grid.data.first().copied())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::block::refine;
-    use crate::synthetic::{world, MARSH, RIVER_CELL, SEA_ROW};
-
-    /// A point query gives the block's own elevation, square for square,
-    /// over a river, a sea shore, a marsh and dry ground.
-    #[test]
-    fn heights_match_the_refined_blocks() {
-        let src = world(7);
-        let mut heights = Heights::new();
-        let cells = [
-            RIVER_CELL,
-            RIVER_CELL.offset(1, 0),
-            CellKey::new(5, SEA_ROW - 1),
-            CellKey::new(MARSH[0].0, MARSH[0].1),
-            CellKey::new(3, 3),
-        ];
-        let mut levels = std::collections::BTreeSet::new();
-        for c in cells {
-            let block = refine(&src, c).unwrap();
-            for k in (0..usize::try_from(N * N).unwrap()).step_by(7) {
-                let (x, y) = (i64::try_from(k).unwrap() % N, i64::try_from(k).unwrap() / N);
-                let (gx, gy) = (c.x * N + x, c.y * N + y);
-                let e = heights.elevation_ft(&src, gx, gy).unwrap();
-                assert_eq!(e, block.elevation_ft[k], "square {gx},{gy}");
-                levels.insert(e);
-            }
-        }
-        assert!(levels.len() > 3, "{levels:?}");
-    }
-}

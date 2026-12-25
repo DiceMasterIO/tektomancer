@@ -2,20 +2,20 @@
 //! site's levels as body, image and scene.
 
 use super::dto::{SiteDto, SiteLink, SiteList, SiteTrap, SITE_FORMAT};
-use super::Site;
+use super::{LevelRef, Site};
 use crate::error::{ServerError, ServerResult};
-use crate::routes::{blocking, params, parse, segments, Params, Segments};
-use crate::tactical::routes::{image, log, revalidated, TACTICAL_CACHE_CONTROL};
-use crate::tactical::{Anchor, Hit, DEFAULT_PPSQ, PPSQ_OPTIONS};
+use crate::routes::{bbox, blocking, params, parse, segments, Params, Segments};
+use crate::tactical::dungeon::{paint, scene_of};
+use crate::tactical::routes::{image_options, log, Reply};
+use crate::tactical::Hit;
 use crate::AppState;
 use arda_dungeon::{site, traps, Dungeon, Kind, Params as LevelParams};
-use arda_scene::Scene;
 use axum::extract::State;
-use axum::http::header::CONTENT_TYPE;
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -29,33 +29,23 @@ fn find(state: &AppState, id: &str) -> ServerResult<Site> {
         .ok_or_else(|| ServerError::NotFound(format!("no site {id:?}")))
 }
 
-/// Generates level `n` (1-based) of `site`.
-fn generate(site: &Site, n: u32) -> ServerResult<Dungeon> {
-    let l = n
-        .checked_sub(1)
-        .and_then(|i| site.levels.get(i as usize))
-        .ok_or_else(|| ServerError::NotFound(format!("site {} has no level {n}", site.id)))?;
+/// The index of level `n` (1-based) of `site`.
+fn level_index(site: &Site, n: u32) -> ServerResult<usize> {
+    n.checked_sub(1)
+        .map(|i| i as usize)
+        .filter(|i| *i < site.levels.len())
+        .ok_or_else(|| ServerError::NotFound(format!("site {} has no level {n}", site.id)))
+}
+
+/// Generates a level of a site of `kind`.
+fn generate(kind: Kind, l: &LevelRef) -> ServerResult<Dungeon> {
     arda_dungeon::generate(&LevelParams {
         seed: l.seed,
-        kind: site.kind,
+        kind,
         width: l.width,
         height: l.height,
     })
     .map_err(|e| ServerError::Internal(e.to_string()))
-}
-
-/// The scene of a level, drawn with the seed its image is drawn with.
-fn scene_of(state: &AppState, d: &Dungeon) -> ServerResult<Scene> {
-    let t = &state.tactical;
-    let seed =
-        crate::tactical::key::render_seed(t.world_seed(), &Anchor::Name(d.layout.name.clone()));
-    arda_scene::build_scene(&d.layout, t.library(), seed, Some(&d.rules))
-        .map_err(|e| ServerError::Internal(format!("scene: {e}")))
-}
-
-fn json(body: &impl Serialize) -> ServerResult<Response> {
-    let bytes = serde_json::to_vec(body).map_err(|e| ServerError::Internal(e.to_string()))?;
-    Ok(([(CONTENT_TYPE, "application/json")], bytes).into_response())
 }
 
 /// `GET /sites[?bbox=x0,y0,x1,y1&kind=dungeon|cave]`.
@@ -64,9 +54,10 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Params,
 ) -> ServerResult<Response> {
+    let start = Instant::now();
     let q = params(query)?;
-    let etag = state.tactical.etags().of_request("sites", &[], &q);
-    if let Some(r) = revalidated(&headers, &etag, TACTICAL_CACHE_CONTROL) {
+    let reply = Reply::of_request(&state, start, "sites", &[], &q);
+    if let Some(r) = reply.not_modified(&headers) {
         return Ok(r);
     }
     let kind = q
@@ -77,22 +68,7 @@ pub(crate) async fn list(
             })
         })
         .transpose()?;
-    let bbox = q
-        .get("bbox")
-        .map(|text| {
-            let n: Vec<i64> = text
-                .split(',')
-                .map(|v| v.trim().parse::<i64>())
-                .collect::<Result<_, _>>()
-                .map_err(|_| ServerError::BadRequest("`bbox` is x0,y0,x1,y1 in metres".into()))?;
-            match n.as_slice() {
-                [x0, y0, x1, y1] if x0 <= x1 && y0 <= y1 => Ok([*x0, *y0, *x1, *y1]),
-                _ => Err(ServerError::BadRequest(
-                    "`bbox` is x0,y0,x1,y1 in metres with x0 <= x1 and y0 <= y1".into(),
-                )),
-            }
-        })
-        .transpose()?;
+    let bbox = bbox(&q)?;
     // Micrometres, so the box test is exact: a square is 1.5625 m.
     let inside = |s: &Site| {
         bbox.is_none_or(|[x0, y0, x1, y1]| {
@@ -113,15 +89,10 @@ pub(crate) async fn list(
         .filter(|s| kind.is_none_or(|k| s.kind == k) && inside(s))
         .map(SiteDto::from)
         .collect();
-    Ok(crate::etag::tagged(
-        Json(SiteList {
-            format_version: SITE_FORMAT,
-            sites,
-        })
-        .into_response(),
-        &etag,
-        TACTICAL_CACHE_CONTROL,
-    ))
+    Ok(reply.body(Json(SiteList {
+        format_version: SITE_FORMAT,
+        sites,
+    })))
 }
 
 /// `GET /sites/{id}`.
@@ -130,17 +101,13 @@ pub(crate) async fn one(
     headers: HeaderMap,
     path: Segments,
 ) -> ServerResult<Response> {
+    let start = Instant::now();
     let p = segments(path, 1)?;
-    let etag = state.tactical.etags().of("site", &[&p[0]]);
-    if let Some(r) = revalidated(&headers, &etag, TACTICAL_CACHE_CONTROL) {
+    let reply = Reply::new(state.tactical.etags().of("site", &[&p[0]]), start);
+    if let Some(r) = reply.not_modified(&headers) {
         return Ok(r);
     }
-    let site = find(&state, &p[0])?;
-    Ok(crate::etag::tagged(
-        Json(SiteDto::from(&site)).into_response(),
-        &etag,
-        TACTICAL_CACHE_CONTROL,
-    ))
+    Ok(reply.body(Json(SiteDto::from(&find(&state, &p[0])?))))
 }
 
 /// The level body: the domain level as `/tactical/dungeon` serialises it,
@@ -177,26 +144,24 @@ async fn level(
     n: &str,
 ) -> ServerResult<Response> {
     let start = Instant::now();
-    let etag = state.tactical.etags().of("site.level", &[&id, &n]);
-    if let Some(r) = revalidated(headers, &etag, TACTICAL_CACHE_CONTROL) {
+    let reply = Reply::new(state.tactical.etags().of("site.level", &[&id, &n]), start);
+    if let Some(r) = reply.not_modified(headers) {
         return Ok(r);
     }
     let n: u32 = parse("level", n)?;
     let site = find(&state, id)?;
     let detail = format!("{} level {n}", site.id);
-    let at = n
-        .checked_sub(1)
-        .map(|i| i as usize)
-        .filter(|i| *i < site.levels.len())
-        .ok_or_else(|| ServerError::NotFound(format!("site {} has no level {n}", site.id)))?;
+    let at = level_index(&site, n)?;
     let body = blocking(state, move |s| {
         // The chain needs every level's exits (logic/18 §site-links).
-        let levels: Vec<Dungeon> = (1..=site.levels.len())
-            .map(|k| generate(&site, u32::try_from(k).unwrap_or(u32::MAX)))
+        let levels: Vec<Dungeon> = site
+            .levels
+            .iter()
+            .map(|l| generate(site.kind, l))
             .collect::<ServerResult<_>>()?;
-        let d = &levels[at];
-        let scene = scene_of(s, d)?;
-        json(&LevelBody {
+        let (t, d) = (&s.tactical, &levels[at]);
+        let scene = scene_of(t.world_seed(), t.library(), d)?;
+        Ok(Json(LevelBody {
             site_id: site.id.to_string(),
             level: n,
             danger_tier: site.levels[at].danger_tier,
@@ -210,10 +175,11 @@ async fn level(
                 .map(SiteTrap::from)
                 .collect(),
         })
+        .into_response())
     })
     .await?;
     log("site_level", &detail, Hit::Miss, 0, start);
-    Ok(crate::etag::tagged(body, &etag, TACTICAL_CACHE_CONTROL))
+    Ok(reply.body(body))
 }
 
 async fn level_png(
@@ -221,70 +187,28 @@ async fn level_png(
     headers: &HeaderMap,
     id: &str,
     n: &str,
-    q: &std::collections::BTreeMap<String, String>,
+    q: &BTreeMap<String, String>,
 ) -> ServerResult<Response> {
     let start = Instant::now();
     let path = [id.to_owned(), n.to_owned()];
-    let etag = state
-        .tactical
-        .etags()
-        .of_request("site.level.png", &path, q);
-    if let Some(r) = revalidated(headers, &etag, TACTICAL_CACHE_CONTROL) {
+    let reply = Reply::of_request(&state, start, "site.level.png", &path, q);
+    if let Some(r) = reply.not_modified(headers) {
         return Ok(r);
     }
-    let ppsq = match q.get("ppsq") {
-        None => DEFAULT_PPSQ,
-        Some(t) => {
-            let v = parse::<u32>("ppsq", t)?;
-            if !PPSQ_OPTIONS.contains(&v) {
-                return Err(ServerError::BadRequest(format!(
-                    "ppsq must be one of {PPSQ_OPTIONS:?}, not {v}"
-                )));
-            }
-            v
-        }
-    };
-    let grid = match q.get("grid").map(String::as_str) {
-        None | Some("0") => false,
-        Some("1") => true,
-        Some(other) => {
-            return Err(ServerError::BadRequest(format!(
-                "grid must be 0 or 1, not {other:?}"
-            )))
-        }
-    };
+    let options = image_options(q)?;
     let n: u32 = parse("level", n)?;
     let site = find(&state, id)?;
-    let (name, (encoded, hit)) = blocking(state, move |s| {
-        let d = generate(&site, n)?;
+    let at = level_index(&site, n)?;
+    paint(state, reply, "site_level_png", options, move |_| {
+        let layout = generate(site.kind, &site.levels[at])?.layout;
         // logic/18 §site-image: the deepest stairs down lead nowhere.
-        let layout = if n as usize == site.levels.len() {
-            site::sealed(&d.layout)
+        Ok(if at + 1 == site.levels.len() {
+            site::sealed(&layout)
         } else {
-            d.layout
-        };
-        let t = &s.tactical;
-        t.admit(&layout, ppsq)?;
-        let key = t.key(&layout, Anchor::Name(layout.name.clone()), ppsq, grid)?;
-        Ok((layout.name.clone(), t.png(&layout, &key)?))
+            layout
+        })
     })
-    .await?;
-    let ms = log(
-        "site_level_png",
-        &format!("{name} ppsq={ppsq} grid={}", u8::from(grid)),
-        hit,
-        encoded.bytes.len(),
-        start,
-    );
-    Ok(image(
-        headers,
-        &encoded,
-        &etag,
-        "image/png",
-        TACTICAL_CACHE_CONTROL,
-        hit,
-        ms,
-    ))
+    .await
 }
 
 /// `GET /sites/{id}/levels/{n}/scene`.
@@ -295,20 +219,20 @@ pub(crate) async fn scene(
 ) -> ServerResult<Response> {
     let start = Instant::now();
     let p = segments(path, 2)?;
-    let etag = state
-        .tactical
-        .etags()
-        .of("site.level.scene", &[&p[0], &p[1]]);
-    if let Some(r) = revalidated(&headers, &etag, TACTICAL_CACHE_CONTROL) {
+    let etags = state.tactical.etags();
+    let reply = Reply::new(etags.of("site.level.scene", &[&p[0], &p[1]]), start);
+    if let Some(r) = reply.not_modified(&headers) {
         return Ok(r);
     }
     let n: u32 = parse("level", &p[1])?;
     let site = find(&state, &p[0])?;
-    let scene = blocking(state, move |s| scene_of(s, &generate(&site, n)?)).await?;
+    let at = level_index(&site, n)?;
+    let scene = blocking(state, move |s| {
+        let t = &s.tactical;
+        let d = generate(site.kind, &site.levels[at])?;
+        scene_of(t.world_seed(), t.library(), &d)
+    })
+    .await?;
     log("site_level_scene", &scene.name, Hit::Miss, 0, start);
-    Ok(crate::etag::tagged(
-        Json(scene).into_response(),
-        &etag,
-        TACTICAL_CACHE_CONTROL,
-    ))
+    Ok(reply.body(Json(scene)))
 }

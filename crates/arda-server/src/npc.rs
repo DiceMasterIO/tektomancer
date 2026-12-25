@@ -7,7 +7,7 @@
 //! tests hold equal to the domain JSON.
 
 use crate::error::{ServerError, ServerResult};
-use crate::routes::blocking;
+use crate::routes::{blocking, segments, Segments};
 use crate::sheet_map::NpcAt;
 use crate::AppState;
 use arda_npc::{
@@ -21,6 +21,8 @@ use axum::response::Response;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
+
+type Shared = State<Arc<AppState>>;
 
 /// Largest accepted `POST /v1/npc/population` body, bytes.
 pub const MAX_BODY_BYTES: usize = 2 << 20;
@@ -134,18 +136,19 @@ fn build_demo() -> ServerResult<NpcDemo> {
     })
 }
 
+/// Parses a u64 sent as a decimal string.
+fn decimal<T: std::str::FromStr>(what: &str, text: &str) -> ServerResult<T> {
+    text.parse()
+        .map_err(|_| ServerError::BadRequest(format!("{what} {text:?} is not a decimal u64")))
+}
+
 /// Checks the request limits, then generates the population.
 ///
 /// # Errors
 /// [`ServerError::BadRequest`] for a bad seed, [`ServerError::PayloadTooLarge`]
 /// past the limits, and the generator's refusals.
 pub fn populate(request: &PopulationRequest) -> ServerResult<Population> {
-    let seed: u64 = request.world_seed.parse().map_err(|_| {
-        ServerError::BadRequest(format!(
-            "world_seed {:?} is not a decimal u64",
-            request.world_seed
-        ))
-    })?;
+    let seed = decimal("world_seed", &request.world_seed)?;
     if request.settlement.population > MAX_POPULATION {
         return Err(ServerError::PayloadTooLarge(format!(
             "population {} is above the {MAX_POPULATION} limit",
@@ -173,10 +176,6 @@ pub fn populate(request: &PopulationRequest) -> ServerResult<Population> {
 /// [`ServerError::NotFound`] for an unknown settlement or a world without
 /// `society/`.
 pub fn one_request(state: &AppState, request: &GenerateNpcRequest) -> ServerResult<OneRequest> {
-    let decimal = |what: &str, text: &str| {
-        text.parse::<u64>()
-            .map_err(|_| ServerError::BadRequest(format!("{what} {text:?} is not a decimal u64")))
-    };
     let seed = request
         .seed
         .as_deref()
@@ -213,17 +212,52 @@ pub fn generate(state: &AppState, request: &GenerateNpcRequest) -> ServerResult<
     Ok(arda_npc::generate_one(state.query.world().seed(), &one)?)
 }
 
+/// Why a JSON body of at most `limit` bytes was refused.
+fn refused(e: &JsonRejection, limit: usize) -> ServerError {
+    if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        ServerError::PayloadTooLarge(format!("request body is above {limit} bytes"))
+    } else {
+        ServerError::BadRequest(e.body_text())
+    }
+}
+
+/// `POST /v1/npc/population`.
+pub(crate) async fn population_route(
+    State(state): Shared,
+    body: Result<Json<PopulationRequest>, JsonRejection>,
+) -> ServerResult<Response> {
+    let Json(request) = body.map_err(|e| refused(&e, MAX_BODY_BYTES))?;
+    blocking(state, move |s| {
+        s.npc_response(&populate(&request)?, NpcAt::List("/npcs", None))
+    })
+    .await
+}
+
+/// `GET /v1/npc/demo`.
+pub(crate) async fn demo_route(State(state): Shared) -> ServerResult<Response> {
+    blocking(state, |s| {
+        s.npc_response(s.npc.demo()?, NpcAt::List("/population/npcs", None))
+    })
+    .await
+}
+
+/// `GET /v1/npc/demo/{npc_id}`.
+pub(crate) async fn demo_npc_route(State(state): Shared, path: Segments) -> ServerResult<Response> {
+    let id = decimal("npc id", &segments(path, 1)?[0])?;
+    blocking(state, move |s| {
+        s.npc_response(&s.npc.demo_npc(id)?, NpcAt::Root)
+    })
+    .await
+}
+
 /// `POST /v1/npc/generate`.
 pub(crate) async fn generate_route(
-    State(state): State<Arc<AppState>>,
+    State(state): Shared,
     body: Result<Json<GenerateNpcRequest>, JsonRejection>,
 ) -> ServerResult<Response> {
     let Json(request) = body.map_err(|e| match e.status() {
-        StatusCode::PAYLOAD_TOO_LARGE => ServerError::PayloadTooLarge(format!(
-            "request body is above {MAX_GENERATE_BODY_BYTES} bytes"
-        )),
         StatusCode::UNSUPPORTED_MEDIA_TYPE => ServerError::UnsupportedMediaType(e.body_text()),
-        _ => ServerError::BadRequest(e.body_text()),
+        _ => refused(&e, MAX_GENERATE_BODY_BYTES),
     })?;
     blocking(state, move |s| {
         s.npc_response(&generate(s, &request)?, NpcAt::Root)
@@ -244,13 +278,4 @@ pub(crate) async fn occupations_route() -> ServerResult<Json<Occupations>> {
 #[derive(Debug, Serialize)]
 pub(crate) struct Occupations {
     occupations: Vec<arda_npc::Occupation>,
-}
-
-/// Parses an NPC id path segment: the decimal u64 string.
-///
-/// # Errors
-/// [`ServerError::BadRequest`] for anything else.
-pub fn parse_npc_id(text: &str) -> ServerResult<NpcId> {
-    text.parse()
-        .map_err(|_| ServerError::BadRequest(format!("npc id {text:?} is not a decimal u64")))
 }

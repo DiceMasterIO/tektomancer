@@ -182,55 +182,27 @@ mod tests {
     use super::*;
     use crate::GridTerrain;
 
+    /// Hills keep their light and a level plain stays plain; the floor of a
+    /// shallow valley in a plain turns cool and green.
     #[test]
-    fn hills_are_left_alone_and_flat_plains_stay_flat() {
-        // A 60 m ridge every 1.25 km: high relief, no change.
-        let hills = GridTerrain::from_fn(1, 96, 96, |i, j| {
-            i32::try_from(((i + j) % 32 - 16).abs() * 4_000).unwrap()
-        });
-        let f = LowRelief::gather(
-            &hills,
-            (30 * FINE_UM, 30 * FINE_UM, 60 * FINE_UM, 60 * FINE_UM),
-        )
-        .unwrap();
-        let c = SurfacePoint {
-            height_mm: 30_000,
-            gradient_q12: (400, 400),
+    fn only_shallow_relief_is_brought_out() {
+        let shade = |height: &dyn Fn(i64) -> i32, slope: i64| {
+            let ground = GridTerrain::from_fn(1, 96, 96, |i, _| height(i));
+            let at = 48 * FINE_UM;
+            let around = (30 * FINE_UM, 30 * FINE_UM, 66 * FINE_UM, 66 * FINE_UM);
+            let c = SurfacePoint {
+                height_mm: height(48).into(),
+                gradient_q12: (slope, slope),
+            };
+            let fields = LowRelief::gather(&ground, around).unwrap();
+            fields.shade(at, at, c)
         };
-        assert_eq!(f.shade(40 * FINE_UM, 40 * FINE_UM, c).0, [ONE; 3]);
-        // A dead-flat plain: no tint, no light.
-        let flat = GridTerrain::from_fn(1, 96, 96, |_, _| 5_000);
-        let f = LowRelief::gather(
-            &flat,
-            (30 * FINE_UM, 30 * FINE_UM, 60 * FINE_UM, 60 * FINE_UM),
-        )
-        .unwrap();
-        let c = SurfacePoint {
-            height_mm: 5_000,
-            gradient_q12: (0, 0),
-        };
-        assert_eq!(f.shade(40 * FINE_UM, 40 * FINE_UM, c).0, [ONE; 3]);
-    }
-
-    #[test]
-    fn a_shallow_valley_floor_reads_as_floor() {
-        // A 3 m deep, 300 m wide valley in a plain.
-        let v = GridTerrain::from_fn(1, 128, 128, |i, _| {
-            let d = (i - 64).abs();
-            if d < 4 {
-                10_000
-            } else {
-                13_000
-            }
-        });
-        let f = LowRelief::gather(&v, (40 * FINE_UM, 40 * FINE_UM, 90 * FINE_UM, 90 * FINE_UM))
-            .unwrap();
-        let floor = SurfacePoint {
-            height_mm: 10_000,
-            gradient_q12: (0, 0),
-        };
-        let (mul, valley) = f.shade(64 * FINE_UM, 64 * FINE_UM, floor);
-        assert!(valley > ONE / 2, "{valley}");
-        assert!(mul[0] < ONE && mul[1] > mul[0], "{mul:?}");
+        let plain = ([ONE; 3], 0);
+        let ridges = |i: i64| i32::try_from((i % 32 - 16).abs() * 8_000).unwrap();
+        assert_eq!(shade(&ridges, 400), plain);
+        assert_eq!(shade(&|_| 5_000, 0), plain);
+        let valley = |i: i64| if (i - 48).abs() < 4 { 10_000 } else { 13_000 };
+        let ([red, green, _], floor) = shade(&valley, 0);
+        assert!(floor > ONE / 2 && red < green && green < ONE);
     }
 }

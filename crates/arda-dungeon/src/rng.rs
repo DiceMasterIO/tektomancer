@@ -1,18 +1,18 @@
-//! A tiny deterministic RNG (SplitMix64), so output never depends on a
-//! third-party generator's version.
+//! The dungeon and cave generators' draws.
 
-/// SplitMix64 stream.
+use arda_ids::{mix, SplitMix64};
+
+/// The stream of one site.
 #[derive(Debug, Clone)]
-pub(crate) struct Rng(u64);
+pub(crate) struct Rng(SplitMix64);
 
 impl Rng {
     pub(crate) fn new(seed: u64) -> Self {
-        Self(arda_tactical::noise::mix(seed ^ 0xD0_6E0B))
+        Self(SplitMix64::after_first(mix(seed ^ 0xD0_6E0B)))
     }
 
     pub(crate) fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        arda_tactical::noise::mix(self.0)
+        self.0.next_u64()
     }
 
     /// Uniform in `[0, 1)`.
@@ -37,6 +37,11 @@ impl Rng {
     /// A uniform index below `n` (`n` > 0).
     pub(crate) fn index(&mut self, n: usize) -> usize {
         usize::try_from(self.next_u64() % (n.max(1) as u64)).unwrap_or(0)
+    }
+
+    /// A random rotation: 0, 90, 180 or 270 degrees.
+    pub(crate) fn quarter_turn(&mut self) -> u16 {
+        [0, 90, 180, 270][self.index(4)]
     }
 
     /// Fisher-Yates shuffle.

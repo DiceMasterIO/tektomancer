@@ -7,11 +7,10 @@
     clippy::cast_sign_loss
 )]
 
-use rayon::prelude::*;
-
-use super::drainage::{self, FIXED};
-use super::lattice::{alloc, blur_into, Lattice};
-use super::{incision, FormationError, BASIN_DEPTH_MM, BASIN_MIN_CELLS, LOWSTAND_MM};
+use super::basins::components;
+use super::drainage::{filled, FIXED};
+use super::lattice::{alloc, at_nodes, blur_into, Lattice};
+use super::{FormationError, BASIN_DEPTH_MM, BASIN_MIN_CELLS, LOWSTAND_MM, RELIEF_FULL_M};
 use crate::continent::ContinentGrid;
 use crate::noise::value_noise;
 
@@ -45,7 +44,7 @@ fn local_relief(m: &Lattice) -> Result<Lattice, FormationError> {
     let mut rel = Lattice::new(w, h, m.spacing_um)?;
     for i in 0..w * h {
         let var = i64::from(mean_sq[i]) - i64::from(mean[i]) * i64::from(mean[i]);
-        rel.z[i] = incision::isqrt(var.max(0) as u64) as i32;
+        rel.z[i] = var.max(0).isqrt() as i32;
     }
     Ok(rel)
 }
@@ -83,40 +82,6 @@ pub(super) fn refresh_relief(
         }
     }
     Ok(updated)
-}
-
-#[cfg(test)]
-mod relief_tests {
-    use super::*;
-
-    /// Review 3.1-10: the basin audit fills an unexplained 300 m bowl, but
-    /// the level masks kept reading the relief of the unfilled bowl. Recipe
-    /// 9 recomputes it around the fill.
-    #[test]
-    fn filled_basins_lose_their_relief() {
-        let (w, h) = (80, 80);
-        let mut m = Lattice::new(w, h, 1_000_000_000).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                let (dx, dy) = (x as i64 - 40, y as i64 - 40);
-                m.z[y * w + x] = if dx * dx + dy * dy < 15 * 15 {
-                    100_000
-                } else {
-                    400_000
-                };
-            }
-        }
-        let mut relief = local_relief(&m).unwrap();
-        let rim = 40 * w + 40 + 15;
-        let stale = relief.z[rim];
-        assert!(stale >= 100, "the bowl's rim reads {stale} m of relief");
-        let before = m.z.clone();
-        m.z.fill(400_000);
-        assert!(refresh_relief(&before, &m, &mut relief).unwrap() > 0);
-        assert_eq!(relief.z[rim], 0, "a filled bowl is flat");
-        // Far from the fill nothing changes.
-        assert_eq!(refresh_relief(&m.z.clone(), &m, &mut relief).unwrap(), 0);
-    }
 }
 
 /// The macro surface and its relief as formation sees them: domain-warped
@@ -190,6 +155,22 @@ impl MacroView<'_> {
         i64::from(self.relief.sample_um(x, y)).max(0)
     }
 
+    /// The macro height and the relief mask ([`relief_mask_q8`]) at every
+    /// node of `g`.
+    pub(super) fn on_lattice(&self, g: &Lattice) -> Result<(Vec<i32>, Vec<u8>), FormationError> {
+        Ok((
+            self.heights_on(g)?,
+            at_nodes(g.width, g.height, g.spacing_um, |x, y| {
+                relief_mask_q8(self.relief_m(x, y))
+            })?,
+        ))
+    }
+
+    /// The macro height at every node of `g`.
+    pub(super) fn heights_on(&self, g: &Lattice) -> Result<Vec<i32>, FormationError> {
+        at_nodes(g.width, g.height, g.spacing_um, |x, y| self.height(x, y))
+    }
+
     /// Whether the macro cell nearest a point is lowstand ocean. Recipe 5
     /// has no mask: everything below the lowstand is open ocean.
     pub(super) fn is_ocean(&self, x_um: i64, y_um: i64) -> bool {
@@ -208,16 +189,20 @@ impl MacroView<'_> {
 
     /// Annual runoff (mm/yr) at a point, recipe 7 only.
     pub(super) fn runoff_mm(&self, x_um: i64, y_um: i64) -> Option<i64> {
-        let (runoff, _) = self.water?;
-        let (x, y) = self.warp(x_um, y_um);
-        Some(i64::from(runoff.sample_um_bounded(x, y)).max(0))
+        self.water
+            .map(|(runoff, _)| self.bounded(runoff, x_um, y_um))
     }
 
     /// Extra annual loss of standing water (mm/yr) at a point, recipe 7 only.
     pub(super) fn deficit_mm(&self, x_um: i64, y_um: i64) -> Option<i64> {
-        let (_, deficit) = self.water?;
+        self.water
+            .map(|(_, deficit)| self.bounded(deficit, x_um, y_um))
+    }
+
+    /// A non-negative macro field at a warped point, without overshoot.
+    fn bounded(&self, field: &Lattice, x_um: i64, y_um: i64) -> i64 {
         let (x, y) = self.warp(x_um, y_um);
-        Some(i64::from(deficit.sample_um_bounded(x, y)).max(0))
+        i64::from(field.sample_um_bounded(x, y)).max(0)
     }
 
     /// Belt relief (see [`super::relief::belt_relief`]) for the level
@@ -228,60 +213,48 @@ impl MacroView<'_> {
     }
 }
 
+/// Relief in metres as a mask: 255 from [`RELIEF_FULL_M`] up.
+pub(super) fn relief_mask_q8(relief_m: i64) -> u8 {
+    (relief_m.min(RELIEF_FULL_M) * 255 / RELIEF_FULL_M) as u8
+}
+
+/// The base level of macro heights `z` on a `w x h` lattice at spacing `d`:
+/// `FIXED` on the open ocean below `-lowstand_mm` and on the domain rim.
+pub(super) fn base_level(
+    view: &MacroView<'_>,
+    z: &[i32],
+    (w, h, d): (usize, usize, i64),
+    lowstand_mm: i32,
+) -> Result<Vec<u8>, FormationError> {
+    let mut flags: Vec<u8> = alloc(w * h)?;
+    for (i, (f, &zi)) in flags.iter_mut().zip(z).enumerate() {
+        let (x, y) = (i % w, i / w);
+        let ocean = zi <= -lowstand_mm && view.is_ocean(x as i64 * d, y as i64 * d);
+        if ocean || x == 0 || y == 0 || x == w - 1 || y == h - 1 {
+            *f = FIXED;
+        }
+    }
+    Ok(flags)
+}
+
 /// Sink points (µm) of large closed macro depressions, found on the base
-/// lattice (logic/02 §fine-formation basins). Depths of small or shallow
-/// depressions are zero: those are ordinary relief that formation drains.
+/// lattice (logic/02 §fine-formation basins). Smaller or shallower
+/// depressions are ordinary relief that formation drains.
 pub(super) fn macro_basins(
     view: &MacroView<'_>,
     w: usize,
     h: usize,
     d: i64,
 ) -> Result<Vec<(i64, i64)>, FormationError> {
-    let mut z = Lattice::new(w, h, d)?;
-    z.z.par_iter_mut().enumerate().for_each(|(i, v)| {
-        let (x, y) = ((i % w) as i64 * d, (i / w) as i64 * d);
-        *v = view.height(x, y);
-    });
-    let n = w * h;
-    let mut flags: Vec<u8> = alloc(n)?;
-    for (i, (f, &zi)) in flags.iter_mut().zip(&z.z).enumerate() {
-        let (x, y) = (i % w, i / w);
-        let ocean = zi <= -LOWSTAND_MM && view.is_ocean(x as i64 * d, y as i64 * d);
-        if ocean || x == 0 || y == 0 || x == w - 1 || y == h - 1 {
-            *f = FIXED;
-        }
-    }
-    let mut filled = z.z.clone();
-    let mut next: Vec<u32> = alloc(n)?;
-    let mut closed: Vec<u8> = alloc(n)?;
-    drainage::fill(&mut filled, w, h, &flags, 0, &mut next, &mut closed)?;
-    let mut depth = Lattice::new(w, h, d)?;
-    for ((dz, &f), &zi) in depth.z.iter_mut().zip(&filled).zip(&z.z) {
-        *dz = (f - zi).max(0);
+    let z = at_nodes(w, h, d, |x, y| view.height(x, y))?;
+    let flags = base_level(view, &z, (w, h, d), LOWSTAND_MM)?;
+    let mut depth = filled(&z, w, h, &flags, 0)?;
+    for (dz, &zi) in depth.iter_mut().zip(&z) {
+        *dz = (*dz - zi).max(0);
     }
     // Large deep components each get one sink.
     let mut sinks = Vec::new();
-    let mut seen: Vec<u8> = alloc(n)?;
-    let mut stack = Vec::new();
-    let mut comp = Vec::new();
-    for s0 in 0..n {
-        if seen[s0] != 0 || depth.z[s0] < BASIN_DEPTH_MM {
-            continue;
-        }
-        comp.clear();
-        stack.push(s0);
-        seen[s0] = 1;
-        while let Some(c) = stack.pop() {
-            comp.push(c);
-            for k in 0..8 {
-                if let Some(nb) = drainage::neighbour(c, w, h, k) {
-                    if seen[nb] == 0 && depth.z[nb] >= BASIN_DEPTH_MM {
-                        seen[nb] = 1;
-                        stack.push(nb);
-                    }
-                }
-            }
-        }
+    for comp in components(w * h, w, h, |i| depth[i] >= BASIN_DEPTH_MM) {
         if comp.len() < BASIN_MIN_CELLS {
             continue;
         }
@@ -293,7 +266,7 @@ pub(super) fn macro_basins(
         let key = |c: usize| {
             let (x, y) = ((c % w) as i64, (c / w) as i64);
             (
-                std::cmp::Reverse(depth.z[c]),
+                std::cmp::Reverse(depth[c]),
                 (x - cx) * (x - cx) + (y - cy) * (y - cy),
                 c,
             )
@@ -303,4 +276,31 @@ pub(super) fn macro_basins(
         }
     }
     Ok(sinks)
+}
+
+#[cfg(test)]
+mod relief_tests {
+    use super::*;
+
+    /// Review 3.1-10: the level masks kept the relief of a filled bowl.
+    #[test]
+    fn filled_basins_lose_their_relief() {
+        let mut m = Lattice::new(80, 80, 1_000_000_000).unwrap();
+        for (i, z) in m.z.iter_mut().enumerate() {
+            let (dx, dy) = ((i % 80) as i64 - 40, (i / 80) as i64 - 40);
+            *z = if dx * dx + dy * dy < 225 {
+                100_000
+            } else {
+                400_000
+            };
+        }
+        let mut relief = local_relief(&m).unwrap();
+        let rim = 40 * 80 + 55;
+        assert!(relief.z[rim] >= 100);
+        let before = m.z.clone();
+        m.z.fill(400_000);
+        assert!(refresh_relief(&before, &m, &mut relief).unwrap() > 0);
+        assert_eq!(relief.z[rim], 0);
+        assert_eq!(refresh_relief(&m.z.clone(), &m, &mut relief), Ok(0));
+    }
 }

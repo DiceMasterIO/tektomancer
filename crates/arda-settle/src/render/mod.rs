@@ -24,6 +24,7 @@
 )]
 
 pub mod band;
+mod curve;
 pub mod font;
 pub mod furniture;
 pub mod guard;

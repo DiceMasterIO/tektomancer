@@ -768,7 +768,7 @@ function textureShape([w]) {
 
 // Square footprints (every texture, wall piece and square cut-out) ask Slopify for 1:1; long
 // ones get the matching 16:9 or 9:16 frame, and the importer crops to the footprint.
-function formatOf(_cls, [w, h]) {
+function formatOf([w, h]) {
   if (w === h) return "1:1";
   return h > w ? "9:16" : "16:9";
 }
@@ -861,6 +861,9 @@ const sharedMeta = (base) => ({
   ...blockingOf(base),
 });
 
+// A footprint in squares with its canvas in pixels, at 128 to the square.
+const sized = (footprint) => ({ footprint, pixels: footprint.map((n) => n * 128) });
+
 const dirOf = { ground: "ground", water: "ground", wall: "walls", prop: "props", vegetation: "vegetation", effect: "effects" };
 
 // Every entry in prompts.json goes through here: one trimmed line per keyword, at most 200
@@ -898,7 +901,7 @@ function describe(row) {
   const entry = {
     class: cls,
     template: classes[cls].template,
-    format: formatOf(cls, footprint),
+    format: formatOf(footprint),
     footprint,
     pixels,
     layer: meta.layer,
@@ -987,8 +990,7 @@ function newGroundExpansion() {
         class: "ground",
         template: classes.ground.template,
         format: "1:1",
-        footprint,
-        pixels: footprint.map((n) => n * 128),
+        ...sized(footprint),
         layer: "ground",
         height_ft: 0,
         functions: [],
@@ -1110,8 +1112,7 @@ function effectExpansion() {
         class: "effect",
         template: classes.effect.template,
         format: "1:1",
-        footprint,
-        pixels: footprint.map((n) => n * 128),
+        ...sized(footprint),
         layer: "floor",
         height_ft: 0,
         functions: [],
@@ -1152,10 +1153,8 @@ function cutoutExpansion() {
     } else {
       const m = e.meta;
       if (blocking[m.block] === undefined) throw new Error(`${e.id}: unknown block ${m.block}`);
-      const footprint = [...m.fp];
       meta = {
-        footprint,
-        pixels: footprint.map((n) => n * 128),
+        ...sized([...m.fp]),
         layer: m.layer ?? "prop",
         height_ft: m.h,
         functions: [...m.fn],
@@ -1172,7 +1171,7 @@ function cutoutExpansion() {
     const entry = {
       class: cls,
       template: classes[cls].template,
-      format: formatOf(cls, meta.footprint),
+      format: formatOf(meta.footprint),
       ...meta,
       file: `${dirOf[cls]}/${e.id}.png`,
       status: "new",

@@ -247,7 +247,7 @@ impl World {
             &read_bounded(&cells_path, cell_bytes)?,
         )?;
         let objects = self.read_area_objects_with_byte_limit(x, y, object_bytes)?;
-        let water = self.read_area_water_for(x, y, &objects)?;
+        let water = self.read_area_water(x, y, &objects)?;
         Ok(Area {
             cells,
             objects,
@@ -255,18 +255,9 @@ impl World {
         })
     }
 
-    /// Reads a neighboring area's stored water forms, when the world has them.
+    /// The area's stored water forms when the world has them (`water.bin`),
+    /// checked against the rivers and lakes of its `objects`.
     pub(crate) fn read_area_water(
-        &self,
-        x: i32,
-        y: i32,
-    ) -> Result<Option<arda_core::water::AreaWater>, LoadError> {
-        let objects = self.read_area_objects(x, y)?;
-        self.read_area_water_for(x, y, &objects)
-    }
-
-    /// Optional `water.bin`, checked against the area's rivers and lakes.
-    fn read_area_water_for(
         &self,
         x: i32,
         y: i32,
@@ -406,6 +397,3 @@ fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, LoadError> {
     }
     Ok(bytes)
 }
-
-#[cfg(test)]
-mod tests;

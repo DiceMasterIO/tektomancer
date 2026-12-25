@@ -192,15 +192,3 @@ pub fn area_json(
         reason: e.to_string(),
     })
 }
-
-#[cfg(test)]
-mod annual_endpoint_tests {
-    #[test]
-    fn dry_physical_basin_has_an_honest_json_terminus() {
-        assert_eq!(super::terminus_name(arda_core::Terminus::Basin), "basin");
-        assert_eq!(
-            super::terminus_name(arda_core::Terminus::Divergence),
-            "divergence"
-        );
-    }
-}

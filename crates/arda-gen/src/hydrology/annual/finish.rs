@@ -56,10 +56,7 @@ pub(super) fn finish(
         if h <= band.bed.raw() {
             return Err(AnnualError::Invalid("paid band not geometrically wet"));
         }
-        wet_cost[o] = add(
-            wet_cost[o],
-            band.open_water_evaporation.0 - band.effective_land_loss.0,
-        )?;
+        wet_cost[o] = add(wet_cost[o], band.wet_cost())?;
         balance.land_precipitation.0 = sub(balance.land_precipitation.0, band.precipitation.0)?;
         balance.land_loss.0 = sub(balance.land_loss.0, band.effective_land_loss.0)?;
         balance.lake_precipitation.0 = add(balance.lake_precipitation.0, band.precipitation.0)?;
@@ -76,10 +73,7 @@ pub(super) fn finish(
             .ok_or(AnnualError::Overflow)?;
         lake_volume[a] = add(lake_volume[a], v)?;
     }
-    let mut shares: Vec<(usize, u128, u128)> = Vec::new();
-    shares
-        .try_reserve_exact(input.bands.len())
-        .map_err(|_| AnnualError::Limit("allocation"))?;
+    let mut shares: Vec<(usize, u128, u128)> = reserved(input.bands.len())?;
     for (i, s) in state.iter().enumerate() {
         if s.partial == 0 {
             continue;
@@ -87,17 +81,16 @@ pub(super) fn finish(
         let end = group_end(input, i, s.next, meter)?;
         let mut total = 0_u128;
         for band in &input.bands[s.next..end] {
-            total = add(
-                total,
-                band.open_water_evaporation.0 - band.effective_land_loss.0,
-            )?;
+            total = add(total, band.wet_cost())?;
         }
         shares.clear();
         let mut allocated = 0_u128;
         for (j, band) in input.bands.iter().enumerate().take(end).skip(s.next) {
             meter.tick()?;
-            let d = band.open_water_evaporation.0 - band.effective_land_loss.0;
-            let product = s.partial.checked_mul(d).ok_or(AnnualError::Overflow)?;
+            let product = s
+                .partial
+                .checked_mul(band.wet_cost())
+                .ok_or(AnnualError::Overflow)?;
             let whole = product / total;
             shares.push((j, whole, product % total));
             allocated = add(allocated, whole)?;
@@ -130,14 +123,8 @@ pub(super) fn finish(
         }
         balance.marginal_evaporation.0 = add(balance.marginal_evaporation.0, s.partial)?;
     }
-    let mut lakes = Vec::new();
-    let mut leaf_net = Vec::new();
-    lakes
-        .try_reserve_exact(n)
-        .map_err(|_| AnnualError::Limit("allocation"))?;
-    leaf_net
-        .try_reserve_exact(n)
-        .map_err(|_| AnnualError::Limit("allocation"))?;
+    let mut lakes = reserved(n)?;
+    let mut leaf_net = reserved(n)?;
     for (i, node) in input.nodes.iter().enumerate() {
         meter.tick()?;
         if lake_cells[i] > 0 {

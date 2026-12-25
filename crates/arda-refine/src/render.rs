@@ -4,7 +4,7 @@
 
 use crate::error::RefineError;
 use crate::grid::span;
-use crate::layout::AssetRef;
+use crate::layout::{AssetRef, Placement, TacticalLayout};
 use crate::output::Map;
 
 /// Flat colour for a ground key.
@@ -76,6 +76,23 @@ impl Canvas {
             }
         }
     }
+
+    fn encode(&self) -> Result<Vec<u8>, RefineError> {
+        let mut bytes = Vec::new();
+        let w = u32::try_from(self.w).unwrap_or(u32::MAX);
+        let h = u32::try_from(self.h).unwrap_or(u32::MAX);
+        let mut enc = png::Encoder::new(&mut bytes, w, h);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let rgb: Vec<u8> = self
+            .px
+            .iter()
+            .flat_map(|p| p.map(|v| v.round().clamp(0.0, 255.0) as u8))
+            .collect();
+        enc.write_header()?.write_image_data(&rgb)?;
+        Ok(bytes)
+    }
 }
 
 fn asset_id(a: &AssetRef) -> &str {
@@ -91,14 +108,37 @@ fn asset_id(a: &AssetRef) -> &str {
 /// PNG encoding failure.
 pub fn render_png(map: &Map, scale: u32) -> Result<Vec<u8>, RefineError> {
     let l = &map.layout;
-    let (w, h, s) = (l.width as usize, l.height as usize, scale.max(1) as usize);
+    let s = scale.max(1) as usize;
+    let (w, h) = (l.width as usize * s, l.height as usize * s);
     let mut cv = Canvas {
-        w: w * s,
-        h: h * s,
-        px: vec![[0.0; 3]; w * s * h * s],
+        w,
+        h,
+        px: vec![[0.0; 3]; w * h],
     };
-    // Hill shade reads a 5 x 5 box-blurred elevation so the 5-ft terraces
-    // do not band the shading.
+    paint_ground(&mut cv, l, s);
+    paint_contours(&mut cv, l, s);
+    let mut order: Vec<&Placement> = l.placements.iter().collect();
+    // Low things first, canopies last.
+    order.sort_by_key(|p| {
+        let id = asset_id(&p.asset);
+        if id.contains("tree_") {
+            3
+        } else if id.contains("boulder") || id.contains("rock_large") {
+            2
+        } else {
+            1
+        }
+    });
+    for p in order {
+        paint_placement(&mut cv, p, s as f64);
+    }
+    cv.encode()
+}
+
+/// The layout's elevation box-blurred over 5 × 5 squares, so the 5-ft
+/// terraces do not band the hill shade.
+fn smooth_elevation(l: &TacticalLayout) -> Vec<f64> {
+    let (w, h) = (l.width as usize, l.height as usize);
     let raw = |x: i64, y: i64| {
         let cx = usize::try_from(x.clamp(0, span(w) - 1)).unwrap_or(0);
         let cy = usize::try_from(y.clamp(0, span(h) - 1)).unwrap_or(0);
@@ -116,6 +156,14 @@ pub fn render_png(map: &Map, scale: u32) -> Result<Vec<u8>, RefineError> {
             smooth[y * w + x] = s / 25.0;
         }
     }
+    smooth
+}
+
+/// Fills every square with its ground colour, darkened by water depth or
+/// hill-shaded from the north-west.
+fn paint_ground(cv: &mut Canvas, l: &TacticalLayout, s: usize) {
+    let (w, h) = (l.width as usize, l.height as usize);
+    let smooth = smooth_elevation(l);
     let elev = |x: usize, y: usize| smooth[y.min(h - 1) * w + x.min(w - 1)];
     for y in 0..h {
         for x in 0..w {
@@ -142,7 +190,11 @@ pub fn render_png(map: &Map, scale: u32) -> Result<Vec<u8>, RefineError> {
             }
         }
     }
-    // Contour lines on every 5-ft step, drawn on the lower square's edge.
+}
+
+/// Draws a contour line on every 5-ft step, on the lower square's edge.
+fn paint_contours(cv: &mut Canvas, l: &TacticalLayout, s: usize) {
+    let (w, h) = (l.width as usize, l.height as usize);
     for y in 0..h {
         for x in 0..w {
             let e = l.squares[y * w + x].elevation_ft;
@@ -169,91 +221,62 @@ pub fn render_png(map: &Map, scale: u32) -> Result<Vec<u8>, RefineError> {
             }
         }
     }
-    let sf = s as f64;
-    let mut order: Vec<usize> = (0..l.placements.len()).collect();
-    // Low things first, canopies last.
-    let layer = |id: &str| {
-        if id.contains("tree_") {
-            3
-        } else if id.contains("boulder") || id.contains("rock_large") {
-            2
-        } else {
-            1
+}
+
+/// Draws a placement as discs; `sf` is pixels per square.
+fn paint_placement(cv: &mut Canvas, p: &Placement, sf: f64) {
+    let id = asset_id(&p.asset);
+    let (cx, cy) = (f64::from(p.x) * sf, f64::from(p.y) * sf);
+    match id {
+        "veg.tree_pine" | "veg.tree_spruce" => {
+            cv.disc(cx, cy, 1.25 * sf, [34, 70, 48], 0.85);
+            cv.disc(cx, cy, 0.5 * sf, [24, 52, 36], 0.9);
         }
-    };
-    order.sort_by_key(|&i| layer(asset_id(&l.placements[i].asset)));
-    for i in order {
-        let p = &l.placements[i];
-        let id = asset_id(&p.asset);
-        let (cx, cy) = (f64::from(p.x) * sf, f64::from(p.y) * sf);
-        match id {
-            "veg.tree_pine" | "veg.tree_spruce" => {
-                cv.disc(cx, cy, 1.25 * sf, [34, 70, 48], 0.85);
-                cv.disc(cx, cy, 0.5 * sf, [24, 52, 36], 0.9);
-            }
-            "veg.tree_dead" => cv.disc(cx, cy, 0.9 * sf, [110, 100, 90], 0.8),
-            "veg.tree_birch" => cv.disc(cx, cy, 0.95 * sf, [108, 150, 74], 0.8),
-            "veg.tree_willow" => cv.disc(cx, cy, 1.4 * sf, [110, 146, 80], 0.75),
-            x if x.starts_with("veg.tree_") => {
-                cv.disc(cx, cy, 1.5 * sf, [52, 92, 44], 0.82);
-                cv.disc(cx - 0.3 * sf, cy - 0.3 * sf, 0.7 * sf, [78, 120, 58], 0.5);
-            }
-            "veg.bush" | "veg.bush_flowering" | "veg.fern" => {
-                let c = if id == "veg.bush_flowering" {
-                    [150, 110, 140]
-                } else {
-                    [70, 110, 50]
-                };
-                cv.disc(cx, cy, 0.55 * sf, c, 0.8);
-            }
-            "veg.boulder" => {
-                cv.disc(cx, cy, 0.8 * sf, [60, 58, 55], 0.9);
-                cv.disc(cx, cy, 0.62 * sf, [150, 146, 138], 1.0);
-            }
-            "veg.rock_large" => cv.disc(cx, cy, 0.5 * sf, [110, 106, 100], 0.95),
-            "veg.rock_small" | "veg.stones" | "veg.scree_patch" => {
-                cv.disc(cx, cy, 0.25 * sf, [100, 96, 92], 0.9);
-            }
-            "veg.fallen_log" | "veg.stump" => {
-                let (dx, dy) = if p.rotation.is_multiple_of(180) {
-                    (1.0, 0.0)
-                } else {
-                    (0.0, 1.0)
-                };
-                let len = if id == "veg.stump" { 0.0 } else { 1.1 };
-                for k in 0..=10 {
-                    let t = f64::from(k) / 10.0 * 2.0 - 1.0;
-                    cv.disc(
-                        cx + dx * t * len * sf,
-                        cy + dy * t * len * sf,
-                        0.28 * sf,
-                        [96, 70, 44],
-                        0.9,
-                    );
-                }
-            }
-            "veg.reeds" | "veg.cattail" => cv.disc(cx, cy, 0.32 * sf, [176, 170, 96], 0.9),
-            "veg.lily_pads" => cv.disc(cx, cy, 0.4 * sf, [90, 150, 80], 0.85),
-            "veg.flower_patch" => cv.disc(cx, cy, 0.3 * sf, [220, 190, 90], 0.8),
-            "veg.heather" => cv.disc(cx, cy, 0.35 * sf, [150, 90, 150], 0.8),
-            _ => cv.disc(cx, cy, 0.25 * sf, [150, 170, 90], 0.7),
+        "veg.tree_dead" => cv.disc(cx, cy, 0.9 * sf, [110, 100, 90], 0.8),
+        "veg.tree_birch" => cv.disc(cx, cy, 0.95 * sf, [108, 150, 74], 0.8),
+        "veg.tree_willow" => cv.disc(cx, cy, 1.4 * sf, [110, 146, 80], 0.75),
+        x if x.starts_with("veg.tree_") => {
+            cv.disc(cx, cy, 1.5 * sf, [52, 92, 44], 0.82);
+            cv.disc(cx - 0.3 * sf, cy - 0.3 * sf, 0.7 * sf, [78, 120, 58], 0.5);
         }
+        "veg.bush" | "veg.bush_flowering" | "veg.fern" => {
+            let c = if id == "veg.bush_flowering" {
+                [150, 110, 140]
+            } else {
+                [70, 110, 50]
+            };
+            cv.disc(cx, cy, 0.55 * sf, c, 0.8);
+        }
+        "veg.boulder" => {
+            cv.disc(cx, cy, 0.8 * sf, [60, 58, 55], 0.9);
+            cv.disc(cx, cy, 0.62 * sf, [150, 146, 138], 1.0);
+        }
+        "veg.rock_large" => cv.disc(cx, cy, 0.5 * sf, [110, 106, 100], 0.95),
+        "veg.rock_small" | "veg.stones" | "veg.scree_patch" => {
+            cv.disc(cx, cy, 0.25 * sf, [100, 96, 92], 0.9);
+        }
+        "veg.fallen_log" | "veg.stump" => {
+            let (dx, dy) = if p.rotation.is_multiple_of(180) {
+                (1.0, 0.0)
+            } else {
+                (0.0, 1.0)
+            };
+            let len = if id == "veg.stump" { 0.0 } else { 1.1 };
+            for k in 0..=10 {
+                let t = f64::from(k) / 10.0 * 2.0 - 1.0;
+                cv.disc(
+                    cx + dx * t * len * sf,
+                    cy + dy * t * len * sf,
+                    0.28 * sf,
+                    [96, 70, 44],
+                    0.9,
+                );
+            }
+        }
+        "veg.reeds" | "veg.cattail" => cv.disc(cx, cy, 0.32 * sf, [176, 170, 96], 0.9),
+        "veg.lily_pads" => cv.disc(cx, cy, 0.4 * sf, [90, 150, 80], 0.85),
+        "veg.flower_patch" => cv.disc(cx, cy, 0.3 * sf, [220, 190, 90], 0.8),
+        "veg.heather" => cv.disc(cx, cy, 0.35 * sf, [150, 90, 150], 0.8),
+        _ => cv.disc(cx, cy, 0.25 * sf, [150, 170, 90], 0.7),
     }
-    let mut bytes = Vec::new();
-    {
-        let wu = u32::try_from(cv.w).unwrap_or(u32::MAX);
-        let hu = u32::try_from(cv.h).unwrap_or(u32::MAX);
-        let mut enc = png::Encoder::new(&mut bytes, wu, hu);
-        enc.set_color(png::ColorType::Rgb);
-        enc.set_depth(png::BitDepth::Eight);
-        let mut writer = enc.write_header()?;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let data: Vec<u8> = cv
-            .px
-            .iter()
-            .flat_map(|p| p.map(|v| v.round().clamp(0.0, 255.0) as u8))
-            .collect();
-        writer.write_image_data(&data)?;
-    }
-    Ok(bytes)
 }

@@ -8,7 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-blake3 = { workspace = true }
+arda-ids = { workspace = true }
 serde = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde_json = { workspace = true }
@@ -17,6 +17,9 @@ thiserror = { workspace = true }
 [features]
 # JSON Schema derives for the settlement society records (`schemars`).
 schema = ["dep:schemars"]
+
+[dev-dependencies]
+blake3 = { workspace = true }
 
 [lints]
 workspace = true

@@ -2,6 +2,29 @@
 generated_date: 2026-08-24
 ---
 
+## 2026-12-23 - refactor: whole-repository cleanup
+
+key: refactor/2026-12-23-repo-cleanup
+
+- What: one copy of every shared rule, no dead code, long files split at their seams, and the test suites rewritten; no change to any output. v1.2.0 → now, in lines of Rust: production 193,486 → 182,999, tests 78,850 → 29,641, examples and benches 5,552 → 3,795; 1,166 → 994 files.
+- Order of work: first the production code with every test, golden, binding and published doc text frozen, then the tests with the production code frozen but for deletions.
+- Proof for the code: what the untouched v1.2.0 binaries produce was recorded first (worlds of every recipe, exports, tactical maps, dungeons, societies, NPCs, server replies) and compared byte by byte: 2,643 outputs after the cleanup, 3,443 after the test rewrite and 3,333 of the final tree; 0 differ.
+- `arda-ids` is the shared foundation: `SplitMix64` and the keyed hashes (was one private copy each in 7 crates), `u64_str` (id serde adapter, was in 4), `Tier`, `SettlementFunction`, `RoadClass`, `CrossingKind`, `Cover` (consumer mirrors removed), `plane` (points, segments, bounds, the 16-point compass), `BuildingFunction::{residents, workplaces}` (the capacity tables of arda-npc and arda-town), and a `keyed!` macro that lists an enum's serde keys once.
+- New shared modules: `arda_tactical::sight` (sight lines and the corner rule, for the picture's light and the scene's sight), `arda_tactical::substitute` (library fallback chains), `arda_settle::sets` (union-find, was 3), `arda_settle::render::curve` (text on a curve, was 2), `arda_midzoom::cache`, `arda_render::interpolate`, `arda_people::plans` (the bounded town-plan cache, apart from the world queries), `arda_core::fixed::round_ratio` (the one rounding rule, was 5).
+- `arda-gen`: one bounded external sorter instead of two, one scratch-file layer instead of three; the tile-only area pipeline of 2026-08 (`area::generate_area`, tile bundles, the local erosion, fill, lake and water stages) is gone, nothing published used it since the shared solve.
+- `arda-server`: one worker pool, one reply builder and one cache helper for every route; `state.rs` split.
+- `arda-render`: the buffered Atlas overview, the old Atlas river symbol and the wrappers only tests called are gone; an overview band now holds one extra row instead of up to 14 on each side.
+- Tests: 2,255 → 772. Whole outputs are pinned as digests (`tests/support/golden.rs`), rules are stated once, refusals are tables; one program per crate (157 integration programs → 24) and one shared generated world (`tests/support/world.rs`, `society.rs`). `06-testing.md` describes how to write one. Everything from an empty `target/` takes 7 min 20 s, v1.2.0 took 38 min 17 s on the same machine.
+- Proof for the tests: the same planted faults (3,124, sampled over all 23 crates) against the old and the new suites; a suite was accepted once it caught every fault the old one caught. The new suites also pass in random order and against a libm whose results are off by one unit in the last place, as on another platform.
+- Release gates run on the shared default-recipe world; the `e2e` gates measure cell 517/958, which costs what the village of the old recipe-6 world cost (OI-80).
+- `tools/test.sh` tests what a change touches and everything that depends on it. `[profile.dev] debug = "line-tables-only"`.
+- Rejected: one `Side`/`Dir` enum for the five crates that have one, one PNG encoder, one RNG with every crate's draw methods: the variants differ in names or arithmetic that outputs pin, so sharing them adds indirection without removing a rule.
+- Rejected: moving `arda-town`'s `BuildingFunction` onto the shared enum; its published schema freezes a smaller variant list, so it converts instead.
+- Rejected: merging two float helpers that differ in the last bit; the order of a sum is behaviour here.
+- Input: `arda-settle`'s files accept ids as numbers as well as strings, as every other crate did; the text of the error for a malformed id is the shared one.
+- Found, not fixed, because a fix changes worlds or replies: `open-items.md` (2026-12-23).
+- Dependencies (2026-12-25), so that the `deny` job passes: `serde_json` 1.0.157 (RUSTSEC-2026-0649, closes OI-79), and replacements for versions their authors withdrew: `serde` 1.0.230, `owned_ttf_parser` 0.25.3 with `ab_glyph` 0.2.33, `pin-project-lite` 0.2.19. No pinned output moved.
+
 ## 2026-11-14 - implement: 2026-11-14-occupation-keys
 key: implement/2026-11-14-occupation-keys@Q3
 

@@ -4,7 +4,7 @@
 
 use arda_core::{AreaCoord, TerrainField, TerrainPoint};
 
-use super::{AREA_UM, CELL_UM, KM_UM};
+use super::{FineAtlas, AREA_UM, CELL_UM, KM_UM};
 use crate::atlas::invalid;
 use crate::RenderError;
 
@@ -167,6 +167,25 @@ impl SkyShade {
         let bottom = at(ix, iy + 1) * (KM_UM - tx) + at(ix + 1, iy + 1) * tx;
         i64::try_from((top * (KM_UM - ty) + bottom * ty) / (KM_UM * KM_UM))
             .map_err(|_| invalid("broad height overflow"))
+    }
+
+    /// Context gradient `(dz/dx, dz/dy)` as Q12 slopes from the heights
+    /// `r_um` either side.
+    pub(super) fn gradient_q12(
+        &self,
+        x_um: i128,
+        y_um: i128,
+        r_um: i128,
+    ) -> Result<(i64, i64), RenderError> {
+        let slope = |(hx, hy), (lx, ly)| {
+            let high = self.context_height_mm(hx, hy)?;
+            let low = self.context_height_mm(lx, ly)?;
+            FineAtlas::slope_q12(high, low, r_um)
+        };
+        Ok((
+            slope((x_um + r_um, y_um), (x_um - r_um, y_um))?,
+            slope((x_um, y_um + r_um), (x_um, y_um - r_um))?,
+        ))
     }
 
     pub(super) fn sample_q12(&self, x_um: i128, y_um: i128) -> Result<u16, RenderError> {

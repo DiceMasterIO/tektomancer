@@ -21,6 +21,25 @@ pub struct Grid<T> {
     pub data: Vec<T>,
 }
 
+impl<T> Grid<T> {
+    /// The grid of `value(x, y)` at every global `(x, y)`, asked for
+    /// row-major.
+    #[must_use]
+    pub fn from_fn(
+        x0: i64,
+        y0: i64,
+        w: usize,
+        h: usize,
+        mut value: impl FnMut(i64, i64) -> T,
+    ) -> Self {
+        let data = (0..span(h))
+            .flat_map(|j| (0..span(w)).map(move |i| (x0 + i, y0 + j)))
+            .map(|(x, y)| value(x, y))
+            .collect();
+        Self { x0, y0, w, h, data }
+    }
+}
+
 impl<T: Clone> Grid<T> {
     /// A grid filled with one value.
     #[must_use]
@@ -60,11 +79,5 @@ impl<T: Clone> Grid<T> {
     /// Mutable value at global `(x, y)`, if inside.
     pub fn get_mut(&mut self, x: i64, y: i64) -> Option<&mut T> {
         self.index(x, y).and_then(|i| self.data.get_mut(i))
-    }
-
-    /// Global coordinates of every cell, row-major.
-    pub fn coords(&self) -> impl Iterator<Item = (i64, i64)> + '_ {
-        let (x0, y0, w) = (self.x0, self.y0, span(self.w));
-        (0..span(self.h)).flat_map(move |j| (0..w).map(move |i| (x0 + i, y0 + j)))
     }
 }

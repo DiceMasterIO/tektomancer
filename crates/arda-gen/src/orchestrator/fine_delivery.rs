@@ -1,14 +1,17 @@
 //! Opt-in fine source selection and recipe-4 valley formation before publication.
 
 use super::{
-    climate, extract_rivers, fine_formation, fine_input, fine_source, fine_valleys, fine_world,
-    generate_world_from_fine_terrain, generation_limits, hydrology, river_gate, GenError,
-    HydrologyLimits, WorldOutput, CONTINENT_ATTEMPTS, LAND_FRACTION_GATE,
+    climate, climate_smoothed_rain, extract_rivers, fine_formation, fine_input, fine_source,
+    fine_valleys, fine_world, generate_world_from_formed_terrain, generation_limits, hydrology,
+    land_gate, river_gate, write_error, GenError, HydrologyLimits, WorldOutput, CONTINENT_ATTEMPTS,
 };
-use crate::continent::generate_continent_attempt_fine;
-use arda_core::{FineTerrainDescriptor, GenerateConfig, Manifest, TerrainFileReader};
+use crate::continent::{
+    generate_continent_attempt_fine, generate_continent_attempt_formed, ContinentGrid,
+};
+use crate::formation;
+use arda_core::{FineTerrainDescriptor, GenerateConfig, Manifest};
 use std::{
-    fs::{self, File},
+    fs,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -55,7 +58,7 @@ impl SourceStage {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        fs::create_dir_all(parent).map_err(|source| io(parent, source))?;
+        fs::create_dir_all(parent).map_err(|source| write_error(parent, source))?;
         for _ in 0..32 {
             let path = parent.join(format!(
                 ".arda-fine-source-{}-{}",
@@ -70,7 +73,7 @@ impl SourceStage {
                     })
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(source) => return Err(io(&path, source)),
+                Err(source) => return Err(write_error(&path, source)),
             }
         }
         Err(GenError::Validation {
@@ -87,7 +90,7 @@ impl SourceStage {
     }
 
     fn remove(mut self) -> Result<(), GenError> {
-        fs::remove_dir_all(&self.path).map_err(|source| io(&self.path, source))?;
+        fs::remove_dir_all(&self.path).map_err(|source| write_error(&self.path, source))?;
         self.removed = true;
         Ok(())
     }
@@ -101,22 +104,15 @@ impl Drop for SourceStage {
     }
 }
 
-fn io(path: &Path, source: std::io::Error) -> GenError {
-    GenError::Write {
-        path: path.display().to_string(),
-        source,
-    }
-}
-
 fn refuse_occupied(out: &Path) -> Result<(), GenError> {
     if !out.exists() {
         return Ok(());
     }
-    let mut entries = fs::read_dir(out).map_err(|source| io(out, source))?;
+    let mut entries = fs::read_dir(out).map_err(|source| write_error(out, source))?;
     if entries
         .next()
         .transpose()
-        .map_err(|source| io(out, source))?
+        .map_err(|source| write_error(out, source))?
         .is_some()
     {
         return Err(GenError::OutputNotEmpty {
@@ -157,13 +153,9 @@ impl FineRecipe {
     /// The manifest `recipe_version` this recipe records.
     #[must_use]
     pub const fn version(self) -> u16 {
-        match self {
-            Self::Valleys => 4,
-            Self::FormationV5 => 5,
-            Self::FormationV6 => 6,
-            Self::Formation => 7,
-            Self::FormationV8 => 8,
-            Self::FormationV9 => 9,
+        match self.formation() {
+            None => 4,
+            Some(formation) => formation.version(),
         }
     }
 
@@ -183,14 +175,14 @@ impl FineRecipe {
     }
 
     /// The formation rule set, for the stream-power recipes.
-    const fn formation(self) -> Option<crate::formation::Recipe> {
+    const fn formation(self) -> Option<formation::Recipe> {
         match self {
             Self::Valleys => None,
-            Self::FormationV5 => Some(crate::formation::Recipe::V5),
-            Self::FormationV6 => Some(crate::formation::Recipe::V6),
-            Self::Formation => Some(crate::formation::Recipe::V7),
-            Self::FormationV8 => Some(crate::formation::Recipe::V8),
-            Self::FormationV9 => Some(crate::formation::Recipe::V9),
+            Self::FormationV5 => Some(formation::Recipe::V5),
+            Self::FormationV6 => Some(formation::Recipe::V6),
+            Self::Formation => Some(formation::Recipe::V7),
+            Self::FormationV8 => Some(formation::Recipe::V8),
+            Self::FormationV9 => Some(formation::Recipe::V9),
         }
     }
 }
@@ -231,16 +223,10 @@ pub fn generate_world_with_fine_recipe(
     let plan = match recipe.formation() {
         None => fine_source::admit(config, limits.source)?,
         Some(formation) => {
-            let plan = fine_source::admit(
-                config,
-                fine_source::FineSourceLimits {
-                    max_ram_bytes: u128::MAX,
-                    max_file_bytes: limits.source.max_file_bytes,
-                },
-            )?;
+            let plan = fine_source::admit(config, limits.source.file_only())?;
             // Admit the recipe actually formed: recipe 7 holds a runoff
             // weight per node that recipe 6 does not (review 3.1-6).
-            crate::formation::plan_recipe(
+            formation::plan_recipe(
                 plan.fine_width,
                 plan.fine_height,
                 limits.source.max_ram_bytes,
@@ -254,31 +240,19 @@ pub fn generate_world_with_fine_recipe(
         required: plan.file_bytes,
         limit: u128::from(u64::MAX),
     })?;
-    let staged_peak = source_bytes
-        .checked_mul(2)
-        .ok_or(GenError::ResourceEnvelope {
-            resource: "fine source staging and world copy",
-            required: u128::from(source_bytes) * 2,
-            limit: u128::from(limits.world.combined_scratch_bytes),
-        })?;
-    if staged_peak > limits.world.combined_scratch_bytes {
-        return Err(GenError::ResourceEnvelope {
-            resource: "fine source staging and world copy",
-            required: u128::from(staged_peak),
-            limit: u128::from(limits.world.combined_scratch_bytes),
-        });
-    }
-    let mut world_limits = limits.world;
     // Peak staging is raw+valley during formation, then retained valley+
     // copied world terrain during the solve. Conservatively retain both file
     // charges alongside all admitted world scratch in either phase.
-    world_limits.combined_scratch_bytes = world_limits
-        .combined_scratch_bytes
-        .checked_sub(staged_peak)
+    let staged_peak = u128::from(source_bytes) * 2;
+    let scratch = limits.world.combined_scratch_bytes;
+    let mut world_limits = limits.world;
+    world_limits.combined_scratch_bytes = u64::try_from(staged_peak)
+        .ok()
+        .and_then(|staged| scratch.checked_sub(staged))
         .ok_or(GenError::ResourceEnvelope {
-            resource: "world scratch plus staged and copied fine terrain",
-            required: u128::from(staged_peak),
-            limit: u128::from(limits.world.combined_scratch_bytes),
+            resource: "fine source staging and world copy",
+            required: staged_peak,
+            limit: u128::from(scratch),
         })?;
     let fine_admission = fine_world::admit_bytes(source_bytes, config, world_limits)?;
     let world_admission = generation_limits::admit(
@@ -286,138 +260,98 @@ pub fn generate_world_with_fine_recipe(
         &WorldOutput::scratch_path(out),
         fine_admission.remaining,
     )?;
+    let preparation_bytes = world_admission.reservations.continent_preparation_bytes;
     refuse_occupied(out)?;
 
     let stage = SourceStage::create(out)?;
     let path = stage.source();
-    let valley_path = stage.valleys();
     let mut last_check = String::new();
     for attempt in 0..CONTINENT_ATTEMPTS {
-        let macro_grid = match recipe.formation() {
-            Some(_) => crate::continent::generate_continent_attempt_formed(seed, config, attempt),
-            None => generate_continent_attempt_fine(seed, config, attempt),
-        };
-        let mut water = None;
-        let recipe_version = match recipe.formation() {
+        let water = match recipe.formation() {
             Some(formation) => {
-                water = fine_formation::generate(
+                let grid = generate_continent_attempt_formed(seed, config, attempt);
+                fine_formation::generate(
                     seed,
                     attempt,
                     config,
-                    &macro_grid,
+                    &grid,
                     &path,
                     limits.source,
                     formation,
-                )?;
-                drop(macro_grid);
-                formation.version()
+                )?
             }
             None => {
-                let receipt = fine_source::generate(
-                    seed,
-                    attempt,
-                    config,
-                    &macro_grid,
-                    &path,
-                    limits.source,
-                )?;
-                drop(macro_grid);
-                let mut reader = TerrainFileReader::open(
-                    File::open(&path).map_err(|source| io(&path, source))?,
-                    1 << 20,
-                )
-                .map_err(fine_input::FineInputError::from)?;
-                let initial = fine_input::continent(
-                    &mut reader,
-                    config,
-                    world_admission.reservations.continent_preparation_bytes,
-                )?;
-                drop(reader);
-                let initial_climate = climate(&initial, config.latitude_band());
-                let initial_hydro = hydrology(&initial, &initial_climate);
-                let _valleys =
-                    fine_valleys::carve(&path, &valley_path, &initial, &initial_hydro, seed)?;
-                drop(initial_hydro);
-                drop(initial_climate);
-                drop(initial);
-                // Both candidates are private. Select the finalized/checksummed
-                // valley field before any climate, routing or published height.
-                fs::remove_file(&path).map_err(|source| io(&path, source))?;
-                fs::rename(&valley_path, &path).map_err(|source| io(&valley_path, source))?;
-                // Recipe 3 is the unformed macro/spectral source. The
-                // completed valley transform is recipe 4 authority.
-                receipt.recipe_version + 1
+                let grid = generate_continent_attempt_fine(seed, config, attempt);
+                fine_source::generate(seed, attempt, config, &grid, &path, limits.source)?;
+                drop(grid);
+                carve_valleys(&stage, seed, config, preparation_bytes)?;
+                None
             }
         };
-        let mut reader = TerrainFileReader::open(
-            File::open(&path).map_err(|source| io(&path, source))?,
-            1 << 20,
-        )
-        .map_err(fine_input::FineInputError::from)?;
-        let candidate = fine_input::continent(
-            &mut reader,
-            config,
-            world_admission.reservations.continent_preparation_bytes,
-        )?;
+        let mut reader = fine_input::open(&path)?;
+        let candidate = fine_input::continent(&mut reader, config, preparation_bytes)?;
         drop(reader);
-        let land = candidate.land_fraction_permille();
-        if !LAND_FRACTION_GATE.contains(&land) {
-            last_check = format!(
-                "land fraction {land} per mille outside {}..={}",
-                LAND_FRACTION_GATE.start(),
-                LAND_FRACTION_GATE.end()
-            );
-        } else {
-            let clim = if recipe_version >= 5 {
-                crate::continent::climate::climate_smoothed_rain(&candidate, config.latitude_band())
-            } else {
-                climate(&candidate, config.latitude_band())
-            };
-            let hydro = hydrology(&candidate, &clim);
-            let rivers = extract_rivers(&candidate, &hydro);
-            match river_gate(&rivers) {
-                Ok(()) => {
-                    let descriptor = FineTerrainDescriptor {
-                        recipe_version,
-                        attempt,
-                    };
-                    // The preflight's full continent/climate/flow graph must not
-                    // overlap the admitted world-generation peak.
-                    drop(rivers);
-                    drop(hydro);
-                    drop(clim);
-                    drop(candidate);
-                    let manifest = match &water {
-                        Some(w) => super::generate_world_from_formed_terrain(
-                            seed,
-                            descriptor,
-                            config,
-                            &path,
-                            out,
-                            world_limits,
-                            w,
-                        )?,
-                        None => generate_world_from_fine_terrain(
-                            seed,
-                            descriptor,
-                            config,
-                            &path,
-                            out,
-                            world_limits,
-                        )?,
-                    };
-                    stage.remove()?;
-                    return Ok(manifest);
-                }
-                Err(check) => last_check = check,
+        let gates = preflight(&candidate, config, recipe);
+        // The candidate must not overlap the admitted world-generation peak.
+        drop(candidate);
+        match gates {
+            Ok(()) => {
+                let descriptor = FineTerrainDescriptor {
+                    recipe_version: recipe.version(),
+                    attempt,
+                };
+                let manifest = generate_world_from_formed_terrain(
+                    seed,
+                    descriptor,
+                    config,
+                    &path,
+                    out,
+                    world_limits,
+                    water.as_ref(),
+                )?;
+                stage.remove()?;
+                return Ok(manifest);
             }
+            Err(check) => last_check = check,
         }
-        fs::remove_file(&path).map_err(|source| io(&path, source))?;
+        fs::remove_file(&path).map_err(|source| write_error(&path, source))?;
     }
     stage.remove()?;
     Err(GenError::Validation {
         check: format!("{last_check} after {CONTINENT_ATTEMPTS} fine-source candidate(s)"),
     })
+}
+
+/// Replaces the staged spectral source by its valley-carved field, the
+/// recipe-4 authority, before any climate, routing or published height.
+fn carve_valleys(
+    stage: &SourceStage,
+    seed: u64,
+    config: GenerateConfig,
+    preparation_bytes: u64,
+) -> Result<(), GenError> {
+    let (path, carved) = (stage.source(), stage.valleys());
+    let mut reader = fine_input::open(&path)?;
+    let initial = fine_input::continent(&mut reader, config, preparation_bytes)?;
+    drop(reader);
+    let drainage = hydrology(&initial, &climate(&initial, config.latitude_band()));
+    fine_valleys::carve(&path, &carved, &initial, &drainage, seed)?;
+    fs::remove_file(&path).map_err(|source| write_error(&path, source))?;
+    fs::rename(&carved, &path).map_err(|source| write_error(&carved, source))
+}
+
+/// Checks the step-9 gates on one candidate, naming the one that fails.
+fn preflight(
+    candidate: &ContinentGrid,
+    config: GenerateConfig,
+    recipe: FineRecipe,
+) -> Result<(), String> {
+    land_gate(candidate)?;
+    let climate = match recipe {
+        FineRecipe::Valleys => climate(candidate, config.latitude_band()),
+        _ => climate_smoothed_rain(candidate, config.latitude_band()),
+    };
+    river_gate(&extract_rivers(candidate, &hydrology(candidate, &climate)))
 }
 
 #[cfg(test)]

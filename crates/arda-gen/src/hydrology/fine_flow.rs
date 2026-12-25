@@ -1,23 +1,13 @@
 //! Signed annual flow on the actual receiver forest plus accepted witnessed MST.
 use super::routing::{CellIndex, Extent, OutletKind, Receiver, RoutingStore, Tape};
-use super::saddles::{Node, Saddle};
+use super::saddles::{edge_key, Node, Saddle};
 use arda_core::hydrology::{BasinId, Litres};
 use arda_core::GlobalCell;
 
 mod pass;
-use pass::{edge_key, Pass};
+mod stages;
+use pass::Pass;
 
-/// D8 bit order shared with physical routing scratch.
-pub const DIRECTIONS: [(i32, i32); 8] = [
-    (-1, -1),
-    (0, -1),
-    (1, -1),
-    (-1, 0),
-    (1, 0),
-    (-1, 1),
-    (0, 1),
-    (1, 1),
-];
 /// Reusable metric scratch, populated by the later global dry/wet-component pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FlowMetrics {
@@ -64,7 +54,7 @@ pub struct FlowRecord {
     pub parent: Option<CellIndex>,
     /// Whether BFS has assigned this cell to the rooted fine tree.
     pub visited: bool,
-    /// Accepted-saddle D8 adjacency, using DIRECTIONS order; symmetric on land.
+    /// Accepted-saddle D8 adjacency, using routing's DIRECTIONS order; symmetric on land.
     pub selected: u8,
     /// Accepted saddle with an actual absent outside endpoint.
     pub exterior: bool,
@@ -143,8 +133,6 @@ pub struct FlowWork {
     pub operations: u64,
     /// Nonmarine cells visited and accumulated exactly once.
     pub cells: u64,
-    /// Visible nonzero edges, including real sea/rim exports.
-    pub emitted: u64,
     /// Sum of nonnegative real exterior exports.
     pub exterior_litres: u128,
 }
@@ -176,34 +164,14 @@ type Result<T, R, F, E> = std::result::Result<T, FlowError<R, F, E>>;
 /// Original receiver records remain unchanged; only their reusable Frontier tape
 /// is cleared and reused. Callers must finish any prior tape consumer first.
 ///
+/// Each canonical source is requested with a short borrow of the existing
+/// routing store: the callback may read routing while constructing its one
+/// source row. Exactly N callbacks occur on successful input.
+///
 /// # Errors
 /// Rejects missing/duplicate sources, invalid saddles, disconnected/cyclic fine
 /// trees, repeated or nonterminal marginal debits, each exterior import,
 /// unsupported visible flow, storage/stream failures and exhausted reservations.
-pub fn run<R: RoutingStore, F: FlowStore, E>(
-    routing: &mut R,
-    store: &mut F,
-    sources: impl IntoIterator<Item = std::result::Result<CellSource, E>>,
-    saddles: impl IntoIterator<Item = std::result::Result<Saddle, E>>,
-    limits: FlowLimits,
-    output: impl FnMut(DirectedFlow) -> std::result::Result<(), E>,
-) -> Result<FlowWork, R::Error, F::Error, E> {
-    let mut sources = sources.into_iter();
-    run_sources(
-        routing,
-        store,
-        |_, _| sources.next().transpose(),
-        saddles,
-        limits,
-        output,
-    )
-}
-/// Request each canonical source with a short borrow of the existing routing store.
-/// The callback may read routing while constructing its one source row; it cannot
-/// retain that borrow between calls. Exactly N callbacks occur on successful input.
-/// This is the production streaming entry point; no second routing store is needed.
-/// # Errors
-/// Propagates source errors and every physical/resource error documented by `run`.
 pub fn run_with_source<R: RoutingStore, F: FlowStore, E>(
     routing: &mut R,
     store: &mut F,
@@ -221,271 +189,30 @@ pub fn run_with_source<R: RoutingStore, F: FlowStore, E>(
         output,
     )
 }
-#[allow(clippy::too_many_lines)]
 fn run_sources<R: RoutingStore, F: FlowStore, E>(
     routing: &mut R,
     store: &mut F,
-    mut get_source: impl FnMut(&mut R, Option<CellIndex>) -> std::result::Result<Option<CellSource>, E>,
+    get_source: impl FnMut(&mut R, Option<CellIndex>) -> std::result::Result<Option<CellSource>, E>,
     saddles: impl IntoIterator<Item = std::result::Result<Saddle, E>>,
     limits: FlowLimits,
-    mut output: impl FnMut(DirectedFlow) -> std::result::Result<(), E>,
+    output: impl FnMut(DirectedFlow) -> std::result::Result<(), E>,
 ) -> Result<FlowWork, R::Error, F::Error, E> {
     let extent = routing.extent();
     if extent != store.extent() || limits.absolute_litres > 1_u128 << 80 {
         return Err(FlowError::Limit);
     }
-    let last =
-        CellIndex::new(extent.cells() - 1, extent).ok_or(FlowError::Invalid("empty extent"))?;
-    let (max_x, max_y) = extent.coordinates(last);
     let mut p = Pass {
         routing,
         store,
         extent,
-        max_x,
-        max_y,
         limits,
         work: FlowWork::default(),
         marker: std::marker::PhantomData,
     };
-    let mut count = 0_u32;
-    let mut closed = 0_u64;
-    let mut absolute = 0_u128;
-    let mut total = 0_i128;
-    loop {
-        p.tick()?;
-        let expected = CellIndex::new(count, extent);
-        let Some(source) = get_source(p.routing, expected).map_err(FlowError::Stream)? else {
-            break;
-        };
-        if count >= extent.cells() || source.at.raw() != count {
-            return Err(FlowError::Invalid("source order/count"));
-        }
-        count += 1;
-        let terrain = p.terrain(source.at)?;
-        let receiver = terrain
-            .receiver(extent, source.at)
-            .ok_or(FlowError::Invalid("unresolved source receiver"))?;
-        if terrain.owner().is_none() {
-            return Err(FlowError::Invalid("unresolved source owner"));
-        }
-        let mut row = FlowRecord::default();
-        if terrain.is_marine() {
-            if source.precipitation.0 != 0
-                || source.land_loss.0 != 0
-                || source.evaporation.0 != 0
-                || source.marginal.0 != 0
-                || source.wet.is_some()
-            {
-                return Err(FlowError::Invalid("marine source"));
-            }
-        } else {
-            p.work.cells += 1;
-            if receiver == Receiver::Stop(OutletKind::ClosedDepression) {
-                if terrain.owner() != Some(source.at) {
-                    return Err(FlowError::Invalid("terminal owner"));
-                }
-                closed += 1;
-            }
-            if source.land_loss.0 > source.precipitation.0 {
-                return Err(FlowError::Invalid("land loss exceeds precipitation"));
-            }
-            if source.wet.is_none() {
-                row.metrics.scalar_annual =
-                    u64::try_from(source.precipitation.0 - source.land_loss.0)
-                        .map_err(|_| FlowError::Limit)?;
-            }
-            if source.marginal.0 != 0
-                && (receiver != Receiver::Stop(OutletKind::ClosedDepression)
-                    || terrain.owner() != Some(source.at))
-            {
-                return Err(FlowError::Invalid("nonterminal marginal debit"));
-            }
-            let positive = i128::try_from(source.precipitation.0).map_err(|_| FlowError::Limit)?;
-            let loss = i128::try_from(if source.wet.is_some() {
-                source.evaporation.0
-            } else {
-                source.land_loss.0
-            })
-            .map_err(|_| FlowError::Limit)?;
-            let marginal = i128::try_from(source.marginal.0).map_err(|_| FlowError::Limit)?;
-            row.net = positive
-                .checked_sub(loss)
-                .and_then(|n| n.checked_sub(marginal))
-                .ok_or(FlowError::Limit)?;
-            if let Some((lake, surface)) = source.wet {
-                if surface <= terrain.height() {
-                    return Err(FlowError::Invalid("nonpositive wet depth"));
-                }
-                row.lake = Some(lake);
-                row.surface_mm = surface;
-            }
-            absolute = absolute
-                .checked_add(row.net.unsigned_abs())
-                .ok_or(FlowError::Limit)?;
-            if absolute > limits.absolute_litres {
-                return Err(FlowError::Limit);
-            }
-            total = total.checked_add(row.net).ok_or(FlowError::Limit)?;
-        }
-        p.write(source.at, row)?;
-    }
-    if count != extent.cells() || closed != limits.accepted_edges {
-        return Err(FlowError::Invalid("missing source/terminal count"));
-    }
-    let mut saddles = saddles.into_iter();
-    let mut edge_count = 0_u64;
-    let mut previous = None;
-    loop {
-        p.tick()?;
-        let Some(edge) = saddles.next() else { break };
-        let edge = edge.map_err(FlowError::Stream)?;
-        if edge_count >= limits.accepted_edges
-            || Saddle::decode(edge.encode(), extent) != Some(edge)
-        {
-            return Err(FlowError::Invalid("saddle count/codec"));
-        }
-        p.tick()?;
-        let key = edge_key(extent, edge);
-        if previous.is_some_and(|v| v >= key) {
-            return Err(FlowError::Invalid("saddle order"));
-        }
-        previous = Some(key);
-        edge_count += 1;
-        let Node::Closed(left) = edge.left else {
-            return Err(FlowError::Invalid("saddle source"));
-        };
-        let from = p.terrain(edge.from)?;
-        if from.is_marine() || from.owner() != Some(left) {
-            return Err(FlowError::Invalid("saddle source ownership"));
-        }
-        let mut left_row = p.read(edge.from)?;
-        if let Some(to) = edge.to {
-            let target = p.terrain(to)?;
-            if edge.sill_mm != from.height().max(target.height()) {
-                return Err(FlowError::Invalid("saddle physical sill"));
-            }
-            match edge.right {
-                Node::Closed(right) => {
-                    if target.is_marine() || target.owner() != Some(right) {
-                        return Err(FlowError::Invalid("saddle target ownership"));
-                    }
-                }
-                Node::Exterior => {
-                    let owner = target
-                        .owner()
-                        .ok_or(FlowError::Invalid("open target owner"))?;
-                    let terminal = p.terrain(owner)?;
-                    if !matches!(
-                        terminal.receiver(extent, owner),
-                        Some(Receiver::Stop(
-                            OutletKind::DomainExport | OutletKind::MarineEntry
-                        ))
-                    ) {
-                        return Err(FlowError::Invalid("saddle open target"));
-                    }
-                }
-            }
-            let direction = p.direction(edge.from, to)?;
-            if left_row.selected & (1 << direction) != 0 {
-                return Err(FlowError::Invalid("duplicate selected edge"));
-            }
-            left_row.selected |= 1 << direction;
-            p.write(edge.from, left_row)?;
-            if !target.is_marine() {
-                let mut right_row = p.read(to)?;
-                if right_row.selected & (1 << (7 - direction)) != 0 {
-                    return Err(FlowError::Invalid("duplicate reverse selected edge"));
-                }
-                right_row.selected |= 1 << (7 - direction);
-                p.write(to, right_row)?;
-            }
-        } else {
-            if edge.sill_mm != from.height() || !p.rim(edge.from) || left_row.exterior {
-                return Err(FlowError::Invalid("invalid actual boundary saddle"));
-            }
-            left_row.exterior = true;
-            p.write(edge.from, left_row)?;
-        }
-    }
-    if edge_count != limits.accepted_edges {
-        return Err(FlowError::Invalid("missing saddles"));
-    }
-    p.tick()?;
-    p.routing
-        .clear(Tape::Frontier)
-        .map_err(FlowError::Routing)?;
-    for raw in 0..extent.cells() {
-        p.tick()?;
-        let at = CellIndex::new(raw, extent).ok_or(FlowError::Invalid("scan ordinal"))?;
-        if p.terrain(at)?.is_marine() {
-            continue;
-        }
-        if p.connections(at)?.boundary.is_some() {
-            let mut row = p.read(at)?;
-            row.visited = true;
-            p.write(at, row)?;
-            p.push(at)?;
-        }
-    }
-    let mut head = 0_u32;
-    while head < p.routing.len(Tape::Frontier) {
-        let at = p.get(head)?;
-        head += 1;
-        let parent = p.read(at)?.parent;
-        for to in p.connections(at)?.neighbors.into_iter().flatten() {
-            p.tick()?;
-            let mut child = p.read(to)?;
-            if !child.visited {
-                child.visited = true;
-                child.parent = Some(at);
-                p.write(to, child)?;
-                p.push(to)?;
-            } else if parent != Some(to) && child.parent != Some(at) {
-                return Err(FlowError::Invalid("cycle in fine tree"));
-            }
-        }
-    }
-    if u64::from(head) != p.work.cells {
-        return Err(FlowError::Invalid("disconnected fine tree"));
-    }
-    for position in (0..head).rev() {
-        let at = p.get(position)?;
-        let row = p.read(at)?;
-        if let Some(parent) = row.parent {
-            let mut target = p.read(parent)?;
-            target.net = target.net.checked_add(row.net).ok_or(FlowError::Limit)?;
-            p.write(parent, target)?;
-            if row.net > 0 {
-                p.emit(
-                    at,
-                    FlowTarget::Cell(p.point(parent)),
-                    row.net.unsigned_abs(),
-                    &mut output,
-                )?;
-            } else if row.net < 0 {
-                p.emit(
-                    parent,
-                    FlowTarget::Cell(p.point(at)),
-                    row.net.unsigned_abs(),
-                    &mut output,
-                )?;
-            }
-        } else {
-            if row.net < 0 {
-                return Err(FlowError::Invalid("external import"));
-            }
-            let boundary = p
-                .connections(at)?
-                .boundary
-                .ok_or(FlowError::Invalid("root lacks physical boundary"))?;
-            p.work.exterior_litres = p
-                .work
-                .exterior_litres
-                .checked_add(row.net.unsigned_abs())
-                .ok_or(FlowError::Limit)?;
-            p.emit(at, boundary, row.net.unsigned_abs(), &mut output)?;
-        }
-    }
+    let total = p.initialize(get_source)?;
+    p.select(saddles)?;
+    let cells = p.root()?;
+    p.accumulate(cells, output)?;
     if i128::try_from(p.work.exterior_litres).map_err(|_| FlowError::Limit)? != total {
         return Err(FlowError::Invalid("fine-tree conservation"));
     }

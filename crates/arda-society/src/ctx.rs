@@ -165,6 +165,20 @@ impl<'a> Ctx<'a> {
         self.graph.index.get(&id).copied()
     }
 
+    /// Name of settlement `id`, empty when unknown.
+    #[must_use]
+    pub fn name_of(&self, id: u64) -> String {
+        self.node(id)
+            .map_or_else(String::new, |i| self.s(i).name.clone())
+    }
+
+    /// Name of realm `id`, empty when unknown.
+    #[must_use]
+    pub fn realm_name(&self, id: u64) -> String {
+        self.realm_ix(id)
+            .map_or_else(String::new, |r| self.realms[r].name.clone())
+    }
+
     /// Index into [`Ctx::realms`] of realm `id`.
     #[must_use]
     pub fn realm_ix(&self, id: u64) -> Option<usize> {

@@ -1,5 +1,7 @@
 import type { CellSample } from "@arda";
+import { DataRow } from "../components/DataRow.tsx";
 import { describeCell } from "../format.ts";
+import { cellHash } from "../geo/cellWalk.ts";
 
 export function CellInspector({ cell, onClose }: { cell: CellSample; onClose: () => void }) {
   return (
@@ -17,10 +19,9 @@ export function CellInspector({ cell, onClose }: { cell: CellSample; onClose: ()
           <h3>{section.title}</h3>
           <dl>
             {section.rows.map((r) => (
-              <div className="row" key={r.label}>
-                <dt>{r.label}</dt>
-                <dd>{r.value}</dd>
-              </div>
+              <DataRow key={r.label} term={r.label}>
+                {r.value}
+              </DataRow>
             ))}
           </dl>
         </section>
@@ -28,7 +29,7 @@ export function CellInspector({ cell, onClose }: { cell: CellSample; onClose: ()
       <p className="inspector-links">
         <a href={`#/area?ax=${cell.ax}&ay=${cell.ay}`}>Open area {cell.ax},{cell.ay}</a>
         <br />
-        <a href={`#/cell?gx=${cell.gx}&gy=${cell.gy}`} data-testid="open-tactical">
+        <a href={cellHash(cell, false)} data-testid="open-tactical">
           Open tactical map here
         </a>
       </p>

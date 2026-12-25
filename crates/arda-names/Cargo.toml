@@ -8,6 +8,7 @@ description = "Deterministic phonotactic naming languages: places, rivers, realm
 publish = false
 
 [dependencies]
+arda-ids.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 schemars = { workspace = true, optional = true }
@@ -17,6 +18,7 @@ schemars = { workspace = true, optional = true }
 schema = ["dep:schemars"]
 
 [dev-dependencies]
+blake3 = { workspace = true }
 serde_json.workspace = true
 
 [lints]

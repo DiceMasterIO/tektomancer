@@ -60,10 +60,6 @@ pub(crate) fn build_block_sheet(
     } else {
         block.speed
     };
-    let mut senses = Vec::new();
-    if race.darkvision > 0 {
-        senses.push(format!("darkvision {} ft.", race.darkvision));
-    }
     let mut features: Vec<String> = block.traits.clone();
     if block.multiattack {
         features.push("Multiattack".to_string());
@@ -94,7 +90,7 @@ pub(crate) fn build_block_sheet(
         armor_class: block.armor_class,
         armor: block.armor.clone(),
         speed,
-        senses,
+        senses: senses(race),
         passive_perception: block.passive_perception,
         languages: block_languages(data, &block.languages, race, rng),
         damage_resistances: resistances(&block.damage_resistances, race, rng),
@@ -192,7 +188,18 @@ fn block_languages(data: &Data, text: &str, race: &RaceData, rng: &mut Rng) -> V
         .iter()
         .find(|(w, _)| lower.contains(w))
         .map_or(1, |&(_, n)| n);
-    let spoken = race.languages.len();
+    let extra = wanted.saturating_sub(race.languages.len());
+    learn_standard(data, &mut languages, extra, rng);
+    languages
+}
+
+/// Adds up to `count` SRD standard languages not already in `languages`.
+pub(crate) fn learn_standard(
+    data: &Data,
+    languages: &mut Vec<String>,
+    count: usize,
+    rng: &mut Rng,
+) {
     let mut pool: Vec<&String> = data
         .srd
         .languages
@@ -201,10 +208,16 @@ fn block_languages(data: &Data, text: &str, race: &RaceData, rng: &mut Rng) -> V
         .filter(|l| !languages.contains(l))
         .collect();
     rng.shuffle(&mut pool);
-    for extra in pool.into_iter().take(wanted.saturating_sub(spoken)) {
-        languages.push(extra.clone());
+    languages.extend(pool.into_iter().take(count).cloned());
+}
+
+/// Senses a race brings beyond the ordinary.
+pub(crate) fn senses(race: &RaceData) -> Vec<String> {
+    if race.darkvision > 0 {
+        vec![format!("darkvision {} ft.", race.darkvision)]
+    } else {
+        Vec::new()
     }
-    languages
 }
 
 /// Stat-block resistances plus racial ones.

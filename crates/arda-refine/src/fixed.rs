@@ -92,15 +92,8 @@ pub fn classify(ctx: &Ctx, x: i64, y: i64, p: &Phys) -> FixedSquare {
 /// shores, when they cannot agree.
 #[must_use]
 pub fn vertex_masks(squares: &Grid<FixedSquare>) -> Grid<Mask> {
-    let mut out = Grid::new(
-        squares.x0 + 1,
-        squares.y0 + 1,
-        squares.w - 1,
-        squares.h - 1,
-        LAND_MASK,
-    );
-    let coords: Vec<(i64, i64)> = out.coords().collect();
-    for (i, (x, y)) in coords.into_iter().enumerate() {
+    let (x0, y0) = (squares.x0 + 1, squares.y0 + 1);
+    Grid::from_fn(x0, y0, squares.w - 1, squares.h - 1, |x, y| {
         let around =
             [(x - 1, y - 1), (x, y - 1), (x - 1, y), (x, y)].map(|(a, b)| *squares.clamped(a, b));
         let meet = |skip: &dyn Fn(Fixed) -> bool| {
@@ -119,7 +112,10 @@ pub fn vertex_masks(squares: &Grid<FixedSquare>) -> Grid<Mask> {
         if m == 0 {
             m = meet(&|f| f != Fixed::Water);
         }
-        out.data[i] = if m == 0 { LAND_MASK } else { m };
-    }
-    out
+        if m == 0 {
+            LAND_MASK
+        } else {
+            m
+        }
+    })
 }

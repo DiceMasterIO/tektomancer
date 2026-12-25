@@ -105,7 +105,7 @@ None: pure functions over embedded data.
 ## Invariants
 
 1. Determinism: the same key and context always give the same name [40].
-2. Uniqueness per §name-unique on MICRO seed 42 and on the default world's settlements file [40]; a scope of 4,000 streams in one language never refuses, never repeats, and numbers under 1 % of them (`crates/arda-names/tests/uniqueness.rs`).
+2. Uniqueness per §name-unique on MICRO seed 42 and on the default world's settlements file [40]; a scope of 4,000 streams in one language never refuses, never repeats, and numbers under 1 % of them (`crates/arda-names/tests/it.rs`).
 3. Culture consistency: a classifier trained on nothing but the inventories (syllable membership) attributes ≥ 95 % of generated settlement names to their own culture (assumed test design) [40].
 4. Site suffix: every settlement whose top site is not Plain carries one of its culture's variants for that site [40; artifact].
 5. Form and denylist rules hold for 100,000 generated names per style [40].

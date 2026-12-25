@@ -14,9 +14,6 @@
 
 use std::fmt;
 
-/// Squares per world cell (convention I2: a cell is 64 × 64 squares).
-pub const SQUARES_PER_CELL: i64 = 64;
-
 /// What a render is anchored to.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Anchor {
@@ -27,15 +24,6 @@ pub enum Anchor {
 }
 
 impl Anchor {
-    /// The origin of the block at global cell `(gx, gy)`.
-    #[must_use]
-    pub fn of_cell(gx: u32, gy: u32) -> Self {
-        Self::Origin(
-            i64::from(gx) * SQUARES_PER_CELL,
-            i64::from(gy) * SQUARES_PER_CELL,
-        )
-    }
-
     /// Parses `?origin=X,Y` (world squares).
     ///
     /// # Errors
@@ -119,28 +107,25 @@ impl RenderKey {
 mod tests {
     use super::*;
 
+    /// logic/11 §seam-art 3: the blocks of a world share one seed, so the art
+    /// of neighbours joins; other layouts have one each.
     #[test]
-    fn seeds_depend_on_world_and_anchor_and_are_stable() {
-        let a = Anchor::Name("riverside".into());
-        assert_eq!(render_seed(42, &a), render_seed(42, &a));
-        assert_ne!(render_seed(42, &a), render_seed(43, &a));
-        // Every world block shares the world's render seed; its layout's
-        // origin makes the art differ from place to place.
-        assert_eq!(
-            render_seed(42, &Anchor::of_cell(1, 2)),
-            render_seed(42, &Anchor::of_cell(2, 1))
-        );
-        assert_ne!(
-            render_seed(42, &Anchor::of_cell(1, 2)),
-            render_seed(43, &Anchor::of_cell(1, 2))
-        );
-        assert_eq!(Anchor::of_cell(1, 2), Anchor::Origin(64, 128));
-    }
-
-    #[test]
-    fn origins_parse_as_two_integers() {
-        assert_eq!(Anchor::parse_origin("-3, 7"), Ok(Anchor::Origin(-3, 7)));
-        assert!(Anchor::parse_origin("3").is_err());
-        assert!(Anchor::parse_origin("a,1").is_err());
+    fn a_world_has_one_render_seed() {
+        let riverside = Anchor::Name("riverside".into());
+        let seeds = [
+            render_seed(42, &Anchor::Origin(64, 128)),
+            render_seed(42, &Anchor::Origin(128, 64)),
+            render_seed(43, &Anchor::Origin(64, 128)),
+            render_seed(42, &riverside),
+            render_seed(43, &riverside),
+        ];
+        let expected = [
+            12_392_985_921_959_235_642,
+            12_392_985_921_959_235_642,
+            12_062_844_357_482_006_720,
+            1_396_710_788_605_300_225,
+            15_865_189_629_882_753_479,
+        ];
+        assert_eq!(seeds, expected);
     }
 }

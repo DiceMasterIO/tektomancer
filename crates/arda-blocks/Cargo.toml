@@ -24,7 +24,7 @@ rayon.workspace = true
 
 [dev-dependencies]
 arda-core.workspace = true
-arda-society.workspace = true
+blake3.workspace = true
 
 [lints]
 workspace = true

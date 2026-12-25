@@ -86,8 +86,7 @@ pub fn title_case(s: &str) -> String {
 /// Picks one template from `options` with `rng` and fills it.
 #[must_use]
 pub fn pick_fill(options: &[String], rng: &mut Stream, slots: &Slots) -> String {
-    rng.pick(options)
-        .map_or_else(String::new, |t| slots.fill(t))
+    capitalise_sentences(&pick_name(options, rng, slots))
 }
 
 /// "The Grey Cough" → "the Grey Cough" for use inside a sentence.
@@ -190,21 +189,4 @@ pub fn roman(n: u32) -> String {
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fill_replaces_known_slots_only() {
-        let s = Slots::new().with("a", "one").with("b", "two");
-        assert_eq!(s.fill("{a} and {b}, {c}"), "One and two, {c}");
-        assert_eq!(
-            join_and(&["x".into(), "y".into(), "z".into()]),
-            "x, y and z"
-        );
-        assert_eq!(roman(4), "IV");
-        assert_eq!(roman(14), "XIV");
-    }
 }

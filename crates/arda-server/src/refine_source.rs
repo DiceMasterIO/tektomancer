@@ -23,12 +23,12 @@
 //! Admission counts [`REFINE_AREAS`] kept areas, as many evicted ones still
 //! in use, and one fine memo ([`admitted_bytes`]).
 
+use crate::cache::ByteLru;
 use arda::Cell;
 use arda_core::water::PanKind;
 use arda_core::{ShoreClass, AREA_CELLS};
 use arda_refine::source::{Edge, LakeInfo};
 use arda_refine::{CellKey, RefineError, Source, WorldSource};
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -55,41 +55,31 @@ pub const fn admitted_bytes() -> u64 {
     2 * REFINE_AREAS as u64 * AREA_BYTES + FINE_MEMO_BYTES
 }
 
-/// Kept area sources by area, with their last-use tick.
-#[derive(Default)]
-struct Areas {
-    tick: u64,
-    map: BTreeMap<(i64, i64), (u64, Arc<WorldSource<'static>>)>,
-}
+/// The kept area sources by area, each charged 1: the budget is a count.
+type Areas = ByteLru<(i64, i64), WorldSource<'static>>;
 
 /// A refinement source over the world at a directory whose decoded areas
 /// stay within [`REFINE_AREAS`]; see the module docs.
 pub struct BoundedSource {
     dir: PathBuf,
-    seed: u64,
-    wide_high: (i64, i64),
-    has_shore: bool,
     /// The verified source: fine terrain, shore and biome frame; it never
     /// decodes an area.
-    base: Arc<WorldSource<'static>>,
+    base: WorldSource<'static>,
     areas: Mutex<Areas>,
-    /// [`REFINE_AREAS`], or a test's smaller bound.
-    keep: usize,
     area_opens: AtomicU64,
-    verifications: AtomicU64,
 }
 
 impl std::fmt::Debug for BoundedSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("BoundedSource")
             .field("dir", &self.dir)
-            .field("cells", &self.wide_high)
+            .field("cells", &self.cells_wide_high())
             .finish_non_exhaustive()
     }
 }
 
 fn load(dir: &Path) -> Result<Arc<arda::World>, RefineError> {
-    Ok(Arc::new(arda::World::load(dir).map_err(RefineError::from)?))
+    Ok(Arc::new(arda::World::load(dir)?))
 }
 
 impl BoundedSource {
@@ -108,17 +98,11 @@ impl BoundedSource {
     /// As [`BoundedSource::open`].
     #[doc(hidden)]
     pub fn keeping(dir: &Path, keep: usize) -> Result<Self, RefineError> {
-        let base = WorldSource::shared(load(dir)?)?;
         Ok(Self {
             dir: dir.to_path_buf(),
-            seed: base.seed(),
-            wide_high: base.cells_wide_high(),
-            has_shore: base.has_shore(),
-            base: Arc::new(base),
-            areas: Mutex::new(Areas::default()),
-            keep: keep.max(1),
+            base: WorldSource::shared(load(dir)?)?,
+            areas: Mutex::new(ByteLru::new(keep.max(1))),
             area_opens: AtomicU64::new(0),
-            verifications: AtomicU64::new(1),
         })
     }
 
@@ -129,23 +113,18 @@ impl BoundedSource {
         self.area_opens.load(Ordering::SeqCst)
     }
 
-    /// Times this source opened and verified the fine-terrain and shore
-    /// layers: once, at [`BoundedSource::open`] (tests).
-    #[doc(hidden)]
-    #[must_use]
-    pub fn verifications(&self) -> u64 {
-        self.verifications.load(Ordering::SeqCst)
-    }
-
     /// Whether every kept area source shares the base's verified layers
     /// (tests).
     #[doc(hidden)]
     #[must_use]
     pub fn areas_share_layers(&self) -> bool {
-        self.lock()
-            .map
-            .values()
-            .all(|(_, s)| s.shares_layers_with(&self.base))
+        let n = i64::from(AREA_CELLS);
+        let (wide, high) = self.cells_wide_high();
+        let mut areas = self.lock();
+        (0..wide / n)
+            .flat_map(|ax| (0..high / n).map(move |ay| (ax, ay)))
+            .filter_map(|area| areas.get(&area))
+            .all(|kept| kept.shares_layers_with(&self.base))
     }
 
     fn lock(&self) -> MutexGuard<'_, Areas> {
@@ -159,48 +138,27 @@ impl BoundedSource {
         let c = self.clamp(at);
         let n = i64::from(AREA_CELLS);
         let area = (c.x.div_euclid(n), c.y.div_euclid(n));
-        {
-            let mut g = self.lock();
-            g.tick += 1;
-            let tick = g.tick;
-            if let Some(hit) = g.map.get_mut(&area) {
-                hit.0 = tick;
-                return Ok(Arc::clone(&hit.1));
-            }
+        if let Some(kept) = self.lock().get(&area) {
+            return Ok(kept);
         }
         let fresh = Arc::new(self.base.sibling(load(&self.dir)?)?);
-        let mut g = self.lock();
-        g.tick += 1;
-        let tick = g.tick;
-        if let Some(raced) = g.map.get_mut(&area) {
-            // Another reader opened it meanwhile: share theirs.
-            raced.0 = tick;
-            return Ok(Arc::clone(&raced.1));
+        let mut areas = self.lock();
+        // Another reader may have opened it meanwhile: share theirs.
+        if let Some(kept) = areas.get(&area) {
+            return Ok(kept);
         }
         self.area_opens.fetch_add(1, Ordering::SeqCst);
-        g.map.insert(area, (tick, Arc::clone(&fresh)));
-        while g.map.len() > self.keep {
-            let oldest = g.map.iter().min_by_key(|(_, e)| e.0).map(|(k, _)| *k);
-            if let Some(k) = oldest {
-                g.map.remove(&k);
-            }
-        }
-        Ok(fresh)
-    }
-
-    /// The verified base source, for reads that decode no area.
-    fn any(&self) -> Arc<WorldSource<'static>> {
-        Arc::clone(&self.base)
+        Ok(areas.insert(area, fresh, 1))
     }
 }
 
 impl Source for BoundedSource {
     fn seed(&self) -> u64 {
-        self.seed
+        self.base.seed()
     }
 
     fn cells_wide_high(&self) -> (i64, i64) {
-        self.wide_high
+        self.base.cells_wide_high()
     }
 
     fn cell(&self, at: CellKey) -> Result<Cell, RefineError> {
@@ -216,7 +174,7 @@ impl Source for BoundedSource {
     }
 
     fn fine_mm(&self, kx: i64, ky: i64) -> Result<Option<i32>, RefineError> {
-        self.any().fine_mm(kx, ky)
+        self.base.fine_mm(kx, ky)
     }
 
     fn pan(&self, at: CellKey) -> Result<Option<PanKind>, RefineError> {
@@ -224,15 +182,15 @@ impl Source for BoundedSource {
     }
 
     fn shore(&self, at: CellKey) -> Result<ShoreClass, RefineError> {
-        self.any().shore(at)
+        self.base.shore(at)
     }
 
     fn has_shore(&self) -> bool {
-        self.has_shore
+        self.base.has_shore()
     }
 
     fn biome_frame(&self) -> arda_core::biome::Frame {
-        self.any().biome_frame()
+        self.base.biome_frame()
     }
 
     fn thalweg(&self, at: CellKey) -> Result<Option<(i16, i16)>, RefineError> {

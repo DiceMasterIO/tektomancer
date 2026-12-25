@@ -4,7 +4,7 @@
 //! sum of final leaf balances on its side of the tree. This prevents a merged
 //! lake from exporting the same water twice through historical child pours.
 
-use super::routing::Extent;
+use super::routing::{anchor_cell, Extent};
 use super::saddles::{Node, Saddle};
 use arda_core::hydrology::{BasinId, Litres};
 use arda_core::{GlobalCell, HeightMm};
@@ -89,11 +89,6 @@ pub fn required_ram(leaves: u64) -> Option<u64> {
     .ok()
 }
 
-fn global(extent: Extent, at: super::routing::CellIndex) -> GlobalCell {
-    let (x, y) = extent.coordinates(at);
-    GlobalCell { x, y }
-}
-
 fn slot(node: Node, extent: Extent, leaves: &[LeafFlow]) -> Result<usize, TransferError> {
     match node {
         Node::Exterior => Ok(leaves.len()),
@@ -105,7 +100,7 @@ fn slot(node: Node, extent: Extent, leaves: &[LeafFlow]) -> Result<usize, Transf
 
 /// Normalizes final leaf balances over an already physically bound witnessed MST.
 ///
-/// `Saddle::decode` validates local geometry here; the earlier routing/MST binding
+/// `Saddle::is_canonical` validates local geometry here; the earlier routing/MST binding
 /// validates endpoint ownership and physical heights. Every source surface is
 /// checked again before a nonzero transfer is published.
 ///
@@ -126,16 +121,10 @@ pub fn normalize_transfers(
     if edges.len() != leaves.len() {
         return Err(TransferError::Invalid("tree edge count"));
     }
-    let last_cell = super::routing::CellIndex::new(extent.cells() - 1, extent)
-        .ok_or(TransferError::Invalid("empty extent"))?;
-    let (last_x, last_y) = extent.coordinates(last_cell);
     let mut absolute = 0u128;
     let mut last = None;
     for leaf in leaves {
-        let x = leaf.leaf.0 & 0xffff_ffff;
-        let y = leaf.leaf.0 >> 32;
-        if x > u64::from(last_x)
-            || y > u64::from(last_y)
+        if !extent.contains(anchor_cell(leaf.leaf.0))
             || last.is_some_and(|id| id >= leaf.leaf)
             || leaf.lake.is_some() != leaf.surface.is_some()
         {
@@ -153,7 +142,7 @@ pub fn normalize_transfers(
     let exterior = leaves.len();
     let mut degrees = vec![0usize; n];
     for edge in edges {
-        if Saddle::decode(edge.encode(), extent) != Some(*edge) {
+        if !edge.is_canonical(extent) {
             return Err(TransferError::Invalid("spill geometry"));
         }
         let a = slot(edge.left, extent, leaves)?;
@@ -263,8 +252,8 @@ pub fn normalize_transfers(
         transfers.push(TreeTransfer {
             from_leaf: emitting.leaf,
             to_leaf: receiving.map(|r| r.leaf),
-            from: global(extent, from),
-            to: to.map(|v| global(extent, v)),
+            from: extent.cell(from),
+            to: to.map(|at| extent.cell(at)),
             sill: HeightMm::new(edge.sill_mm),
             annual_volume: Litres(amount.unsigned_abs()),
         });

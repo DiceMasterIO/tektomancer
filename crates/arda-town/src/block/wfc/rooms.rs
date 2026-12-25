@@ -45,8 +45,34 @@ pub struct Layout {
     pub cell_room: Vec<usize>,
     /// Doorway tree: `(child, parent)` room pairs, entrance rooms first.
     pub tree: Vec<(usize, usize)>,
-    /// Attempts used.
-    pub attempts: u8,
+}
+
+impl Layout {
+    /// The floor's width in cells: the furthest east any room reaches.
+    #[must_use]
+    pub fn width(&self) -> i64 {
+        self.rooms
+            .iter()
+            .map(|r| r.rect[2])
+            .max()
+            .unwrap_or(1)
+            .max(1)
+    }
+}
+
+/// Edge kinds of a `w`-wide, `h`-deep floor: 1 on the outer sides.
+fn shell_edges(w: usize, h: usize) -> Vec<[u8; 4]> {
+    (0..w * h)
+        .map(|i| {
+            let (x, y) = (i % w, i / w);
+            [
+                u8::from(y == 0),
+                u8::from(x + 1 == w),
+                u8::from(y + 1 == h),
+                u8::from(x == 0),
+            ]
+        })
+        .collect()
 }
 
 /// The position-class rules.
@@ -167,7 +193,6 @@ pub fn partition(
             rooms,
             cell_room: vec![0; n],
             tree,
-            attempts: 1,
         });
     }
     let door_cells: Vec<usize> = doors
@@ -175,17 +200,7 @@ pub fn partition(
         .filter(|&&(x, y)| x >= 0 && y >= 0 && x < w && y < d)
         .filter_map(|&(x, y)| usize::try_from(y * w + x).ok())
         .collect();
-    let edges: Vec<[u8; 4]> = (0..n)
-        .map(|i| {
-            let (x, y) = (i % wu, i / wu);
-            [
-                u8::from(y == 0),
-                u8::from(x + 1 == wu),
-                u8::from(y + 1 == du),
-                u8::from(x == 0),
-            ]
-        })
-        .collect();
+    let edges = shell_edges(wu, du);
     // Extra rooms the programme needs, anchored as further corners; the
     // corner's weight prefers splits across the depth, near the middle.
     let required = prog.zones.iter().filter(|z| z.required).count();
@@ -247,7 +262,6 @@ pub fn partition(
         rooms,
         cell_room,
         tree,
-        attempts: sol.attempts,
     })
 }
 
@@ -290,47 +304,7 @@ pub fn violations(layout: &Layout, w: i64, d: i64) -> usize {
         usize::try_from(d).unwrap_or(0),
     );
     let n = wu * du;
-    let weight = |_: usize, _: usize| 1;
-    let p = Problem {
-        rules: &r,
-        w: wu,
-        h: du,
-        domains: vec![TileSet::first_n(P); n],
-        edges: (0..n)
-            .map(|i| {
-                let (x, y) = (i % wu, i / wu);
-                [
-                    u8::from(y == 0),
-                    u8::from(x + 1 == wu),
-                    u8::from(y + 1 == du),
-                    u8::from(x == 0),
-                ]
-            })
-            .collect(),
-        weight: &weight,
-        anchors: Vec::new(),
-        limits: Vec::new(),
-        seed: 0,
-        key: [0; 3],
-    };
+    let domains = vec![TileSet::first_n(P); n];
+    let p = Problem::new(&r, wu, du, domains, shell_edges(wu, du));
     arda_wfc::violations(&p, &classes(layout, w, d)).len()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn position_rules_only_allow_rectangles() {
-        let r = rules().unwrap();
-        // NW → N east; NW never directly beside another NW.
-        assert!(r.legal(0, Dir::E, 1, 0));
-        assert!(!r.legal(0, Dir::E, 0, 0));
-        // A room's east edge meets the next room's west edge.
-        assert!(r.legal(2, Dir::E, 0, 0));
-        assert!(!r.legal(1, Dir::E, 0, 0));
-        // Shell only on outer sides.
-        assert!(r.edge_ok(0, Dir::N, 1));
-        assert!(!r.edge_ok(4, Dir::N, 1));
-    }
 }

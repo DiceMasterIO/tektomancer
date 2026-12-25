@@ -9,15 +9,15 @@
 //! demo samples stay behind `?demo_overlays=1`, anchored at a chosen cell.
 
 use super::block::{Block, BlockError, BlockRequest, BlockSource};
+use crate::admission::PipelineLimits;
 use crate::cache::ByteLru;
 use crate::flight::Gate;
 use arda_blocks::demo::DemoOverlays;
 use arda_blocks::{BlocksError, Overlays, Pipeline};
 use arda_people::shared::SharedSource;
-use arda_refine::{CellKey, WorldSource};
+use arda_refine::{CellKey, Source};
 use arda_tactical::Library;
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 /// Refined blocks kept in the pipeline's cache.
@@ -36,8 +36,7 @@ pub const COMPOSE_TRANSIENT_BYTES: u64 = 192 << 20;
 /// Bound on one refined block in the pipeline's cache: 4,096 squares of
 /// ground, height, depth, dryness, fixed choice and rules, 65² corners,
 /// the halo and its placements. The MICRO city and forest blocks measure
-/// about 210 KB (1,352 and 1,079 placements); the bound keeps 2.5x that
-/// (`tests/world_api/admission.rs`).
+/// about 210 KB (1,352 and 1,079 placements); the bound keeps 2.5x that.
 pub const REFINED_BLOCK_BYTES: u64 = 512 << 10;
 /// Demo anchors kept (each holds one generated town plan).
 const DEMO_ANCHORS: usize = 16;
@@ -46,11 +45,10 @@ const DEMO_ANCHORS: usize = 16;
 pub struct RefineBlocks {
     pipeline: Pipeline,
     composed: Mutex<ByteLru<BlockRequest, Block>>,
-    /// At most [`COMPOSE_SLOTS`] compositions at a time, or the ceiling's
-    /// count.
+    /// Compositions at once ([`PipelineLimits::compose_slots`]).
     slots: Gate,
     demos: Mutex<BTreeMap<[i64; 2], Arc<DemoOverlays>>>,
-    society: Option<Arc<dyn Overlays>>,
+    overlays: Arc<dyn Overlays>,
 }
 
 impl std::fmt::Debug for RefineBlocks {
@@ -66,48 +64,20 @@ fn failed(e: impl std::fmt::Display) -> BlockError {
 }
 
 impl RefineBlocks {
-    /// Opens the stored world at `dir` for refinement.
-    ///
-    /// # Errors
-    /// [`BlockError::Failed`] when the world or its fine terrain cannot load.
-    pub fn open(dir: &Path) -> Result<Self, BlockError> {
-        let world = arda::World::load(dir).map_err(failed)?;
-        let src = WorldSource::shared(Arc::new(world)).map_err(failed)?;
-        Ok(Self::new(pipeline(Box::new(src))))
-    }
-
-    /// Wraps an existing pipeline (for synthetic worlds in tests).
+    /// Blocks over the opened world `src`, composed with `overlays` (the
+    /// society's and the sites' entrances) under the pipeline budgets
+    /// `limits` (a memory ceiling lowers them, [`crate::ceiling`]). Sidecar
+    /// folds resolve placements with the world's render seed, the seed the
+    /// images are drawn with (review 3.6-4).
     #[must_use]
-    pub fn new(pipeline: Pipeline) -> Self {
+    pub fn new(src: SharedSource, overlays: Arc<dyn Overlays>, limits: &PipelineLimits) -> Self {
+        let seed = super::key::render_seed(src.seed(), &super::Anchor::Origin(0, 0));
         Self {
-            pipeline,
-            composed: Mutex::new(ByteLru::new(COMPOSED_CACHE_BYTES)),
-            slots: Gate::new(COMPOSE_SLOTS),
-            demos: Mutex::new(BTreeMap::new()),
-            society: None,
-        }
-    }
-
-    /// Blocks over an opened world, with its overlays (the society's and
-    /// the sites' entrances) when given, under the pipeline budgets
-    /// `limits` (a memory ceiling lowers them, [`crate::ceiling`]).
-    #[must_use]
-    pub fn with_society(
-        src: SharedSource,
-        society: Option<Arc<dyn Overlays>>,
-        limits: &crate::admission::PipelineLimits,
-    ) -> Self {
-        let seed = super::key::render_seed(
-            arda_refine::Source::seed(&src),
-            &super::Anchor::Origin(0, 0),
-        );
-        let pipeline = Pipeline::new(Box::new(src), limits.refined_blocks).with_art_seed(seed);
-        Self {
-            pipeline,
+            pipeline: Pipeline::new(Box::new(src), limits.refined_blocks).with_art_seed(seed),
             composed: Mutex::new(ByteLru::new(limits.composed_cache_bytes)),
-            slots: Gate::new(limits.compose_slots.max(1)),
+            slots: Gate::new(limits.compose_slots),
             demos: Mutex::new(BTreeMap::new()),
-            society,
+            overlays,
         }
     }
 
@@ -126,7 +96,7 @@ impl RefineBlocks {
 
     /// Open sea answers `no_block` for a whole-cell request.
     fn sea(&self, req: &BlockRequest) -> Result<(), BlockError> {
-        let n = 64_i64;
+        let n = arda_blocks::SQUARES_PER_CELL;
         let whole_cell = req.gsx0 % n == 0
             && req.gsy0 % n == 0
             && i64::from(req.w) == n
@@ -147,14 +117,13 @@ impl RefineBlocks {
     fn compose(&self, req: &BlockRequest, library: &Library) -> Result<Block, BlockError> {
         self.sea(req)?;
         let demo = req.demo_at.map(|at| self.demo(at)).transpose()?;
-        let overlays = match (&demo, &self.society) {
-            (Some(d), _) => Some(d.as_ref() as &dyn Overlays),
-            (None, Some(s)) => Some(s.as_ref()),
-            (None, None) => None,
+        let overlays: &dyn Overlays = match &demo {
+            Some(d) => d.as_ref(),
+            None => self.overlays.as_ref(),
         };
         let c = self
             .pipeline
-            .window((req.gsx0, req.gsy0, req.w, req.h), library, overlays)
+            .window((req.gsx0, req.gsy0, req.w, req.h), library, Some(overlays))
             .map_err(blocks_error)?;
         let mut meta = BTreeMap::new();
         meta.insert("source".into(), "arda-refine".into());
@@ -170,7 +139,7 @@ impl RefineBlocks {
         meta.insert("overlays".into(), c.overlays.join(","));
         if let Some(at) = req.demo_at {
             meta.insert("demo_at".into(), format!("{},{}", at[0], at[1]));
-        } else if self.society.is_some() {
+        } else {
             meta.insert("society".into(), "1".into());
         }
         // The fine lattice is read through the shared I1 cell frame
@@ -186,21 +155,9 @@ impl RefineBlocks {
     }
 }
 
-/// A pipeline over `src` whose sidecar folds resolve placements with the
-/// world's render seed, the seed the images are drawn with (review 3.6-4).
-fn pipeline(src: Box<dyn arda_refine::Source + Send + Sync>) -> Pipeline {
-    let seed = super::key::render_seed(src.seed(), &super::Anchor::Origin(0, 0));
-    Pipeline::new(src, REFINED_BLOCKS).with_art_seed(seed)
-}
-
 fn blocks_error(e: BlocksError) -> BlockError {
     match e {
         BlocksError::Window { .. } => BlockError::Window(e.to_string()),
-        BlocksError::OpenSea { gx, gy } => BlockError::NoBlock {
-            gx: u32::try_from(gx).unwrap_or(u32::MAX),
-            gy: u32::try_from(gy).unwrap_or(u32::MAX),
-            reason: "open sea".into(),
-        },
         other => BlockError::Failed(other.to_string()),
     }
 }
