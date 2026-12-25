@@ -80,23 +80,25 @@ struct Cell {
     bare: Composed,
 }
 
-/// The cells the pins and the rules read, one per kind of place.
 fn cells() -> &'static [Cell] {
     static CELLS: OnceLock<Vec<Cell>> = OnceLock::new();
-    let compose = |(name, at)| {
+    CELLS.get_or_init(|| {
+        // Before the workers start: one that built the world inside the pool
+        // would wait for the rest, and they for it.
         let World {
             society, blocks, ..
         } = world();
-        let map = blocks.window(whole(at), library(), Some(society)).unwrap();
-        let bare = blocks.window(whole(at), library(), None).unwrap();
-        Cell {
-            name,
-            at,
-            map,
-            bare,
-        }
-    };
-    CELLS.get_or_init(|| {
+        let library = library();
+        let compose = |(name, at)| {
+            let map = blocks.window(whole(at), library, Some(society)).unwrap();
+            let bare = blocks.window(whole(at), library, None).unwrap();
+            Cell {
+                name,
+                at,
+                map,
+                bare,
+            }
+        };
         let places = [
             ("city docks", (1_005, 1_021)),
             ("town wall", (707, 773)),
