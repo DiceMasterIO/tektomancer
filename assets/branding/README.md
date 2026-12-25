@@ -1,4 +1,4 @@
-# Arda branding
+# Tektomancer branding
 
 Selected direction: lowercase **tektomancer** in **Ubuntu Sans**, with a circular world
 broken into three plates as its **o**. The gaps between the plates draw a T whose stem
@@ -13,8 +13,8 @@ through an embedded media query and keeps a transparent background.
 
 | Intended background | Lettering | SVG | PNG |
 | --- | --- | --- | --- |
-| Dark mode | Ivory `#ECEAE4` | [Vector](arda-logo-dark.svg) | [3484 × 800](arda-logo-dark.png) |
-| Light mode | Charcoal `#171C21` | [Vector](arda-logo-light.svg) | [3484 × 800](arda-logo-light.png) |
+| Dark mode | Ivory `#ECEAE4` | [Vector](tektomancer-logo-dark.svg) | [3484 × 800](tektomancer-logo-dark.png) |
+| Light mode | Charcoal `#171C21` | [Vector](tektomancer-logo-light.svg) | [3484 × 800](tektomancer-logo-light.png) |
 
 All exports linked above have transparent backgrounds, including the gaps
 between the plates. The symbol is sage green `#80AD92` in both modes. Mode names
@@ -33,4 +33,4 @@ Slogan: **Worlds from the ground up.**
 - [og.svg](og.svg): vector master with the logo and slogan outlined in Ubuntu Sans.
 
 The social card uses the dark-mode logo and sage-gray `#BBC6C0` slogan lettering.
-The centered footer reads **DiceMasterIO/arda** in Ubuntu Sans.
+The centered footer reads **DiceMasterIO/tektomancer** in Ubuntu Sans.
